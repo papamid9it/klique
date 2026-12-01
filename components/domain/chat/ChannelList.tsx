@@ -35,6 +35,7 @@ import { orderChannels } from "./order";
 import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
+import Link from "next/link";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 export { orderChannels };
 
@@ -672,6 +673,12 @@ export function ChannelList({
             <CauseButtons c={c} compact />
           </div>
         )}
+        {/* its Shop, while it's open (Dec 2026) */}
+        {!c.locked && c.shop ? (
+          <Link href={`/communities/${c.slug}/shop`} className="mb-3 flex h-10 items-center gap-2 rounded-full bg-raised px-4 text-[14px] font-bold hover:bg-line">
+            <Icon name="image" size={16} /> {c.shop.name}
+          </Link>
+        ) : null}
         <ul className="space-y-0.5">
           {nav
             .filter((n) => n.show)

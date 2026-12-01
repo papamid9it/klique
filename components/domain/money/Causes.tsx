@@ -33,7 +33,8 @@ const newKey = () => `c${Date.now().toString(36)}${Math.random().toString(36).sl
 
 /** How far a cause is: a gold bar, and so much of its goal in Hype. */
 export function CauseBar({ cause, compact, className }: { cause: Pick<CauseDTO, "raisedHype" | "goalHype">; compact?: boolean; className?: string }) {
-  if (!cause.goalHype) return compact ? null : <p className={cx("font-mono text-[12px] text-ink-muted", className)}>{hype(cause.raisedHype)} Hype given</p>;
+  // the amount given only shows as a track toward a target (Dec 2026): a cause with no target shows none
+  if (!cause.goalHype) return null;
   const pct = Math.min(100, Math.round((cause.raisedHype / cause.goalHype) * 100));
   return (
     <div className={className}>

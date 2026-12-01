@@ -33,6 +33,7 @@ import { Rsvp, SavedEvent } from "./models/Rsvp";
 import { Friendship } from "./models/Friendship";
 import { Subcommunity, type ISubcommunity } from "./models/Subcommunity";
 import { User, type IUser } from "./models/User";
+import { shopBadge } from "./services/shop.service";
 import { canCreateGroup, canSeeMembers, communityAccessFrom, gateOf, type SpaceAccess } from "./policies/access";
 
 const sid = (id: Types.ObjectId | string) => String(id);
@@ -258,6 +259,8 @@ export async function toCommunityDetail(
     boardsOn: boardsOn(c),
     postTags: (c.postTags ?? []).map((g) => ({ id: sid(g._id), name: g.name, color: g.color })),
     kliquesOn: kliquesOn(c),
+    // its Shop, while it's open (the community page's Shop button)
+    shop: card.locked ? null : await shopBadge(c),
     // the Posts section: owners/admins when it's on, everyone who's a member when members may post
     canPostToFeed: (c.feedPolicy ?? "off") !== "off" && !access.banned && !access.postBan && (access.canManage || (c.feedPolicy === "members" && access.canPost && !access.pointsToPost)),
     // Klique: only site admins post its events (its owner here; the others from Admin → Events)

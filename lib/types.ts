@@ -320,6 +320,8 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** its tags for posts (lib/postTags), in the order set; empty when it has none */
   postTags?: PostTagDTO[];
   kliquesOn: boolean;
+  /** its Shop, when it's on (name for the button), or null */
+  shop?: { name: string } | null;
   /** the viewer may post there */
   canPostToFeed: boolean;
   owner: UserBrief | null;
@@ -2490,4 +2492,56 @@ export interface TwitchStatusDTO {
 export interface LiveNowDTO {
   community: { id: Id; slug: string; name: string; coverImage: string | null };
   live: LiveDTO;
+}
+
+/* ------------------------------------------------------------------ */
+/* Shop (Dec 2026)                                                     */
+/* ------------------------------------------------------------------ */
+
+/** One thing in a community's Shop. Physical: bought from the seller directly (message or call); digital: later. */
+export interface ShopItemDTO {
+  id: Id;
+  kind: "physical" | "digital";
+  name: string;
+  description: string;
+  /** naira (physical) or Hype (digital) */
+  price: number;
+  imageUrl: string | null;
+  /** hidden from buyers (only the seller's dashboard shows it) */
+  hidden: boolean;
+  /** for the seller's dashboard only (null for buyers) */
+  views: number | null;
+  taps: number | null;
+}
+
+/** A community's Shop: what buyers see, plus what the owner and admins may do with it. */
+export interface ShopDTO {
+  community: { slug: string; name: string; coverImage: string | null };
+  on: boolean;
+  /** "Shop" unless the owner renamed it */
+  name: string;
+  /** the seller's number, for Call and WhatsApp (null: message them on Klique) */
+  phone: string | null;
+  /** who to message on Klique: the community's owner */
+  seller: UserBrief | null;
+  items: ShopItemDTO[];
+  /** owner and admins: add, edit and hide items, rename it */
+  canManage: boolean;
+  /** the owner: turn it on or off */
+  canToggle: boolean;
+  /** may it be on: free for everyone, or Pro (with the first month free) when Admin → Plans says so */
+  allowed: boolean;
+  /** when Pro is needed: the free month's end (null: no trial running or not needed) */
+  trialEndsAt: ISODate | null;
+  /** Admin → Plans: "Shop needs Pro" */
+  needsPro: boolean;
+}
+
+export interface ShopItemInput {
+  kind?: "physical" | "digital";
+  name: string;
+  description?: string;
+  price: number;
+  imageUrl?: string | null;
+  hidden?: boolean;
 }

@@ -14,6 +14,9 @@ export const AdminService = {
   system: () => api.get<Envelope<SystemStatusDTO>>("/api/admin/system"),
   payments: () => api.get<Envelope<PaymentsSettingDTO>>("/api/admin/payments"),
   setPayments: (patch: Partial<Record<PayProvider | "donations" | "earnings", boolean>>) => api.put<Envelope<PaymentsSettingDTO>>("/api/admin/payments", patch),
+  /** Admin → Plans: "Shop needs Pro" (off: every community's shop is free; on: Pro, each community's first month free) */
+  shop: () => api.get<Envelope<{ needsPro: boolean }>>("/api/admin/shop"),
+  setShop: (needsPro: boolean) => api.put<Envelope<{ needsPro: boolean }>>("/api/admin/shop", { needsPro }),
   reels: () => api.get<Envelope<{ on: boolean; recentVideos: number }>>("/api/admin/reels"),
   setReels: (on: boolean) => api.put<Envelope<{ on: boolean; recentVideos: number }>>("/api/admin/reels", { on }),
   audit: (params: { page?: number; q?: string; action?: string }) => api.get<Envelope<Paginated<AuditEntryDTO>>>("/api/admin/audit", params),

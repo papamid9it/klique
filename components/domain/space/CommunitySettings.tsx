@@ -20,6 +20,7 @@ import { MembersPanel } from "./MembersPanel";
 import { MinPointField } from "./MinPoints";
 import { PayoutsSettings } from "@/components/domain/money/CommunityMoney";
 import { CausesSettings } from "@/components/domain/money/Causes";
+import { ShopSettings } from "@/components/domain/money/Shop";
 import { RequestsPanel } from "./RequestsPanel";
 import { ConfirmModal } from "./parts";
 import { ModLogPanel } from "./ModLogPanel";
@@ -33,11 +34,11 @@ import { WelcomePanel } from "./Welcome";
 import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
 
-export type CommunityTab = "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections";
+export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections";
 const TITLES: Record<CommunityTab, string> = {
   overview: "Name, picture and description", joining: "Who can join", welcome: "Welcome message", posts: "Posts and board", events: "Events", kliques: "Kliques",
   members: "Members", roles: "Roles and permissions", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Removed content log", emoji: "Custom emoji",
-  webhooks: "Bots and connections", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
+  shop: "Shop", webhooks: "Bots and connections", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
   // older links still open
   groups: "Events and mentions", sections: "Board and kliques", privacy: "Privacy", invites: "Invite links", screening: "Questions for new members", notifications: "Your notifications",
 };
@@ -136,7 +137,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     },
     // Klique itself has no causes (and explicit communities no money); causes are given in Hype, paid out to the bank
     // (Klique HQ has causes too, for Klique itself: no payouts there)
-    ...(c.explicit || !admin ? [] : [{ title: "Money", items: [{ id: "donations", label: "Causes", icon: "heart" as const, hint: "What members can give Hype to" }, ...(c.official ? [] : [{ id: "payouts", label: "Payouts", icon: "coin" as const, hint: "Where the money goes" }])] }]),
+    ...(c.explicit || !admin ? [] : [{ title: "Money", items: [{ id: "shop", label: "Shop", icon: "image" as const, hint: "Sell things to your members" }, { id: "donations", label: "Causes", icon: "heart" as const, hint: "What members can give Hype to" }, ...(c.official ? [] : [{ id: "payouts", label: "Payouts", icon: "coin" as const, hint: "Where the money goes" }])] }]),
     {
       title: "Extras",
       items: [
@@ -269,6 +270,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
         </SettingsBlock>
       )}
 
+      {active === "shop" && <ShopSettings c={c} />}
       {active === "donations" && <CausesSettings c={c} />}
       {active === "payouts" && !c.official && <PayoutsSettings slug={c.slug} />}
 
