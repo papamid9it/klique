@@ -1,6 +1,7 @@
 "use client";
 
 import { PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
+import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -46,7 +47,8 @@ const MENU: { title: string | null; items: Item[] }[] = [
       { href: "/admin/points", label: "Points", icon: "coin" },
       // profile designs are off for now (lib/constants PROFILE_DESIGNS_ENABLED)
       ...(PROFILE_DESIGNS_ENABLED ? [{ href: "/admin/effects", label: "Profile effects", icon: "asterisk" as const }] : []),
-      { href: "/admin/gifts", label: "Awards", icon: "gift" },
+      // gifting is off for now (lib/gifts): the page still opens by its address, showing it's off
+      ...(GIFTS_ANY_ENABLED || HYPE_ENABLED || GIFT_EARNINGS_ENABLED ? [{ href: "/admin/gifts", label: "Awards", icon: "gift" as const }] : []),
       { href: "/admin/payouts", label: "Payouts", icon: "ticket", count: (s) => s.pendingPayouts },
     ],
   },

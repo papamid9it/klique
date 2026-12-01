@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
+import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
 import { PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { PlanBadge } from "./PlanTab";
 
@@ -26,9 +27,10 @@ const nextMonth = () => {
 export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => void }) {
   const { user } = useAuth();
   const sub = useApi(() => SubscriptionService.mine(), [], { key: "my-plan" });
-  const wallet = useApi(() => GiftService.wallet(), [], { key: "gift-wallet" });
+  // Hype and award earnings are off for now (lib/gifts HYPE_ENABLED, GIFT_EARNINGS_ENABLED)
+  const wallet = useApi(HYPE_ENABLED ? () => GiftService.wallet() : null, [], { key: "gift-wallet" });
   const mine = useApi(() => CommunityService.mine(), [], { key: "my-communities" });
-  const earnings = useApi(() => GiftService.earnings(), [], { key: "gift-earnings" });
+  const earnings = useApi(GIFT_EARNINGS_ENABLED ? () => GiftService.earnings() : null, [], { key: "gift-earnings" });
   const s = sub.data;
   if (sub.loading && !s) return <Skeleton className="h-96 w-full max-w-xl rounded-card" />;
   if (sub.error || !s) return <ErrorState message={sub.error} onRetry={sub.reload} />;
@@ -90,11 +92,12 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
       </ul>
 
       {/* bought beside earned */}
-      <div className="grid grid-cols-2 gap-2.5">
-        {tile("gift", ng(wallet.data?.balance ?? 0), "Hype", "For sending awards. You buy it.", "Top up", () => go("hype"))}
-        {tile("heart", ng(user?.points ?? 0), "points", "From likes and awards. Can't be bought.", "How to earn", () => go("plan"))}
+      <div className={HYPE_ENABLED ? "grid grid-cols-2 gap-2.5" : "grid gap-2.5"}>
+        {HYPE_ENABLED && tile("gift", ng(wallet.data?.balance ?? 0), "Hype", GIFTS_ANY_ENABLED ? "For sending awards. You buy it." : "For community causes. You buy it.", "Top up", () => go("hype"))}
+        {tile("heart", ng(user?.points ?? 0), "points", GIFTS_ANY_ENABLED ? "From likes and awards. Can't be bought." : "From likes. Can't be bought.", "How to earn", () => go("plan"))}
       </div>
 
+      {GIFT_EARNINGS_ENABLED && (
       <button type="button" onClick={() => go("earnings")} className={`${box} flex items-center gap-3 px-4 py-3.5 text-left transition hover:bg-raised`}>
         <Icon name="coin" size={21} className="shrink-0" />
         <span className="min-w-0 flex-1">
@@ -103,6 +106,7 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
         </span>
         <Icon name="chevron-right" size={16} className="text-ink-muted" />
       </button>
+      )}
 
       {/* Lite and Pro: one quiet line, never a banner */}
       <button type="button" onClick={() => go("plan")} className="h-10 text-sm text-ink-muted hover:text-ink">

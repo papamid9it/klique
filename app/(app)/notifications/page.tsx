@@ -16,7 +16,7 @@ import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { isSamePage, softNavigate } from "@/lib/nav";
-import { NOTIFY_CATEGORIES } from "@/lib/notifications";
+import { SHOWN_NOTIFY_CATEGORIES as NOTIFY_CATEGORIES } from "@/lib/notifications";
 import type { NotificationDTO } from "@/lib/types";
 
 const ICON: Record<string, IconName> = { mentions: "message", replies: "topics", crews: "pin", admin: "shield", community: "users", events: "calendar", ads: "megaphone", points: "coin", friends: "userplus", messages: "message" };

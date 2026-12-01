@@ -19,7 +19,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
 import { CAUSE_PRESETS, MAX_CAUSE_GIFT } from "@/lib/money";
-import { HYPE_NAIRA } from "@/lib/gifts";
+import { HYPE_ENABLED, HYPE_NAIRA } from "@/lib/gifts";
 import type { CauseDTO, CauseSupporterDTO, CommunityDTO } from "@/lib/types";
 
 /*
@@ -113,7 +113,8 @@ function CausesModal({ c, onPick, onClose }: { c: CommunityDTO; onPick: (x: Caus
 function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: CauseDTO; onClose: () => void }) {
   const toast = useToast();
   const info = useApi(() => CommunityService.causes(c.slug), [c.slug], { key: `causes:${c.slug}` });
-  const wallet = useApi(() => GiftService.wallet(), [], { key: "hype-wallet" });
+  // buying Hype is off for now (lib/gifts HYPE_ENABLED): Hype already held can still be given
+  const wallet = useApi(HYPE_ENABLED ? () => GiftService.wallet() : null, [], { key: "hype-wallet" });
   const [cause, setCause] = useState(start);
   const [amount, setAmount] = useState("250");
   const [anonymous, setAnonymous] = useState(false);

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AdminHeader, Segmented } from "@/components/domain/admin/AdminParts";
 import { AdminGate } from "@/components/domain/admin/AdminShell";
+import { GIFTS_ANY_ENABLED } from "@/lib/gifts";
 import { GiftsCatalogue, GiftsDashboard, GiftsSettings } from "@/components/domain/admin/GiftsAdmin";
 
 type View = "dashboard" | "catalogue" | "settings";
@@ -34,7 +35,7 @@ function GiftsAdminPage() {
           ]}
         />
       </div>
-      <AdminHeader title={view === "dashboard" ? "Awards" : view === "catalogue" ? "Award catalogue" : "Award settings"}>{INTRO[view]}</AdminHeader>
+      <AdminHeader title={view === "dashboard" ? "Awards" : view === "catalogue" ? "Award catalogue" : "Award settings"}>{!GIFTS_ANY_ENABLED && <strong>Awards are switched off (lib/gifts: GIFTS_POSTS_ENABLED, GIFTS_COMMENTS_ENABLED, GIFTS_STREAM_ENABLED, HYPE_ENABLED, GIFT_EARNINGS_ENABLED). </strong>}{INTRO[view]}</AdminHeader>
       {view === "dashboard" ? <GiftsDashboard /> : view === "catalogue" ? <GiftsCatalogue /> : <GiftsSettings />}
     </>
   );

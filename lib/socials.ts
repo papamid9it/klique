@@ -48,6 +48,14 @@ const BEFORE_NAME = /^(add|u|in|channel|c|user)$/i;
 export const socialOf = (id: string): SocialDef | undefined => SOCIALS.find((s) => s.id === id);
 
 /**
+ * The ones shown on profiles and offered in settings (Nov 2026: Instagram, TikTok and Snapchat only). Links people
+ * already saved to the others are kept, just not shown; add an id back here to show it again.
+ */
+export const SHOWN_SOCIAL_IDS: readonly string[] = ["instagram", "tiktok", "snapchat"];
+export const socialShown = (id: string) => SHOWN_SOCIAL_IDS.includes(id) && !!socialOf(id);
+export const SHOWN_SOCIALS = SOCIALS.filter((s) => SHOWN_SOCIAL_IDS.includes(s.id));
+
+/**
  * The username from what someone typed: "name", "@name", or a link to their page on that site. Null when it isn't one,
  * including a link to a different site.
  */

@@ -47,6 +47,7 @@ import { StylePicker, themeOf, type StyleDraft } from "@/components/domain/accou
 import { UnlockDialog, styleAccess, useHypeWallet } from "@/components/domain/account/Points";
 import { PlanTab } from "@/components/domain/account/PlanTab";
 import { EarningsTab, HypeTab } from "@/components/domain/gifts/GiftSettings";
+import { GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
 import { ProfileMediaEditor } from "@/components/domain/account/ProfileMediaEditor";
 import { SocialsEditor } from "@/components/domain/account/SocialsEditor";
 import { AgeSettings } from "@/components/domain/account/AgeSettings";
@@ -86,15 +87,16 @@ const GROUPS: { title: string; items: { id: Tab; label: string; icon: "user" | "
     items: [
       { id: "perks", label: "Your perks", icon: "asterisk" },
       { id: "plan", label: "Plan & points", icon: "coin" },
-      { id: "hype", label: "Hype", icon: "gift" },
-      { id: "earnings", label: "Earnings", icon: "coin" },
+      // Hype and award earnings are off for now (lib/gifts HYPE_ENABLED, GIFT_EARNINGS_ENABLED)
+      ...(HYPE_ENABLED ? [{ id: "hype" as const, label: "Hype", icon: "gift" as const }] : []),
+      ...(GIFT_EARNINGS_ENABLED ? [{ id: "earnings" as const, label: "Earnings", icon: "coin" as const }] : []),
     ],
   },
   { title: "App settings", items: [{ id: "notifications", label: "Notifications", icon: "bell" }, { id: "appearance", label: "Appearance", icon: "sliders" }] },
 ];
 const TITLES: Record<Tab, string> = { account: "My Account", profile: "Profile", gallery: "Gallery", socials: "Socials", style: "Profile style", perks: "Your perks", plan: "Plan & points", hype: "Hype", earnings: "Earnings", developers: "Developers", connections: "Connections", privacy: "Privacy & Safety", blocked: "Blocked people", notifications: "Notifications", appearance: "Appearance" };
 /** old anchors (#messages, #safety, #mood…) still land somewhere sensible */
-const HASH: Record<string, Tab> = { account: "account", profile: "profile", gallery: "gallery", socials: "socials", photos: "gallery", media: "gallery", ...(PROFILE_DESIGNS_ENABLED ? { style: "style" as const, design: "style" as const } : {}), perks: "perks", plan: "plan", developers: "developers", bots: "developers", connections: "connections", twitch: "connections", subscription: "plan", hype: "hype", gifts: "hype", earnings: "earnings", points: "plan", wallet: "hype", rank: "plan", privacy: "privacy", messages: "privacy", safety: "privacy", blocked: "blocked", blocks: "blocked", appearance: "appearance", mood: "appearance", notifications: "notifications" };
+const HASH: Record<string, Tab> = { account: "account", profile: "profile", gallery: "gallery", socials: "socials", photos: "gallery", media: "gallery", ...(PROFILE_DESIGNS_ENABLED ? { style: "style" as const, design: "style" as const } : {}), perks: "perks", plan: "plan", developers: "developers", bots: "developers", connections: "connections", twitch: "connections", subscription: "plan", ...(HYPE_ENABLED ? { hype: "hype" as const, gifts: "hype" as const, wallet: "hype" as const } : {}), ...(GIFT_EARNINGS_ENABLED ? { earnings: "earnings" as const } : {}), points: "plan", rank: "plan", privacy: "privacy", messages: "privacy", safety: "privacy", blocked: "blocked", blocks: "blocked", appearance: "appearance", mood: "appearance", notifications: "notifications" };
 
 /** A titled block inside a tab: small caps heading, optional intro, then the content. */
 function Block({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
@@ -865,8 +867,8 @@ export default function SettingsPage() {
             )}
             {tab === "perks" && <PerksTab go={(t) => void select(t)} />}
             {tab === "plan" && <PlanTab />}
-            {tab === "hype" && <HypeTab />}
-            {tab === "earnings" && <EarningsTab />}
+            {tab === "hype" && HYPE_ENABLED && <HypeTab />}
+            {tab === "earnings" && GIFT_EARNINGS_ENABLED && <EarningsTab />}
             {tab === "developers" && <DevelopersTab />}
             {tab === "connections" && <ConnectionsTab />}
             {tab === "privacy" && (

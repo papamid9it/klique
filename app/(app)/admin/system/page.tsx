@@ -6,6 +6,7 @@ import { AdminService } from "@/app/services/AdminService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { REELS_MIN_VIDEOS } from "@/lib/constants";
+import { GIFT_EARNINGS_ENABLED } from "@/lib/gifts";
 import { AdminHeader, Badge, Panel } from "@/components/domain/admin/AdminParts";
 import { AdminGate } from "@/components/domain/admin/AdminShell";
 import { Icon } from "@/components/ui/Icon";
@@ -80,7 +81,8 @@ function PaymentsSwitch() {
               <SwitchButton on={data.donations} busy={busy === "donations"} onChange={(v) => void flip("donations", v, "Causes")} label="Causes" />
             </li>
           )}
-          {data && (
+          {/* award earnings are off for now (lib/gifts GIFT_EARNINGS_ENABLED), so their switch is hidden */}
+          {data && GIFT_EARNINGS_ENABLED && (
             <li className="flex items-center justify-between gap-4 px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold">Award earnings</p>

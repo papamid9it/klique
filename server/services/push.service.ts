@@ -167,6 +167,11 @@ export interface NotifyMeta {
   image?: string | null;
   /** answered right from the inbox line: Accept / Decline, Going */
   action?: NotifyAction;
+  /**
+   * A phone alert only, for when the app is closed ("Tobi is live"): not kept in the notifications page, and no
+   * banner inside the app (its pages already show it, like LIVE on Home and in the community).
+   */
+  noInbox?: boolean;
 }
 
 const INBOX_DAYS = 60;
@@ -222,6 +227,15 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
     const open = await Notification.find({ userId: { $in: push }, groupKey: meta.groupKey, read: false }).select("userId").lean<{ userId: Types.ObjectId }[]>();
     const skip = new Set(open.map((o) => sid(o.userId)));
     push = push.filter((id) => !skip.has(id));
+  }
+  if (meta.noInbox) {
+    // the phone's own alert (it shows only while the app is closed); nothing saved, no banner in the app. The desktop
+    // app has no browser push, so it gets the alert over the live connection (DesktopAlerts: only while it's not in front)
+    if (push.length) {
+      await deliver(push, p);
+      publish(push.map((id) => rtChannel.user(id)), { type: "notify", category: meta.category, ref: meta.ref ?? null, inbox: false, alert });
+    }
+    return;
   }
   await Promise.all([inApp.length ? toInbox(inApp, p, meta) : null, push.length ? deliver(push, p) : null]);
   const event = { type: "notify" as const, category: meta.category, ref: meta.ref ?? null, inbox: inApp.length > 0 };

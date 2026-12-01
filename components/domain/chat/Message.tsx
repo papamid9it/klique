@@ -25,7 +25,6 @@ import { MASS_WORDS } from "@/lib/mentions";
 import { BotTag } from "@/components/domain/space/WebhooksPanel";
 import { PlanBadge } from "@/components/domain/account/PlanTab";
 import { EmojiText } from "@/components/ui/CustomEmoji";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { Formatted } from "@/components/ui/Formatted";
 
@@ -124,7 +123,6 @@ export const Message = memo(function Message({
   onThread,
   onOpenThread,
   onCardPress,
-  gifts,
   selecting,
   picked,
   onPick,
@@ -139,8 +137,6 @@ export const Message = memo(function Message({
   onPick?: (m: ChannelMessageDTO) => void;
   /** start Select mode with this message ticked */
   onSelectStart?: (m: ChannelMessageDTO) => void;
-  /** a board reply: show its gifts and the 🎁 button */
-  gifts?: boolean;
   /** press a button on a bot's card; left out when you can't (not a member) */
   onCardPress?: (m: ChannelMessageDTO, buttonId: string) => Promise<void>;
   m: ChannelMessageDTO;
@@ -284,9 +280,7 @@ export const Message = memo(function Message({
               </>
             )}
             {!m.pending && (
-              <ReactionBar reactions={m.reactions} canReact={!!canReact && !!onReact} onToggle={(k) => onReact?.(m, k)}>
-                {gifts && !m.deleted && !m.bot && <GiftButton onlyGiven variant="summary" target={{ type: "reply", id: m.id }} authorId={m.author.id} />}
-              </ReactionBar>
+              <ReactionBar reactions={m.reactions} canReact={!!canReact && !!onReact} onToggle={(k) => onReact?.(m, k)} />
             )}
             {m.thread && !m.deleted && (
               <button type="button" onClick={() => onOpenThread?.(m.thread!.slug)} className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-control border border-line bg-raised/60 px-2.5 py-1 text-[13px] text-ink-muted hover:border-ink-muted/50 hover:text-ink">
@@ -311,7 +305,6 @@ export const Message = memo(function Message({
               <Icon name="reply" size={16} />
             </button>
           )}
-          {gifts && !m.bot && <GiftButton plainIcon target={{ type: "reply", id: m.id }} authorId={m.author.id} />}
           {rest.length > 0 && <OverflowMenu items={rest} label="Message actions" compact />}
         </div>
       )}

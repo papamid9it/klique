@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
 import { compactCount } from "@/lib/format";
 import { cdn } from "@/lib/cdn";
-import { HYPE_NAIRA, burstTier, giftArtStill, giftTargetKey, hypeForNaira, type GiftTargetType } from "@/lib/gifts";
+import { HYPE_NAIRA, giftsOnFor, burstTier, giftArtStill, giftTargetKey, hypeForNaira, type GiftTargetType } from "@/lib/gifts";
 import type { GiftDTO, GiftSummaryDTO, GiftTrayDTO, GiftWalletDTO } from "@/lib/types";
 import { rememberAward } from "./HypeReturn";
 
@@ -154,7 +154,12 @@ let trayCache: GiftTrayDTO | null = null;
  * Send a gift, like an emoji picker: the gifts with their Hype price, your balance (and a link to top up), and "Send
  * anonymously". Pick one, then Send. Not shown on your own things, in explicit communities, or signed out.
  */
-export function GiftButton({ target, authorId, off, size = "md", variant = "plain", icon, className, onlyGiven, plainIcon }: { /** always the plain gift icon, never the top award (a message's hover bar: its awards already show under it) */ plainIcon?: boolean; /** shown only once it has gifts (a chat message's reaction area) */ onlyGiven?: boolean; /** the icon's size, to match the buttons beside it exactly */ icon?: number; target: GiftTarget; authorId: string; /** an explicit community, or anywhere gifts don't belong */ off?: boolean; size?: "sm" | "md"; /** "pill": beside the post's Comments and Share pills; "plain": beside the react (smile) button */ variant?: "pill" | "plain" | "summary"; className?: string }) {
+/** The award button and count: nothing at all where awards are off (lib/gifts: posts, comments, live streams). */
+export function GiftButton(props: Parameters<typeof GiftButtonOn>[0]) {
+  return giftsOnFor(props.target.type) ? <GiftButtonOn {...props} /> : null;
+}
+
+function GiftButtonOn({ target, authorId, off, size = "md", variant = "plain", icon, className, onlyGiven, plainIcon }: { /** always the plain gift icon, never the top award (a message's hover bar: its awards already show under it) */ plainIcon?: boolean; /** shown only once it has gifts (a chat message's reaction area) */ onlyGiven?: boolean; /** the icon's size, to match the buttons beside it exactly */ icon?: number; target: GiftTarget; authorId: string; /** an explicit community, or anywhere gifts don't belong */ off?: boolean; size?: "sm" | "md"; /** "pill": beside the post's Comments and Share pills; "plain": beside the react (smile) button */ variant?: "pill" | "plain" | "summary"; className?: string }) {
   const { user } = useAuth();
   const s = useSummary(target);
   const [open, setOpen] = useState(false);

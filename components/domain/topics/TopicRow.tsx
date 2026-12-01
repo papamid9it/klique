@@ -14,7 +14,6 @@ import { LikeButton } from "./parts";
 import { TopicMenu, topicHref } from "./TopicMenu";
 import { prefetchTopic, seedTopic } from "./TopicThread";
 import { UserName } from "@/components/ui/UserName";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 import { PostTag } from "@/components/domain/feed/PostTag";
 
 /**
@@ -75,10 +74,6 @@ export function TopicRow({ topic: t, onChange, onRemoved, onTag, active }: { top
           <span className="inline-flex h-7 items-center gap-1.5 px-2 font-semibold" aria-label={`${t.commentCount} replies`}>
             <Icon name="message" size={14} />
             <span className="font-mono tabular-nums">{compactCount(t.commentCount)}</span>
-          </span>
-          {/* the gift button right after the replies, then any gifts it has */}
-          <span className="relative">
-            <GiftButton target={{ type: "topic", id: t.id }} authorId={t.author.id} size="sm" />
           </span>
           <span aria-hidden="true">·</span>
           <time dateTime={t.lastActivityAt} className="px-1">

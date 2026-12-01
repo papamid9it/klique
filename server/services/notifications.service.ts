@@ -14,10 +14,17 @@ import { MembershipRequest } from "../models/MembershipRequest";
 import { notFound } from "../http/errors";
 import { sid } from "./helpers";
 import { eventEnded } from "@/lib/event-time";
+import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED } from "@/lib/gifts";
+
+/**
+ * Kept out of the inbox and its counts: "… is live" alerts (push only now; older ones were saved under the group key
+ * `live:<community>`), and award notifications while awards and their earnings are off (lib/gifts).
+ */
+const HIDDEN = { groupKey: { $not: /^live:/ }, ...(GIFTS_ANY_ENABLED || GIFT_EARNINGS_ENABLED ? {} : { category: { $ne: "gifts" as const } }) };
 
 /** The bell: your notification inbox, its unread count, and what you want to hear about. */
 
-export const unreadNotificationCount = (userId: Types.ObjectId | string) => Notification.countDocuments({ userId, read: false });
+export const unreadNotificationCount = (userId: Types.ObjectId | string) => Notification.countDocuments({ userId, read: false, ...HIDDEN });
 
 /** Lines with the faces of who did them (one batched lookup for the page). */
 async function toDtos(rows: INotification[]): Promise<NotificationDTO[]> {
@@ -50,6 +57,7 @@ const PAGE = 30;
 export async function listNotifications(viewer: IUser, q: { before?: string; category?: string; unread?: boolean } = {}): Promise<Paginated<NotificationDTO> & { unread: number; unreadBy: Record<string, number> }> {
   const rows = await Notification.find({
     userId: viewer._id,
+    ...HIDDEN,
     ...(q.before ? { updatedAt: { $lt: new Date(q.before) } } : {}),
     ...(q.category ? { category: q.category as INotification["category"] } : {}),
     ...(q.unread ? { read: false } : {}),
@@ -68,7 +76,7 @@ export async function listNotifications(viewer: IUser, q: { before?: string; cat
       rows.splice(0, rows.length, ...rows.filter((r) => !goneIds.has(String(r._id))));
     }
   }
-  const by = await Notification.aggregate<{ _id: string; n: number }>([{ $match: { userId: viewer._id, read: false } }, { $group: { _id: "$category", n: { $sum: 1 } } }]);
+  const by = await Notification.aggregate<{ _id: string; n: number }>([{ $match: { userId: viewer._id, read: false, ...HIDDEN } }, { $group: { _id: "$category", n: { $sum: 1 } } }]);
   const unreadBy = Object.fromEntries(by.map((b) => [b._id, b.n]));
   return { items: await toDtos(rows.slice(0, PAGE)), page: 1, hasMore: rows.length > PAGE, unread: by.reduce((s, b) => s + b.n, 0), unreadBy };
 }

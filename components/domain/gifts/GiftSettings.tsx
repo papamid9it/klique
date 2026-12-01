@@ -16,7 +16,7 @@ import { HypeCoin } from "./HypeCoin";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { formatDateShort } from "@/lib/format";
-import { CRYPTO_NETWORKS, HYPE_NAIRA, hypeForNaira, payoutDayLabel, toUsd } from "@/lib/gifts";
+import { CRYPTO_NETWORKS, GIFTS_ANY_ENABLED, HYPE_NAIRA, hypeForNaira, payoutDayLabel, toUsd } from "@/lib/gifts";
 import { useApi } from "@/lib/hooks/useApi";
 import type { GiftEarningsDTO, GiftWalletDTO, PayoutDTO } from "@/lib/types";
 
@@ -89,8 +89,9 @@ export function HypeTab() {
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Stat label="Your Hype" value={hype(data.balance)} hint={`1 Hype is ₦${HYPE_NAIRA}. Hype is only for sending awards.`} />
-        <Stat label="Worth in awards" value={naira(data.balance * data.hypeNaira)} hint="Send awards to posts, comments and board posts you love." />
+        {/* while awards are off (lib/gifts), Hype is only for supporting community causes */}
+        <Stat label="Your Hype" value={hype(data.balance)} hint={GIFTS_ANY_ENABLED ? `1 Hype is ₦${HYPE_NAIRA}. Hype is only for sending awards.` : `1 Hype is ₦${HYPE_NAIRA}. Hype is for supporting community causes.`} />
+        <Stat label={GIFTS_ANY_ENABLED ? "Worth in awards" : "Worth"} value={naira(data.balance * data.hypeNaira)} hint={GIFTS_ANY_ENABLED ? "Send awards to posts, comments and board posts you love." : "Give it to a cause in a community you care about."} />
       </div>
 
       <section className="space-y-3">

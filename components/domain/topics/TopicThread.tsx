@@ -24,7 +24,6 @@ import type { TopicDetailDTO, TopicDTO } from "@/lib/types";
 import { Linkified, LikeButton } from "./parts";
 import { TopicMedia } from "./TopicMedia";
 import { TopicMenu } from "./TopicMenu";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 
 /* ------------------------------------------------------------------ */
 /* Keeping the list and the open post in step                          */
@@ -196,7 +195,6 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
       ) : (
         <ChatPane focus={focus}
           fromTop
-          gifts
           key={data.thread.id}
           space={{ slug }}
           channel={data.thread}
@@ -286,9 +284,6 @@ function PostIntro({ t, empty, count, full }: { t: TopicDTO; empty: boolean; /**
           <Formatted text={t.body} plain={(words) => <Linkified text={words} />} />
         </p>
       )}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        <GiftButton target={{ type: "topic", id: t.id }} authorId={t.author.id} />
-      </div>
       <div className="mt-5 flex items-center gap-3 text-[12px] font-semibold tracking-wide text-ink-muted uppercase">
         <span className="h-px flex-1 bg-line" />
         {empty ? "No replies yet" : `${replies} ${replies === 1 ? "reply" : "replies"}`}

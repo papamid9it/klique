@@ -3,7 +3,7 @@ import { publish, rtChannel } from "./realtime";
 import { randomBytes } from "node:crypto";
 import mongoose, { Types } from "mongoose";
 import type { z } from "zod";
-import { DEFAULT_GIFTS, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, nairaPerUsd, toUsd, cryptoNetwork } from "@/lib/gifts";
+import { DEFAULT_GIFTS, GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED, giftsOnFor, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, nairaPerUsd, toUsd, cryptoNetwork } from "@/lib/gifts";
 import type { AdminGiftsReportDTO, AdminStuckTopupDTO, GiftDTO, GiftEarningsDTO, GiftReceivedDTO, GiftSentDTO, GiftSummaryDTO, GiftWalletDTO, HypeEntryDTO, PayoutDTO } from "@/lib/types";
 import { adminEmails, appUrl, paystackConfig } from "../env";
 import { earningsOn, pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
@@ -11,14 +11,11 @@ import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit } from "../http/rate-limit";
 import { AppSetting } from "../models/AppSetting";
-import { Channel, ChannelMessage, type IChannel, type IChannelMessage } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import { FeedComment, FeedPost, type IFeedComment, type IFeedPost } from "../models/FeedPost";
 import { Gift, GiftSend, HypeEntry, HypeTopup, type HypeEntryKind, type IGift, type IGiftSend, type IHypeEntry, type IHypeTopup } from "../models/Gift";
 import { Payout, type IPayout, type PayoutBank } from "../models/Money";
-import { Board, Topic, type IBoard, type ITopic } from "../models/Topic";
 import { User, type IUser } from "../models/User";
-import { Subcommunity } from "../models/Subcommunity";
 import { spaceAccess } from "../policies/access";
 import { hiddenUserIds } from "./blocks";
 import { GHOST, loadBriefs } from "../serializers";
@@ -42,6 +39,21 @@ const PAGE = 30;
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const mask = (acct: string) => (acct.length > 4 ? `••••${acct.slice(-4)}` : acct);
 const oid = (id: string) => (Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null);
+/*
+ * Gifting is switched off for now, one switch per place (lib/gifts): awards on posts, comments and live streams
+ * (GIFTS_POSTS_ENABLED, GIFTS_COMMENTS_ENABLED, GIFTS_STREAM_ENABLED), Hype top-ups and balance (HYPE_ENABLED) and award
+ * earnings and payouts (GIFT_EARNINGS_ENABLED). Each refuses here while it's off.
+ */
+/** with a target: awards on that kind of thing; without: awards anywhere at all */
+function assertGiftsOn(type?: GiftTargetType) {
+  if (type ? !giftsOnFor(type) : !GIFTS_ANY_ENABLED) throw forbidden(type === "reply" ? "Awards can't go on chat messages." : "Awards are switched off for now.");
+}
+function assertHypeOn() {
+  if (!HYPE_ENABLED) throw forbidden("Hype is switched off for now.");
+}
+function assertEarningsOn() {
+  if (!GIFT_EARNINGS_ENABLED) throw forbidden("Award earnings are switched off for now.");
+}
 
 /* ------------------------------ settings ------------------------------ */
 
@@ -181,6 +193,7 @@ export function hypeStoreToken(userId: string): string {
 const HYPE_PAGE = 10;
 
 export async function getGiftWallet(viewer: IUser, before?: string): Promise<GiftWalletDTO> {
+  assertHypeOn();
   const config = await getGiftConfig();
   const q: Record<string, unknown> = { userId: viewer._id };
   if (before) q.createdAt = { $lt: new Date(before) };
@@ -203,6 +216,7 @@ export async function getGiftWallet(viewer: IUser, before?: string): Promise<Gif
 
 /** A website top-up: a pack or any amount up to ₦500,000. Paystack checkout; the Hype lands once it's paid. */
 export async function startTopup(viewer: IUser, input: z.infer<typeof giftTopupSchema>): Promise<{ authorizationUrl: string; reference: string }> {
+  assertHypeOn();
   rateLimit(`hype-topup:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   if (!(await webPaymentsOn())) throw badRequest("Buy Hype in the Klique app for now.");
   const config = await getGiftConfig();
@@ -294,6 +308,7 @@ export async function fulfilTopup(reference: string, paid: { status: string; amo
 }
 
 export async function verifyTopup(viewer: IUser, reference: string): Promise<{ paid: boolean; hype: number; balance: number }> {
+  assertHypeOn();
   const t = await HypeTopup.findOne({ reference, userId: viewer._id }).lean<IHypeTopup>();
   if (!t) throw notFound("We couldn't find that payment.");
   if (t.status !== "paid" && providerConnected(t.provider ?? "paystack")) {
@@ -393,6 +408,7 @@ export const setSaleCheckForTests = (fn: SaleCheck | null) => {
  * The phone only finishes (consumes) the purchase once this succeeds. Safe to call again for the same purchase.
  */
 export async function storeTopup(viewer: IUser, input: z.infer<typeof giftStoreTopupSchema>): Promise<{ balance: number; hype: number }> {
+  assertHypeOn();
   rateLimit(`hype-store:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   const sale = await checkSale(input);
   if (sale.test && !testSalesAllowed()) throw new ApiError(402, "That was a test purchase, so it can't add Hype.", { code: "store_test" });
@@ -446,34 +462,6 @@ async function resolveTarget(type: GiftTargetType, id: string): Promise<Target> 
     ({ authorId, communityId } = c);
     href = `/p/${sid(c.postId)}`;
     label = "your comment";
-  } else if (type === "reply") {
-    // a message in a community's chat: a channel, a thread or a board post's replies (DMs, group DMs and klique
-    // chats are kept elsewhere and never take gifts)
-    const m = await ChannelMessage.findById(_id).select("authorId channelId deletedAt").lean<IChannelMessage>();
-    if (!m || m.deletedAt || !m.authorId) throw notFound("That message is gone.");
-    const ch = await Channel.findById(m.channelId).select("topicId communityId subcommunityId slug parentChannelId").lean<IChannel>();
-    if (!ch) throw notFound("That chat is gone.");
-    authorId = m.authorId;
-    communityId = ch.communityId;
-    const c = await Community.findById(ch.communityId).select("slug").lean<Pick<ICommunity, "slug">>();
-    if (ch.topicId) {
-      const topic = await Topic.findById(ch.topicId).select("boardId").lean<ITopic>();
-      const b = topic?.boardId ? await Board.findById(topic.boardId).select("slug").lean<Pick<IBoard, "slug">>() : null;
-      href = `/communities/${c?.slug}?view=topics&b=${b?.slug ?? ""}&t=${sid(ch.topicId)}&m=${id}`;
-      label = "your reply";
-    } else {
-      const sub = ch.subcommunityId ? await Subcommunity.findById(ch.subcommunityId).select("slug").lean<{ slug: string }>() : null;
-      href = ch.parentChannelId ? `/communities/${c?.slug}?th=${ch.slug}&m=${id}` : `/communities/${c?.slug}?c=${ch.slug}${sub ? `&g=${sub.slug}` : ""}&m=${id}`;
-      label = "your message";
-    }
-  } else if (type === "topic") {
-    const topic = await Topic.findById(_id).lean<ITopic>();
-    if (!topic) throw notFound("That board post is gone.");
-    authorId = topic.authorId;
-    communityId = topic.communityId;
-    const [c, b] = await Promise.all([Community.findById(topic.communityId).select("slug").lean<Pick<ICommunity, "slug">>(), topic.boardId ? Board.findById(topic.boardId).select("slug").lean<Pick<IBoard, "slug">>() : null]);
-    href = `/communities/${c?.slug}?view=topics&b=${b?.slug ?? ""}&t=${sid(topic._id)}`;
-    label = "your board post";
   } else if (type === "live") {
     // a live stream: the award goes to the person streaming, while it's on
     const { LiveStream } = await import("../models/Live");
@@ -495,6 +483,7 @@ async function resolveTarget(type: GiftTargetType, id: string): Promise<Target> 
 /* ------------------------------- sending ------------------------------- */
 
 export async function sendGift(viewer: IUser, input: z.infer<typeof giftSendSchema>): Promise<{ balance: number; summary: GiftSummaryDTO }> {
+  assertGiftsOn(input.target.type);
   const config = await getGiftConfig();
   if (!config.enabled) throw badRequest("Awards are switched off for now.");
   // the same send twice (a retry on bad network) is one gift
@@ -532,8 +521,8 @@ export async function sendGift(viewer: IUser, input: z.infer<typeof giftSendSche
   const hype = giftHype(gift.price) * n;
   // only people who qualify (points, months on Klique, country) earn from an award; for anyone else it still shows,
   // but its whole value is Klique's, and it isn't credited later when they do qualify
-  // earning from awards can be paused for everyone (Admin → System): then nobody earns, as if they didn't qualify
-  const paused = !(await earningsOn());
+  // earning from awards can be paused for everyone (Admin → System, or lib/gifts GIFT_EARNINGS_ENABLED): then nobody earns, as if they didn't qualify
+  const paused = !GIFT_EARNINGS_ENABLED || !(await earningsOn());
   const earning = earningStatus(receiver, config);
   const notEarnedReason = paused ? "earning from awards is paused" : earning.eligible ? null : `receiver not eligible: ${[earning.missing.points && "points", earning.missing.months && "account age", earning.missing.country && "country"].filter(Boolean).join(", ")}`;
   const toReceiver = earning.eligible && !paused ? receiverShare(gift.price, config.receiverPercent) * n : 0;
@@ -625,13 +614,15 @@ export async function giftSummaries(raw: string): Promise<Record<string, GiftSum
     .split(",")
     .slice(0, 100)
     .map((k) => k.split(":"))
-    .filter(([type, id]) => ["post", "comment", "topic", "reply"].includes(type) && !!id)
+    // only where awards are on (lib/gifts): nothing shows anywhere they're off
+    .filter(([type, id]) => ["post", "comment"].includes(type) && giftsOnFor(type) && !!id)
     .map(([type, id]) => ({ type: type as GiftTargetType, id }));
   return summarise(targets);
 }
 
 /** The catalogue plus your balance, for the gift tray. */
 export async function giftTray(viewer: IUser) {
+  assertGiftsOn();
   const [gifts, me, config] = await Promise.all([listGifts(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>(), getGiftConfig()]);
   return { gifts, balance: me?.giftHype ?? 0, enabled: config.enabled, hypeNaira: HYPE_NAIRA };
 }
@@ -666,6 +657,7 @@ async function payoutsOf(userId: Types.ObjectId): Promise<PayoutDTO[]> {
 
 /** Settings → Earnings: what your gifts earned, what's on hold, available, asked for and paid, and the history. */
 export async function getEarnings(viewer: IUser, before?: string): Promise<GiftEarningsDTO> {
+  assertEarningsOn();
   const config = await getGiftConfig();
   const paused = !(await earningsOn());
   const now = new Date();
@@ -730,6 +722,7 @@ export async function getEarnings(viewer: IUser, before?: string): Promise<GiftE
 
 /** Gifts you sent (anonymous ones still show who to, and that they were anonymous). */
 export async function giftsSent(viewer: IUser, before?: string): Promise<{ items: GiftSentDTO[]; hasMore: boolean }> {
+  assertGiftsOn();
   const q: Record<string, unknown> = { fromId: viewer._id, status: "sent" };
   if (before) q.createdAt = { $lt: new Date(before) };
   const rows = await GiftSend.find(q).sort({ createdAt: -1 }).limit(PAGE + 1).lean<IGiftSend[]>();
@@ -741,6 +734,7 @@ export async function giftsSent(viewer: IUser, before?: string): Promise<{ items
  * of the next month. One request at a time; the account name comes from the bank when Paystack is set up.
  */
 export async function requestGiftPayout(viewer: IUser, input: z.infer<typeof payoutRequestSchema>): Promise<GiftEarningsDTO> {
+  assertEarningsOn();
   rateLimit(`gift-payout:${sid(viewer._id)}`, 5, DAY_MS);
   if (!(await earningsOn())) throw forbidden("Payouts from awards are paused for now. What you've earned is kept.");
   if (await Payout.exists({ kind: "gifts", requestedById: viewer._id, status: "requested" })) throw conflict("There's already a payout waiting. You can ask again once it's paid.");

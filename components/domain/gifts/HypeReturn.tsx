@@ -5,7 +5,7 @@ import { errorMessage } from "@/app/ApiCore";
 import { GiftService } from "@/app/services/GiftService";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import type { GiftTargetType } from "@/lib/gifts";
+import { GIFTS_ANY_ENABLED, type GiftTargetType } from "@/lib/gifts";
 
 /** "Get Hype and send this award", from the award tray: what to send once the top-up comes back paid */
 export type AwardAfter = { reference: string; giftId: string; giftName: string; target: { type: GiftTargetType; id: string }; anonymous: boolean; clientKey: string };
@@ -38,8 +38,9 @@ export function HypeReturn() {
     void (async () => {
       try {
         const r = await GiftService.verify(ref);
-        if (!r.data.paid) return toast("Your payment hasn't come through yet. The Hype shows in Settings once it does.");
-        if (!after || after.reference !== ref) return toast(`${r.data.hype.toLocaleString("en-NG")} Hype added`, "success");
+        if (!r.data.paid) return toast("Your payment hasn't come through yet. The Hype is added once it does.");
+        // with awards off (lib/gifts) a top-up only adds Hype
+        if (!GIFTS_ANY_ENABLED || !after || after.reference !== ref) return toast(`${r.data.hype.toLocaleString("en-NG")} Hype added`, "success");
         try {
           sessionStorage.removeItem(KEY);
         } catch {}

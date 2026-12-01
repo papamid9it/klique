@@ -7,7 +7,7 @@ import { SwitchButton } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
-import { NOTIFY_CATEGORIES, type NotifyCategory, type NotifyPrefs } from "@/lib/notifications";
+import { SHOWN_NOTIFY_CATEGORIES as NOTIFY_CATEGORIES, type NotifyCategory, type NotifyPrefs } from "@/lib/notifications";
 
 /**
  * Settings → Notifications: one row per kind of notification, each with "In app" (the bell) and "Push" (phone and

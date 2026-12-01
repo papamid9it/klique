@@ -306,7 +306,8 @@ export const feedPostSchema = z
     // short text from an older app (one line): it becomes the title, so it isn't shown twice
     return { ...v, title, caption: v.caption.trim() === title ? "" : v.caption };
   })
-  .refine((v) => v.title.trim().length > 0, { path: ["title"], message: "Add a title." })
+  // a photo or video post needs no title (the phone app's photo-and-video posts, Nov 2026); words only still need one
+  .refine((v) => v.title.trim().length > 0 || v.media.length > 0, { path: ["title"], message: "Add a title." })
   .refine((v) => v.media.length > 0 || v.caption.length <= TEXT_CARD_MAX || v.title.length > 0, { path: ["title"], message: "Add a title for a longer post." });
 /** edit a post: its caption (its author), or whether it's explicit (its author, or the community's owner and admins) */
 export const feedCaptionSchema = z.object({ caption: text(LIMITS.feedCaption).optional(), explicit: z.boolean().optional(), spoiler: z.boolean().optional(), mediaFit: z.enum(MEDIA_FIT_IDS).optional(), /** change the post's tag (null: none) */ tagId: objectId.nullable().optional() }).refine((v) => v.caption !== undefined || v.explicit !== undefined || v.spoiler !== undefined || v.mediaFit !== undefined || v.tagId !== undefined, "Nothing to change.");

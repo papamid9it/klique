@@ -307,14 +307,14 @@ async function tellMembers(s: ILiveStream, community: ICommunity, host: Pick<IUs
   const event = s.eventId ? await Event.findById(s.eventId).select("title").lean<{ _id: Types.ObjectId; title: string }>() : null;
   const going = event ? (await Rsvp.find({ eventId: event._id, status: "going", userId: { $ne: host._id } }).select("userId").limit(20_000).lean<{ userId: Types.ObjectId }[]>()).map((r) => r.userId) : [];
   if (event && going.length) {
-    notify(going, { title: `${host.displayName} is live: ${event.title}`, body: `In ${community.name}. Come and watch.`, data: { href: `/events/${sid(event._id)}?live=1` } }, { actorId: host._id, category: "events", groupKey: `live:${sid(community._id)}`, ref: `live:${sid(s._id)}` });
+    notify(going, { title: `${host.displayName} is live: ${event.title}`, body: `In ${community.name}. Come and watch.`, data: { href: `/events/${sid(event._id)}?live=1` } }, { actorId: host._id, category: "events", groupKey: `live:${sid(community._id)}`, ref: `live:${sid(s._id)}`, noInbox: true });
   }
   const told = new Set(going.map(sid));
   const members = (await Membership.find({ communityId: community._id, subcommunityId: null, status: "active", userId: { $ne: host._id }, muted: { $ne: true }, liveMuted: { $ne: true } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).filter((m) => !told.has(sid(m.userId)));
   notify(
     members.map((m) => m.userId),
     { title: `${host.displayName} is live in ${community.name}`, body: s.title || "Come and watch.", data: { href: `/communities/${community.slug}?live=1` } },
-    { actorId: host._id, category: "community", groupKey: `live:${sid(community._id)}`, ref: `live:${sid(s._id)}` },
+    { actorId: host._id, category: "community", groupKey: `live:${sid(community._id)}`, ref: `live:${sid(s._id)}`, noInbox: true },
   );
 }
 

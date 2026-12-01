@@ -9,6 +9,29 @@
  * days" migration (server/migrations/hype.ts) can never touch it.
  */
 
+/*
+ * Gifting (Awards) is switched off for now (30 Nov 2026: too early for a new app). One switch per place, shared by the
+ * site, the server and the apps; the server enforces each one. Nothing is deleted: set one back to true to bring that
+ * part back. (Awards inside communities, on chat messages, threads and board posts, were removed for good: no switch.)
+ */
+/** awards on posts */
+export const GIFTS_POSTS_ENABLED = false;
+/** awards on comments */
+export const GIFTS_COMMENTS_ENABLED = false;
+/** awards on a live stream (the streaming page) */
+export const GIFTS_STREAM_ENABLED = false;
+/** buying Hype (top-ups) and the Hype balance screens */
+export const HYPE_ENABLED = true;
+/** earning from awards you get, and asking for those earnings to be paid out */
+export const GIFT_EARNINGS_ENABLED = false;
+
+/** whether awards can go on this kind of thing (community chat messages and board posts never can: removed for good) */
+export function giftsOnFor(type: string): boolean {
+  return type === "post" ? GIFTS_POSTS_ENABLED : type === "comment" ? GIFTS_COMMENTS_ENABLED : type === "live" ? GIFTS_STREAM_ENABLED : false;
+}
+/** awards can be sent somewhere */
+export const GIFTS_ANY_ENABLED = GIFTS_POSTS_ENABLED || GIFTS_COMMENTS_ENABLED || GIFTS_STREAM_ENABLED;
+
 /** naira per Hype */
 export const HYPE_NAIRA = 10;
 /** the cheapest and dearest gift, naira */
