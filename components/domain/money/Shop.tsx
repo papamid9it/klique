@@ -127,7 +127,8 @@ type DashTab = "overview" | "products" | "reports" | "settings";
 export function ShopSettings({ c }: { c: CommunityDTO }) {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => CommunityService.shop(c.slug), [c.slug], { key: `shop:${c.slug}` });
-  const [tab, setTab] = useState<DashTab>("overview");
+  const [tab, setTab] = useState<DashTab>("products");
+  const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [decorating, setDecorating] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
@@ -149,28 +150,60 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop comes with Pro." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
   return (
     <div className="space-y-5">
+      {/* the part showing, and a round ⋯ at the right with the menu: Overview, Products, Reports, Shop settings */}
+      {(() => {
+        const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
+        const entries: { id: DashTab; label: string; icon: "eye" | "bag" | "flag" | "sliders"; count?: number }[] = [
+          { id: "overview", label: "Overview", icon: "eye" },
+          { id: "products", label: "Products", icon: "bag", count: data.items.length },
+          { id: "reports", label: "Reports", icon: "flag", count: reports },
+          { id: "settings", label: "Shop settings", icon: "sliders" },
+        ];
+        return (
+          <div className="relative flex items-center gap-2">
+            <h3 className="flex-1 text-[20px] font-extrabold">{entries.find((e) => e.id === tab)?.label}</h3>
+            {reports && tab !== "reports" ? <button type="button" onClick={() => setTab("reports")} className="h-8 rounded-full bg-danger/10 px-3 text-[12px] font-extrabold text-danger">{reports} {reports === 1 ? "report" : "reports"}</button> : null}
+            <button type="button" aria-label="Shop menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="more" size={18} /></button>
+            {menuOpen ? (
+              <>
+                <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenuOpen(false)} />
+                <ul className="absolute right-0 top-12 z-40 w-60 overflow-hidden rounded-[20px] bg-surface p-1.5 shadow-lg ring-1 ring-line">
+                  {entries.map((e) => (
+                    <li key={e.id}>
+                      <button type="button" onClick={() => (setTab(e.id), setMenuOpen(false))} className={cx("flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-raised", tab === e.id && "bg-raised")}>
+                        <span className={cx("grid size-8 place-items-center rounded-full", e.id === "reports" && e.count ? "bg-danger/10 text-danger" : "bg-raised")}><Icon name={e.icon} size={15} /></span>
+                        <span className="flex-1">{e.label}</span>
+                        {e.count ? <span className={cx("text-[12px]", e.id === "reports" ? "font-extrabold text-danger" : "text-ink-muted")}>{e.count}</span> : null}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        );
+      })()}
+      {/* the shop card (open or closed, decorate) only on Overview and Shop settings; Products and Reports fill the page */}
+      {tab === "overview" || tab === "settings" ? (
+        <>
       {/* the shop at a glance: its button as members see it, open or closed, decorate */}
-      <div className="flex flex-wrap items-center gap-4 rounded-[24px] bg-surface p-5">
-        <div className="pt-3">
-          <span className="relative inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black">
-            <DecorArt decor={data.decor?.key} />
-            <Icon name="bag" size={16} /> {data.name}
-          </span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <Switch checked={data.on} disabled={!data.canToggle || busy} onChange={(v) => (v && !data.allowed ? setUpgrade(true) : void save({ on: v }))} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {data.canToggle ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
-          {data.on ? <Link href={`/communities/${c.slug}/shop`} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
-        </div>
-      </div>
-      <div className="flex gap-2 overflow-x-auto">
-        {(["overview", "products", "reports", "settings"] as const).map((t) => {
-          const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
-          return <Chip key={t} on={tab === t} onClick={() => setTab(t)}>{t === "overview" ? "Overview" : t === "products" ? `Products (${data.items.length})` : t === "reports" ? `Reports${reports ? ` (${reports})` : ""}` : "Shop settings"}</Chip>;
-        })}
-      </div>
+          <div className="flex flex-wrap items-center gap-4 rounded-[24px] bg-surface p-5">
+            <div className="pt-3">
+              <span className="relative inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black">
+                <DecorArt decor={data.decor?.key} />
+                <Icon name="bag" size={16} /> {data.name}
+              </span>
+            </div>
+            <div className="min-w-0 flex-1">
+              <Switch checked={data.on} disabled={!data.canToggle || busy} onChange={(v) => (v && !data.allowed ? setUpgrade(true) : void save({ on: v }))} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {data.canToggle ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
+              {data.on ? <Link href={`/communities/${c.slug}/shop`} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
+            </div>
+          </div>
+        </>
+      ) : null}
       {tab === "overview" ? <Overview slug={c.slug} shop={data} onProducts={() => setTab("products")} /> : null}
       {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} /> : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}

@@ -149,7 +149,9 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
         privacy: c.privacy,
         verified: !!c.verified || !!c.official,
         role: parentRole.get(sid(c._id))!,
-        unread: !mutedCommunities.has(sid(c._id)) && (slot.unread.some((ch) => !mutedChannels.has(sid(ch._id))) || !!slot.crewUnread),
+        // new for you only when someone else wrote something you haven't seen (Dec 2026): your own last message, or a room
+        // you've never opened that has nothing new from others, no longer makes it look unread with no count
+        unread: !mutedCommunities.has(sid(c._id)) && ((unreadTotals.get(sid(c._id)) ?? 0) > 0 || (mentionTotals.get(sid(c._id)) ?? 0) > 0),
         unreadCount: mutedCommunities.has(sid(c._id)) ? 0 : Math.min(99, unreadTotals.get(sid(c._id)) ?? 0),
         ...(mutedCommunities.has(sid(c._id)) ? { muted: true } : {}),
         ...(pinned.has(sid(c._id)) ? { pinned: true } : {}),
