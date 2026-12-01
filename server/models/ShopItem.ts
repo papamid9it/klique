@@ -24,6 +24,11 @@ export interface IShopItem {
   images: string[];
   category: string;
   soldOut: boolean;
+  /** digital: its files, kept private (lib/shop: up to 5, 500 MB each, 2 GB a shop); bought ones download on signed links */
+  files: { key: string; name: string; size: number; type: string }[];
+  /** digital sales, and the Hype paid for them */
+  sales: number;
+  hypeEarned: number;
   /** hidden from buyers (the seller still sees it) */
   hidden: boolean;
   position: number;
@@ -47,6 +52,9 @@ const ShopItemSchema = new Schema<IShopItem>(
     images: { type: [String], default: [] },
     category: { type: String, default: "", maxlength: 24 },
     soldOut: { type: Boolean, default: false },
+    files: { type: [{ key: String, name: String, size: Number, type: { type: String }, _id: false }], default: [] },
+    sales: { type: Number, default: 0 },
+    hypeEarned: { type: Number, default: 0 },
     hidden: { type: Boolean, default: false },
     position: { type: Number, default: 0 },
     views: { type: Number, default: 0 },
@@ -84,5 +92,63 @@ ShopStatSchema.index({ communityId: 1, day: 1 });
 ShopStatSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const ShopStat = defineModel<IShopStat>("ShopStat", ShopStatSchema);
+
+/**
+ * A digital item someone unlocked (with Hype, or free): one per person per item. Their key to its files, for good
+ * (no refunds, like causes). `paymentId`: the community's share, in the Payments that Payouts pays out.
+ */
+export interface IShopPurchase {
+  _id: Types.ObjectId;
+  communityId: Types.ObjectId;
+  itemId: Types.ObjectId;
+  userId: Types.ObjectId;
+  hype: number;
+  paymentId: Types.ObjectId | null;
+  createdAt: Date;
+}
+
+const ShopPurchaseSchema = new Schema<IShopPurchase>(
+  {
+    communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
+    itemId: { type: Schema.Types.ObjectId, ref: "ShopItem", required: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    hype: { type: Number, default: 0 },
+    paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+ShopPurchaseSchema.index({ itemId: 1, userId: 1 }, { unique: true });
+ShopPurchaseSchema.index({ userId: 1, createdAt: -1 });
+
+export const ShopPurchase = defineModel<IShopPurchase>("ShopPurchase", ShopPurchaseSchema);
+
+/**
+ * A buyer reporting a shop item to the community's owner and admins (not to Klique): one per person per item. The
+ * seller's dashboard lists them (Reports) until they're dismissed.
+ */
+export interface IShopReport {
+  _id: Types.ObjectId;
+  communityId: Types.ObjectId;
+  itemId: Types.ObjectId;
+  userId: Types.ObjectId;
+  reason: string;
+  details: string;
+  createdAt: Date;
+}
+
+const ShopReportSchema = new Schema<IShopReport>(
+  {
+    communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
+    itemId: { type: Schema.Types.ObjectId, ref: "ShopItem", required: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    reason: { type: String, required: true, maxlength: 40 },
+    details: { type: String, default: "", maxlength: 500 },
+  },
+  { timestamps: { createdAt: true, updatedAt: false } },
+);
+ShopReportSchema.index({ itemId: 1, userId: 1 }, { unique: true });
+ShopReportSchema.index({ communityId: 1, createdAt: -1 });
+
+export const ShopReport = defineModel<IShopReport>("ShopReport", ShopReportSchema);
 
 export const ShopItem = defineModel<IShopItem>("ShopItem", ShopItemSchema);

@@ -1454,7 +1454,7 @@ export interface DonationButtonDTO {
 
 export interface PaymentDTO {
   id: Id;
-  kind: "donation" | "contribution";
+  kind: "donation" | "contribution" | "shop";
   user: UserBrief;
   amount: number;
   fee: number;
@@ -2523,6 +2523,47 @@ export interface ShopItemDTO {
   views: number | null;
   /** leads: Message / WhatsApp / Call tapped */
   taps: number | null;
+  /** buyers' reports waiting (seller's dashboard only; null for buyers) */
+  reports: number | null;
+  /** digital: how many files it has (everyone), and the files themselves (the seller, and buyers who unlocked it) */
+  fileCount: number;
+  files: ShopFileDTO[] | null;
+  /** digital, with files: what unlocking it costs in Hype now (lib/shop hypeFor), else null */
+  hype: number | null;
+  /** the viewer has unlocked it */
+  bought: boolean;
+  /** digital sales (seller's dashboard only; null for buyers) */
+  sales: number | null;
+  /** Hype paid for it in all (seller's dashboard only) */
+  hypeEarned: number | null;
+}
+
+export interface ShopFileDTO {
+  key: string;
+  name: string;
+  size: number;
+  type: string;
+}
+
+/** Something you unlocked in a shop, for My purchases. */
+export interface ShopPurchaseDTO {
+  id: Id;
+  item: { id: Id; name: string; imageUrl: string | null; kind: "physical" | "digital" };
+  community: { slug: string; name: string };
+  shopName: string;
+  files: ShopFileDTO[];
+  hype: number;
+  createdAt: ISODate;
+}
+
+/** A buyer's report on a shop item, for its owner and admins (lib/shop SHOP_REPORT_REASONS). */
+export interface ShopReportDTO {
+  id: Id;
+  item: { id: Id; name: string; imageUrl: string | null };
+  reason: string;
+  details: string;
+  by: UserBrief | null;
+  createdAt: ISODate;
 }
 
 /** A community's Shop: what buyers see, plus what the owner and admins may do with it. */
@@ -2550,6 +2591,14 @@ export interface ShopDTO {
   trialEndsAt: ISODate | null;
   /** Admin → Plans: "Shop needs Pro" */
   needsPro: boolean;
+  /** each community's free days before the Shop needs Pro (Admin → Plans → Shop) */
+  trialDays: number;
+  /** Pro's monthly price in naira, for the upgrade sheet */
+  proPrice: number;
+  /** digital files: how much of the shop's room is used (owner and admins only; null for buyers) */
+  storage: { used: number; cap: number } | null;
+  /** Hype is on (lib/gifts HYPE_ENABLED): digital items can be unlocked */
+  hypeOn: boolean;
 }
 
 export interface ShopDecorDTO {
@@ -2589,6 +2638,7 @@ export interface ShopStatsDTO {
 /** Admin → Plans → Shop */
 export interface AdminShopDTO {
   needsPro: boolean;
+  trialDays: number;
   decor: ShopDecorOfferDTO[];
 }
 

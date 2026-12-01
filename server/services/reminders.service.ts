@@ -7,7 +7,7 @@ import { notifyNow } from "./push.service";
 import { runCrewReminders } from "./crews.service";
 import { runAdLifecycle } from "./ad-campaigns.service";
 import { runStyleLifecycle } from "./wallet.service";
-import { runPlanLifecycle } from "./subscriptions.service";
+import { runPlanLifecycle, runPlanReminders } from "./subscriptions.service";
 
 /**
  * "Starting soon" reminders to everyone going, on their phones (mobile app) and browsers (desktop and web app).
@@ -44,6 +44,8 @@ export async function runReminders(): Promise<{ events: number; notified: number
   notified += await runStyleLifecycle(now);
   // Lite/Pro: plans that ran out go back to Free
   notified += await runPlanLifecycle(now);
+  // and "ends in 3 days" / "ends tomorrow" for plans that don't renew by themselves
+  notified += await runPlanReminders(now);
   // threads nobody replied to (older than 10 minutes) go
   await (await import("./channels.service")).sweepEmptyThreads().catch((e) => console.warn("[threads] sweep:", (e as Error).message));
   await (await import("./channels.service")).sweepLiveChats().catch((e) => console.warn("[live] chat sweep:", (e as Error).message));

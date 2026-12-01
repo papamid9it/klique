@@ -21,9 +21,9 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useApi } from "@/lib/hooks/useApi";
-import { SHOP_MAX_PHOTOS, SHOP_SORTS, SHOP_STATUSES, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus } from "@/lib/shop";
+import { SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
-import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
+import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
@@ -34,6 +34,29 @@ import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopItemDTO, ShopItemInp
 
 const waLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(text)}`;
 const img = (u: string | null | undefined, w = 400) => (u ? cdn(u.split("#")[0], { w }) : "");
+/** Put one file on a signed link, with progress (0 → 1). */
+function putFile(url: string, headers: Record<string, string>, file: File, onProgress: (f: number) => void) {
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", url);
+    for (const [k, v] of Object.entries(headers)) xhr.setRequestHeader(k, v);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => reject(new Error("Couldn't reach the upload service. Check your connection."));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("The upload failed. Please try again.")));
+    xhr.send(file);
+  });
+}
+
+/** Download a digital item's file: a 5-minute link from the server, opened at once. */
+async function downloadFile(slug: string, itemId: string, key: string, toast: (m: string, t?: "success" | "error") => void) {
+  try {
+    const res = await CommunityService.downloadShopFile(slug, itemId, key);
+    window.location.assign(res.data.url);
+  } catch (e) {
+    toast(errorMessage(e), "error");
+  }
+}
+
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /* ------------------------------ shared bits ------------------------------ */
@@ -98,7 +121,7 @@ function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleE
 
 /* --------------------------- the seller's side --------------------------- */
 
-type DashTab = "overview" | "products" | "settings";
+type DashTab = "overview" | "products" | "reports" | "settings";
 
 /** Community settings → Shop: the seller's dashboard (owner and admins; only the owner opens, closes or decorates it). */
 export function ShopSettings({ c }: { c: CommunityDTO }) {
@@ -107,6 +130,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const [tab, setTab] = useState<DashTab>("overview");
   const [busy, setBusy] = useState(false);
   const [decorating, setDecorating] = useState(false);
+  const [upgrade, setUpgrade] = useState(false);
   if (loading && !data) return <RowSkeleton rows={3} />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   const save = async (patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null }) => {
@@ -116,11 +140,13 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       setData(res.data);
       toast("Saved", "success");
     } catch (e) {
-      toast(errorMessage(e), "error");
+      // the trial ran out in the meantime: the upgrade sheet instead of an error
+      if ((e as { code?: string })?.code === "needs_pro") setUpgrade(true);
+      else toast(errorMessage(e), "error");
     }
     setBusy(false);
   };
-  const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop needs Pro after its free month." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
+  const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop comes with Pro." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
   return (
     <div className="space-y-5">
       {/* the shop at a glance: its button as members see it, open or closed, decorate */}
@@ -132,7 +158,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           </span>
         </div>
         <div className="min-w-0 flex-1">
-          <Switch checked={data.on} disabled={!data.canToggle || busy || (!data.allowed && !data.on)} onChange={(v) => void save({ on: v })} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
+          <Switch checked={data.on} disabled={!data.canToggle || busy} onChange={(v) => (v && !data.allowed ? setUpgrade(true) : void save({ on: v }))} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
         </div>
         <div className="flex flex-wrap gap-2">
           {data.canToggle ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
@@ -140,13 +166,26 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         </div>
       </div>
       <div className="flex gap-2 overflow-x-auto">
-        {(["overview", "products", "settings"] as const).map((t) => (
-          <Chip key={t} on={tab === t} onClick={() => setTab(t)}>{t === "overview" ? "Overview" : t === "products" ? `Products (${data.items.length})` : "Shop settings"}</Chip>
-        ))}
+        {(["overview", "products", "reports", "settings"] as const).map((t) => {
+          const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
+          return <Chip key={t} on={tab === t} onClick={() => setTab(t)}>{t === "overview" ? "Overview" : t === "products" ? `Products (${data.items.length})` : t === "reports" ? `Reports${reports ? ` (${reports})` : ""}` : "Shop settings"}</Chip>;
+        })}
       </div>
       {tab === "overview" ? <Overview slug={c.slug} shop={data} onProducts={() => setTab("products")} /> : null}
       {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} /> : null}
+      {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
+      {upgrade ? (
+        <Modal open onClose={() => setUpgrade(false)} title="The Shop comes with Pro" size="sm">
+          <div className="space-y-4 text-center">
+            <span className="relative mx-auto mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black"><Icon name="bag" size={16} /> {data.name}</span>
+            <p className="text-[14px] text-ink-muted">{data.trialEndsAt ? "Your free trial has ended. " : ""}Sell to your members with a shop on Pro: products with photos and discounts, digital downloads, decorations and your shop&apos;s numbers.</p>
+            <p className="text-[22px] font-extrabold">₦{data.proPrice.toLocaleString("en-NG")}<span className="text-[14px] font-semibold text-ink-muted"> / month</span></p>
+            <Link href="/settings?tab=plan" className="flex h-12 items-center justify-center rounded-full bg-accent text-[15px] font-extrabold text-black">Upgrade to Pro</Link>
+            <button type="button" onClick={() => setUpgrade(false)} className="text-[13px] font-bold text-ink-muted">Not now</button>
+          </div>
+        </Modal>
+      ) : null}
       {decorating ? <DecorPicker slug={c.slug} onClose={() => setDecorating(false)} onChanged={() => void reload()} /> : null}
     </div>
   );
@@ -173,7 +212,8 @@ function Overview({ slug, shop, onProducts }: { slug: string; shop: ShopDTO; onP
           { n: totals?.leads ?? 0, l: "Leads" },
           { n: totals && totals.views ? Math.round((totals.leads / totals.views) * 100) : 0, l: "Lead rate", pct: true },
           { n: live, l: "Live items" },
-        ].map((x) => (
+          ...(shop.items.some((x) => x.kind === "digital") ? [{ n: shop.items.reduce((a, x) => a + (x.sales ?? 0), 0), l: "Digital sales" }, { n: shop.items.reduce((a, x) => a + (x.hypeEarned ?? 0), 0), l: "Hype earned" }] : []),
+        ].map((x: { n: number; l: string; pct?: boolean }) => (
           <div key={x.l} className="rounded-[20px] bg-surface p-4">
             <p className="text-[24px] font-extrabold">{x.n.toLocaleString("en-NG")}{x.pct ? "%" : ""}</p>
             <p className="text-[13px] text-ink-muted">{x.l}</p>
@@ -268,6 +308,12 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
         </div>
         <Button variant="primary" onClick={() => setEditing("new")}><Icon name="plus" size={15} /> Add product</Button>
       </div>
+      {shop.storage && shop.items.some((x) => x.kind === "digital") ? (
+        <div className="rounded-[16px] bg-surface p-3">
+          <div className="mb-1.5 flex justify-between text-[12px]"><span className="font-bold">Files for digital items</span><span className="text-ink-muted">{fileSize(shop.storage.used)} of {fileSize(shop.storage.cap)}</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (shop.storage.used / shop.storage.cap) * 100)}%` }} /></div>
+        </div>
+      ) : null}
       <div className="flex gap-2 overflow-x-auto">
         {SHOP_STATUSES.map((s) => (
           <Chip key={s.id} on={status === s.id} onClick={() => setStatus(s.id)}>{s.label}</Chip>
@@ -292,7 +338,7 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
                     {x.soldOut ? <span className="rounded-full bg-raised px-2 text-[11px] font-bold text-ink-muted">Sold out</span> : null}
                   </p>
                   <Price x={x} />
-                  <p className="truncate text-[12px] text-ink-muted">{x.category ? `${x.category} · ` : ""}{x.views ?? 0} views · {x.taps ?? 0} {x.taps === 1 ? "lead" : "leads"}</p>
+                  <p className="truncate text-[12px] text-ink-muted">{x.category ? `${x.category} · ` : ""}{x.views ?? 0} views · {x.taps ?? 0} {x.taps === 1 ? "lead" : "leads"}{x.kind === "digital" ? ` · ${x.sales ?? 0} sold · ${x.fileCount} ${x.fileCount === 1 ? "file" : "files"}` : ""}{x.reports ? <b className="text-danger"> · {x.reports} {x.reports === 1 ? "report" : "reports"}</b> : null}</p>
                 </div>
               </button>
               <div className="flex gap-1.5">
@@ -306,6 +352,40 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
       )}
       {editing ? <ProductForm slug={slug} item={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), void reload())} /> : null}
     </div>
+  );
+}
+
+/** Buyers' reports on items (to the owner and admins, not Klique): what, why, who; open the item or dismiss. */
+function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
+  const toast = useToast();
+  const { data, loading, error, reload } = useApi(() => CommunityService.shopReports(slug), [slug], { key: `shop-reports:${slug}` });
+  const dismiss = async (id: string) => {
+    try {
+      await CommunityService.dismissShopReport(slug, id);
+      void reload();
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  if (loading && !data) return <RowSkeleton rows={3} />;
+  if (error || !data) return <ErrorState message={error} onRetry={reload} />;
+  if (!data.length) return <EmptyState icon="shield" title="No reports">When a buyer reports an item, it shows here for you and your admins.</EmptyState>;
+  return (
+    <ul className="divide-y divide-line overflow-hidden rounded-[20px] bg-surface">
+      {data.map((r) => (
+        <li key={r.id} className="flex items-center gap-3 px-4 py-3">
+          <div className="size-12 shrink-0 overflow-hidden rounded-[14px] bg-raised">{r.item.imageUrl ? <img src={img(r.item.imageUrl, 100)} alt="" className="size-full object-cover" /> : null}</div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[15px] font-semibold">{r.item.name}</p>
+            <p className="text-[13px] font-bold text-danger">{shopReportLabel(r.reason)}</p>
+            {r.details ? <p className="text-[13px] text-ink-muted">“{r.details}”</p> : null}
+            <p className="text-[12px] text-ink-muted">{r.by ? `${r.by.displayName} · ` : ""}{shortDate(r.createdAt)}</p>
+          </div>
+          <Button size="sm" variant="ghost" onClick={() => void dismiss(r.id)}>Dismiss</Button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -387,10 +467,59 @@ function PhotosField({ value, onChange }: { value: string[]; onChange: (v: strin
   );
 }
 
+/**
+ * A digital item's files: what buyers download once they unlock it with Hype (kept private). Up to 5 files of 500 MB,
+ * 2 GB for the whole shop. New ones upload when the item is saved; removing one deletes it at once.
+ */
+function DigitalFiles({ slug, itemId, files, setFiles, pending, setPending }: { slug: string; itemId: string | null; files: ShopFileDTO[]; setFiles: (f: ShopFileDTO[]) => void; pending: File[]; setPending: (f: File[]) => void }) {
+  const toast = useToast();
+  const input = useRef<HTMLInputElement>(null);
+  const room = SHOP_FILES_PER_ITEM - files.length - pending.length;
+  const pick = (list: FileList | null) => {
+    const picked = Array.from(list ?? []);
+    const big = picked.find((f) => f.size > SHOP_FILE_BYTES);
+    if (big) toast(`${big.name} is over 500 MB.`, "error");
+    setPending([...pending, ...picked.filter((f) => f.size <= SHOP_FILE_BYTES && f.size > 0)].slice(0, SHOP_FILES_PER_ITEM - files.length));
+    if (input.current) input.current.value = "";
+  };
+  const remove = async (f: ShopFileDTO) => {
+    if (!itemId || !window.confirm(`Delete ${f.name}? People who unlocked the item can't download it any more.`)) return;
+    try {
+      const res = await CommunityService.removeShopFile(slug, itemId, f.key);
+      setFiles(res.data.files ?? []);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  return (
+    <div className="space-y-2 rounded-[16px] bg-raised p-4">
+      <p className="text-[14px] font-bold">Files buyers get</p>
+      <p className="text-[12px] text-ink-muted">Buyers unlock this item with Hype ({files.length + pending.length}/{SHOP_FILES_PER_ITEM} files, up to 500 MB each). Your community gets 90%, paid out through Payouts.</p>
+      <ul className="space-y-1.5">
+        {files.map((f) => (
+          <li key={f.key} className="flex items-center gap-2 rounded-full bg-surface px-3 py-2 text-[13px]">
+            <Icon name="download" size={14} /> <span className="min-w-0 flex-1 truncate">{f.name}</span> <span className="text-ink-muted">{fileSize(f.size)}</span>
+            {itemId ? <button type="button" onClick={() => void downloadFile(slug, itemId, f.key, toast)} className="font-bold underline">Get</button> : null}
+            <button type="button" aria-label={`Delete ${f.name}`} onClick={() => void remove(f)} className="grid size-6 place-items-center rounded-full bg-raised"><Icon name="x" size={12} /></button>
+          </li>
+        ))}
+        {pending.map((f, i) => (
+          <li key={`${f.name}${i}`} className="flex items-center gap-2 rounded-full bg-surface px-3 py-2 text-[13px]">
+            <Icon name="plus" size={14} /> <span className="min-w-0 flex-1 truncate">{f.name}</span> <span className="text-ink-muted">{fileSize(f.size)} · uploads on save</span>
+            <button type="button" aria-label={`Don't add ${f.name}`} onClick={() => setPending(pending.filter((_, n) => n !== i))} className="grid size-6 place-items-center rounded-full bg-raised"><Icon name="x" size={12} /></button>
+          </li>
+        ))}
+      </ul>
+      {room > 0 ? <Button size="sm" onClick={() => input.current?.click()}><Icon name="plus" size={14} /> Add files</Button> : null}
+      <input ref={input} type="file" multiple hidden onChange={(e) => pick(e.target.files)} />
+    </div>
+  );
+}
+
 const STEPS = ["Photos", "Details", "Price", "Publish"] as const;
 
 /** Add or edit a product, a step at a time: photos → details → price and discount → publish. */
-function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: ShopItemDTO | null; onClose: () => void; onSaved: () => void }) {
+export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: ShopItemDTO | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [step, setStep] = useState(0);
   const [images, setImages] = useState<string[]>(item?.images ?? []);
@@ -407,6 +536,10 @@ function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: Sho
   const [hidden, setHidden] = useState(item?.hidden ?? false);
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   const [busy, setBusy] = useState(false);
+  // digital: files already on it, and new ones picked (uploaded after the item is saved)
+  const [files, setFiles] = useState<ShopFileDTO[]>(item?.files ?? []);
+  const [pending, setPending] = useState<File[]>([]);
+  const [progress, setProgress] = useState<string | null>(null);
   const p = Math.floor(Number(price) || 0);
   const salePrice = !discount ? null : mode === "price" ? Math.floor(Number(sale) || 0) : Math.round(p * (1 - Math.min(99, Math.max(1, Number(pct) || 0)) / 100));
   const problem = step === 1 && name.trim().length < 2 ? "Give it a name." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
@@ -425,8 +558,16 @@ function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: Sho
     };
     setBusy(true);
     try {
-      if (item) await CommunityService.updateShopItem(slug, item.id, input);
-      else await CommunityService.addShopItem(slug, input);
+      const saved = (item ? await CommunityService.updateShopItem(slug, item.id, input) : await CommunityService.addShopItem(slug, input)).data;
+      // then its new files, one by one, straight to the private store
+      if (kind === "digital") {
+        for (const [n, f] of pending.entries()) {
+          const sign = (await CommunityService.signShopFile(slug, saved.id, { name: f.name, type: f.type || "application/octet-stream", size: f.size })).data;
+          await putFile(sign.uploadUrl, sign.headers, f, (x) => setProgress(`Uploading ${f.name} (${n + 1} of ${pending.length}) · ${Math.round(x * 100)}%`));
+          await CommunityService.addShopFile(slug, saved.id, { key: sign.key, name: f.name, type: f.type || "application/octet-stream", size: f.size });
+        }
+        setProgress(null);
+      }
       toast(item ? "Product saved" : hidden ? "Product saved (hidden)" : "Product published", "success");
       onSaved();
     } catch (err) {
@@ -492,6 +633,10 @@ function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: Sho
                 <p className="text-[12px] text-ink-muted">{kind === "digital" ? "Digital" : "Physical"}{category ? ` · ${category}` : ""} · {images.length} {images.length === 1 ? "photo" : "photos"}</p>
               </div>
             </div>
+            {kind === "digital" ? (
+              <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} />
+            ) : null}
+            {progress ? <p className="text-[13px] text-ink-muted">{progress}</p> : null}
             <Switch checked={!hidden} onChange={(v) => setHidden(!v)} label="Show in the shop" hint={item ? "Off hides it from buyers." : "Members hear about new products (at most once a day)."} />
             <Switch checked={soldOut} onChange={setSoldOut} label="Sold out" hint="Buyers still see it, marked Sold out." />
           </div>
@@ -574,6 +719,7 @@ export function ShopPage({ slug }: { slug: string }) {
   const router = useRouter();
   const sp = useSearchParams();
   const { data, loading, error, reload } = useApi(() => CommunityService.shop(slug), [slug], { key: `shop:${slug}` });
+  const [adding, setAdding] = useState(false);
   const [openId, setOpenId] = useState<string | null>(sp.get("item"));
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<ShopSort>("new");
@@ -667,18 +813,92 @@ export function ShopPage({ slug }: { slug: string }) {
       )}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="md">
-          <ItemView shop={shop} x={open} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(shop.seller!.handle, `Hi, I'm interested in “${open.name}” from ${shop.name}.`, open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+          <ItemView shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(shop.seller!.handle, `Hi, I'm interested in “${open.name}” from ${shop.name}.`, open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
+      {/* owner and admins: a round lime + to add a product, right here */}
+      {shop.canManage ? (
+        <button type="button" aria-label="Add product" onClick={() => setAdding(true)} className="fixed bottom-6 right-6 z-30 grid size-14 place-items-center rounded-full bg-accent text-black shadow-lg">
+          <Icon name="plus" size={24} />
+        </button>
+      ) : null}
+      {adding ? <ProductForm slug={slug} item={null} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), void reload())} /> : null}
       {/* always at the very bottom of the page */}
       <p className="mt-auto pt-4 text-center text-[12px] text-ink-muted">Physical items are sold directly by the seller. Klique doesn&apos;t handle these payments or deliveries.</p>
     </div>
   );
 }
 
+/**
+ * A digital item in Klique: "Unlock for N Hype" (or free), then its files to download. Bought once, yours for good, no
+ * refunds. The seller and admins download theirs from here too.
+ */
+function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string }) {
+  const toast = useToast();
+  const { user, requireAuth } = useAuth();
+  const [item, setItem] = useState(x);
+  const [busy, setBusy] = useState(false);
+  const files = item.files ?? [];
+  const unlock = async () => {
+    if (!requireAuth()) return;
+    if (item.hype && !window.confirm(`Unlock ${item.name} for ${item.hype.toLocaleString("en-NG")} Hype? It's yours for good. Hype isn't refunded.`)) return;
+    setBusy(true);
+    try {
+      setItem((await CommunityService.unlockShopItem(slug, item.id)).data);
+      toast("Unlocked: it's in My purchases too", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  if (item.bought || (shop.canManage && files.length)) {
+    return (
+      <div className="space-y-2 rounded-[20px] bg-raised p-4">
+        <p className="text-[14px] font-bold">{shop.canManage ? "The files buyers get" : "Yours: download it any time"}</p>
+        <ul className="space-y-1.5">
+          {files.map((f) => (
+            <li key={f.key}>
+              <button type="button" onClick={() => void downloadFile(slug, item.id, f.key, toast)} className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-left text-[14px] hover:bg-line">
+                <Icon name="download" size={15} /> <span className="min-w-0 flex-1 truncate font-semibold">{f.name}</span> <span className="text-[12px] text-ink-muted">{fileSize(f.size)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  if (!user || item.soldOut) return null;
+  const off = !!item.hype && !shop.hypeOn;
+  return (
+    <div className="space-y-1.5">
+      <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-black disabled:opacity-50">
+        <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
+      </button>
+      <p className="text-center text-[12px] text-ink-muted">{item.fileCount} {item.fileCount === 1 ? "file" : "files"} to download. Yours for good; Hype isn&apos;t refunded.</p>
+    </div>
+  );
+}
+
 /** One item: its photos (arrows and thumbnails), price, words, and Message / WhatsApp / Call. */
-function ItemView({ shop, x, canMessage, onMessage, onLead }: { shop: ShopDTO; x: ShopItemDTO; canMessage: boolean; onMessage: () => void; onLead: () => void }) {
+function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void }) {
+  const toast = useToast();
   const [i, setI] = useState(0);
+  const [reporting, setReporting] = useState(false);
+  const [reason, setReason] = useState<string | null>(null);
+  const [details, setDetails] = useState("");
+  const [sending, setSending] = useState(false);
+  const send = async () => {
+    if (!reason) return;
+    setSending(true);
+    try {
+      await CommunityService.reportShopItem(slug, x.id, { reason, details: details.trim() || undefined });
+      toast("Reported to the community's owner", "success");
+      setReporting(false);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setSending(false);
+  };
   const photo = x.images[i] ?? x.imageUrl;
   return (
     <div className="space-y-4">
@@ -721,6 +941,7 @@ function ItemView({ shop, x, canMessage, onMessage, onLead }: { shop: ShopDTO; x
           </div>
         </div>
       ) : null}
+      {x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : null}
       <div className="flex flex-wrap gap-2">
         {canMessage ? <button type="button" onClick={onMessage} className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-accent px-5 text-[15px] font-extrabold text-black">Message seller</button> : null}
         {shop.phone ? (
@@ -730,7 +951,25 @@ function ItemView({ shop, x, canMessage, onMessage, onLead }: { shop: ShopDTO; x
           </>
         ) : null}
       </div>
-      <p className="text-[12px] text-ink-muted">You pay the seller directly. Klique isn&apos;t part of the sale.</p>
+      {reporting ? (
+        <div className="space-y-3 rounded-[20px] bg-raised p-4">
+          <p className="text-[14px] font-bold">Report this item to the community&apos;s owner</p>
+          <div className="flex flex-wrap gap-2">
+            {SHOP_REPORT_REASONS.map((r) => (
+              <Chip key={r.id} on={reason === r.id} onClick={() => setReason(r.id)}>{r.label}</Chip>
+            ))}
+          </div>
+          <TextArea label="More details (optional)" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={500} />
+          <div className="flex gap-2">
+            <Button variant="primary" disabled={!reason || sending} onClick={() => void send()}>Send report</Button>
+            <Button variant="ghost" onClick={() => setReporting(false)}>Cancel</Button>
+          </div>
+        </div>
+      ) : null}
+      <p className="text-[12px] text-ink-muted">
+        You pay the seller directly. Klique isn&apos;t part of the sale.
+        {canReport && !reporting ? <> <button type="button" onClick={() => setReporting(true)} className="font-bold text-ink underline">Report</button></> : null}
+      </p>
     </div>
   );
 }
@@ -743,6 +982,7 @@ export function ShopNeedsPro() {
   const { data, setData } = useApi(() => AdminService.shop(), [], { key: "admin:shop" });
   const [busy, setBusy] = useState(false);
   const [prices, setPrices] = useState<Record<string, string>>({});
+  const [trial, setTrial] = useState<string | null>(null);
   const set = async (patch: Parameters<typeof AdminService.setShop>[0]) => {
     setBusy(true);
     try {
@@ -756,7 +996,19 @@ export function ShopNeedsPro() {
   return (
     <Panel title="Shop">
       <div className="space-y-4 p-4">
-        <Switch checked={!!data?.needsPro} disabled={!data || busy} onChange={(v) => void set({ needsPro: v })} label="Shop needs Pro" hint="Off: every community's shop is free. On: the owner needs Pro, and each community's first month of shop is free." />
+        <Switch checked={!!data?.needsPro} disabled={!data || busy} onChange={(v) => void set({ needsPro: v })} label="Shop needs Pro" hint="On: a community's owner needs Pro for its shop, after a free trial. Off: every community's shop is free." />
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="shop-trial" className="text-sm font-medium">Free trial</label>
+          <input
+            id="shop-trial"
+            value={trial ?? String(data?.trialDays ?? "")}
+            inputMode="numeric"
+            onChange={(e) => setTrial(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
+            onBlur={() => trial !== null && trial !== "" && Number(trial) !== data?.trialDays && void set({ trialDays: Math.min(365, Number(trial)) })}
+            className="h-9 w-20 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
+          />
+          <span className="text-[13px] text-ink-muted">days, from when a community first opens its shop (0: no trial)</span>
+        </div>
         <div>
           <p className="text-sm font-medium">Shop button decorations</p>
           <p className="mb-2 text-[13px] text-ink-muted">Owners buy these with Hype, for 30 days at a time.</p>
@@ -790,5 +1042,53 @@ export function ShopNeedsPro() {
         </div>
       </div>
     </Panel>
+  );
+}
+
+/* ------------------------------ My purchases ------------------------------ */
+
+/** Everything you unlocked in community shops, with its files to download (the website's My purchases). */
+export function MyPurchases() {
+  const toast = useToast();
+  const { data, loading, error, reload } = useApi(() => CommunityService.myShopPurchases(), [], { key: "my-shop-purchases" });
+  return (
+    <div className="mx-auto max-w-2xl space-y-4 p-4">
+      <h1 className="text-[24px] font-extrabold">My purchases</h1>
+      {loading && !data ? (
+        <RowSkeleton rows={3} />
+      ) : error || !data ? (
+        <ErrorState message={error} onRetry={reload} />
+      ) : !data.length ? (
+        <EmptyState icon="bag" title="Nothing yet">Digital items you unlock in community shops show here, ready to download.</EmptyState>
+      ) : (
+        <ul className="space-y-3">
+          {data.map((p) => (
+            <li key={p.id} className="space-y-3 rounded-[22px] bg-surface p-4">
+              <div className="flex items-center gap-3">
+                <div className="size-14 shrink-0 overflow-hidden rounded-[16px] bg-raised">{p.item.imageUrl ? <img src={img(p.item.imageUrl, 120)} alt="" className="size-full object-cover" /> : null}</div>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[15px] font-bold">{p.item.name}</p>
+                  <Link href={`/communities/${p.community.slug}/shop?item=${p.item.id}`} className="text-[13px] text-ink-muted hover:underline">{p.shopName} · {p.community.name}</Link>
+                  <p className="text-[12px] text-ink-muted">{p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · {shortDate(p.createdAt)}</p>
+                </div>
+              </div>
+              {p.files.length ? (
+                <ul className="space-y-1.5">
+                  {p.files.map((f) => (
+                    <li key={f.key}>
+                      <button type="button" onClick={() => void downloadFile(p.community.slug, p.item.id, f.key, toast)} className="flex w-full items-center gap-2 rounded-full bg-raised px-4 py-2.5 text-left text-[14px] hover:bg-line">
+                        <Icon name="download" size={15} /> <span className="min-w-0 flex-1 truncate font-semibold">{f.name}</span> <span className="text-[12px] text-ink-muted">{fileSize(f.size)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[13px] text-ink-muted">The seller removed the files. Message them if you still need it.</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

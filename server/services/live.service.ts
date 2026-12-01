@@ -141,6 +141,18 @@ export async function loveStream(viewer: IUser, slug: string, input: { liveId: s
   return { loves: s.loves ?? 0 };
 }
 
+/**
+ * A stream's loves so far (Dec 2026): the screens without the live connection (Ably off, not a member of the community,
+ * or the host's phone just back from the background) ask every few seconds, so everyone sees everyone's loves.
+ */
+export async function streamLoves(viewer: IUser | null, slug: string, liveId: string) {
+  const { space, access } = await resolveSpaceFor(viewer, slug);
+  if (!access.canView || !Types.ObjectId.isValid(liveId)) throw notFound("We couldn't find that stream.");
+  const s = await LiveStream.findOne({ _id: new Types.ObjectId(liveId), communityId: space.community._id }).select("loves status").lean<{ loves?: number; status: string }>();
+  if (!s) throw notFound("We couldn't find that stream.");
+  return { loves: s.loves ?? 0, live: s.status === "live" };
+}
+
 export async function watching(viewer: IUser | null, slug: string, input: { liveId: string; key?: string; first?: boolean }) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (!access.canView || !Types.ObjectId.isValid(input.liveId)) throw notFound("We couldn't find that stream.");

@@ -401,6 +401,39 @@ export async function grantPlanDays(userId: Types.ObjectId, plan: PaidPlan, days
 
 /* ------------------------------ lifecycle ------------------------------ */
 
+/**
+ * Runs with the reminders job: "your plan ends in 3 days" and "…tomorrow" (in the app and as a push), for plans that
+ * don't renew by themselves: everything except a Paystack subscription that's still active (phone app purchases,
+ * Flutterwave and OPay are 30 days at a time; a cancelled Paystack plan runs out). Once per stage per end date.
+ */
+export async function runPlanReminders(now = new Date()): Promise<number> {
+  const DAY = 86_400_000;
+  const soon = await User.find({ plan: { $in: ["lite", "pro"] }, planUntil: { $gt: now, $lte: new Date(+now + 3 * DAY) } }).select("_id plan planUntil planReminders").limit(1000).lean<{ _id: Types.ObjectId; plan: PaidPlan; planUntil: Date; planReminders?: string[] }[]>();
+  if (!soon.length) return 0;
+  const renewing = new Set(
+    (await Subscription.find({ userId: { $in: soon.map((u) => u._id) }, source: "paystack", status: { $in: ["active", "attention"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((r) => sid(r.userId)),
+  );
+  let sent = 0;
+  for (const u of soon) {
+    if (renewing.has(sid(u._id))) continue;
+    const left = +u.planUntil - +now;
+    const stage = left <= DAY ? "1d" : "3d";
+    const key = `${u.planUntil.toISOString()}:${stage}`;
+    if ((u.planReminders ?? []).includes(key)) continue;
+    // claimed first, so two runs at once never send it twice
+    const claimed = await User.updateOne({ _id: u._id, planReminders: { $ne: key } }, { $push: { planReminders: { $each: [key], $slice: -6 } } });
+    if (!claimed.modifiedCount) continue;
+    const name = PLAN_NAMES[u.plan];
+    notify(
+      [u._id],
+      { title: stage === "1d" ? `Your ${name} plan ends tomorrow` : `Your ${name} plan ends in 3 days`, body: `It doesn't renew by itself. Renew it to keep ${name}'s extras.`, data: { href: "/settings?tab=plan" } },
+      { category: "points", ref: `plan-soon:${key}` },
+    );
+    sent++;
+  }
+  return sent;
+}
+
 /** Runs with the reminders job: plans that ran out end (the user is back on Free; nothing else to undo). */
 export async function runPlanLifecycle(now = new Date()): Promise<number> {
   const ended = await User.find({ plan: { $in: ["lite", "pro"] }, planUntil: { $lte: now } }).select("_id plan").limit(1000).lean<{ _id: Types.ObjectId; plan: PaidPlan }[]>();

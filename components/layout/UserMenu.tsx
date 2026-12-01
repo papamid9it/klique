@@ -47,6 +47,7 @@ export function useAccountMenu(): MenuEntry[] | null {
     { type: "sep" },
     { label: "Your profile", icon: "user", onSelect: () => card.openFull(user.handle) },
     { label: "My events", icon: "calendar", onSelect: () => router.push("/saved") },
+    { label: "My purchases", icon: "bag", onSelect: () => router.push("/purchases") },
     { label: "Advertise", icon: "megaphone", onSelect: () => router.push("/ads") },
     { label: "Plan & points", icon: "coin", onSelect: () => router.push("/settings?tab=plan") },
     { label: "Settings", icon: "sliders", onSelect: () => router.push("/settings") },

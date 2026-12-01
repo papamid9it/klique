@@ -37,6 +37,8 @@ export interface IUser {
   /** Lite or Pro (lib/plans), until `planUntil`; after that they're on Free. Set by subscriptions.service only. */
   plan?: "free" | "lite" | "pro";
   planUntil?: Date | null;
+  /** the "your plan ends in 3 days / tomorrow" reminders already sent for this end date */
+  planReminders?: string[];
   /** when they last used the app (updated at most every couple of minutes): "online now" for @here */
   lastSeenAt?: Date | null;
   /** optional; only used for "Women only" kliques (never shown on the profile) */
@@ -128,6 +130,8 @@ const UserSchema = new Schema<IUser>(
     plan: { type: String, enum: ["free", "lite", "pro"], default: "free" },
     lastSeenAt: { type: Date, default: null },
     planUntil: { type: Date, default: null },
+    // "ends soon" reminders already sent, as "<planUntil ISO>:3d" / ":1d" (subscriptions.service runPlanReminders)
+    planReminders: { type: [String], default: undefined },
     presence: { type: String, enum: PRESENCES.map((p) => p.id), default: "online" },
     interests: { type: [{ type: String }], default: [] },
     mood: { type: String, enum: MOOD_PREFS, default: DEFAULT_PREF },

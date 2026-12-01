@@ -88,3 +88,35 @@ export const SHOP_STATUSES: { id: ShopStatus; label: string }[] = [
 export function statusMatch(x: { hidden: boolean; soldOut: boolean; price: number; salePrice?: number | null; saleEndsAt?: string | null }, s: ShopStatus): boolean {
   return s === "all" ? true : s === "live" ? !x.hidden && !x.soldOut : s === "hidden" ? x.hidden : s === "soldOut" ? x.soldOut : onSale(x);
 }
+
+/** Why a buyer reports an item to the community's owner (not to Klique). */
+export const SHOP_REPORT_REASONS: { id: string; label: string }[] = [
+  { id: "wrong", label: "Wrong price or details" },
+  { id: "fake", label: "Fake or not as described" },
+  { id: "scam", label: "Looks like a scam" },
+  { id: "seller", label: "Seller didn't deliver" },
+  { id: "offensive", label: "Offensive or not allowed" },
+  { id: "other", label: "Something else" },
+];
+export const shopReportLabel = (id: string) => SHOP_REPORT_REASONS.find((r) => r.id === id)?.label ?? "Something else";
+
+/* Digital items (Dec 2026): files the seller uploads (kept private), unlocked with Hype */
+
+/** each shop's room for digital files, all its items together */
+export const SHOP_STORAGE_BYTES = 2 * 1024 * 1024 * 1024;
+/** one file at most */
+export const SHOP_FILE_BYTES = 500 * 1024 * 1024;
+/** files on one item at most */
+export const SHOP_FILES_PER_ITEM = 5;
+/** Klique's share of a digital sale; the community gets the rest (paid out through Payouts) */
+export const SHOP_FEE_PERCENT = 10;
+/** naira per Hype (lib/gifts HYPE_NAIRA): a digital item's Hype price comes from its naira price */
+const NAIRA_PER_HYPE = 10;
+/** what unlocking a digital item costs in Hype right now (its sale price while on sale); 0 is free */
+export const hypeFor = (x: { price: number; salePrice?: number | null; saleEndsAt?: string | null }, now = Date.now()) => Math.ceil(priceNow(x, now) / NAIRA_PER_HYPE);
+
+export function fileSize(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(bytes >= 100 * 1024 ** 2 ? 0 : 1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}

@@ -13,10 +13,14 @@ import { AppSetting } from "../models/AppSetting";
  */
 
 const KEY = "shop";
+/** the free trial, in days, unless Admin → Plans → Shop says otherwise */
 export const SHOP_TRIAL_DAYS = 30;
-/** `since`: when "Shop needs Pro" was last switched on (a shop opened before that gets its free month from then) */
-type Saved = { needsPro: boolean; since?: string | null; decor?: Partial<Record<ShopDecorKey, { price?: number; on?: boolean }>> };
-const DEFAULT: Saved = { needsPro: false, since: null, decor: {} };
+/**
+ * `needsPro`: on from the start (Dec 2026: the Shop is a Pro feature; an admin can switch it off). `since`: when it
+ * was last switched on (a shop opened before that gets its trial from then). `trialDays`: each community's free days.
+ */
+type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; decor?: Partial<Record<ShopDecorKey, { price?: number; on?: boolean }>> };
+const DEFAULT: Saved = { needsPro: true, since: null, trialDays: SHOP_TRIAL_DAYS, decor: {} };
 
 let cache: { at: number; value: Saved } | null = null;
 

@@ -1,14 +1,14 @@
 import "server-only";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, discountPct, isShopDecorKey, naira, onSale, shopDecor } from "@/lib/shop";
-import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO } from "@/lib/types";
-import { badRequest, conflict, forbidden, notFound } from "../http/errors";
+import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_BYTES, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, naira, onSale, shopDecor, shopReportLabel } from "@/lib/shop";
+import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopStatsDTO } from "@/lib/types";
+import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
 import { Community } from "../models/Community";
 import { Membership } from "../models/Membership";
-import { ShopItem, ShopStat, type IShopItem } from "../models/ShopItem";
+import { ShopItem, ShopPurchase, ShopReport, ShopStat, type IShopItem, type IShopPurchase, type IShopReport } from "../models/ShopItem";
 import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import { loadBriefs } from "../serializers";
@@ -40,8 +40,10 @@ const STAT_KEEP_DAYS = 400;
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
 const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-const itemDto = (x: IShopItem, staff: boolean): ShopItemDTO => {
+const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): ShopItemDTO => {
   const images = x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : [];
+  const files = x.files ?? [];
+  const digital = x.kind === "digital" && files.length > 0;
   return {
     id: sid(x._id),
     kind: x.kind,
@@ -58,22 +60,35 @@ const itemDto = (x: IShopItem, staff: boolean): ShopItemDTO => {
     createdAt: x.createdAt.toISOString(),
     views: staff ? x.views : null,
     taps: staff ? x.taps : null,
+    reports: staff ? reports : null,
+    fileCount: files.length,
+    files: staff || bought ? files.map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })) : null,
+    hype: digital ? hypeFor({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) }) : null,
+    bought,
+    sales: staff ? (x.sales ?? 0) : null,
+    hypeEarned: staff ? (x.hypeEarned ?? 0) : null,
   };
 };
 
 /** May this community's shop be open now: always when Pro isn't needed; else its owner on Pro, or the free month. */
 async function access(c: ICommunity): Promise<{ allowed: boolean; trialEndsAt: Date | null; needsPro: boolean }> {
-  const { needsPro, since } = await shopSetting();
+  const { needsPro, since, trialDays = SHOP_TRIAL_DAYS } = await shopSetting();
   if (!needsPro) return { allowed: true, trialEndsAt: null, needsPro };
   const owner = await User.findById(c.ownerId).select("plan planUntil email").lean<IUser>();
   if (owner && planOf(owner) === "pro") return { allowed: true, trialEndsAt: null, needsPro };
-  // never opened: the month starts when it's first turned on
   const firstOpened = c.shop?.openedAt ? +new Date(c.shop.openedAt) : null;
-  if (!firstOpened) return { allowed: true, trialEndsAt: null, needsPro };
+  // never opened: the trial starts when it's first turned on (no trial days: Pro straight away)
+  if (!firstOpened) return { allowed: trialDays > 0, trialEndsAt: null, needsPro };
   // a shop already open before Pro was needed gets its free month from when the switch went on
   const opened = Math.max(firstOpened, since ? +new Date(since) : 0);
-  const ends = new Date(opened + SHOP_TRIAL_DAYS * DAY_MS);
+  const ends = new Date(opened + trialDays * DAY_MS);
   return { allowed: Date.now() < ends.getTime(), trialEndsAt: ends, needsPro };
+}
+
+/** Pro's monthly price in naira (Admin → Plans), for the "Upgrade to Pro" sheet. */
+async function proPrice(): Promise<number> {
+  const { getPlanConfig } = await import("./subscriptions.service");
+  return (await getPlanConfig()).prices.pro;
 }
 
 /** its decoration while it lasts */
@@ -97,13 +112,17 @@ async function load(viewer: IUser | null, slug: string) {
 /** The Shop: buyers see the items that aren't hidden (and nothing while it's off); the owner and admins see it all. */
 export async function getShop(viewer: IUser | null, slug: string): Promise<ShopDTO> {
   const { community: c, canManage, canToggle } = await load(viewer, slug);
-  const gate = await access(c);
+  const [gate, setting] = await Promise.all([access(c), shopSetting()]);
   const on = !!c.shop?.on && gate.allowed;
   if (!on && !canManage) throw notFound("This community doesn't have a shop.");
-  const [rows, briefs] = await Promise.all([
+  const [rows, briefs, reported, mine] = await Promise.all([
     ShopItem.find({ communityId: c._id, ...(canManage ? {} : { hidden: false }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
     loadBriefs([c.ownerId]),
+    canManage ? ShopReport.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { communityId: c._id } }, { $group: { _id: "$itemId", n: { $sum: 1 } } }]) : Promise.resolve([]),
+    viewer ? ShopPurchase.find({ communityId: c._id, userId: viewer._id }).select("itemId").lean<{ itemId: Types.ObjectId }[]>() : Promise.resolve([]),
   ]);
+  const boughtIds = new Set(mine.map((p) => sid(p.itemId)));
+  const reportsOf = new Map(reported.map((r) => [sid(r._id), r.n]));
   return {
     community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null },
     on,
@@ -111,13 +130,17 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     tagline: c.shop?.tagline ?? "",
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
-    items: rows.map((x) => itemDto(x, canManage)),
+    items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)))),
     decor: decorOf(c),
     canManage,
     canToggle,
     allowed: gate.allowed,
     trialEndsAt: gate.trialEndsAt?.toISOString() ?? null,
     needsPro: gate.needsPro,
+    trialDays: setting.trialDays ?? SHOP_TRIAL_DAYS,
+    proPrice: await proPrice(),
+    storage: canManage ? { used: rows.reduce((n, x) => n + (x.files ?? []).reduce((m, f) => m + (f.size ?? 0), 0), 0), cap: SHOP_STORAGE_BYTES } : null,
+    hypeOn: HYPE_ENABLED,
   };
 }
 
@@ -131,7 +154,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   if (patch.on !== undefined) {
     if (patch.on) {
       const gate = await access(c);
-      if (!gate.allowed) throw forbidden("The Shop needs Pro after its free month. Upgrade to Pro to open it again.");
+      if (!gate.allowed) throw new ApiError(403, "The Shop comes with Pro. Upgrade to Pro to open it.", { code: "needs_pro" });
       // the free month counts from the first time it opens
       if (!c.shop?.openedAt) set["shop.openedAt"] = new Date();
     }
@@ -235,8 +258,11 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
 
 export async function removeItem(viewer: IUser, slug: string, id: string) {
   const { row } = await ownItem(viewer, slug, id);
+  // people paid for it: it stays theirs (hide it instead), so its files stay too
+  if (await ShopPurchase.exists({ itemId: row._id })) throw conflict("People have unlocked this item, so it stays for them. Hide it instead.");
+  for (const f of row.files ?? []) await deleteShopFile(row.communityId, f.key);
   await ShopItem.deleteOne({ _id: row._id });
-  await ShopStat.deleteMany({ itemId: row._id });
+  await Promise.all([ShopStat.deleteMany({ itemId: row._id }), ShopReport.deleteMany({ itemId: row._id })]);
   return { removed: true };
 }
 
@@ -353,4 +379,223 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null):
   }
   await Community.updateOne({ _id: c._id }, { $set: { "shop.decor": { key, until: new Date(from + SHOP_DECOR_DAYS * DAY_MS) } } });
   return getDecorShop(viewer, slug);
+}
+
+/* ------------------------------- reports ------------------------------- */
+
+/** the community's owner and admins (the people who look after its shop) */
+async function shopStaff(c: ICommunity): Promise<Types.ObjectId[]> {
+  const rows = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+  return [...new Map([c.ownerId, ...rows.map((r) => r.userId)].map((id) => [sid(id), id])).values()];
+}
+
+/**
+ * A buyer reports an item to the community's owner and admins (not to Klique): once per person per item (again only
+ * updates the reason). They hear about it in "Communities you run", bundled per shop.
+ */
+export async function reportItem(viewer: IUser, slug: string, id: string, input: { reason: string; details?: string }) {
+  const { community: c, canManage } = await load(viewer, slug);
+  if (canManage) throw badRequest("You look after this shop: edit or remove the item instead.");
+  if (!SHOP_REPORT_REASONS.some((r) => r.id === input.reason)) throw badRequest("Pick a reason.");
+  rateLimit(`shop-report:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  const item = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).select("name images imageUrl").lean<IShopItem>() : null;
+  if (!item) throw notFound("We couldn't find that item.");
+  const details = (input.details ?? "").trim().slice(0, 500);
+  const res = await ShopReport.updateOne({ itemId: item._id, userId: viewer._id }, { $set: { reason: input.reason, details }, $setOnInsert: { communityId: c._id } }, { upsert: true });
+  if (res.upsertedCount) {
+    const shopName = c.shop?.name || "Shop";
+    notify(
+      (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
+      { title: `An item in ${c.name}'s ${shopName} was reported`, body: `${item.name}: ${shopReportLabel(input.reason)}`, data: { href: `/communities/${c.slug}?settings=shop` } },
+      { category: "admin", groupKey: `shop-reports:${sid(c._id)}`, many: (n) => `${n} reports on items in ${c.name}'s ${shopName}`, image: item.images?.[0] ?? item.imageUrl ?? null, ref: `shop:${sid(c._id)}` },
+    );
+  }
+  return { reported: true };
+}
+
+/** The reports on this shop's items, newest first (owner and admins). */
+export async function listReports(viewer: IUser, slug: string): Promise<ShopReportDTO[]> {
+  const { community: c, canManage } = await load(viewer, slug);
+  if (!canManage) throw forbidden("Only this community's owner and admins can see reports.");
+  const rows = await ShopReport.find({ communityId: c._id }).sort({ createdAt: -1 }).limit(200).lean<IShopReport[]>();
+  const [items, briefs] = await Promise.all([ShopItem.find({ _id: { $in: rows.map((r) => r.itemId) } }).select("name images imageUrl").lean<IShopItem[]>(), loadBriefs(rows.map((r) => r.userId))]);
+  const byId = new Map(items.map((x) => [sid(x._id), x]));
+  return rows.flatMap((r) => {
+    const x = byId.get(sid(r.itemId));
+    if (!x) return [];
+    return [{ id: sid(r._id), item: { id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null }, reason: r.reason, details: r.details, by: briefs.get(sid(r.userId)) ?? null, createdAt: r.createdAt.toISOString() }];
+  });
+}
+
+/** Dismiss a report (owner and admins): it's dealt with. */
+export async function dismissReport(viewer: IUser, slug: string, reportId: string) {
+  const { community: c, canManage } = await load(viewer, slug);
+  if (!canManage) throw forbidden("Only this community's owner and admins can dismiss reports.");
+  if (Types.ObjectId.isValid(reportId)) await ShopReport.deleteOne({ _id: reportId, communityId: c._id });
+  return { dismissed: true };
+}
+
+/* ---------------------------- digital files ---------------------------- */
+
+const prefixOf = (communityId: Types.ObjectId) => `klique/shop-digital/${sid(communityId)}/`;
+
+/** Delete one of this shop's private files: its exact key, and only under this community's own folder. */
+async function deleteShopFile(communityId: Types.ObjectId, key: string) {
+  if (!key.startsWith(prefixOf(communityId))) return;
+  const { deleteObject } = await import("./r2");
+  await deleteObject(key).catch((e: unknown) => console.warn("[shop] couldn't delete a file:", (e as Error)?.message));
+}
+
+async function usedBytes(communityId: Types.ObjectId): Promise<number> {
+  const rows = await ShopItem.aggregate<{ n: number }>([{ $match: { communityId } }, { $unwind: "$files" }, { $group: { _id: null, n: { $sum: "$files.size" } } }]);
+  return rows[0]?.n ?? 0;
+}
+
+// eslint-disable-next-line no-control-regex
+const cleanName = (name: string) => name.replace(/[/\\\x00-\x1f]/g, "_").trim().slice(0, 120) || "file";
+const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "bin").toLowerCase();
+
+/**
+ * Permission to put one file for a digital item straight into the private store (owner and admins): checked against
+ * 500 MB a file, 5 files an item and 2 GB a shop. Noted in the upload log, so the nightly sweep clears it if it's
+ * never added to the item.
+ */
+export async function signShopFile(viewer: IUser, slug: string, id: string, input: { name: string; type: string; size: number }) {
+  const { row, community: c } = await ownItem(viewer, slug, id);
+  if (row.kind !== "digital") throw badRequest("Files are for digital items. Switch the item to Digital first.");
+  if ((row.files ?? []).length >= SHOP_FILES_PER_ITEM) throw badRequest(`An item can have up to ${SHOP_FILES_PER_ITEM} files.`);
+  if (!Number.isInteger(input.size) || input.size <= 0) throw badRequest("That file is empty.");
+  if (input.size > SHOP_FILE_BYTES) throw new ApiError(413, "Files can be up to 500 MB.");
+  if ((await usedBytes(c._id)) + input.size > SHOP_STORAGE_BYTES) throw new ApiError(413, "That's over your shop's 2 GB for files. Remove some first.");
+  rateLimit(`shop-file:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  const { r2Config } = await import("../env");
+  const { presignPut, privateBucket } = await import("./r2");
+  if (!r2Config()) throw new ApiError(503, "File uploads aren't set up yet.");
+  const { randomBytes } = await import("node:crypto");
+  const base = `${prefixOf(c._id)}${new Date().toISOString().slice(0, 7)}/${randomBytes(12).toString("base64url")}`;
+  const key = `${base}.${extOf(input.name)}`;
+  const type = (input.type || "application/octet-stream").slice(0, 100);
+  const { UploadLog } = await import("../models/UploadLog");
+  await UploadLog.create({ _id: base, keys: [key] }).catch(() => {});
+  const put = await presignPut(key, type, input.size, { bucket: privateBucket()!, cache: "private, no-store" });
+  return { uploadUrl: put.url, headers: put.headers, key };
+}
+
+/** After the upload: the file joins the item (owner and admins). */
+export async function addShopFile(viewer: IUser, slug: string, id: string, input: { key: string; name: string; size: number; type: string }): Promise<ShopItemDTO> {
+  const { row, community: c } = await ownItem(viewer, slug, id);
+  if (!input.key.startsWith(prefixOf(c._id))) throw badRequest("That file isn't this shop's.");
+  if ((row.files ?? []).some((f) => f.key === input.key)) return itemDto(row, true);
+  if ((row.files ?? []).length >= SHOP_FILES_PER_ITEM) throw badRequest(`An item can have up to ${SHOP_FILES_PER_ITEM} files.`);
+  const file = { key: input.key, name: cleanName(input.name), size: Math.max(0, Math.round(input.size)), type: (input.type || "application/octet-stream").slice(0, 100) };
+  const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $push: { files: file } }, { returnDocument: "after" }).lean<IShopItem>();
+  return itemDto(next!, true);
+}
+
+/** Take a file off an item and delete it (that exact file). Buyers who unlocked it can no longer download it. */
+export async function removeShopFile(viewer: IUser, slug: string, id: string, key: string): Promise<ShopItemDTO> {
+  const { row, community: c } = await ownItem(viewer, slug, id);
+  if (!(row.files ?? []).some((f) => f.key === key)) throw notFound("That file isn't on this item.");
+  const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $pull: { files: { key } } }, { returnDocument: "after" }).lean<IShopItem>();
+  await deleteShopFile(c._id, key);
+  return itemDto(next!, true);
+}
+
+/** A 5-minute link to download one file: for people who unlocked the item, and its owner and admins. */
+export async function downloadShopFile(viewer: IUser, slug: string, id: string, key: string): Promise<{ url: string; name: string }> {
+  const { community: c, canManage } = await load(viewer, slug);
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
+  const file = row?.files?.find((f) => f.key === key);
+  if (!row || !file) throw notFound("We couldn't find that file.");
+  if (!canManage && !(await ShopPurchase.exists({ itemId: row._id, userId: viewer._id }))) throw forbidden("Unlock this item to download it.");
+  rateLimit(`shop-download:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  const { presignGet, privateBucket } = await import("./r2");
+  return { url: await presignGet(file.key, file.name, privateBucket()!), name: file.name };
+}
+
+/* ------------------------------ unlocking ------------------------------ */
+
+/**
+ * Unlock a digital item with Hype (free ones for nothing): once per person (again just returns it). The Hype is
+ * taken in one step that never goes below zero; the community gets 90% (Klique keeps 10%) as a Payment, paid out
+ * through Payouts like causes. No refunds. Hype must be on (lib/gifts HYPE_ENABLED).
+ */
+export async function unlockItem(viewer: IUser, slug: string, id: string): Promise<ShopItemDTO> {
+  const { community: c, canManage } = await load(viewer, slug);
+  const gate = await access(c);
+  if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).lean<IShopItem>() : null;
+  if (!row) throw notFound("We couldn't find that item.");
+  if (row.kind !== "digital" || !(row.files ?? []).length) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
+  if (canManage) throw badRequest("It's your shop's item: you can already download it.");
+  if (await ShopPurchase.exists({ itemId: row._id, userId: viewer._id })) return itemDto(row, false, 0, true);
+  if (row.soldOut) throw badRequest("This item is sold out.");
+  const hype = hypeFor({ price: row.price, salePrice: row.salePrice, saleEndsAt: iso(row.saleEndsAt) });
+  if (hype > 0 && !HYPE_ENABLED) throw badRequest("Unlocking with Hype is coming soon.");
+  rateLimit(`shop-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  let paymentId: Types.ObjectId | null = null;
+  if (hype > 0) {
+    const { Payment } = await import("../models/Money");
+    const amount = hype * 10;
+    const fee = Math.min(amount, Math.round((amount * SHOP_FEE_PERCENT) / 100));
+    // one per person per item: a second tap can't charge twice
+    const reference = `ksh_${sid(row._id)}_${sid(viewer._id)}`;
+    let payId: Types.ObjectId;
+    try {
+      payId = (await Payment.create({ kind: "shop", communityId: c._id, userId: viewer._id, amount, feePercent: SHOP_FEE_PERCENT, fee, net: amount - fee, hype, message: row.name.slice(0, 200), reference, status: "pending" }))._id;
+    } catch (e) {
+      if ((e as { code?: number })?.code === 11000) throw conflict("That's already on its way. Try again in a moment.");
+      throw e;
+    }
+    const gifts = await import("./gifts.service");
+    const balance = await gifts.moveHype(viewer._id, -hype, "shop", `${row.name} from ${c.name}'s ${c.shop?.name || "Shop"}`, `shop:${sid(payId)}`);
+    if (balance === null) {
+      await Payment.deleteOne({ _id: payId, status: "pending" });
+      throw new ApiError(402, `You need ${hype.toLocaleString("en-NG")} Hype to unlock this.`, { code: "not_enough_hype" });
+    }
+    // paid partly or wholly with free Hype (a test purchase, Hype Klique gave): only the paid part is the community's
+    const free = await gifts.spendFree(viewer._id, hype);
+    const net = free > 0 ? Math.floor(((amount - fee) * (hype - free)) / hype) : amount - fee;
+    await Payment.updateOne({ _id: payId }, { $set: { status: "paid", paidAt: new Date(), net } });
+    paymentId = payId;
+  }
+  try {
+    await ShopPurchase.create({ communityId: c._id, itemId: row._id, userId: viewer._id, hype, paymentId });
+  } catch (e) {
+    if ((e as { code?: number })?.code !== 11000) throw e;
+  }
+  await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
+  const shopName = c.shop?.name || "Shop";
+  notify(
+    (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
+    { title: hype ? `${viewer.displayName} unlocked ${row.name}` : `${viewer.displayName} got ${row.name}`, body: hype ? `${hype.toLocaleString("en-NG")} Hype in ${c.name}'s ${shopName}.` : `Free, from ${c.name}'s ${shopName}.`, data: { href: `/communities/${c.slug}?settings=shop` } },
+    { actorId: viewer._id, category: "admin", groupKey: `shop-sales:${sid(c._id)}`, many: (n) => `${n} sales in ${c.name}'s ${shopName}`, ref: `money:${sid(c._id)}` },
+  );
+  const fresh = await ShopItem.findById(row._id).lean<IShopItem>();
+  return itemDto(fresh ?? row, false, 0, true);
+}
+
+/** Everything you unlocked in shops, newest first, with its files. */
+export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
+  const rows = await ShopPurchase.find({ userId: viewer._id }).sort({ createdAt: -1 }).limit(200).lean<IShopPurchase[]>();
+  const [items, communities] = await Promise.all([
+    ShopItem.find({ _id: { $in: rows.map((r) => r.itemId) } }).lean<IShopItem[]>(),
+    Community.find({ _id: { $in: rows.map((r) => r.communityId) } }).select("slug name shop").lean<ICommunity[]>(),
+  ]);
+  const itemOf = new Map(items.map((x) => [sid(x._id), x]));
+  const communityOf = new Map(communities.map((x) => [sid(x._id), x]));
+  return rows.flatMap((r) => {
+    const x = itemOf.get(sid(r.itemId));
+    const c = communityOf.get(sid(r.communityId));
+    if (!x || !c) return [];
+    return [{
+      id: sid(r._id),
+      item: { id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null, kind: x.kind },
+      community: { slug: c.slug, name: c.name },
+      shopName: c.shop?.name || "Shop",
+      files: (x.files ?? []).map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })),
+      hype: r.hype,
+      createdAt: r.createdAt.toISOString(),
+    }];
+  });
 }

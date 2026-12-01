@@ -79,7 +79,7 @@ async function paymentDtos(rows: IPayment[]): Promise<PaymentDTO[]> {
     message: r.message,
     status: r.status,
     createdAt: r.createdAt.toISOString(),
-    forTitle: r.eventId ? (events.get(sid(r.eventId)) ?? "An event") : r.buttonId ? (buttons.get(sid(r.buttonId)) ?? "Donation") : "Donation",
+    forTitle: r.kind === "shop" ? `Shop: ${r.message || "an item"}` : r.eventId ? (events.get(sid(r.eventId)) ?? "An event") : r.buttonId ? (buttons.get(sid(r.buttonId)) ?? "Donation") : "Donation",
     eventId: r.eventId ? sid(r.eventId) : null,
     refundable: r.kind === "contribution" && r.status === "paid" && !r.payoutId,
   }));

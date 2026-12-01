@@ -16,7 +16,18 @@ function client(cfg: Config) {
   return cached.client;
 }
 
-const objectUrl = (cfg: Config, key: string) => `${cfg.endpoint}/${cfg.bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+const objectUrl = (cfg: Config, key: string, bucket = cfg.bucket) => `${cfg.endpoint}/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+
+/**
+ * Where paid files live (shop digital items, Dec 2026): R2_PRIVATE_BUCKET, a bucket with NO public access, so a file
+ * can only be fetched through a short-lived signed link. Without it they go in the main bucket under keys nobody can
+ * guess (klique/shop-digital/…), which is weaker: set R2_PRIVATE_BUCKET in production.
+ */
+export const privateBucket = (): string | null => {
+  const cfg = r2Config();
+  return cfg ? process.env.R2_PRIVATE_BUCKET?.trim() || cfg.bucket : null;
+};
+export const isPrivateKey = (key: string) => key.startsWith("klique/shop-digital/");
 
 export const publicUrlFor = (cfg: Config, key: string) => `${cfg.publicUrl}/${key}`;
 
@@ -36,15 +47,27 @@ export const CACHE_FOREVER = "public, max-age=31536000, immutable";
  * A link the device can PUT exactly one file to, for 10 minutes. The type, the exact size and the cache header are
  * part of the signature, so the device can't send something bigger or different from what was approved.
  */
-export async function presignPut(key: string, contentType: string, size: number): Promise<{ url: string; headers: Record<string, string> }> {
+export async function presignPut(key: string, contentType: string, size: number, opts: { bucket?: string; cache?: string } = {}): Promise<{ url: string; headers: Record<string, string> }> {
   const cfg = r2Config();
   if (!cfg) throw new Error("R2 isn't configured");
-  const u = new URL(objectUrl(cfg, key));
+  const u = new URL(objectUrl(cfg, key, opts.bucket));
   u.searchParams.set("X-Amz-Expires", "600");
-  const headers = { "Content-Type": contentType, "Content-Length": String(size), "Cache-Control": CACHE_FOREVER };
+  const cache = opts.cache ?? CACHE_FOREVER;
+  const headers = { "Content-Type": contentType, "Content-Length": String(size), "Cache-Control": cache };
   const signed = await client(cfg).sign(new Request(u, { method: "PUT", headers }), { aws: { signQuery: true, allHeaders: true } });
   // browsers set Content-Length themselves from the body; it still has to match the signed value
-  return { url: signed.url, headers: { "Content-Type": contentType, "Cache-Control": CACHE_FOREVER } };
+  return { url: signed.url, headers: { "Content-Type": contentType, "Cache-Control": cache } };
+}
+
+/** A link that downloads one private file for `seconds` (5 minutes by default), saved under `filename`. */
+export async function presignGet(key: string, filename: string, bucket: string, seconds = 300): Promise<string> {
+  const cfg = r2Config();
+  if (!cfg) throw new Error("R2 isn't configured");
+  const u = new URL(objectUrl(cfg, key, bucket));
+  u.searchParams.set("X-Amz-Expires", String(seconds));
+  u.searchParams.set("response-content-disposition", `attachment; filename="${filename.replace(/["\\\r\n]/g, "_")}"`);
+  const signed = await client(cfg).sign(new Request(u, { method: "GET" }), { aws: { signQuery: true } });
+  return signed.url;
 }
 
 /**
@@ -62,10 +85,11 @@ export async function putObject(key: string, body: Uint8Array, contentType: stri
   return publicUrlFor(cfg, key);
 }
 
-export async function deleteObject(key: string): Promise<void> {
+export async function deleteObject(key: string, bucket?: string): Promise<void> {
   const cfg = r2Config();
   if (!cfg) return;
-  const res = await client(cfg).fetch(objectUrl(cfg, key), { method: "DELETE" });
+  // paid shop files live in the private bucket
+  const res = await client(cfg).fetch(objectUrl(cfg, key, bucket ?? (isPrivateKey(key) ? (privateBucket() ?? cfg.bucket) : cfg.bucket)), { method: "DELETE" });
   if (!res.ok && res.status !== 404) throw new Error(`R2 delete ${key} failed (${res.status})`);
 }
 

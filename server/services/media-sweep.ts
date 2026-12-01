@@ -17,6 +17,7 @@ import { Gift, GiftSend } from "../models/Gift";
 import { ProfileEffect } from "../models/ProfileEffect";
 import { AdCampaign } from "../models/AdCampaign";
 import { BotApp } from "../models/BotApp";
+import { ShopItem } from "../models/ShopItem";
 import { r2Config } from "../env";
 import { CommunityEmoji } from "../models/CommunityEmoji";
 import { Webhook } from "../models/Webhook";
@@ -108,6 +109,12 @@ async function referencedKeys(): Promise<Set<string>> {
   }
   for await (const a of AdCampaign.find({ imageUrl: has }).select("imageUrl").lean().cursor()) add(a.imageUrl);
   for await (const b of BotApp.find({ avatarUrl: has }).select("avatarUrl").lean().cursor()) add(b.avatarUrl);
+  // shop items: their photos, and digital items' private files (kept as keys, not links)
+  for await (const x of ShopItem.find({ $or: [{ "images.0": { $exists: true } }, { imageUrl: has }, { "files.0": { $exists: true } }] }).select("images imageUrl files").lean().cursor()) {
+    add(x.imageUrl);
+    (x.images ?? []).forEach(add);
+    for (const f of x.files ?? []) if (f.key) out.add(uploadBase(f.key));
+  }
   return out;
 }
 

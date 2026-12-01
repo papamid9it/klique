@@ -113,22 +113,20 @@ export function ProfileCard({ handle, onClose, onExpand }: { handle: string; onC
   );
 }
 
-/** Someone else: "Message @name" (Enter sends a DM and opens it), add friend, and ⋯ (block, report). */
+/** Someone else: a round message button (opens your chat with them), add friend, and ⋯ (block, report). */
 function OtherActions({ view, onFriendship, onReload, onClose }: { view: ProfileView; onFriendship: Parameters<typeof ProfileActions>[0]["onFriendship"]; onReload: () => void; onClose: () => void }) {
   const router = useRouter();
   const toast = useToast();
   const { requireAuth } = useAuth();
-  const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const p = view.profile;
 
-  async function send() {
-    const body = text.trim();
-    if (!body || busy || !requireAuth()) return;
+  async function open() {
+    if (busy || !requireAuth()) return;
+    if (!view.messaging.allowed) return toast(view.messaging.message ?? "You can't message them.", "error");
     setBusy(true);
     try {
-      const convo = await MessageService.start(p.handle, body); // opens (or finds) the conversation and sends it
-      setText("");
+      const convo = await MessageService.start(p.handle); // opens (or finds) the conversation
       onClose();
       router.push(`/messages/${convo.data.conversation.id}`);
     } catch (e) {
@@ -139,30 +137,17 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
   }
 
   return (
-    <div className="mt-3.5 flex items-center gap-1.5">
-      {view.messaging.allowed ? (
-        <label className="relative min-w-0 flex-1">
-          <span className="sr-only">Message @{p.handle}</span>
-          <input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            maxLength={LIMITS.messageBody}
-            disabled={busy}
-            placeholder={`Message @${p.handle}`}
-            className="h-9 w-full rounded-control border border-line bg-raised px-3 text-[13px] text-ink placeholder:text-ink-muted/80 focus:border-accent-text disabled:opacity-60"
-          />
-        </label>
-      ) : (
-        <p className="min-w-0 flex-1 truncate text-[12px] text-ink-muted" title={view.messaging.message ?? undefined}>
-          <Icon name="lock" size={12} className="mr-1 inline" /> {view.messaging.message ?? "You can't message them."}
-        </p>
-      )}
+    <div className="mt-3.5 flex items-center justify-end gap-1.5">
+      <button
+        type="button"
+        onClick={() => void open()}
+        disabled={busy}
+        aria-label={view.messaging.allowed ? `Message @${p.handle}` : "You can't message them"}
+        title={view.messaging.allowed ? `Message @${p.handle}` : (view.messaging.message ?? "You can't message them.")}
+        className="grid size-9 shrink-0 place-items-center rounded-full border border-line bg-raised text-ink hover:bg-line disabled:opacity-60"
+      >
+        <Icon name={view.messaging.allowed ? "message" : "lock"} size={16} />
+      </button>
       <ProfileActions view={view} layout="popout" onFriendship={onFriendship} onReload={onReload} onNavigate={onClose} />
     </div>
   );
