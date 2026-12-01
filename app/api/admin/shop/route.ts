@@ -3,6 +3,7 @@ import { readJson, withApi } from "@/server/http/api";
 import { assertAdmin, logAction } from "@/server/services/admin.service";
 import { SHOP_TRIAL_DAYS, decorOffers, setShopSetting, shopSetting } from "@/server/services/shop-setting";
 import type { AdminShopDTO } from "@/lib/types";
+import { isShopDecorKey } from "@/lib/shop";
 
 const view = async (): Promise<AdminShopDTO> => {
   const s = await shopSetting();
@@ -25,7 +26,7 @@ export const PUT = withApi({ auth: "required" }, async ({ req, viewer }) => {
     z.object({
       needsPro: z.boolean().optional(),
       trialDays: z.number().int().min(0).max(365).optional(),
-      decor: z.record(z.enum(["santa", "snow", "lights", "hearts", "crown", "party", "moon"]), z.object({ price: z.number().int().min(1).max(1_000_000).optional(), on: z.boolean().optional() })).optional(),
+      decor: z.record(z.string().max(20).refine(isShopDecorKey, "No such decoration"), z.object({ price: z.number().int().min(1).max(1_000_000).optional(), on: z.boolean().optional() })).optional(),
     }),
   );
   await setShopSetting(patch);

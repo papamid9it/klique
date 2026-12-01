@@ -45,6 +45,6 @@ export async function setShopSetting(patch: Partial<Saved>): Promise<Saved> {
 export function decorOffers(s: Saved): ShopDecorOfferDTO[] {
   return SHOP_DECORATIONS.map((d) => {
     const set = s.decor?.[d.key] ?? {};
-    return { key: d.key, name: d.name, art: d.art, season: d.season, price: Math.max(1, Math.round(set.price ?? d.price)), on: set.on ?? true };
+    return { key: d.key, name: d.name, art: d.art, season: d.season, price: Math.max(1, Math.round(set.price ?? d.price)), on: set.on ?? true, place: d.place };
   });
 }

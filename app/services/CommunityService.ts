@@ -87,7 +87,7 @@ export const CommunityService = {
   removeShopItem: (slug: string, id: string) => api.delete<Envelope<{ removed: boolean }>>(`/api/communities/${slug}/shop/items/${id}`),
   shopStats: (slug: string) => api.get<Envelope<ShopStatsDTO>>(`/api/communities/${slug}/shop/stats`),
   shopDecor: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
-  setShopDecor: (slug: string, key: string | null) => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`, { key }),
+  setShopDecor: (slug: string, key: string | null, place: "button" | "page" = "button") => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`, { key, place }),
   reportShopItem: (slug: string, id: string, input: { reason: string; details?: string }) => api.post<Envelope<{ reported: boolean }>>(`/api/communities/${slug}/shop/items/${id}/report`, input),
   shopReports: (slug: string) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports`),
   dismissShopReport: (slug: string, id: string) => api.delete<Envelope<{ dismissed: boolean }>>(`/api/communities/${slug}/shop/reports/${id}`),

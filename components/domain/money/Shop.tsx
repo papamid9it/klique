@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -21,7 +21,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useApi } from "@/lib/hooks/useApi";
-import { SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus } from "@/lib/shop";
+import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
@@ -61,27 +61,133 @@ const shortDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: 
 
 /* ------------------------------ shared bits ------------------------------ */
 
-/** A Christmas hat, drawn: it sits over the Shop button's top-left edge. */
-function Hat({ size = 26 }: { size?: number }) {
+/*
+ * A shop's decoration on its lime Shop button (Dec 2026; lib/shop SHOP_DECORATIONS). Drawn for a 44-high pill and
+ * scaled to the real one: the Santa hat and crown tilted on its left end, snow and fairy lights along its top edge,
+ * the gift bow on its right end, the SALE tag hanging off its right edge. Flat, no glow, takes no clicks. The phone
+ * draws the same (components/ShopDecor).
+ */
+const DRED = "#E23B3B";
+const SNOW_DRIP = "M2 12c-2-6 3-10 8-8 2-5 9-6 12-2 4-4 11-3 13 2 4-3 10-2 12 2 4-3 11-2 12 3 4-2 10 1 9 6 5 0 8 3 6 6-3 1-6 0-8-1v4a3 3 0 0 1-6 0v-4H38v6a3 3 0 0 1-6 0v-6H10c-4 0-9-2-8-9Z";
+
+function ButtonDecor({ decor, height = 40 }: { decor: string | null | undefined; height?: number }) {
+  if (!decor) return null;
+  const s = height / 44;
+  const at = (style: React.CSSProperties) => ({ position: "absolute" as const, pointerEvents: "none" as const, ...style });
+  if (decor === "santa")
+    return (
+      <svg aria-hidden width={64 * s} height={50 * s} viewBox="34 12 64 50" style={at({ left: -16 * s, top: -34 * s })}>
+        <g transform="rotate(-18 62 46)">
+          <path d="M44 50 Q60 14 86 22 Q78 30 80 50Z" fill={DRED} />
+          <path d="M86 22q6 2 4 8" fill="none" stroke={DRED} strokeWidth="6" strokeLinecap="round" />
+          <circle cx="90" cy="33" r="6" fill="#fff" />
+          <rect x="38" y="44" width="48" height="12" rx="6" fill="#fff" />
+        </g>
+      </svg>
+    );
+  if (decor === "crown")
+    return (
+      <svg aria-hidden width={50 * s} height={40 * s} viewBox="38 14 50 40" style={at({ left: -12 * s, top: -32 * s })}>
+        <g transform="rotate(-14 62 40)">
+          <path d="M44 46 46 26l10 9 8-13 8 13 10-9 2 20Z" fill="#F5C542" />
+          <rect x="44" y="44" width="38" height="6" rx="2" fill="#C9951E" />
+          <circle cx="64" cy="22" r="3" fill={DRED} />
+        </g>
+      </svg>
+    );
+  if (decor === "bow")
+    return (
+      <svg aria-hidden width={46 * s} height={58 * s} viewBox="128 32 46 58" style={at({ right: -4 * s, top: -14 * s })}>
+        <rect x="146" y="46" width="8" height="44" fill={DRED} />
+        <path d="M150 46c-10-12-24-8-18 2 3 5 12 4 18-2Z" fill={DRED} />
+        <path d="M150 46c10-12 24-8 18 2-3 5-12 4-18-2Z" fill={DRED} />
+        <path d="M150 46l-8 14M150 46l8 14" stroke="#B82828" strokeWidth="5" strokeLinecap="round" />
+        <circle cx="150" cy="46" r="5" fill="#B82828" />
+      </svg>
+    );
+  if (decor === "sale")
+    return (
+      <svg aria-hidden width={46 * s} height={44 * s} viewBox="162 50 46 44" style={at({ right: -38 * s, top: 4 * s })}>
+        <path d="M166 52 Q176 52 180 62" fill="none" stroke="#8a8a8a" strokeWidth="1.5" />
+        <g transform="rotate(14 186 74)">
+          <path d="M174 64h26a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-26l-8-11Z" fill={DRED} />
+          <circle cx="174" cy="75" r="2" fill="#0a0a0a" />
+          <text x="180" y="79" fontWeight="800" fontSize="10" fill="#fff">SALE</text>
+        </g>
+      </svg>
+    );
+  if (decor === "snow")
+    return (
+      <svg aria-hidden width="100%" height={30 * s} style={at({ left: 0, top: -8 * s, borderTopLeftRadius: height / 2, borderTopRightRadius: height / 2, overflow: "hidden" })}>
+        <defs><pattern id={`snow-${height}`} width={78 * s} height={30 * s} patternUnits="userSpaceOnUse"><path d={SNOW_DRIP} fill="#fff" transform={`scale(${s})`} /></pattern></defs>
+        <rect width="100%" height={30 * s} fill={`url(#snow-${height})`} />
+      </svg>
+    );
+  if (decor === "lights") {
+    const bulbs = ["#FF5A5A", "#FFD43B", "#4DABF7", "#c8f560"];
+    const span = 40 * s;
+    return (
+      <svg aria-hidden width="100%" height={26 * s} style={at({ left: 0, top: -10 * s })}>
+        <defs>
+          <pattern id={`fairy-${height}`} width={span * 4} height={26 * s} patternUnits="userSpaceOnUse">
+            {[0, 1, 2, 3].map((i) => (
+              <g key={i}>
+                <path d={`M${i * span} ${4 * s} Q${i * span + span / 2} ${16 * s} ${(i + 1) * span} ${4 * s}`} fill="none" stroke="#3a3a3a" strokeWidth={2 * s} />
+                <rect x={i * span + span / 2 - 2.5 * s} y={9 * s} width={5 * s} height={4 * s} rx="1" fill="#3a3a3a" />
+                <ellipse cx={i * span + span / 2} cy={18 * s} rx={4 * s} ry={6 * s} fill={bulbs[i]} />
+              </g>
+            ))}
+          </pattern>
+        </defs>
+        <rect width="100%" height={26 * s} fill={`url(#fairy-${height})`} />
+      </svg>
+    );
+  }
+  return null;
+}
+
+/** The Shop button wearing a decoration: for the owner's picker and Admin → Plans. */
+function DecorPreview({ decor }: { decor: string }) {
   return (
-    <svg width={size} height={size * 0.8} viewBox="0 0 40 32" aria-hidden>
-      <path d="M5 24C9 11 19 3 32 6c-4 4-5 10-4 18Z" fill="#E53935" />
-      <rect x="2" y="21" width="30" height="8" rx="4" fill="#fff" stroke="#e5e5e5" strokeWidth="0.8" />
-      <circle cx="33" cy="6" r="4.2" fill="#fff" stroke="#e5e5e5" strokeWidth="0.8" />
-    </svg>
+    <div className="flex h-[84px] w-full items-center justify-center rounded-[16px] bg-canvas pt-3">
+      <span className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-black">
+        <ButtonDecor decor={decor} height={36} />
+        <Icon name="bag" size={14} /> Shop
+      </span>
+    </div>
   );
 }
 
-/** A decoration on the edge of a round button (lib/shop SHOP_DECORATIONS). */
-export function DecorArt({ decor, big }: { decor: string | null | undefined; big?: boolean }) {
-  const d = shopDecor(decor);
-  if (!d) return null;
-  return d.art === "hat" ? (
-    <span className={cx("pointer-events-none absolute -rotate-[22deg]", big ? "-left-3 -top-5" : "-left-2.5 -top-3.5")}>
-      <Hat size={big ? 40 : 26} />
-    </span>
-  ) : (
-    <span className={cx("pointer-events-none absolute -rotate-12 leading-none", big ? "-left-2 -top-4 text-[26px]" : "-left-1.5 -top-2.5 text-[16px]")}>{d.art}</span>
+/** A shop page decoration over its header (lib/shop shopPageDecorSvg): 104 high, the header's width, takes no clicks. */
+function PageDecor({ decor }: { decor: string | null | undefined }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  // our own drawing (no outside text in it), so it can go in as markup
+  const svg = decor ? shopPageDecorSvg(decor, w) : null;
+  return <span ref={ref} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 block h-[104px] overflow-hidden" dangerouslySetInnerHTML={{ __html: svg ?? "" }} />;
+}
+
+/** A little shop page wearing a page decoration: for the owner's picker and Admin → Plans. */
+function PagePreview({ decor }: { decor: string }) {
+  const dark = pageDecorDark(decor);
+  return (
+    <div className="relative h-[104px] w-full overflow-hidden rounded-[16px] bg-canvas">
+      <PageDecor decor={decor} />
+      <div className="absolute left-3 top-[44px] flex items-center gap-2">
+        <span className="size-9 rounded-full bg-accent" />
+        <span className="flex flex-col gap-1">
+          <span className={cx("h-2 w-14 rounded-full", dark ? "bg-white/90" : "bg-ink/80")} />
+          <span className={cx("h-1.5 w-9 rounded-full", dark ? "bg-white/60" : "bg-ink-muted/60")} />
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -89,7 +195,7 @@ export function DecorArt({ decor, big }: { decor: string | null | undefined; big
 export function ShopButton({ slug, name, decor, className }: { slug: string; name: string; decor?: string | null; className?: string }) {
   return (
     <Link href={`/communities/${slug}/shop`} className={cx("relative inline-flex h-10 max-w-full items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black", className)}>
-      <DecorArt decor={decor} />
+      <ButtonDecor decor={decor} height={40} />
       <Icon name="bag" size={16} /> <span className="truncate">{name}</span>
     </Link>
   );
@@ -190,7 +296,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           <div className="flex flex-wrap items-center gap-4 rounded-[24px] bg-surface p-5">
             <div className="pt-3">
               <span className="relative inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black">
-                <DecorArt decor={data.decor?.key} />
+                <ButtonDecor decor={data.decor?.key} height={40} />
                 <Icon name="bag" size={16} /> {data.name}
               </span>
             </div>
@@ -198,7 +304,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
               <Switch checked={data.on} disabled={!data.canToggle || busy} onChange={(v) => (v && !data.allowed ? setUpgrade(true) : void save({ on: v }))} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
             </div>
             <div className="flex flex-wrap gap-2">
-              {data.canToggle ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
+              {data.canToggle && SHOP_DECORATIONS.length ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
               {data.on ? <Link href={`/communities/${c.slug}/shop`} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
             </div>
           </div>
@@ -695,48 +801,59 @@ function DecorPicker({ slug, onClose, onChanged }: { slug: string; onClose: () =
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => CommunityService.shopDecor(slug), [slug], { key: `shop-decor:${slug}` });
   const [busy, setBusy] = useState<string | null>(null);
-  const put = async (key: string | null, o?: ShopDecorOfferDTO) => {
-    if (o && !data?.free && !window.confirm(`Put the ${o.name} on your Shop button for 30 days, for ${o.price.toLocaleString("en-NG")} Hype?`)) return;
-    setBusy(key ?? "off");
+  const put = async (key: string | null, place: "button" | "page", o?: ShopDecorOfferDTO) => {
+    if (o && !data?.free && !window.confirm(`Put ${o.name} on your ${place === "page" ? "shop page" : "Shop button"} for 30 days, for ${o.price.toLocaleString("en-NG")} Hype?`)) return;
+    setBusy(key ?? `off-${place}`);
     try {
-      setData((await CommunityService.setShopDecor(slug, key)).data);
+      setData((await CommunityService.setShopDecor(slug, key, place)).data);
       onChanged();
-      toast(key ? "Your Shop button is decorated" : "Decoration taken off", "success");
+      toast(key ? (place === "page" ? "Your shop page is decorated" : "Your Shop button is decorated") : "Decoration taken off", "success");
     } catch (e) {
       toast(errorMessage(e), "error");
     }
     setBusy(null);
   };
   const open = !!data && (data.hypeOn || data.free);
+  // two parts: the Shop button, and the shop's own page (one of each at a time)
+  const part = (place: "button" | "page", title: string) => {
+    if (!data) return null;
+    const now = place === "page" ? data.currentPage : data.current;
+    const offers = data.offers.filter((o) => o.place === place && (o.on || data.free));
+    if (!offers.length) return null;
+    return (
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-[16px] font-extrabold">{title}</h3>
+          {now ? <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void put(null, place)}>Take off {shopDecor(now.key)?.name ?? ""}</Button> : null}
+        </div>
+        {now ? <p className="text-[12px] text-ink-muted">On now: {shopDecor(now.key)?.name ?? ""}, until {shortDate(now.until)}.</p> : null}
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {offers.map((o) => {
+            const current = now?.key === o.key;
+            return (
+              <li key={o.key} className={cx("flex flex-col items-center gap-2 rounded-[20px] bg-raised p-3", current && "ring-2 ring-accent")}>
+                {place === "page" ? <PagePreview decor={o.key} /> : <DecorPreview decor={o.key} />}
+                <p className="text-[14px] font-bold">{o.name}</p>
+                <p className="text-[12px] text-ink-muted">{o.season} · {o.price.toLocaleString("en-NG")} Hype</p>
+                <Button size="sm" variant={current ? "ghost" : "primary"} disabled={!open || !!busy} onClick={() => void put(o.key, place, o)}>{!open ? "Coming soon" : current ? "Add 30 days" : "Put on"}</Button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  };
   return (
-    <Modal open onClose={onClose} title="Decorate your Shop button" size="md">
+    <Modal open onClose={onClose} title="Decorate your shop" size="lg">
       {loading && !data ? (
         <RowSkeleton rows={3} />
       ) : error || !data ? (
         <ErrorState message={error} onRetry={reload} />
       ) : (
-        <div className="space-y-4">
-          <p className="text-[13px] text-ink-muted">
-            {open ? `Something for the season on your Shop button, for 30 days. ${data.free ? "Free for site admins." : `You have ${data.balance.toLocaleString("en-NG")} Hype.`}` : "Coming soon: decorations are bought with Hype."}
-            {data.current ? ` On now: ${shopDecor(data.current.key)?.name ?? ""}, until ${shortDate(data.current.until)}.` : ""}
-          </p>
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {data.offers.filter((o) => o.on || data.free).map((o) => {
-              const current = data.current?.key === o.key;
-              return (
-                <li key={o.key} className={cx("flex flex-col items-center gap-2 rounded-[20px] bg-raised p-4 pt-6", current && "ring-2 ring-accent")}>
-                  <span className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-3 text-[13px] font-extrabold text-black">
-                    <DecorArt decor={o.key} />
-                    <Icon name="bag" size={14} /> Shop
-                  </span>
-                  <p className="text-[14px] font-bold">{o.name}</p>
-                  <p className="text-[12px] text-ink-muted">{o.season} · {o.price.toLocaleString("en-NG")} Hype</p>
-                  <Button size="sm" variant={current ? "ghost" : "primary"} disabled={!open || !!busy} onClick={() => void put(o.key, o)}>{!open ? "Coming soon" : current ? "Add 30 days" : "Put on"}</Button>
-                </li>
-              );
-            })}
-          </ul>
-          {data.current ? <Button variant="ghost" disabled={!!busy} onClick={() => void put(null)}>Take it off</Button> : null}
+        <div className="space-y-6">
+          <p className="text-[13px] text-ink-muted">{open ? `One for the Shop button and one for the shop page, 30 days each. ${data.free ? "Free for site admins." : `You have ${data.balance.toLocaleString("en-NG")} Hype.`}` : "Coming soon: decorations are bought with Hype."}</p>
+          {part("button", "Shop button")}
+          {part("page", "Shop page")}
         </div>
       )}
     </Modal>
@@ -782,13 +899,18 @@ export function ShopPage({ slug }: { slug: string }) {
   const filtered = !!(q || min || max || kind !== "all" || sort !== "new");
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-3xl flex-col gap-4 p-4">
-      <div className="flex items-center gap-3">
-        <Link href={`/communities/${slug}`} className="grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>
-        <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[22px] font-extrabold">{shop.name}</h1>
-          <p className="truncate text-[13px] text-ink-muted">{shop.tagline || shop.community.name}</p>
+      {/* the header: back, the shop's round picture (its community's), its name; under it, the page's decoration */}
+      <div className={cx("relative flex items-center gap-3", shop.pageDecor && "-mx-4 -mt-4 min-h-[104px] px-4 pt-6")}>
+        <PageDecor decor={shop.pageDecor?.key} />
+        <Link href={`/communities/${slug}`} className="relative grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>
+        <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-accent text-black">
+          {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full rounded-full object-cover" /> : <Icon name="bag" size={20} />}
+        </span>
+        <div className="relative min-w-0 flex-1">
+          <h1 className={cx("truncate text-[22px] font-extrabold", pageDecorDark(shop.pageDecor?.key) && "text-white")}>{shop.name}</h1>
+          <p className={cx("truncate text-[13px]", pageDecorDark(shop.pageDecor?.key) ? "text-white/75" : "text-ink-muted")}>{shop.tagline || shop.community.name}</p>
         </div>
-        {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="inline-flex h-10 items-center rounded-full bg-raised px-4 text-[13px] font-bold">Manage</Link> : null}
+        {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="relative inline-flex h-10 items-center rounded-full bg-raised px-4 text-[13px] font-bold">Manage</Link> : null}
       </div>
       {!shop.on ? <p className="rounded-[20px] bg-surface p-3 text-[14px] text-ink-muted">The shop is closed. Only you and the admins can see it.</p> : null}
       {/* search, then the filters */}
@@ -828,11 +950,11 @@ export function ShopPage({ slug }: { slug: string }) {
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {shown.map((x) => (
             <li key={x.id}>
-              <button type="button" onClick={() => show(x)} className="block w-full overflow-hidden rounded-[22px] bg-surface text-left">
+              <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[22px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
                 <div className="relative aspect-square bg-raised">
                   {x.imageUrl ? <img src={img(x.imageUrl, 500)} alt="" className={cx("size-full object-cover", x.soldOut && "opacity-50")} /> : null}
                   {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-black">−{discountPct(x.price, x.salePrice!)}%</span> : null}
-                  {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : null}
+                  {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : pageDecorCards(shop.pageDecor?.key) === "sale" && onSale(x) ? <span className="absolute right-2 top-2 rounded-full bg-[#E23B3B] px-2 py-0.5 text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
                 </div>
                 <div className="space-y-0.5 p-3">
@@ -1042,16 +1164,13 @@ export function ShopNeedsPro() {
           />
           <span className="text-[13px] text-ink-muted">days, from when a community first opens its shop (0: no trial)</span>
         </div>
-        <div>
-          <p className="text-sm font-medium">Shop button decorations</p>
+        {SHOP_DECORATIONS.length ? <div>
+          <p className="text-sm font-medium">Shop decorations (button and page)</p>
           <p className="mb-2 text-[13px] text-ink-muted">Owners buy these with Hype, for 30 days at a time.</p>
           <ul className="divide-y divide-line rounded-control border border-line">
             {(data?.decor ?? []).map((o) => (
               <li key={o.key} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                <span className="relative ml-2 mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-accent px-3 text-[12px] font-extrabold text-black">
-                  <DecorArt decor={o.key} />
-                  Shop
-                </span>
+                <span className="w-36 shrink-0">{o.place === "page" ? <PagePreview decor={o.key} /> : <DecorPreview decor={o.key} />}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[14px] font-semibold">{o.name}</p>
                   <p className="text-[12px] text-ink-muted">{o.season}</p>
@@ -1072,7 +1191,7 @@ export function ShopNeedsPro() {
               </li>
             ))}
           </ul>
-        </div>
+        </div> : null}
       </div>
     </Panel>
   );

@@ -92,7 +92,10 @@ async function proPrice(): Promise<number> {
 }
 
 /** its decoration while it lasts */
-const decorOf = (c: ICommunity): ShopDecorDTO | null => (c.shop?.decor?.key && c.shop.decor.until && +new Date(c.shop.decor.until) > Date.now() ? { key: c.shop.decor.key, until: new Date(c.shop.decor.until).toISOString() } : null);
+const live = (d: { key: string; until: Date } | null | undefined): ShopDecorDTO | null => (d?.key && d.until && +new Date(d.until) > Date.now() ? { key: d.key, until: new Date(d.until).toISOString() } : null);
+/** the Shop button's decoration, and the shop page's, while they last */
+const decorOf = (c: ICommunity) => live(c.shop?.decor);
+const pageDecorOf = (c: ICommunity) => live(c.shop?.pageDecor);
 
 /** For the community page's Shop button: its name (and decoration) while it's on and allowed, else null. */
 export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: string | null } | null> {
@@ -132,6 +135,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     seller: briefs.get(sid(c.ownerId)) ?? null,
     items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)))),
     decor: decorOf(c),
+    pageDecor: pageDecorOf(c),
     canManage,
     canToggle,
     allowed: gate.allowed,
@@ -173,7 +177,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   }
   if (!c.shop) {
     // first time: the whole object, so the defaults are there
-    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, decor: null, notifiedAt: null } } });
+    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, decor: null, pageDecor: null, notifiedAt: null } } });
   }
   if (Object.keys(set).length) await Community.updateOne({ _id: c._id }, { $set: set });
   return getShop(viewer, slug);
@@ -345,18 +349,19 @@ export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDec
   const { community: c, canToggle } = await load(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   const [s, me] = await Promise.all([shopSetting(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>()]);
-  return { offers: decorOffers(s), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c) };
+  return { offers: decorOffers(s), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c), currentPage: pageDecorOf(c) };
 }
 
 /**
  * Put a decoration on the Shop button for 30 days, paid with Hype now (the same one again adds 30 days from when it
  * would end; another one replaces it). `key` null takes it off (nothing is refunded). Site admins pay nothing.
  */
-export async function setDecor(viewer: IUser, slug: string, key: string | null): Promise<ShopDecorShopDTO> {
+export async function setDecor(viewer: IUser, slug: string, key: string | null, place: "button" | "page" = "button"): Promise<ShopDecorShopDTO> {
   const { community: c, canToggle } = await load(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
+  // one on the button and one on the page, each on its own
   if (key === null) {
-    await Community.updateOne({ _id: c._id }, { $set: { "shop.decor": null } });
+    await Community.updateOne({ _id: c._id }, { $set: { [place === "page" ? "shop.pageDecor" : "shop.decor"]: null } });
     return getDecorShop(viewer, slug);
   }
   if (!isShopDecorKey(key)) throw badRequest("We don't know that decoration.");
@@ -366,7 +371,8 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null):
   const offer = decorOffers(await shopSetting()).find((o) => o.key === key);
   if (!offer?.on && !free) throw badRequest("That decoration isn't available right now.");
   rateLimit(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
-  const current = decorOf(c);
+  const onPage = offer?.place === "page" || shopDecor(key)?.place === "page";
+  const current = onPage ? pageDecorOf(c) : decorOf(c);
   const from = current?.key === key ? +new Date(current.until) : Date.now();
   if (!free) {
     const gifts = await import("./gifts.service");
@@ -377,7 +383,7 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null):
     }
     await gifts.spendFree(viewer._id, offer!.price);
   }
-  await Community.updateOne({ _id: c._id }, { $set: { "shop.decor": { key, until: new Date(from + SHOP_DECOR_DAYS * DAY_MS) } } });
+  await Community.updateOne({ _id: c._id }, { $set: { [onPage ? "shop.pageDecor" : "shop.decor"]: { key, until: new Date(from + SHOP_DECOR_DAYS * DAY_MS) } } });
   return getDecorShop(viewer, slug);
 }
 

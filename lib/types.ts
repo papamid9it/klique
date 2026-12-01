@@ -2581,6 +2581,8 @@ export interface ShopDTO {
   items: ShopItemDTO[];
   /** the decoration on its Shop button (lib/shop SHOP_DECORATIONS) while it lasts, or null */
   decor: ShopDecorDTO | null;
+  /** the decoration on the shop's own page (lib/shop place "page") while it lasts, or null */
+  pageDecor: ShopDecorDTO | null;
   /** owner and admins: add, edit and hide items, rename it */
   canManage: boolean;
   /** the owner: turn it on or off, buy decorations */
@@ -2615,6 +2617,8 @@ export interface ShopDecorOfferDTO {
   /** Hype for 30 days */
   price: number;
   on: boolean;
+  /** on the Shop button, or on the shop's page */
+  place: "button" | "page";
 }
 
 export interface ShopDecorShopDTO {
@@ -2625,6 +2629,8 @@ export interface ShopDecorShopDTO {
   /** site admins put decorations on free */
   free: boolean;
   current: ShopDecorDTO | null;
+  /** the shop page's decoration on now */
+  currentPage: ShopDecorDTO | null;
 }
 
 /** The seller's dashboard numbers: the last 7 and 30 days, day by day, and the best items. */
