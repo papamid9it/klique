@@ -9,6 +9,11 @@ import { channelVisibleToRole } from "../policies/access";
 import { Crew, CrewMember } from "../models/Crew";
 import { crewUnreadCounts } from "./crews.service";
 import { sid } from "./helpers";
+import { loadBriefs } from "../serializers";
+import { hiddenUserIds } from "./blocks";
+import { stripFormat } from "@/lib/textFormat";
+import { Event } from "../models/Event";
+import { Topic } from "../models/Topic";
 
 const ZERO = "000000000000000000000000";
 
@@ -30,11 +35,11 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const ids = [...parentRole.keys()];
   const [communities, channels, reads, guest, lives] = await Promise.all([
     Community.find({ _id: { $in: ids } }).lean<ICommunity[]>(),
-    Channel.find({ communityId: { $in: ids }, topicId: null, parentChannelId: null }).select("communityId subcommunityId visibility overrides categoryOverrides lastMessageId lastMessageAt").lean<IChannel[]>(),
+    Channel.find({ communityId: { $in: ids }, topicId: null, parentChannelId: null }).select("communityId subcommunityId name visibility overrides categoryOverrides lastMessageId lastMessageAt").lean<IChannel[]>(),
     ChannelRead.find({ userId: viewer._id, communityId: { $in: ids } }).lean<IChannelRead[]>(),
     ChannelMember.find({ userId: viewer._id, communityId: { $in: ids } }).select("channelId").lean<{ channelId: Types.ObjectId }[]>(),
     // who's live right now (a ring and LIVE on the community in your lists)
-    LiveStream.find({ communityId: { $in: ids }, status: "live" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>(),
+    LiveStream.find({ communityId: { $in: ids }, status: "live" }).select("communityId hostId").lean<{ communityId: Types.ObjectId; hostId: Types.ObjectId }[]>(),
   ]);
   const liveIn = new Set(lives.map((l) => sid(l.communityId)));
   const readBy = new Map(reads.map((r) => [sid(r.channelId), r.lastReadMessageId ? sid(r.lastReadMessageId) : null]));
@@ -42,14 +47,18 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const mutedCommunities = new Set(memberships.filter((m) => m.muted && !m.subcommunityId).map((m) => sid(m.communityId)));
   const guestOf = new Set(guest.map((g) => sid(g.channelId)));
 
-  const byCommunity = new Map<string, { unread: IChannel[]; last: Date | null; crewUnread?: boolean }>();
+  const byCommunity = new Map<string, { unread: IChannel[]; last: Date | null; crewUnread?: boolean; lastChannel?: IChannel }>();
   for (const c of communities) byCommunity.set(sid(c._id), { unread: [], last: null });
   for (const ch of channels) {
     const role = ch.subcommunityId ? (groupRole.get(sid(ch.subcommunityId)) ?? null) : (parentRole.get(sid(ch.communityId)) ?? null);
     if (!channelVisibleToRole(ch, role, guestOf.has(sid(ch._id)))) continue;
     const slot = byCommunity.get(sid(ch.communityId));
     if (!slot) continue;
-    if (ch.lastMessageAt && (!slot.last || ch.lastMessageAt > slot.last)) slot.last = ch.lastMessageAt;
+    if (ch.lastMessageAt && (!slot.last || ch.lastMessageAt > slot.last)) {
+      slot.last = ch.lastMessageAt;
+      // the room (of the main community) the latest message is in: its preview shows in your list
+      if (!ch.subcommunityId && ch.lastMessageId) slot.lastChannel = ch;
+    }
     const last = ch.lastMessageId ? sid(ch.lastMessageId) : null;
     const read = readBy.get(sid(ch._id));
     if (last && (!read || last > read)) slot.unread.push(ch);
@@ -58,6 +67,7 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   // Unread @mentions and unread message counts (both capped), only for channels that actually have unread.
   const mentionTotals = new Map<string, number>();
   const unreadTotals = new Map<string, number>();
+  const mentionIn = new Map<string, string>();
   const add = (m: Map<string, number>, k: string, n: number) => n && m.set(k, (m.get(k) ?? 0) + n);
   const toCount = [...byCommunity.values()].flatMap((v) => v.unread).slice(0, 60);
   await Promise.all(
@@ -68,6 +78,8 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
         ChannelMessage.countDocuments({ channelId: ch._id, authorId: { $ne: viewer._id }, deletedAt: null, _id: { $gt: after } }, { limit: 99 }),
       ]);
       add(mentionTotals, sid(ch.communityId), n);
+      // where you were mentioned, for the list's line ("You were mentioned in #picks")
+      if (n && !mentionIn.has(sid(ch.communityId))) mentionIn.set(sid(ch.communityId), ch.name);
       // muted: only an @mention still counts
       if (!mutedChannels.has(sid(ch._id))) add(unreadTotals, sid(ch.communityId), u);
     }),
@@ -84,6 +96,45 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
       if (n && slot) slot.crewUnread = true;
     }
   }
+
+  // One line per community for the list (Dec 2026, like a chat list), most important first: an unread mention, someone
+  // live, then the newest of its last chat message (rooms you can read only), a new event or a new board post. A
+  // handful of queries for the whole list, never one per community.
+  const since = new Date(Date.now() - 14 * 86_400_000);
+  const lastIds = [...byCommunity.values()].flatMap((v) => (v.lastChannel?.lastMessageId ? [v.lastChannel.lastMessageId] : []));
+  const [lastRows, events, topics, hidden] = await Promise.all([
+    lastIds.length ? ChannelMessage.find({ _id: { $in: lastIds }, deletedAt: null }).select("_id channelId authorId body images sticker webhook createdAt").lean<{ _id: Types.ObjectId; channelId: Types.ObjectId; authorId?: Types.ObjectId | null; body?: string; images?: string[]; sticker?: string | null; webhook?: { name?: string } | null; createdAt: Date }[]>() : [],
+    Event.find({ communityId: { $in: ids }, subcommunityId: null, review: null, cancelled: { $ne: true }, createdAt: { $gte: since } }).select("communityId title createdAt").sort({ createdAt: -1 }).limit(300).lean<{ communityId: Types.ObjectId; title: string; createdAt: Date }[]>(),
+    Topic.find({ communityId: { $in: ids }, createdAt: { $gte: since } }).select("communityId title createdAt").sort({ createdAt: -1 }).limit(300).lean<{ communityId: Types.ObjectId; title: string; createdAt: Date }[]>(),
+    hiddenUserIds(viewer._id),
+  ]);
+  const hiddenSet = new Set(hidden.map(sid));
+  const briefs = await loadBriefs([...lastRows.flatMap((r) => (r.authorId ? [r.authorId] : [])), ...lives.map((l) => l.hostId)]);
+  const firstName = (id: Types.ObjectId) => (sid(id) === sid(viewer._id) ? "You" : (briefs.get(sid(id))?.displayName.split(" ")[0] ?? "Someone"));
+  const lastByChannel = new Map(lastRows.map((r) => [sid(r.channelId), r]));
+  const newestEvent = new Map<string, { title: string; createdAt: Date }>();
+  for (const e of events) if (!newestEvent.has(sid(e.communityId))) newestEvent.set(sid(e.communityId), e);
+  const newestTopic = new Map<string, { title: string; createdAt: Date }>();
+  for (const x of topics) if (!newestTopic.has(sid(x.communityId))) newestTopic.set(sid(x.communityId), x);
+  const liveHost = new Map(lives.map((l) => [sid(l.communityId), l.hostId]));
+  const clip = (t: string) => (t.length > 80 ? `${t.slice(0, 79)}…` : t);
+  const previewFor = (communityId: string, slot: { lastChannel?: IChannel }): MyCommunityDTO["preview"] => {
+    const mentioned = mentionIn.get(communityId);
+    if (mentioned) return { kind: "mention", channelName: mentioned, text: `You were mentioned in #${mentioned}`, at: null };
+    const host = liveHost.get(communityId);
+    if (host) return { kind: "live", authorName: firstName(host), text: `${firstName(host) === "You" ? "You're" : `${firstName(host)} is`} live`, at: null };
+    const options: NonNullable<MyCommunityDTO["preview"]>[] = [];
+    const r = slot.lastChannel ? lastByChannel.get(sid(slot.lastChannel._id)) : undefined;
+    if (slot.lastChannel && r && !(r.authorId && hiddenSet.has(sid(r.authorId)))) {
+      const text = stripFormat(r.body ?? "").replace(/\s+/g, " ").trim() || (r.images?.length ? "Photo" : r.sticker ? "Sticker" : "");
+      if (text) options.push({ kind: "message", channelName: slot.lastChannel.name, authorName: r.authorId ? firstName(r.authorId) : (r.webhook?.name ?? "Bot"), text: clip(text), at: r.createdAt.toISOString() });
+    }
+    const ev = newestEvent.get(communityId);
+    if (ev) options.push({ kind: "event", text: clip(`New event: ${ev.title}`), at: ev.createdAt.toISOString() });
+    const tp = newestTopic.get(communityId);
+    if (tp) options.push({ kind: "board", channelName: "board", text: clip(tp.title), at: tp.createdAt.toISOString() });
+    return options.sort((x, y) => (y.at ?? "").localeCompare(x.at ?? ""))[0] ?? null;
+  };
 
   const pinned = new Set((viewer.pins?.communities ?? []).map(sid));
   return communities
@@ -105,6 +156,7 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
         ...(liveIn.has(sid(c._id)) ? { live: true } : {}),
         mentions: Math.min(99, mentionTotals.get(sid(c._id)) ?? 0),
         lastActivityAt: (slot.last ?? null)?.toISOString() ?? null,
+        preview: previewFor(sid(c._id), slot),
       };
     })
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || Number(b.mentions > 0) - Number(a.mentions > 0) || Number(b.unread) - Number(a.unread) || (b.lastActivityAt ?? "").localeCompare(a.lastActivityAt ?? "") || a.name.localeCompare(b.name));

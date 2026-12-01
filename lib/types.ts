@@ -1228,6 +1228,11 @@ export interface MyCommunityDTO {
   /** someone's live in it right now */
   live?: boolean;
   lastActivityAt: ISODate | null;
+  /**
+   * the list's one line (Dec 2026): an unread mention, someone live, else the newest of the last chat message (rooms
+   * you can read), a new event or a new board post. `at`: when (null for mention and live: use lastActivityAt)
+   */
+  preview?: { kind: "message" | "mention" | "event" | "board" | "live" | "online"; channelName?: string; authorName?: string; text: string; at: ISODate | null } | null;
 }
 
 export interface LinkPreviewDTO {
