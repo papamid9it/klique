@@ -285,7 +285,7 @@ export async function listMembers(
   access: SpaceAccess,
   page: number,
   q?: string,
-  filter?: "online" | "admins" | "new",
+  filter?: "online" | "admins" | "new" | "timedout",
 ): Promise<MembersPage> {
   // A community's member list is for its owner, admins and moderators (canSeeMembers); a group's (small and
   // private) for its members. Site admins see both.
@@ -303,6 +303,8 @@ export async function listMembers(
     : [undefined, undefined];
   if (filter === "online") base.userId = { $in: await onlineIds() };
   if (filter === "new") base.createdAt = { $gte: new Date(Date.now() - 14 * 86_400_000) };
+  // timed out right now (the phone app's Members, Nov 2026)
+  if (filter === "timedout") base.timeoutUntil = { $gt: new Date() };
   // Name search: match display name or handle, then keep only those people's memberships.
   if (q) {
     const rx = new RegExp(escapeRegex(q.replace(/^@/, "")), "i");

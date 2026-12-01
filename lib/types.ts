@@ -995,6 +995,11 @@ export interface SavedStickerDTO {
 export interface ConversationDTO {
   /** you pinned it to the top */
   pinned?: boolean;
+  /** you muted it: no push (unread still counts); `mutedUntil` null while muted means until you unmute */
+  muted?: boolean;
+  mutedUntil?: ISODate | null;
+  /** a DM: whether they're around (never shown for someone who's Invisible); `lastSeenAt` only within the last day */
+  presence?: { online: boolean; lastSeenAt: ISODate | null } | null;
   id: Id;
   /** who it's with. In a group, `other` stands for the group: its name, with no profile behind it */
   other: UserBrief;
@@ -1682,7 +1687,9 @@ export type RealtimeEvent =
   /** an award landed on something ("post:<id>", "comment:<id>"…: lib/gifts giftTargetKey): its award count refreshes */
   | { type: "gift"; key: string }
   /** someone started watching a live stream (once per stream): "Amara joined" over the video; not kept in the chat */
-  | { type: "liveJoin"; liveId: Id; name: string; avatarUrl?: string | null };
+  | { type: "liveJoin"; liveId: Id; name: string; avatarUrl?: string | null }
+  /** someone loved a live stream: the new total (`by`: who, so their own tap isn't counted twice) */
+  | { type: "liveLove"; liveId: Id; loves: number; by: Id };
 
 /** A chat to type in: a community or group channel, a DM conversation, or a crew's chat. */
 export type TypingTarget = { kind: "channel"; slug: string; sub?: string | null; channel: string } | { kind: "dm"; id: Id } | { kind: "crew"; id: Id };
@@ -2441,6 +2448,8 @@ export interface LiveDTO {
   phone?: boolean;
   /** the person streaming, on a live pass: when it runs out (the stream ends then); only they and staff see it */
   passUntil?: ISODate | null;
+  /** loves sent while it's on */
+  loves?: number;
 }
 
 /** "How it went", for the person streaming once it ends. */
@@ -2458,6 +2467,8 @@ export interface LiveSummaryDTO {
   earned: number;
   /** the host lives outside Nigeria: show `earned` in US dollars at this rate (naira per dollar) */
   usdRate?: number | null;
+  /** loves while it was on */
+  loves?: number;
 }
 
 /** Your Twitch connection (Settings, Go live). */

@@ -102,6 +102,8 @@ export interface ILiveStream {
   /** the most people watching at once, and how many different people watched (for the "how it went" summary) */
   peakViewers?: number;
   watched?: number;
+  /** loves sent while it was on (a heart tap: Nov 2026) */
+  loves?: number;
   /**
    * the host's phone last checked in (its go-live screen asks every few seconds): a camera stream on YouTube whose
    * phone stopped asking (the app closed or crashed) is ended here instead of showing as live for a day
@@ -131,6 +133,7 @@ const LiveStreamSchema = new Schema<ILiveStream>(
     ytBroadcast: { type: Boolean, default: undefined },
     peakViewers: { type: Number, default: 0 },
     watched: { type: Number, default: 0 },
+    loves: { type: Number, default: 0 },
     hostSeenAt: { type: Date, default: null },
     passUntil: { type: Date, default: null },
   },

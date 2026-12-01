@@ -88,7 +88,7 @@ async function phoneSeen(s: ILiveStream, viewer: IUser | null) {
 export async function toLive(s: ILiveStream, viewer: IUser | null, staff: boolean): Promise<LiveDTO> {
   const [briefs, viewers] = await Promise.all([loadBriefs([s.hostId]), viewersOf(s._id)]);
   const host = briefs.get(sid(s.hostId)) ?? GHOST;
-  return { id: sid(s._id), provider: s.provider, channel: s.channel, title: s.title, status: s.status === "live" ? "live" : "waiting", host, startedAt: s.startedAt?.toISOString() ?? null, eventId: s.eventId ? sid(s.eventId) : null, canEnd: staff || (!!viewer && sid(viewer._id) === sid(s.hostId)), viewers, ...(fromPhone(s) ? { phone: true } : {}), ...(s.passUntil && (staff || (!!viewer && sid(viewer._id) === sid(s.hostId))) ? { passUntil: s.passUntil.toISOString() } : {}) };
+  return { id: sid(s._id), provider: s.provider, channel: s.channel, title: s.title, status: s.status === "live" ? "live" : "waiting", host, startedAt: s.startedAt?.toISOString() ?? null, eventId: s.eventId ? sid(s.eventId) : null, canEnd: staff || (!!viewer && sid(viewer._id) === sid(s.hostId)), viewers, loves: s.loves ?? 0, ...(fromPhone(s) ? { phone: true } : {}), ...(s.passUntil && (staff || (!!viewer && sid(viewer._id) === sid(s.hostId))) ? { passUntil: s.passUntil.toISOString() } : {}) };
 }
 
 /**
@@ -126,6 +126,21 @@ async function streamAttendMinutes(): Promise<number> {
  * The player says "still watching" every 30 seconds (signed in: by person; otherwise a random key of the browser's).
  * Counts them, keeps the stream's peak and how many different people watched, and answers how many are on now.
  */
+/**
+ * Love the stream (a heart tap; the app sends a few taps at once as `count`): anyone who can watch it, signed in and not
+ * removed from it. Everyone watching sees the new total at once.
+ */
+export async function loveStream(viewer: IUser, slug: string, input: { liveId: string; count?: number }) {
+  const { space, access } = await resolveSpaceFor(viewer, slug);
+  if (!access.canView || !Types.ObjectId.isValid(input.liveId)) throw notFound("We couldn't find that stream.");
+  rateLimit(`live-love:${sid(viewer._id)}`, 200, 60_000);
+  const n = Math.max(1, Math.min(20, Math.floor(input.count ?? 1)));
+  const s = await LiveStream.findOneAndUpdate({ _id: new Types.ObjectId(input.liveId), communityId: space.community._id, status: "live", kickedIds: { $ne: viewer._id } }, { $inc: { loves: n } }, { returnDocument: "after" }).select("_id loves").lean<{ _id: Types.ObjectId; loves?: number }>();
+  if (!s) throw notFound("That stream has ended.");
+  publish([rtChannel.community(space.community._id)], { type: "liveLove", liveId: sid(s._id), loves: s.loves ?? 0, by: sid(viewer._id) });
+  return { loves: s.loves ?? 0 };
+}
+
 export async function watching(viewer: IUser | null, slug: string, input: { liveId: string; key?: string; first?: boolean }) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (!access.canView || !Types.ObjectId.isValid(input.liveId)) throw notFound("We couldn't find that stream.");
@@ -215,7 +230,7 @@ export async function liveSummary(viewer: IUser, slug: string, liveId: string): 
   // outside Nigeria, what they earned shows in dollars (Google Play's rate), as on their Earnings page
   const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
   const usdRate = abroad ? nairaPerUsd(await (await import("./gifts.service")).getGiftConfig()) : null;
-  return { title: s.title, communityName: space.community.name, duration: Math.max(0, Math.round((+to - +from) / 1000)), peakViewers: s.peakViewers ?? 0, watched: s.watched ?? 0, messages, hype: g?.hype ?? 0, givers: g?.givers.length ?? 0, earned: g?.earned ?? 0, ...(usdRate ? { usdRate } : {}) };
+  return { title: s.title, communityName: space.community.name, duration: Math.max(0, Math.round((+to - +from) / 1000)), peakViewers: s.peakViewers ?? 0, watched: s.watched ?? 0, loves: s.loves ?? 0, messages, hype: g?.hype ?? 0, givers: g?.givers.length ?? 0, earned: g?.earned ?? 0, ...(usdRate ? { usdRate } : {}) };
 }
 
 /** The community's stream now, for its page: live for everyone who can see it; waiting only for its host and staff. */

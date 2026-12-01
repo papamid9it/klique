@@ -30,7 +30,7 @@ export const SpaceService = {
     api.post<Envelope<{ left: boolean; cancelledRequest: boolean }>>(`${base(slug, subSlug)}/leave`).then(changed),
 
   /** `filter`: online now, the owner, admins and moderators, or people who joined in the last two weeks */
-  members: (slug: string, subSlug?: string, page = 1, q?: string, filter?: "online" | "admins" | "new") =>
+  members: (slug: string, subSlug?: string, page = 1, q?: string, filter?: "online" | "admins" | "new" | "timedout") =>
     api.get<Envelope<MembersPage>>(`${base(slug, subSlug)}/members`, { page, q, filter }),
   changeRole: (slug: string, userId: string, role: Exclude<Role, "owner">, subSlug?: string) =>
     api.patch<Envelope<{ userId: string; role: Role }>>(`${base(slug, subSlug)}/members/${userId}`, { role }),

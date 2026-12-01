@@ -18,7 +18,7 @@ import { Conversation, participantKey, type IConversation } from "../models/Conv
 import { Message, type IMessage } from "../models/Message";
 import { Block } from "../models/Safety";
 import { User, type IUser } from "../models/User";
-import { GHOST, loadBriefs, toBrief } from "../serializers";
+import { GHOST, loadBriefs, ONLINE_WINDOW_MS, toBrief } from "../serializers";
 import { blockedByMe, blockedEitherWay, hiddenUserIds } from "./blocks";
 import { CrewMember } from "../models/Crew";
 import { Membership } from "../models/Membership";
@@ -120,16 +120,41 @@ const toMessageShown = (m: IMessage, viewerId: Types.ObjectId, reactions: Reacti
   pollId: m.deletedAt || !m.pollId ? null : sid(m.pollId),
 });
 
+/** whether this person muted it (and it hasn't run out) */
+function mutedFor(c: IConversation, userId: Types.ObjectId | string, now = new Date()): { muted?: boolean; mutedUntil?: string | null } {
+  const m = (c.mutes ?? []).find((x) => sid(x.userId) === sid(userId));
+  if (!m || (m.until && m.until <= now)) return {};
+  return { muted: true, mutedUntil: m.until ? m.until.toISOString() : null };
+}
+
+/** Mute a DM or group chat for yourself: 8 hours, a week, or until you unmute (`null`: unmute). */
+export async function setConversationMute(viewer: IUser, id: string, span: "8h" | "week" | "always" | null): Promise<{ muted: boolean; mutedUntil: string | null }> {
+  const convo = await loadMyConversation(viewer, id);
+  await Conversation.updateOne({ _id: convo._id }, { $pull: { mutes: { userId: viewer._id } } });
+  if (!span) return { muted: false, mutedUntil: null };
+  const until = span === "8h" ? new Date(Date.now() + 8 * 3_600_000) : span === "week" ? new Date(Date.now() + 7 * 86_400_000) : null;
+  await Conversation.updateOne({ _id: convo._id }, { $push: { mutes: { userId: viewer._id, until } } });
+  return { muted: true, mutedUntil: until ? until.toISOString() : null };
+}
+
 const otherParticipant = (c: IConversation, viewerId: Types.ObjectId) =>
   c.participants.find((p) => sid(p) !== sid(viewerId)) ?? c.participants[0];
 
 async function toConversations(rows: IConversation[], viewer: IUser): Promise<ConversationDTO[]> {
   if (!rows.length) return [];
   const others = rows.filter((c) => !c.group).map((c) => otherParticipant(c, viewer._id));
-  const [briefs, myBlocks] = await Promise.all([
+  const [briefs, myBlocks, seen] = await Promise.all([
     loadBriefs(others),
     Block.find({ blockerId: viewer._id, blockedId: { $in: others } }).select("blockedId").lean<{ blockedId: Types.ObjectId }[]>(),
+    User.find({ _id: { $in: others } }).select("_id lastSeenAt presence").lean<{ _id: Types.ObjectId; lastSeenAt?: Date | null; presence?: string }[]>(),
   ]);
+  // "Active now" / "Active 5m ago" (only within a day), never for someone who's Invisible
+  const presenceOf = new Map(seen.map((u) => {
+    if (u.presence === "invisible" || !u.lastSeenAt) return [sid(u._id), null] as const;
+    const ago = Date.now() - +u.lastSeenAt;
+    return [sid(u._id), ago <= ONLINE_WINDOW_MS ? { online: true, lastSeenAt: u.lastSeenAt.toISOString() } : ago <= 86_400_000 ? { online: false, lastSeenAt: u.lastSeenAt.toISOString() } : null] as const;
+  }));
+  const now = new Date();
   const blocked = new Set(myBlocks.map((b) => sid(b.blockedId)));
   const pinnedChats = new Set((viewer.pins?.chats ?? []).map(sid));
 
@@ -149,6 +174,8 @@ async function toConversations(rows: IConversation[], viewer: IUser): Promise<Co
         : null,
       unreadCount: Number(c.unread?.[sid(viewer._id)] ?? 0),
       pinned: pinnedChats.has(sid(c._id)),
+      ...mutedFor(c, viewer._id, now),
+      ...(c.group ? {} : { presence: presenceOf.get(otherId) ?? null }),
       ...(c.group ? { group: { memberCount: c.participants.length, mine: sid(c.group.ownerId) === sid(viewer._id), image: c.group.image ?? null, canEdit: sid(c.group.ownerId) === sid(viewer._id) || !!c.group.membersCanEdit } } : {}),
       updatedAt: c.lastMessageAt.toISOString(),
       blockedByMe: !c.group && blocked.has(otherId),
@@ -158,7 +185,7 @@ async function toConversations(rows: IConversation[], viewer: IUser): Promise<Co
 }
 
 /** Load a conversation ONLY if `viewer` is one of its two participants; otherwise it doesn't exist. */
-async function loadMyConversation(viewer: IUser, id: string): Promise<IConversation> {
+export async function loadMyConversation(viewer: IUser, id: string): Promise<IConversation> {
   const convo = await Conversation.findOne({ _id: id, participants: viewer._id }).lean<IConversation>();
   if (!convo) throw notFound("We couldn't find that conversation.");
   return convo;
@@ -397,14 +424,17 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     // someone who blocked the sender stays in the group, but isn't buzzed for them
     const blockers = new Set((await Block.find({ blockerId: { $in: others }, blockedId: viewer._id }).select("blockerId").lean<{ blockerId: Types.ObjectId }[]>()).map((b) => sid(b.blockerId)));
     const tagged = new Set(mentions.map(sid));
-    const reach = others.filter((p) => !blockers.has(sid(p)));
+    // muted it: no buzz (the unread count still goes up)
+    const reach = others.filter((p) => !blockers.has(sid(p)) && !mutedFor(convo, p).muted);
     // tagged people hear it as "mentioned you"; everyone else as a normal group message
     const tagPeople = reach.filter((p) => tagged.has(sid(p)));
     const rest = reach.filter((p) => !tagged.has(sid(p)));
     if (tagPeople.length) notify(tagPeople, { title: convo.group.name, body: `${viewer.displayName} mentioned you: ${preview}`, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
     if (rest.length) notify(rest, { title: convo.group.name, body: `${viewer.displayName}: ${preview}`, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
-  } else if (!pendingRequest) notify([otherId], { title: viewer.displayName, body: preview, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
-  else notify([otherId], { title: `${viewer.displayName} wants to message you`, body: preview, data: { type: "dm", conversationId: sid(convo._id) } }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${sid(convo._id)}` });
+  } else if (!pendingRequest) {
+    // muted it: no buzz (the unread count still goes up)
+    if (!mutedFor(convo, otherId).muted) notify([otherId], { title: viewer.displayName, body: preview, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
+  } else notify([otherId], { title: `${viewer.displayName} wants to message you`, body: preview, data: { type: "dm", conversationId: sid(convo._id) } }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${sid(convo._id)}` });
   return sent;
 }
 

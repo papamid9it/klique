@@ -18,6 +18,8 @@ export interface IConversation {
    * the other person's Requests until they accept (or reply), delete it (silently) or block. null: a normal chat.
    */
   request?: { fromId: Types.ObjectId; at: Date } | null;
+  /** who muted it, and until when (null: until they unmute): no push for them, unread still counts (Nov 2026) */
+  mutes?: { userId: Types.ObjectId; until: Date | null }[];
   /** a group of friends (up to LIMITS.chatGroupMembers), not a chat between two people */
   group?: {
     name: string;
@@ -76,6 +78,7 @@ const ConversationSchema = new Schema<IConversation>(
       default: null,
     },
     request: { type: new Schema({ fromId: { type: Schema.Types.ObjectId, ref: "User" }, at: Date }, { _id: false }), default: null },
+    mutes: { type: [new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, until: { type: Date, default: null } }, { _id: false })], default: [] },
   },
   { timestamps: true, minimize: false },
 );
