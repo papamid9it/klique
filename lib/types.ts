@@ -320,8 +320,8 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** its tags for posts (lib/postTags), in the order set; empty when it has none */
   postTags?: PostTagDTO[];
   kliquesOn: boolean;
-  /** its Shop, when it's on (name for the button), or null */
-  shop?: { name: string } | null;
+  /** its Shop, when it's on (name and decoration for the button), or null */
+  shop?: { name: string; decor?: string | null } | null;
   /** the viewer may post there */
   canPostToFeed: boolean;
   owner: UserBrief | null;
@@ -2312,7 +2312,7 @@ export interface HypeEntryDTO {
   id: Id;
   amount: number;
   balanceAfter: number;
-  kind: "topup" | "gift" | "grant" | "revoke" | "refund" | "cause";
+  kind: "topup" | "gift" | "grant" | "revoke" | "refund" | "cause" | "shop";
   note: string;
   createdAt: ISODate;
 }
@@ -2498,19 +2498,30 @@ export interface LiveNowDTO {
 /* Shop (Dec 2026)                                                     */
 /* ------------------------------------------------------------------ */
 
-/** One thing in a community's Shop. Physical: bought from the seller directly (message or call); digital: later. */
+/** One thing in a community's Shop. Bought from the seller directly (Message, WhatsApp or Call): nothing is paid on Klique. */
 export interface ShopItemDTO {
   id: Id;
   kind: "physical" | "digital";
   name: string;
   description: string;
-  /** naira (physical) or Hype (digital) */
+  /** a word or two to group items ("Jerseys"), or "" */
+  category: string;
+  /** naira, before any discount */
   price: number;
+  /** the discounted price (naira) while a sale is set, or null; it has ended when `saleEndsAt` has passed (lib/shop onSale) */
+  salePrice: number | null;
+  saleEndsAt: ISODate | null;
+  /** the cover: images[0] (kept for older apps) */
   imageUrl: string | null;
+  /** up to 8 photos, the first is the cover */
+  images: string[];
+  soldOut: boolean;
   /** hidden from buyers (only the seller's dashboard shows it) */
   hidden: boolean;
+  createdAt: ISODate;
   /** for the seller's dashboard only (null for buyers) */
   views: number | null;
+  /** leads: Message / WhatsApp / Call tapped */
   taps: number | null;
 }
 
@@ -2520,14 +2531,18 @@ export interface ShopDTO {
   on: boolean;
   /** "Shop" unless the owner renamed it */
   name: string;
+  /** a line under the name, or "" */
+  tagline: string;
   /** the seller's number, for Call and WhatsApp (null: message them on Klique) */
   phone: string | null;
   /** who to message on Klique: the community's owner */
   seller: UserBrief | null;
   items: ShopItemDTO[];
+  /** the decoration on its Shop button (lib/shop SHOP_DECORATIONS) while it lasts, or null */
+  decor: ShopDecorDTO | null;
   /** owner and admins: add, edit and hide items, rename it */
   canManage: boolean;
-  /** the owner: turn it on or off */
+  /** the owner: turn it on or off, buy decorations */
   canToggle: boolean;
   /** may it be on: free for everyone, or Pro (with the first month free) when Admin → Plans says so */
   allowed: boolean;
@@ -2537,11 +2552,56 @@ export interface ShopDTO {
   needsPro: boolean;
 }
 
+export interface ShopDecorDTO {
+  key: string;
+  until: ISODate;
+}
+
+/** The decorations on sale (Admin → Plans → Shop sets the prices), for the owner's picker. */
+export interface ShopDecorOfferDTO {
+  key: string;
+  name: string;
+  art: string;
+  season: string;
+  /** Hype for 30 days */
+  price: number;
+  on: boolean;
+}
+
+export interface ShopDecorShopDTO {
+  offers: ShopDecorOfferDTO[];
+  /** Hype is switched on (lib/gifts HYPE_ENABLED): off, decorations show as "Coming soon" */
+  hypeOn: boolean;
+  balance: number;
+  /** site admins put decorations on free */
+  free: boolean;
+  current: ShopDecorDTO | null;
+}
+
+/** The seller's dashboard numbers: the last 7 and 30 days, day by day, and the best items. */
+export interface ShopStatsDTO {
+  days: { day: string; views: number; leads: number }[];
+  last7: { views: number; leads: number };
+  last30: { views: number; leads: number };
+  top: { id: Id; name: string; imageUrl: string | null; views: number; leads: number }[];
+}
+
+/** Admin → Plans → Shop */
+export interface AdminShopDTO {
+  needsPro: boolean;
+  decor: ShopDecorOfferDTO[];
+}
+
 export interface ShopItemInput {
   kind?: "physical" | "digital";
   name: string;
   description?: string;
+  category?: string;
   price: number;
+  salePrice?: number | null;
+  saleEndsAt?: ISODate | null;
   imageUrl?: string | null;
+  images?: string[];
+  soldOut?: boolean;
   hidden?: boolean;
 }

@@ -19,8 +19,8 @@ import { isSamePage, softNavigate } from "@/lib/nav";
 import { SHOWN_NOTIFY_CATEGORIES as NOTIFY_CATEGORIES } from "@/lib/notifications";
 import type { NotificationDTO } from "@/lib/types";
 
-const ICON: Record<string, IconName> = { mentions: "message", replies: "topics", crews: "pin", admin: "shield", community: "users", events: "calendar", ads: "megaphone", points: "coin", friends: "userplus", messages: "message" };
-const SHORT: Record<string, string> = { mentions: "Mentions & replies", replies: "Topic comments", crews: "Kliques", admin: "Communities you run", community: "Your communities", events: "Events", ads: "Your ads", points: "Hype & styles", friends: "Friends" };
+const ICON: Record<string, IconName> = { mentions: "message", replies: "topics", crews: "pin", admin: "shield", community: "users", events: "calendar", ads: "megaphone", shop: "bag", points: "coin", friends: "userplus", messages: "message" };
+const SHORT: Record<string, string> = { mentions: "Mentions & replies", replies: "Topic comments", crews: "Kliques", admin: "Communities you run", community: "Your communities", events: "Events", ads: "Your ads", shop: "Shops", points: "Hype & styles", friends: "Friends" };
 const FILTERS = [{ id: "all", label: "All", icon: "bell" as IconName }, { id: "unread", label: "Unread", icon: "asterisk" as IconName }, ...NOTIFY_CATEGORIES.filter((c) => !("pushOnly" in c)).map((c) => ({ id: c.id as string, label: SHORT[c.id] ?? c.label, icon: ICON[c.id] ?? "bell" }))];
 
 /** Today / Yesterday / This week / Earlier, by the viewer's own device's days. */

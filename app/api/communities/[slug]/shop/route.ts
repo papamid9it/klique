@@ -7,7 +7,7 @@ type P = { slug: string };
 /** A community's Shop (anyone who can see the community, while it's open; its owner and admins always). */
 export const GET = withApi<P, "optional">({ auth: "optional" }, async ({ params, viewer }) => getShop(viewer, params.slug));
 
-/** Open or close it (the owner), rename it or set its number (owner and admins). */
+/** Open or close it (the owner), rename it, its tagline or its number (owner and admins). */
 export const PATCH = withApi<P, "required">({ auth: "required" }, async ({ req, params, viewer }) =>
-  updateShop(viewer, params.slug, await readJson(req, z.object({ on: z.boolean().optional(), name: z.string().max(30).optional(), phone: z.string().max(24).nullable().optional() }))),
+  updateShop(viewer, params.slug, await readJson(req, z.object({ on: z.boolean().optional(), name: z.string().max(30).optional(), tagline: z.string().max(80).optional(), phone: z.string().max(24).nullable().optional() }))),
 );

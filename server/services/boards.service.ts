@@ -31,7 +31,7 @@ export async function ensureBoards(space: Space, ownerId: Types.ObjectId): Promi
   let rows = await Board.find({ communityId }).sort({ position: 1, _id: 1 }).lean<IBoard[]>();
   if (!rows.length && (await Topic.exists({ communityId, boardId: null }))) {
     try {
-      await Board.create({ communityId, slug: "topics", name: "Topics", description: "", postPolicy: "members", position: 0, createdById: ownerId });
+      await Board.create({ communityId, slug: "topics", name: "topics", description: "", postPolicy: "members", position: 0, createdById: ownerId });
     } catch {
       /* someone else created it a moment ago: fine */
     }
@@ -57,7 +57,7 @@ export async function listBoards(viewer: IUser | null, space: Space, access: Spa
   return rows.map((b) => ({
     id: sid(b._id),
     slug: b.slug,
-    name: b.name,
+    name: b.name.toLowerCase(),
     description: b.description,
     rules: b.rules ?? "",
     postPolicy: b.postPolicy,
@@ -135,7 +135,7 @@ async function uniqueSlug(communityId: Types.ObjectId, name: string): Promise<st
 }
 
 async function dto(b: IBoard, access: SpaceAccess, viewer: IUser): Promise<BoardDTO> {
-  return { id: sid(b._id), slug: b.slug, name: b.name, description: b.description, rules: b.rules ?? "", postPolicy: b.postPolicy, topicCount: await Topic.countDocuments({ boardId: b._id }), canPost: !!viewer && canPostIn(b, access) };
+  return { id: sid(b._id), slug: b.slug, name: b.name.toLowerCase(), description: b.description, rules: b.rules ?? "", postPolicy: b.postPolicy, topicCount: await Topic.countDocuments({ boardId: b._id }), canPost: !!viewer && canPostIn(b, access) };
 }
 
 export async function createBoard(viewer: IUser, space: Space, access: SpaceAccess, input: z.infer<typeof boardCreateSchema>): Promise<BoardDTO> {

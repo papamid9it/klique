@@ -4,7 +4,7 @@ import type { CityId, InterestId } from "@/lib/constants";
 
 /** a cause as its owner writes it: goal in Hype (null: no goal) */
 export type CauseInput = { label: string; verb?: string; title: string; description?: string; imageUrl?: string | null; goalHype?: number | null; main?: boolean };
-import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -81,10 +81,13 @@ export const CommunityService = {
   giveToCause: (slug: string, id: string, input: { hype: number; clientKey: string; anonymous?: boolean; agree: true }) => api.post<Envelope<{ balance: number; cause: CauseDTO }>>(`/api/communities/${slug}/causes/${id}/give`, input),
   /** the Shop (Dec 2026): what buyers see; its owner and admins manage it (items, name, number); the owner opens it */
   shop: (slug: string) => api.get<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`),
-  updateShop: (slug: string, patch: { on?: boolean; name?: string; phone?: string | null }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
+  updateShop: (slug: string, patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
   addShopItem: (slug: string, input: ShopItemInput) => api.post<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items`, input),
   updateShopItem: (slug: string, id: string, input: Partial<ShopItemInput>) => api.patch<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}`, input),
   removeShopItem: (slug: string, id: string) => api.delete<Envelope<{ removed: boolean }>>(`/api/communities/${slug}/shop/items/${id}`),
+  shopStats: (slug: string) => api.get<Envelope<ShopStatsDTO>>(`/api/communities/${slug}/shop/stats`),
+  shopDecor: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
+  setShopDecor: (slug: string, key: string | null) => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`, { key }),
   countShopItem: (slug: string, id: string, what: "view" | "tap") => api.post<Envelope<{ ok: boolean }>>(`/api/communities/${slug}/shop/items/${id}/tap`, { what }),
   review: (slug: string, after?: string | null) => api.get<Envelope<CommunityReviewDTO>>(`/api/communities/${slug}/review`, after ? { after } : undefined),
   growth: (slug: string) => api.get<Envelope<GrowthStatsDTO>>(`/api/communities/${slug}/growth`),

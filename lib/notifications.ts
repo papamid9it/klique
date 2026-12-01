@@ -13,6 +13,7 @@ export const NOTIFY_CATEGORIES = [
   { id: "admin", label: "Communities you run", hint: "People asking to join your private communities (one notification per community, however many ask). Site admins: ads waiting for review." },
   { id: "community", label: "Your communities", hint: "Your request to join was approved, you were added to a group, or made (or no longer) an admin." },
   { id: "events", label: "Events", hint: "New events in your communities and groups, events you're going to changing time or place, being cancelled or removed, and \"starting soon\"." },
+  { id: "shop", label: "Shops", hint: "New items and sales in the shops of communities you're in (at most one a day from each shop)." },
   { id: "ads", label: "Your ads", hint: "Your ad was approved, needs changes, started, ends tomorrow, or ended (with its results)." },
   { id: "points", label: "Hype and styles", hint: "Hype you bought, were given or had taken back, and a frame or name style ending in 3 days, renewed, or ended." },
   { id: "gifts", label: "Awards", hint: "Someone sent an award to your post, comment, board post or community chat message, and your award earnings being paid out." },

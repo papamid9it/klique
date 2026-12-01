@@ -62,7 +62,7 @@ export async function getWelcome(viewer: IUser, slug: string): Promise<WelcomeDT
     requireAccept: w?.requireAccept ?? true,
     channels: (w?.channels ?? []).flatMap((x) => {
       const ch = byId.get(sid(x.channelId));
-      return ch ? [{ id: sid(ch._id), name: ch.name, slug: ch.slug, note: x.note }] : [];
+      return ch ? [{ id: sid(ch._id), name: ch.name.toLowerCase(), slug: ch.slug, note: x.note }] : [];
     }),
     greetChannelId: w?.greetChannelId ? sid(w.greetChannelId) : null,
     greetText: w?.greetText ?? "",

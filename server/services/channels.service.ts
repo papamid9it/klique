@@ -176,7 +176,8 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
   return {
     id: sid(c._id),
     slug: c.slug,
-    name: c.name,
+    // rooms show in small letters (Dec 2026); older names saved with capitals too
+    name: c.name.toLowerCase(),
     topic: c.topic,
     type: c.type,
     visibility: c.visibility,

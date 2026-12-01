@@ -281,7 +281,7 @@ export function ChannelSettings({
     >
       {tab === "overview" && (
         <div className="space-y-5">
-          <TextField label="Channel name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={errs.name} />
+          <TextField label="Channel name" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} maxLength={40} autoCapitalize="none" hint="Small letters only." error={errs.name} />
           <TextArea label="Channel topic" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} counter={200} placeholder="Let everyone know how to use this channel." error={errs.topic} />
           {!inGroup && (
             <SelectField label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>

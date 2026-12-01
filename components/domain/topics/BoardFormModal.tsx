@@ -38,7 +38,7 @@ export function BoardFormModal({ slug, board, onClose, onSaved }: { slug: string
   return (
     <Modal open onClose={onClose} title={board ? "Edit board" : "New board"} size="sm">
       <form onSubmit={submit} className="space-y-4">
-        <TextField label="Name" hint="Call it whatever fits: Updates, Projects, Questions…" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.boardName} required autoFocus error={errs.name} />
+        <TextField label="Name" hint="Small letters, whatever fits: updates, projects, questions…" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} autoCapitalize="none" maxLength={LIMITS.boardName} required autoFocus error={errs.name} />
         <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={LIMITS.boardDescription} rows={2} />
         <SelectField label="Who can post" value={postPolicy} onChange={(e) => setPostPolicy(e.target.value as "members" | "admins")}>
           <option value="members">Everyone in the community</option>

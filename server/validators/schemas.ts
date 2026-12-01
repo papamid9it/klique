@@ -345,12 +345,12 @@ export const homeFeedQuery = pageQuery.extend({
 export const reelsQuery = homeFeedQuery.extend({ start: z.string().max(40).optional() });
 
 export const boardCreateSchema = z.object({
-  name: text(LIMITS.boardName, 1).pipe(z.string().min(1, "Give the board a name")),
+  name: text(LIMITS.boardName, 1).pipe(z.string().min(1, "Give the board a name")).transform((v) => v.toLowerCase()),
   description: text(LIMITS.boardDescription).default(""),
   postPolicy: z.enum(["members", "admins"]).default("members"),
 });
 export const boardUpdateSchema = z.object({
-  name: text(LIMITS.boardName, 1).optional(),
+  name: text(LIMITS.boardName, 1).transform((v) => v.toLowerCase()).optional(),
   description: text(LIMITS.boardDescription).optional(),
   rules: text(LIMITS.boardRules).optional(),
   postPolicy: z.enum(["members", "admins"]).optional(),
@@ -550,7 +550,9 @@ const channelName = z
   .trim()
   .min(2, "Use at least 2 characters")
   .max(40, "Use at most 40 characters")
-  .refine((v) => /[a-z0-9]/i.test(v), "Use letters or numbers");
+  .refine((v) => /[a-z0-9]/i.test(v), "Use letters or numbers")
+  // room names are small letters (Dec 2026), like Discord
+  .transform((v) => v.toLowerCase());
 
 export const channelCreateSchema = z.object({
   name: channelName,

@@ -111,7 +111,7 @@ async function toDtos(rows: IWebhook[]): Promise<WebhookDTO[]> {
     Channel.find({ _id: { $in: rows.map((r) => r.channelId) } }).select("name slug").lean<Pick<IChannel, "_id" | "name" | "slug">[]>(),
     loadBriefs(rows.map((r) => r.createdById)),
   ]);
-  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name, slug: c.slug }]));
+  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug }]));
   return rows.map((r) => ({ id: sid(r._id), name: r.name, avatarUrl: r.avatarUrl, channel: ch.get(sid(r.channelId)) ?? null, allowMassMention: !!r.allowMassMention, createdBy: people.get(sid(r.createdById)) ?? null, lastUsedAt: r.lastUsedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString() }));
 }
 
@@ -126,7 +126,7 @@ export async function listWebhooks(viewer: IUser, slug: string): Promise<Webhook
     Channel.find({ communityId: community._id, subcommunityId: null, type: { $in: ["text", "announcement"] }, topicId: null }).sort({ position: 1, createdAt: 1 }).select("name slug").lean<Pick<IChannel, "_id" | "name" | "slug">[]>(),
   ]);
   const limit = await capFor(viewer, community);
-  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: channels.map((c) => ({ id: sid(c._id), name: c.name, slug: c.slug })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
+  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: channels.map((c) => ({ id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
 }
 
 /** Make one. The link (with its secret) comes back this once. */
