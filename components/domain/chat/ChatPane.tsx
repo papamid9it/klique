@@ -609,11 +609,13 @@ function Composer({
   }
 
   const bar = "border-t border-line bg-canvas px-4 py-3 sm:px-6";
+  // can't post here (Dec 2026): one small grey line, centred, in place of the message box
+  const NOTE_BAR = "flex items-center justify-center gap-2 border-t border-line bg-canvas px-4 py-2.5 text-center text-[12.5px] text-ink-muted";
 
   if (status === "anon") {
     return (
       <div className={cx(bar, "flex items-center justify-between gap-3")}>
-        <p className="text-sm text-ink-muted">Sign in to join the conversation.</p>
+        <p className="text-[12.5px] text-ink-muted">Sign in to join the conversation.</p>
         <Button href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname + window.location.search)}`} variant="primary" size="sm">
           Sign in
         </Button>
@@ -623,8 +625,8 @@ function Composer({
   if (!isMember) return <div className={cx(bar, "flex items-center justify-between gap-3")}>{gate}</div>;
   if (channel.timedOutUntil && now && +new Date(channel.timedOutUntil) > +now) {
     return (
-      <div className={cx(bar, "flex items-center gap-2 text-sm text-ink-muted")} role="status">
-        <Icon name="clock" size={15} />
+      <div className={cx(NOTE_BAR)} role="status">
+        <Icon name="clock" size={13} />
         You&apos;re timed out here until {formatTime(channel.timedOutUntil)}
         {+new Date(channel.timedOutUntil) - +now > 20 * 3600_000 ? `, ${formatDateShort(channel.timedOutUntil)}` : ""}. You can still read.
       </div>
@@ -632,9 +634,9 @@ function Composer({
   }
   if (channel.needsRules) {
     return (
-      <div className={cx(bar, "flex flex-wrap items-center gap-3 text-sm text-ink-muted")} role="status">
-        <Icon name="info" size={15} />
-        <span className="flex-1">Accept the community&apos;s rules to start chatting.</span>
+      <div className={cx(NOTE_BAR, "flex-wrap")} role="status">
+        <Icon name="info" size={13} />
+        <span>Accept the community&apos;s rules to start chatting.</span>
         <Button size="sm" variant="primary" onClick={() => emitAppEvent("welcome")}>
           Read the rules
         </Button>
@@ -643,8 +645,8 @@ function Composer({
   }
   if (!channel.canPost) {
     return (
-      <div className={cx(bar, "flex items-center gap-2 text-sm text-ink-muted")}>
-        <Icon name={channel.type === "announcement" ? "megaphone" : "lock"} size={15} />
+      <div className={NOTE_BAR}>
+        <Icon name={channel.type === "announcement" ? "megaphone" : "lock"} size={13} />
         {closedNote ?? (channel.type === "announcement" ? "Only owners and admins can post in this channel." : "You can't post in this channel.")}
       </div>
     );

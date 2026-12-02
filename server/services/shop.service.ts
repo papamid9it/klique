@@ -607,3 +607,13 @@ export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
     }];
   });
 }
+
+/** A shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat). */
+export async function askSeller(viewer: IUser, slug: string, id: string) {
+  const { community: c } = await load(viewer, slug);
+  if (!Types.ObjectId.isValid(id)) throw notFound("That item is gone.");
+  const item = await ShopItem.findOne({ _id: id, communityId: c._id }).select("name").lean<{ _id: Types.ObjectId; name: string }>();
+  if (!item) throw notFound("That item is gone.");
+  const { askAboutItem } = await import("./messaging.service");
+  return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${c.shop?.name || "your shop"}.`);
+}

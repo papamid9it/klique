@@ -53,3 +53,10 @@ export function chatRows(n: number): number[] {
     default: return n > 0 ? [n] : [];
   }
 }
+
+/**
+ * A video in a chat message (Dec 2026): it rides in the message's pictures, on its own, as one of our video uploads.
+ * Its still (the poster) sits beside it in storage, named after it.
+ */
+export const isChatVideo = (url: string | null | undefined) => !!url && (/\/videos\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url));
+export const chatVideoPoster = (url: string) => url.replace(/(\.[a-z0-9]+)?([?#].*)?$/i, "_poster.webp");

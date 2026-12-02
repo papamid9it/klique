@@ -676,7 +676,7 @@ export default function ConversationPage() {
         ) : detail.waiting ? (
           // your message request waits: only a wave (one a day) until they accept (Dec 2026)
           <div className="flex items-center gap-3 rounded-control border border-line bg-surface px-4 py-3">
-            <p className="min-w-0 flex-1 text-sm text-ink-muted">Waiting for {other.displayName} to accept.{detail.waiting.wavedAt ? " You can wave again tomorrow." : ""}</p>
+            <p className="min-w-0 flex-1 text-[12.5px] text-ink-muted">Waiting for {other.displayName} to accept.{detail.waiting.wavedAt ? " You can wave again tomorrow." : ""}</p>
             <button
               type="button"
               disabled={!!detail.waiting.wavedAt}
@@ -696,8 +696,8 @@ export default function ConversationPage() {
             </button>
           </div>
         ) : (
-          <p className="flex items-start gap-2 rounded-control border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
-            <Icon name="lock" size={15} className="mt-0.5 shrink-0" /> {detail.cannotSendReason ?? "You can't send messages in this conversation."}
+          <p className="flex items-center justify-center gap-2 py-1 text-center text-[12.5px] text-ink-muted">
+            <Icon name="lock" size={13} className="shrink-0" /> {detail.cannotSendReason ?? "You can't send messages in this conversation."}
           </p>
         )}
         {sendError && (

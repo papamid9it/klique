@@ -6,7 +6,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { CommunityService } from "@/app/services/CommunityService";
-import { MessageService } from "@/app/services/MessageService";
 import { GiftService } from "@/app/services/GiftService";
 import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
 import { UploadService } from "@/app/services/UploadService";
@@ -1029,11 +1028,12 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const shop: ShopDTO = data;
   const open = shop.items.find((x) => x.id === openId) ?? null;
   const hasDigital = shop.items.some((x) => x.kind === "digital");
-  const messageSeller = async (handle: string, text: string, id: string) => {
+  const messageSeller = async (id: string) => {
     void CommunityService.countShopItem(slug, id, "tap").catch(() => {});
     try {
-      const res = await MessageService.start(handle, text);
-      router.push(`/messages/${res.data.conversation.id}`);
+      // the "interested in" message goes once per item; after that it just opens the chat
+      const res = await CommunityService.askSeller(slug, id);
+      router.push(`/messages/${res.data.conversationId}`);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -1114,7 +1114,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       )}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="md">
-          <ItemView shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(shop.seller!.handle, `Hi, I'm interested in “${open.name}” from ${shop.name}.`, open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+          <ItemView shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
       {/* owner and admins: a round lime + to add a product, right here */}

@@ -7,7 +7,7 @@ import { cdn } from "@/lib/cdn";
 import { isGif } from "@/lib/data-saver";
 import { useDataSaver } from "@/lib/hooks/useDataSaver";
 import { GifPlaceholder } from "@/components/domain/topics/TopicMedia";
-import { chatAspect, chatRows } from "@/lib/media-size";
+import { chatAspect, chatRows, chatVideoPoster, isChatVideo } from "@/lib/media-size";
 
 /** A single picture's frame: its saved shape, at most 400px wide and 350px tall; without a saved size, 320×240. */
 function frameOf(url: string): React.CSSProperties {
@@ -25,6 +25,14 @@ export function ChatImages({ images, className, mine }: { images: string[]; clas
   const [playing, setPlaying] = useState<Set<string>>(new Set());
   const shown = images.filter((u) => !broken.has(u));
   if (!shown.length) return null;
+  // a video (Dec 2026, sent from the app): it plays right here, nothing loads until you press play
+  if (isChatVideo(shown[0])) {
+    return (
+      <video controls preload="none" playsInline poster={cdn(chatVideoPoster(shown[0]))} className={cx("mt-1 max-h-[420px] w-full max-w-[320px] rounded-[14px] bg-black", className)}>
+        <source src={shown[0]} />
+      </video>
+    );
+  }
   const single = shown.length === 1;
 
   // one picture, or a tile of a mosaic: the space is held before it loads (like Discord)

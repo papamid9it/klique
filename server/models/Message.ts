@@ -29,6 +29,8 @@ export interface IMessage {
   hiddenAt?: Date | null;
   /** a wave: the only thing someone can send while their message request waits (Dec 2026) */
   wave?: boolean;
+  /** a shop inquiry: "Hi, I'm interested in …" about this item, sent at most once per buyer (Dec 2026) */
+  shopItemId?: Types.ObjectId | null;
   createdAt: Date;
 }
 
@@ -50,6 +52,7 @@ const MessageSchema = new Schema<IMessage>(
     embedsPending: { type: Boolean, default: undefined },
     hiddenAt: { type: Date, default: null },
     wave: { type: Boolean, default: undefined },
+    shopItemId: { type: Schema.Types.ObjectId, default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

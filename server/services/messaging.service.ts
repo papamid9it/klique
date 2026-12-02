@@ -656,3 +656,54 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
   notify([target._id], { title: `${viewer.displayName} waved at you 👋`, body: "Accept to chat back.", data: { type: "dm", conversationId: sid(convo._id) } }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${sid(convo._id)}` });
   return { conversationId: sid(convo._id), wavedAt: msg.createdAt.toISOString() };
 }
+
+/* ------------------------------------------------------------------ */
+/* Shop inquiries                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * "Hi, I'm interested in …" from a shop's Message button (Dec 2026): sent at most once per buyer and item (tapping again
+ * just opens the chat). A seller listed the item, so it reaches them even when they only take messages from friends: as
+ * a message request when they don't chat freely, and the buyer then waits (waves only) until it's accepted. Blocks and
+ * the under-18 rule still apply.
+ */
+export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, itemId: Types.ObjectId, body: string): Promise<{ conversationId: string; sent: boolean }> {
+  const seller = await User.findById(sellerId).lean<IUser>();
+  if (!seller) throw notFound("We couldn't find the seller.");
+  if (sid(seller._id) === sid(viewer._id)) throw badRequest("That's your own shop.");
+  const key = participantKey(viewer._id, seller._id);
+  let convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
+  if (convo && (await blockedEitherWay(viewer._id, seller._id))) throw forbidden("You can't message this person.");
+  if (!convo) {
+    const e = await messagingEligibility(viewer, seller);
+    // their "friends only" setting doesn't stop a question about something they're selling: it starts as a request
+    const policyOnly = e.reason === "policy_nobody" || e.reason === "policy_shared";
+    if (!e.allowed && !policyOnly) throw new ApiError(403, e.message ?? "You can't message this person.", { code: `dm_${e.reason}` });
+    try {
+      const made = await Conversation.create({ participants: [viewer._id, seller._id], participantKey: key, unread: { [sid(viewer._id)]: 0, [sid(seller._id)]: 0 }, request: e.allowed && !e.request ? null : { fromId: viewer._id, at: new Date() } });
+      convo = made.toObject() as IConversation;
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
+      else throw err;
+    }
+  }
+  if (!convo) throw notFound("We couldn't start that conversation.");
+  const conversationId = sid(convo._id);
+  // asked about this item already: just the chat
+  if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: itemId })) return { conversationId, sent: false };
+  rateLimit(`shop-ask:${sid(viewer._id)}`, 30, 60 * 60_000);
+  // a request the seller sent you: asking answers it (the same as replying)
+  if (convo.request && sid(convo.request.fromId) !== sid(viewer._id)) await Conversation.updateOne({ _id: convo._id }, { $set: { request: null } });
+  const pending = !!convo.request && sid(convo.request.fromId) === sid(viewer._id);
+  const msg = await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: null, images: [], shopItemId: itemId });
+  const preview = previewOf({ body });
+  await Conversation.updateOne(
+    { _id: convo._id },
+    { $set: { lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt }, lastMessageAt: msg.createdAt, [`unread.${sid(viewer._id)}`]: 0 }, ...(pending ? {} : { $inc: { [`unread.${sid(seller._id)}`]: 1 } }) },
+  );
+  emitDm([viewer._id, seller._id], convo._id, toMessage(msg.toObject() as IMessage, viewer._id));
+  const data = { type: "dm", conversationId };
+  if (pending) notify([seller._id], { title: `${viewer.displayName} asked about your item`, body: preview, data }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${conversationId}` });
+  else if (!mutedFor(convo, seller._id).muted) notify([seller._id], { title: viewer.displayName, body: preview, data }, { actorId: viewer._id, category: "messages", ref: `dm:${conversationId}` });
+  return { conversationId, sent: true };
+}

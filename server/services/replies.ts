@@ -1,3 +1,4 @@
+import { isChatVideo } from "@/lib/media-size";
 import type { Types } from "mongoose";
 import { cardPreview, type MessageCard } from "@/lib/cards";
 import { stickerOf } from "@/lib/reactions";
@@ -29,5 +30,6 @@ export function previewOf(r: { body: string; sticker?: string | null; stickerUrl
   if (r.cards?.length) return cardPreview(r.cards).slice(0, 140);
   if (r.sticker) return `${stickerOf(r.sticker)?.emoji ?? ""} Sticker`.trim();
   if (r.stickerUrl) return "🖼️ Sticker";
+  if (r.images?.length && isChatVideo(r.images[0])) return "🎥 Video";
   return r.images && r.images.length > 1 ? `📷 ${r.images.length} photos` : "📷 Photo";
 }
