@@ -59,4 +59,17 @@ export function chatRows(n: number): number[] {
  * Its still (the poster) sits beside it in storage, named after it.
  */
 export const isChatVideo = (url: string | null | undefined) => !!url && (/\/videos\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url));
+/**
+ * A file in a chat message (Dec 2026): it rides in the message's pictures like a video, as one of our file uploads,
+ * with its name and size after "#" (as pictures carry their size).
+ */
+export const isChatFile = (url: string | null | undefined) => !!url && /\/files\//.test(url.split("#")[0]);
+export const chatFileUrl = (url: string, name: string, size: number) => `${url}#file=${encodeURIComponent(name.slice(0, 120))}&size=${Math.round(size)}`;
+export function chatFileInfo(url: string): { url: string; name: string; size: number | null } {
+  const [plain, frag = ""] = url.split("#");
+  const p = new URLSearchParams(frag);
+  return { url: plain, name: p.get("file") || plain.split("/").pop() || "File", size: p.get("size") ? Number(p.get("size")) : null };
+}
+/** "2.4 MB", "820 KB" */
+export const fileSizeLabel = (n: number | null) => (n == null ? "" : n >= 1024 * 1024 * 1024 ? `${(n / 1024 / 1024 / 1024).toFixed(1)} GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 export const chatVideoPoster = (url: string) => url.replace(/(\.[a-z0-9]+)?([?#].*)?$/i, "_poster.webp");

@@ -25,6 +25,9 @@ const toDraft = (c: PlanConfig): Draft => ({
     [`communitiesJoin.${p}`, String(c.communitiesJoin[p])],
     [`webhooks.${p}`, String(c.webhooks[p])],
     [`emojiSlots.${p}`, String(c.emojiSlots[p])],
+    [`chatVideoMinutes.${p}`, String(c.chatVideoMinutes[p])],
+    [`chatVideoMB.${p}`, String(c.chatVideoMB[p])],
+    [`chatFileMB.${p}`, String(c.chatFileMB[p])],
   ])),
 });
 
@@ -62,6 +65,9 @@ export function PlansAdmin() {
           communitiesJoin: { free: num("communitiesJoin.free"), lite: num("communitiesJoin.lite"), pro: num("communitiesJoin.pro") },
           webhooks: { free: num("webhooks.free"), lite: num("webhooks.lite"), pro: num("webhooks.pro") },
           emojiSlots: { free: num("emojiSlots.free"), lite: num("emojiSlots.lite"), pro: num("emojiSlots.pro") },
+          chatVideoMinutes: { free: num("chatVideoMinutes.free"), lite: num("chatVideoMinutes.lite"), pro: num("chatVideoMinutes.pro") },
+          chatVideoMB: { free: num("chatVideoMB.free"), lite: num("chatVideoMB.lite"), pro: num("chatVideoMB.pro") },
+          chatFileMB: { free: num("chatFileMB.free"), lite: num("chatFileMB.lite"), pro: num("chatFileMB.pro") },
         })
       ).data;
       setData(next);
@@ -90,6 +96,9 @@ export function PlansAdmin() {
             {field(`communitiesJoin.${p}`, "Communities they can be in", "Klique HQ doesn't count.")}
             {field(`webhooks.${p}`, "Webhooks / bots per community they own")}
             {field(`emojiSlots.${p}`, "Custom emoji per community they own")}
+            {field(`chatVideoMinutes.${p}`, "Chat video length (minutes)")}
+            {field(`chatVideoMB.${p}`, "Chat video size (MB)", "1000 MB = 1 GB.")}
+            {field(`chatFileMB.${p}`, "Chat file size (MB)", "PDFs, docs, sheets, zips, audio. 1000 MB = 1 GB.")}
             <ul className="space-y-1 border-t border-line pt-3 text-xs text-ink-muted">
               {planPerks(p, data).map((l) => (
                 <li key={l}>· {l}</li>

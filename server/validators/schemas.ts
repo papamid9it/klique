@@ -618,11 +618,14 @@ export const friendRespondSchema = z.object({ action: z.enum(["accept", "decline
 /* -------------------------------- uploads --------------------------- */
 
 export const uploadSignSchema = z.object({
-  kind: z.enum(["avatar", "photo", "video", "effect", "emoji"]),
+  kind: z.enum(["avatar", "photo", "video", "effect", "emoji", "file"]),
   files: z
-    .array(z.object({ variant: z.enum(["main", "sm", "poster"]), type: z.string().max(40), size: z.number().int().min(1).max(200 * 1024 * 1024) }))
+    .array(z.object({ variant: z.enum(["main", "sm", "poster"]), type: z.string().max(100), size: z.number().int().min(1).max(5 * 1024 * 1024 * 1024) }))
     .min(1)
     .max(3),
+  /** a video for a chat (Dec 2026): its length and size are held to the sender's plan (Admin → Plans) */
+  purpose: z.enum(["chat"]).optional(),
+  seconds: z.number().min(0).max(24 * 3600).optional(),
 });
 
 /* ------------------------------- admin ------------------------------ */
@@ -839,6 +842,9 @@ export const planConfigSchema = z.object({
   communitiesJoin: perPlan(0, 10_000).optional(),
   webhooks: perPlan(0, 50).optional(),
   emojiSlots: perPlan(0, 500).optional(),
+  chatVideoMinutes: perPlan(0, 600).optional(),
+  chatVideoMB: perPlan(0, 5000).optional(),
+  chatFileMB: perPlan(0, 5000).optional(),
 });
 /** your profile photos and videos, in order (the plan decides how many: profile-media.service) */
 export const profileEventsQuery = z.object({ kind: z.enum(["going", "hosting"]) });

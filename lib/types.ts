@@ -1662,7 +1662,7 @@ export interface UploadStatusDTO {
 
 /** Short-lived permission to put one upload (and its small copy or still frame) straight into storage. */
 export interface UploadSignatureDTO {
-  kind: "avatar" | "photo" | "video" | "effect" | "emoji";
+  kind: "avatar" | "photo" | "video" | "effect" | "emoji" | "file";
   resource: "image" | "video" | "file";
   items: { variant: "main" | "sm" | "poster"; uploadUrl: string; headers: Record<string, string>; url: string }[];
 }

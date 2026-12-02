@@ -1,4 +1,5 @@
 import "server-only";
+import { CHAT_FILE_TYPES } from "@/lib/uploads";
 import { randomBytes } from "node:crypto";
 import { r2Config, type UploadKind } from "../env";
 import { ApiError } from "../http/errors";
@@ -11,7 +12,7 @@ import { presignPut, publicUrlFor } from "./r2";
 import { UploadLog } from "../models/UploadLog";
 
 const sid = (v: unknown) => String(v);
-const EXT: Record<string, string> = { "image/webp": "webp", "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "application/json": "json", "video/mp4": "mp4", "video/webm": "webm" };
+const EXT: Record<string, string> = { ...CHAT_FILE_TYPES, "image/webp": "webp", "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "application/json": "json", "video/mp4": "mp4", "video/webm": "webm" };
 
 export function uploadStatus(): UploadStatusDTO {
   const on = !!r2Config();
@@ -24,7 +25,7 @@ export function uploadStatus(): UploadStatusDTO {
  * the rules for that kind and signs a link for each, locked to that type and exact size.
  * Works the same for the web app, a phone app or a desktop app.
  */
-export async function signUpload(viewer: IUser, kind: UploadKind, files: { variant: UploadVariant; type: string; size: number }[]): Promise<UploadSignatureDTO> {
+export async function signUpload(viewer: IUser, kind: UploadKind, files: { variant: UploadVariant; type: string; size: number }[], chat?: { chat: true; seconds?: number }): Promise<UploadSignatureDTO> {
   const cfg = r2Config();
   if (!cfg) throw new ApiError(503, `${UPLOAD_SPECS[kind].label} uploads aren't set up yet.`, { code: "uploads_not_configured" });
   if (kind === "effect" && !isSiteAdmin(viewer)) throw new ApiError(403, "Only the Klique team uploads profile effects.");
@@ -34,14 +35,40 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
 
   const spec = UPLOAD_SPECS[kind];
   if (!files.some((f) => f.variant === "main")) throw new ApiError(422, "Nothing to upload.");
+  // a chat video: as long and as big as the sender's plan allows (Free 3 min / 200 MB, Lite 20 / 1 GB, Pro 60 / 2 GB by default)
+  let chatCap: number | null = null;
+  // a file goes only in a chat, up to the sender's plan's size (Free 25 MB, Lite 500 MB, Pro 2 GB by default)
+  if (kind === "file") {
+    if (!chat) throw new ApiError(422, "Files go in chats.", { code: "invalid_file" });
+    const { getPlanConfig, planOf } = await import("./subscriptions.service");
+    const cfg = await getPlanConfig();
+    const plan = planOf(viewer);
+    const mb = cfg.chatFileMB[plan];
+    chatCap = mb * 1024 * 1024;
+    const main = files.find((f) => f.variant === "main");
+    const nudge = plan === "pro" ? "" : ` Lite gets ${cfg.chatFileMB.lite >= 1000 ? `${cfg.chatFileMB.lite / 1000} GB` : `${cfg.chatFileMB.lite} MB`}, Pro ${cfg.chatFileMB.pro >= 1000 ? `${cfg.chatFileMB.pro / 1000} GB` : `${cfg.chatFileMB.pro} MB`}.`;
+    if (main && main.size > chatCap) throw new ApiError(413, `Files in chats can be up to ${mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`} on your plan.${nudge}`, { code: "plan_limit" });
+  }
+  if (chat && kind === "video") {
+    const { getPlanConfig, planOf } = await import("./subscriptions.service");
+    const cfg = await getPlanConfig();
+    const plan = planOf(viewer);
+    const mins = cfg.chatVideoMinutes[plan];
+    chatCap = cfg.chatVideoMB[plan] * 1024 * 1024;
+    const nudge = plan === "pro" ? "" : ` Lite gets ${cfg.chatVideoMinutes.lite} min, Pro ${cfg.chatVideoMinutes.pro} min.`;
+    if (chat.seconds && chat.seconds > mins * 60 + 5) throw new ApiError(413, `Videos in chats can be up to ${mins} min on ${plan === "free" ? "Free" : plan === "lite" ? "Lite" : "Pro"}.${nudge}`, { code: "plan_limit" });
+    const main = files.find((f) => f.variant === "main");
+    if (main && main.size > chatCap) throw new ApiError(413, `Videos in chats can be up to ${cfg.chatVideoMB[plan] >= 1000 ? `${cfg.chatVideoMB[plan] / 1000} GB` : `${cfg.chatVideoMB[plan]} MB`} on your plan.${nudge}`, { code: "plan_limit" });
+  }
   const seen = new Set<string>();
   for (const f of files) {
     const rule = spec.variants[f.variant];
     if (!rule || seen.has(f.variant)) throw new ApiError(422, "That upload isn't allowed.", { code: "invalid_file" });
     seen.add(f.variant);
     if (!rule.types.includes(f.type)) throw new ApiError(422, "That file type isn't allowed.", { code: "invalid_file" });
-    if (!Number.isInteger(f.size) || f.size <= 0 || f.size > rule.maxBytes) {
-      throw new ApiError(413, `That ${spec.resource} is still over ${Math.round(rule.maxBytes / 1024 / 1024)} MB after compressing. Try a shorter or smaller one.`, { code: "too_large" });
+    const max = chatCap && f.variant === "main" ? chatCap : rule.maxBytes;
+    if (!Number.isInteger(f.size) || f.size <= 0 || f.size > max) {
+      throw new ApiError(413, `That ${spec.resource} is still over ${Math.round(max / 1024 / 1024)} MB after compressing. Try a shorter or smaller one.`, { code: "too_large" });
     }
   }
 

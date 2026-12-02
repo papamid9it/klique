@@ -611,6 +611,8 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
   }
   if (action === "block") await Block.updateOne({ blockerId: viewer._id, blockedId: otherId }, {}, { upsert: true });
   const msgs = await Message.find({ conversationId: convo._id }).select("_id images").lean<Pick<IMessage, "_id" | "images">[]>();
+  // a request deleted or blocked: its pictures and videos go from storage too
+  deleteUploads(msgs.flatMap((m) => m.images ?? []));
   await Promise.all([Message.deleteMany({ conversationId: convo._id }), purgeReactions("dm", msgs.map((m) => m._id)), Conversation.deleteOne({ _id: convo._id })]);
   return { deleted: true, blocked: action === "block" };
 }

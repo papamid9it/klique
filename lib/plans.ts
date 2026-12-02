@@ -33,6 +33,11 @@ export interface PlanConfig {
   webhooks: Record<PlanId, number>;
   /** custom emoji each community they own can have */
   emojiSlots: Record<PlanId, number>;
+  /** chat videos (Dec 2026): how long (minutes) and how big (MB) one can be */
+  chatVideoMinutes: Record<PlanId, number>;
+  chatVideoMB: Record<PlanId, number>;
+  /** files in chats: how big (MB) one can be */
+  chatFileMB: Record<PlanId, number>;
 }
 
 export const DEFAULT_PLAN_CONFIG: PlanConfig = {
@@ -45,6 +50,9 @@ export const DEFAULT_PLAN_CONFIG: PlanConfig = {
   communitiesJoin: { free: 50, lite: 100, pro: 200 },
   webhooks: { free: 2, lite: 5, pro: 10 },
   emojiSlots: { free: 20, lite: 50, pro: 100 },
+  chatVideoMinutes: { free: 3, lite: 20, pro: 60 },
+  chatVideoMB: { free: 200, lite: 1000, pro: 2000 },
+  chatFileMB: { free: 25, lite: 500, pro: 2000 },
 };
 
 /** the most gallery slots any plan can have (Admin → Plans) */
@@ -68,10 +76,12 @@ export function planPerks(plan: PlanId, c: PlanConfig): string[] {
   const media = `${slots} photos or videos in your gallery, any mix`;
   const w = c.webhooks[plan];
   const em = c.emojiSlots[plan];
+  const fileMb = c.chatFileMB[plan];
+  const vid = `Videos up to ${c.chatVideoMinutes[plan]} min and files up to ${fileMb >= 1000 ? `${fileMb / 1000} GB` : `${fileMb} MB`} in chats`;
   const spaces = [`Create ${c.communitiesCreate[plan]} communities, join up to ${c.communitiesJoin[plan]}`, ...(w ? [`${w} ${w === 1 ? "bot" : "bots"} (webhooks) in each community you own`] : []), `${em} custom emoji in each community you own`, ...(plan === "pro" ? ["Use your communities' emoji anywhere"] : [])];
-  if (plan === "free") return [...kliques, media, ...spaces];
-  if (plan === "lite") return [...kliques, media, ...spaces, "Community growth stats: who's active, your busiest channels", "Lite badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
-  return [...kliques, media, ...spaces, "Full growth stats: best times to post, most active members", "Pro badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
+  if (plan === "free") return [...kliques, media, ...spaces, vid];
+  if (plan === "lite") return [...kliques, media, ...spaces, vid, "Community growth stats: who's active, your busiest channels", "Lite badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
+  return [...kliques, media, ...spaces, vid, "Full growth stats: best times to post, most active members", "Pro badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
 }
 
 const int = (v: unknown, min: number, max: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback);
@@ -95,6 +105,9 @@ export function planConfigOf(v: unknown): PlanConfig {
     communitiesJoin: per(o.communitiesJoin, d.communitiesJoin, 10_000),
     webhooks: per(o.webhooks, d.webhooks, 50),
     emojiSlots: per(o.emojiSlots, d.emojiSlots, 500),
+    chatVideoMinutes: per(o.chatVideoMinutes, d.chatVideoMinutes, 600),
+    chatVideoMB: per(o.chatVideoMB, d.chatVideoMB, 5000),
+    chatFileMB: per(o.chatFileMB, d.chatFileMB, 5000),
   };
 }
 

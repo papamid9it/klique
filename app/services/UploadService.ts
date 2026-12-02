@@ -1,7 +1,8 @@
 import ApiClient from "@/app/ApiCore";
 import { ApiRequestError } from "@/app/ApiCore";
 import { compressImage, compressVideo, CompressError, type Compressed } from "@/lib/media-compress";
-import { checkFile, type UploadKind } from "@/lib/uploads";
+import { chatFileType, checkFile, type UploadKind } from "@/lib/uploads";
+import { chatFileUrl } from "@/lib/media-size";
 import type { Envelope, UploadedFileDTO, UploadSignatureDTO, UploadStatusDTO } from "@/lib/types";
 
 const api = new ApiClient();
@@ -37,7 +38,22 @@ function put(url: string, headers: Record<string, string>, blob: Blob, onBytes: 
 export const UploadService = {
   /** which kinds this server can take right now (an unconfigured kind falls back to pasting a link) */
   status: () => api.get<Envelope<UploadStatusDTO>>("/api/uploads/status"),
-  sign: (kind: UploadKind, files: { variant: "main" | "sm" | "poster"; type: string; size: number }[]) => api.post<Envelope<UploadSignatureDTO>>("/api/uploads/sign", { kind, files }),
+  sign: (kind: UploadKind, files: { variant: "main" | "sm" | "poster"; type: string; size: number }[], chat?: { seconds?: number | null }) => api.post<Envelope<UploadSignatureDTO>>("/api/uploads/sign", { kind, files, ...(chat ? { purpose: "chat", ...(chat.seconds ? { seconds: Math.round(chat.seconds) } : {}) } : {}) }),
+
+  /**
+   * A file for a chat (Dec 2026): sent as it is (no compressing), up to the sender's plan's size (the server checks).
+   * Returns the link with its name and size after "#" (lib/media-size chatFileUrl).
+   */
+  async uploadChatFile(file: File, opts: UploadOptions = {}): Promise<string> {
+    const type = chatFileType(file.name, file.type);
+    if (!type) throw new ApiRequestError(400, "That kind of file can't be sent. Documents, sheets, slides, zips and audio can.", "invalid_file");
+    const sig = (await UploadService.sign("file", [{ variant: "main", type, size: file.size }], {})).data;
+    const item = sig.items[0];
+    const blob = file.type === type ? file : new Blob([file], { type });
+    await put(item.uploadUrl, item.headers, blob, (n) => opts.onProgress?.(n / file.size), opts.signal);
+    opts.onProgress?.(1);
+    return chatFileUrl(item.url, file.name, file.size);
+  },
 
   async upload(kind: UploadKind, file: UploadableFile, opts: UploadOptions = {}): Promise<UploadedFileDTO> {
     const problem = checkFile(kind, file);

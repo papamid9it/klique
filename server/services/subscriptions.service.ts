@@ -57,6 +57,9 @@ export async function setPlanConfig(input: z.infer<typeof planConfigSchema>): Pr
     communitiesJoin: { ...now.communitiesJoin, ...(input.communitiesJoin ?? {}) },
     webhooks: { ...now.webhooks, ...(input.webhooks ?? {}) },
     emojiSlots: { ...now.emojiSlots, ...(input.emojiSlots ?? {}) },
+    chatVideoMinutes: { ...now.chatVideoMinutes, ...(input.chatVideoMinutes ?? {}) },
+    chatVideoMB: { ...now.chatVideoMB, ...(input.chatVideoMB ?? {}) },
+    chatFileMB: { ...now.chatFileMB, ...(input.chatFileMB ?? {}) },
   });
   await AppSetting.updateOne({ _id: CONFIG_KEY }, { $set: { value: next } }, { upsert: true });
   return next;

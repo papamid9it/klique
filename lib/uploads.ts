@@ -2,7 +2,47 @@
  * What each kind of upload accepts. Shared by the server (signing) and every client (checking and compressing
  * before upload). Files are resized and compressed on the device, then go straight to Cloudflare R2.
  */
-export type UploadKind = "avatar" | "photo" | "video" | "effect" | "emoji";
+export type UploadKind = "avatar" | "photo" | "video" | "effect" | "emoji" | "file";
+
+/**
+ * Files in chats (Dec 2026): documents, sheets, slides, archives and audio, by type and extension. Programs and
+ * installers (exe, apk, msi, bat, sh, dmg…) are never on this list. How big one can be is the sender's plan.
+ */
+export const CHAT_FILE_TYPES: Record<string, string> = {
+  "application/pdf": "pdf",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-excel": "xls",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+  "application/vnd.oasis.opendocument.text": "odt",
+  "application/vnd.oasis.opendocument.spreadsheet": "ods",
+  "application/rtf": "rtf",
+  "text/plain": "txt",
+  "text/csv": "csv",
+  "application/epub+zip": "epub",
+  "application/zip": "zip",
+  "application/x-zip-compressed": "zip",
+  "application/x-rar-compressed": "rar",
+  "application/vnd.rar": "rar",
+  "application/x-7z-compressed": "7z",
+  "audio/mpeg": "mp3",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/aac": "aac",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/ogg": "ogg",
+};
+/** the extensions that may go, for pickers that give a name but no type */
+export const CHAT_FILE_EXTS = [...new Set(Object.values(CHAT_FILE_TYPES))];
+/** a file's type from its name, when the picker didn't say (null: not one we take) */
+export const chatFileType = (name: string, given?: string | null): string | null => {
+  if (given && CHAT_FILE_TYPES[given]) return given;
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return Object.entries(CHAT_FILE_TYPES).find(([, e]) => e === ext)?.[0] ?? null;
+};
 
 /** The files one upload is made of: the picture or video itself, plus a small copy (photos) or a still frame (videos). */
 export type UploadVariant = "main" | "sm" | "poster";
@@ -46,6 +86,15 @@ export const UPLOAD_SPECS: Record<UploadKind, UploadSpec> = {
     formats: ["mp4", "mov", "webm", "m4v"],
     maxPickBytes: 500 * MB,
     variants: { main: { types: ["video/mp4", "video/webm"], maxBytes: 100 * MB }, poster: { types: STILL, maxBytes: 1 * MB } },
+  },
+  /** a file in a chat (Dec 2026): sent as it is, no compressing; its size is held to the sender's plan when it's signed */
+  file: {
+    label: "File",
+    resource: "file",
+    folder: "files",
+    formats: Object.values(CHAT_FILE_TYPES),
+    maxPickBytes: 5 * 1024 * MB,
+    variants: { main: { types: Object.keys(CHAT_FILE_TYPES), maxBytes: 5 * 1024 * MB } },
   },
   /** a community's custom emoji: small, square-ish, transparent; GIFs stay animated (at most 256 KB) */
   emoji: {

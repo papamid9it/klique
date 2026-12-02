@@ -533,7 +533,9 @@ export async function moderateLive(viewer: IUser, slug: string, input: { userId:
   const chat = await Channel.findOne({ topicId: s._id }).select("_id communityId").lean<{ _id: Types.ObjectId; communityId: Types.ObjectId }>();
   const who = await User.findById(target).select("displayName").lean<{ displayName: string }>();
   if (chat) {
-    await ChannelMessage.updateMany({ channelId: chat._id, authorId: target, deletedAt: null }, { $set: { deletedAt: new Date(), deletedById: viewer._id, body: "", gone: true } });
+    const files = await ChannelMessage.find({ channelId: chat._id, authorId: target, deletedAt: null, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+    (await import("./media.service")).deleteUploads(files.flatMap((m) => m.images));
+    await ChannelMessage.updateMany({ channelId: chat._id, authorId: target, deletedAt: null }, { $set: { deletedAt: new Date(), deletedById: viewer._id, body: "", images: [], gone: true } });
     // everyone watching sees it happen, like Twitch's "has been banned" line
     const line = await ChannelMessage.create({ channelId: chat._id, communityId: chat.communityId, authorId: viewer._id, body: `${who?.displayName ?? "Someone"} was removed from the live`, images: [], mentions: [], notice: true });
     await Channel.updateOne({ _id: chat._id }, { lastMessageId: line._id, lastMessageAt: line.createdAt });

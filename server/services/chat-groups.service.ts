@@ -151,6 +151,9 @@ export async function removeChatGroupMember(viewer: IUser, id: string, userId: s
   if (!c.participants.some((p) => sid(p) === userId)) throw notFound("They aren't in this group.");
   const rest = c.participants.filter((p) => sid(p) !== userId);
   if (!rest.length) {
+    // the last one out: the group's pictures and videos go from storage too
+    const files = await Message.find({ conversationId: c._id, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+    deleteUploads(files.flatMap((m) => m.images));
     await Promise.all([Message.deleteMany({ conversationId: c._id }), Conversation.deleteOne({ _id: c._id })]);
     return { left: true };
   }

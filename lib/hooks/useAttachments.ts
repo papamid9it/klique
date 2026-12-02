@@ -40,8 +40,24 @@ export function useAttachments() {
     }
   }, []);
 
+  /** a file (pdf, doc, zip, audio…): on its own in the message */
+  const addFile = useCallback(async (file: File | null | undefined) => {
+    if (!file || urlsRef.current.length) return;
+    setError(null);
+    try {
+      setProgress(0);
+      const url = await UploadService.uploadChatFile(file, { onProgress: setProgress });
+      setUrls([url]);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setProgress(null);
+    }
+  }, []);
+
   return {
     enabled,
+    addFile,
     urls,
     progress,
     uploading: progress !== null,

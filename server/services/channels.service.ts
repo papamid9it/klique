@@ -441,6 +441,9 @@ export async function deleteChannel(viewer: IUser, space: Space, access: SpaceAc
   const threads = await Channel.find({ parentChannelId: channel._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
   if (threads.length) {
     const ids = threads.map((t) => t._id);
+    // the threads' pictures and videos go from storage too
+    const threadFiles = await ChannelMessage.find({ channelId: { $in: ids }, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+    deleteUploads(threadFiles.flatMap((m) => m.images));
     await Promise.all([ChannelMessage.deleteMany({ channelId: { $in: ids } }), ChannelRead.deleteMany({ channelId: { $in: ids } }), Channel.deleteMany({ _id: { $in: ids } })]);
   }
   const withFiles = await ChannelMessage.find({ channelId: channel._id, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
@@ -1299,6 +1302,8 @@ export async function sweepLiveChats(): Promise<number> {
   const chats = await Channel.find({ topicId: { $in: old.map((l) => l._id) }, slug: /^live-/ }).select("_id").lean<{ _id: Types.ObjectId }[]>();
   if (!chats.length) return 0;
   const ids = chats.map((c) => c._id);
+  const files = await ChannelMessage.find({ channelId: { $in: ids }, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+  deleteUploads(files.flatMap((m) => m.images));
   await Promise.all([ChannelMessage.deleteMany({ channelId: { $in: ids } }), ChannelRead.deleteMany({ channelId: { $in: ids } }), Channel.deleteMany({ _id: { $in: ids } })]);
   return chats.length;
 }
