@@ -63,7 +63,7 @@ function CasualHome() {
   // no events row on top any more: all the server's picks go between posts, in its order
   const moreEvents = data?.homeBelow ? [...(data.homeSlider ?? []), ...data.homeBelow] : events;
   // kliques you could join, best for you first: the first few in their own row, the rest between posts
-  const kliques = useApi(user ? () => CrewService.forYou({ limit: 30 }) : null, [user?.id, where], { key: `kliques-for-you:${user?.id ?? ""}:${where}`, wait: !ready });
+  const kliques = useApi(user ? () => CrewService.forYou({ where, limit: 30 }) : null, [user?.id, where], { key: `kliques-for-you:${user?.id ?? ""}:${where}`, wait: !ready });
   const [dismissed, setDismissed] = useState<string[]>([]);
   useEffect(() => setDismissed(readDismissed()), []);
   const dismiss = (id: string) =>

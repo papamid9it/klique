@@ -28,6 +28,10 @@ export const LiveService = {
   left: (slug: string, liveId: string, key?: string) => api.delete<Envelope<{ left: boolean }>>(`/api/communities/${slug}/live/watching`, { liveId, ...(key ? { key } : {}) }),
   summary: (slug: string, liveId: string) => api.get<Envelope<LiveSummaryDTO>>(`/api/communities/${slug}/live/summary`, { id: liveId }),
   end: (slug: string) => api.delete<Envelope<{ ended: boolean }>>(`/api/communities/${slug}/live`),
+  /** love the stream: a few heart taps at once (up to 20); answers the new total */
+  love: (slug: string, liveId: string, count: number) => api.post<Envelope<{ loves: number }>>(`/api/communities/${slug}/live/love`, { liveId, count }),
+  /** the loves so far (for when the live connection is off) */
+  loves: (slug: string, liveId: string) => api.get<Envelope<{ loves: number; live: boolean }>>(`/api/communities/${slug}/live/love`, { liveId }),
   /** the live as it is now (still on?), without the page cache */
   current: (slug: string) => api.get<Envelope<CommunityDTO>>(`/api/communities/${slug}`),
   /** let a member go live for so many hours (0 takes it back) */

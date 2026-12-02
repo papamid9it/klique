@@ -16,6 +16,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useApi } from "@/lib/hooks/useApi";
 import { UserName } from "@/components/ui/UserName";
+import { ChatMedia } from "@/components/domain/chat/ChatMedia";
+import { MessageService } from "@/app/services/MessageService";
 
 /**
  * Right pane of a conversation (Discord's profile panel): who this is, whether you're friends,
@@ -23,12 +25,15 @@ import { UserName } from "@/components/ui/UserName";
  */
 export function ConversationInfo({
   handle,
+  conversationId,
   blockedByMe,
   onBlock,
   onReport,
   onNavigate,
 }: {
   handle: string;
+  /** this chat: its shared pictures, videos, files and links show here */
+  conversationId?: string;
   blockedByMe: boolean;
   onBlock: () => void;
   onReport: () => void;
@@ -76,6 +81,7 @@ export function ConversationInfo({
         )}
       </div>
 
+      {conversationId && <ChatMedia load={(q) => MessageService.media(conversationId, q)} cacheKey={`dm:${conversationId}`} className="px-5" />}
       {view.visible ? (
         <>
           {p.bio && (

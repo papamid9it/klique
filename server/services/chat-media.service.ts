@@ -1,6 +1,6 @@
 import "server-only";
 import { Types } from "mongoose";
-import type { UserBrief } from "@/lib/types";
+import type { ChatMediaItemDTO, ChatMediaKind, ChatMediaPageDTO, UserBrief } from "@/lib/types";
 import { ChannelMessage, type IChannelMessage } from "../models/Channel";
 import { Message, type IMessage } from "../models/Message";
 import type { IUser } from "../models/User";
@@ -22,26 +22,7 @@ import { resolveSpaceFor } from "./spaces.service";
 const PAGE = 60;
 const LINK = /https?:\/\/[^\s<>()]+/gi;
 
-export type ChatMediaKind = "media" | "links";
-export interface ChatMediaItemDTO {
-  /** the message it's in, and (communities) its chat room */
-  messageId: string;
-  channelId: string | null;
-  channelName: string | null;
-  kind: "image" | "link";
-  url: string;
-  author: UserBrief | null;
-  at: string;
-}
-export interface ChatMediaPageDTO {
-  items: ChatMediaItemDTO[];
-  /** pass as `before` for the next page; null at the end */
-  next: string | null;
-  /** how many messages with pictures, and with links (first page only) */
-  counts?: { media: number; links: number };
-  /** the rooms it can be narrowed to (communities, first page only) */
-  channels?: { id: string; name: string }[];
-}
+export type { ChatMediaKind, ChatMediaItemDTO, ChatMediaPageDTO } from "@/lib/types";
 
 function flatten<T extends { _id: Types.ObjectId; images?: string[]; body?: string; createdAt: Date }>(rows: T[], kind: ChatMediaKind, authorOf: (r: T) => Types.ObjectId | null, roomOf: (r: T) => { id: string; name: string } | null, briefs: Map<string, UserBrief>): ChatMediaItemDTO[] {
   return rows.flatMap((r): ChatMediaItemDTO[] => {

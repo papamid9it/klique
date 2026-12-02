@@ -1335,6 +1335,28 @@ export interface PollDTO {
 }
 
 /** `hasMore` means "older messages exist" for the initial/`before` pages, "more new ones" for `after`. */
+/** A chat's shared pictures, videos and files ("media") or links, newest first (chat info: "Media and links"). */
+export type ChatMediaKind = "media" | "links";
+export interface ChatMediaItemDTO {
+  /** the message it's in, and (communities) its chat room */
+  messageId: string;
+  channelId: string | null;
+  channelName: string | null;
+  kind: "image" | "link";
+  url: string;
+  author: UserBrief | null;
+  at: string;
+}
+export interface ChatMediaPageDTO {
+  items: ChatMediaItemDTO[];
+  /** pass as `before` for the next page; null at the end */
+  next: string | null;
+  /** how many messages with pictures, and with links (first page only) */
+  counts?: { media: number; links: number };
+  /** the rooms it can be narrowed to (communities, first page only) */
+  channels?: { id: string; name: string }[];
+}
+
 export interface ChatPage {
   items: ChannelMessageDTO[];
   hasMore: boolean;

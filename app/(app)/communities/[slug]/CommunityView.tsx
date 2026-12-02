@@ -65,6 +65,7 @@ import { InviteCard } from "@/components/domain/space/InviteCard";
 import { openedFromOutside } from "@/lib/entry";
 import { ReviewView } from "@/components/domain/space/ReviewView";
 import { ThreadSide, ThreadsModal } from "@/components/domain/chat/Threads";
+import { ChatMedia } from "@/components/domain/chat/ChatMedia";
 
 const VIEWS: Record<WorkspaceView, { label: string; icon: IconName }> = {
   dashboard: { label: "Dashboard", icon: "sliders" },
@@ -723,7 +724,11 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           (g ? (
             <GroupInfo group={g} onNavigate={closeAbout} />
           ) : (
-            <CommunityInfo community={c} onJoined={joined} onNavigate={closeAbout} />
+            <>
+              <CommunityInfo community={c} onJoined={joined} onNavigate={closeAbout} />
+              {/* members: what's been shared in its rooms, like the app's community details */}
+              {c.viewer.isMember && <ChatMedia load={(q) => CommunityService.media(c.slug, q)} cacheKey={`community:${c.slug}`} className="mt-6 border-t border-line pt-5" />}
+            </>
           ))}
       </Modal>
 

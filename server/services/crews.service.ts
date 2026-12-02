@@ -549,6 +549,8 @@ export async function listKliques(viewer: IUser | null, q: z.infer<typeof klique
     const c = await Community.findOne({ slug: q.community.toLowerCase() }).select("_id").lean<{ _id: Types.ObjectId }>();
     if (!c) return { items: [], hasMore: false };
     filter.communityId = c._id;
+    // a community's kliques: all of them, or only in a place picked on its Kliques tab
+    if (scope) Object.assign(filter, kliquePlaceFilter(scope));
   } else if (scope) {
     Object.assign(filter, kliquePlaceFilter(scope));
   } else if (viewer?.country) Object.assign(filter, kliquePlaceFilter({ level: "country", country: viewer.country }));

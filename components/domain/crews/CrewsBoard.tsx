@@ -18,6 +18,8 @@ import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { CrewResults, useEventCrews } from "./CrewSearch";
 import { KliquePhotoCard, crewHref } from "./parts";
 import { StartCrewModal } from "./StartCrewModal";
+import { ScopeButton } from "@/components/domain/places/ScopeButton";
+import { WORLD, scopeToString, type Scope } from "@/lib/places";
 
 const KLIQUE_PAGE = 30;
 
@@ -34,8 +36,11 @@ export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug:
   const dq = useDebounced(q.trim(), 300);
   const [when, setWhen] = useState<"any" | "today" | "weekend" | "week">("any");
   const [forWhat, setFor] = useState<"any" | "event" | "meetup">("any");
-  const fkey = `${dq}:${when}:${show === "open"}`;
-  const kliques = usePaged<CrewCardDTO>((page) => CrewService.list({ community: slug, limit: KLIQUE_PAGE, page, q: dq || undefined, when: when === "any" ? undefined : when, open: show === "open" || undefined }).then((r) => ({ ...r, data: { ...r.data, page } })), [slug, fkey], { key: `kliques:${slug}:${fkey}`, keepPrevious: true });
+  // where: anywhere (all of the community's kliques) until a place is picked
+  const [place, setPlace] = useState<Scope>(WORLD);
+  const where = place.level === "world" ? undefined : scopeToString(place);
+  const fkey = `${dq}:${when}:${show === "open"}:${where ?? ""}`;
+  const kliques = usePaged<CrewCardDTO>((page) => CrewService.list({ community: slug, limit: KLIQUE_PAGE, page, q: dq || undefined, when: when === "any" ? undefined : when, open: show === "open" || undefined, where }).then((r) => ({ ...r, data: { ...r.data, page } })), [slug, fkey], { key: `kliques:${slug}:${fkey}`, keepPrevious: true });
   useRealtimeEvent(() => void kliques.reload(), { filter: (e) => e.type === "crew" && !e.chat, debounceMs: 400 });
   const [starting, setStarting] = useState(false);
   const upcoming = (events.data?.items ?? []).filter((e) => !e.online && !e.isPast);
@@ -43,7 +48,7 @@ export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug:
   const event = eventId ? upcoming.find((e) => e.id === eventId) : undefined;
 
   const list = kliques.items.filter((k) => (!sub || k.space?.sub === sub) && (show !== "joined" || !!k.viewer.standing) && (forWhat === "any" || (forWhat === "event" ? !!k.event : !k.event)));
-  const filtered = !!dq || when !== "any" || forWhat !== "any" || show !== "all";
+  const filtered = !!dq || when !== "any" || forWhat !== "any" || show !== "all" || !!where;
   const steps = useSteps(list.length, kliques.hasMore, kliques.loadingMore, kliques.loadMore, `${slug}:${sub ?? ""}`);
 
   if (event) {
@@ -76,6 +81,7 @@ export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug:
         {(["all", "joined", "open"] as const).map((s) => (
           <FilterChip key={s} label={s === "all" ? "All" : s === "joined" ? "Joined" : "Has spots"} on={show === s} onClick={() => setShow(s)} />
         ))}
+        <ScopeButton variant="pill" value={place} onChange={setPlace} />
         <FilterSelect label="When" value={when} onChange={setWhen} options={[{ id: "any", label: "Any" }, { id: "today", label: "Today" }, { id: "weekend", label: "This weekend" }, { id: "week", label: "This week" }]} />
         <FilterSelect label="For" value={forWhat} onChange={setFor} options={[{ id: "any", label: "Any" }, { id: "event", label: "An event" }, { id: "meetup", label: "Just meeting up" }]} />
       </div>

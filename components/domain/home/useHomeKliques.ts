@@ -7,7 +7,8 @@ import { useApi, useNow } from "@/lib/hooks/useApi";
 /** The kliques Home offers: yours still to come first, then ones you could join (3 at most). */
 export function useHomeKliques() {
   const { where, ready } = usePlace();
-  const kliques = useApi(() => CrewService.forYou({ limit: 3 }), [], { key: "home-places-kliques" });
+  // in the place picked (Everywhere, a country, a city…), like the events
+  const kliques = useApi(() => CrewService.forYou({ where, limit: 3 }), [where], { key: `home-places-kliques:${where}`, wait: !ready });
   const joinedKliques = useApi(() => CrewService.joined(), [], { key: "home-places-kliques-mine" });
   // few picks for you: fill up with other open kliques nearby you're not in, then offer to start one
   const short = !!kliques.data && kliques.data.items.length < 3;

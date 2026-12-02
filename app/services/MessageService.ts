@@ -1,12 +1,16 @@
 import ApiClient from "@/app/ApiCore";
 import type { PollInput } from "./PollService";
 import type { ReactionKind } from "@/lib/reactions";
-import type { ChatGroupDTO, ChatPinDTO, ConversationDetailDTO, ConversationDTO, Envelope, MessageDTO, ReactionDTO } from "@/lib/types";
+import type { ChatGroupDTO, ChatMediaKind, ChatMediaPageDTO, ChatPinDTO, ConversationDetailDTO, ConversationDTO, Envelope, MessageDTO, ReactionDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
 export const MessageService = {
   inbox: () => api.get<Envelope<ConversationDTO[]>>("/api/conversations"),
+  /** a DM's or group's shared pictures, videos and files ("media"), or links, newest first */
+  media: (id: string, q: { kind?: ChatMediaKind; before?: string | null } = {}) => api.get<Envelope<ChatMediaPageDTO>>(`/api/conversations/${id}/media`, { ...(q.kind ? { kind: q.kind } : {}), ...(q.before ? { before: q.before } : {}) }),
+  /** mute a DM or group for yourself (8 hours, a week, always), or unmute it (null) */
+  mute: (id: string, span: "8h" | "week" | "always" | null) => api.put<Envelope<{ muted: boolean; mutedUntil: string | null }>>(`/api/conversations/${id}/mute`, { for: span }),
   /** group chats between friends */
   createGroup: (name: string, memberIds: string[]) => api.post<Envelope<ConversationDetailDTO>>("/api/conversations/groups", { name, memberIds }),
   group: (id: string) => api.get<Envelope<ChatGroupDTO>>(`/api/conversations/${id}/group`),

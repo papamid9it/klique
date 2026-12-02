@@ -70,6 +70,16 @@ export default function ConversationPage() {
   const { id } = useParams<{ id: string }>();
   const { user, status, requireAuth, refresh } = useAuth();
   const toast = useToast();
+  /** mute this chat for yourself (8 hours, a week, always), or unmute it (null) */
+  const mute = async (span: "8h" | "week" | "always" | null) => {
+    try {
+      const r = (await MessageService.mute(id, span)).data;
+      setDetail((d) => (d ? { ...d, conversation: { ...d.conversation, muted: r.muted, mutedUntil: r.mutedUntil } } : d));
+      toast(r.muted ? "Muted. No notifications from this chat." : "Notifications are back on", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
   const authed = status === "authed";
 
   // the conversation as you last saw it paints at once; the server's copy merges in behind it
@@ -447,15 +457,25 @@ export default function ConversationPage() {
           </span>
         </ProfileTrigger>
         )}
-        {!chatGroup && (
         <OverflowMenu
           label="Conversation options"
           items={[
-            { label: blockedByMe ? "Unblock" : "Block", icon: "ban", danger: !blockedByMe, onSelect: () => setBlockOpen(true) },
-            { label: "Report user", icon: "flag", danger: true, onSelect: () => setReportUser(true) },
+            // mute it for yourself, like the app: 8 hours, a week, always (no notifications; unread still counts)
+            ...(detail?.conversation.muted
+              ? [{ label: "Unmute", icon: "bell" as const, onSelect: () => void mute(null) }]
+              : [
+                  { label: "Mute for 8 hours", icon: "bell" as const, onSelect: () => void mute("8h") },
+                  { label: "Mute for a week", icon: "bell" as const, onSelect: () => void mute("week") },
+                  { label: "Mute always", icon: "bell" as const, onSelect: () => void mute("always") },
+                ]),
+            ...(!chatGroup
+              ? [
+                  { label: blockedByMe ? "Unblock" : "Block", icon: "ban" as const, danger: !blockedByMe, onSelect: () => setBlockOpen(true) },
+                  { label: "Report user", icon: "flag" as const, danger: true, onSelect: () => setReportUser(true) },
+                ]
+              : []),
           ]}
         />
-        )}
         <button type="button" onClick={() => setInfoOpen(true)} aria-label={chatGroup ? "About this group" : "About this person"} className="inline-flex size-9 items-center justify-center rounded-full text-ink hover:bg-raised xl:hidden">
           <Icon name="info" size={19} />
         </button>
@@ -718,10 +738,10 @@ export default function ConversationPage() {
       </section>
 
       <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-line xl:block" aria-label="About this person">
-        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
+        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} conversationId={id} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
       </aside>
       <SlideOver open={infoOpen} onClose={() => setInfoOpen(false)} side="right" title={chatGroup ? "About this group" : "About this person"}>
-        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => { setInfoOpen(false); setBlockOpen(true); }} onReport={() => { setInfoOpen(false); setReportUser(true); }} onNavigate={() => setInfoOpen(false)} />}
+        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} conversationId={id} blockedByMe={blockedByMe} onBlock={() => { setInfoOpen(false); setBlockOpen(true); }} onReport={() => { setInfoOpen(false); setReportUser(true); }} onNavigate={() => setInfoOpen(false)} />}
       </SlideOver>
 
       <Modal open={blockOpen} onClose={() => setBlockOpen(false)} size="sm" title={blockedByMe ? `Unblock @${other.handle}?` : `Block @${other.handle}?`} description={blockedByMe ? "You'll be able to message each other again." : "You won't be able to message each other. You can unblock them any time."}>

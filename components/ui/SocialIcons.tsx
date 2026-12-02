@@ -1,5 +1,5 @@
 import { cx } from "@/components/ui/cx";
-import { socialOf, type SocialLink } from "@/lib/socials";
+import { socialOf, socialShown, type SocialLink } from "@/lib/socials";
 
 /** A site's icon in its own colours. */
 export function SocialIcon({ id, size = 36 }: { id: string; size?: number }) {
@@ -14,7 +14,8 @@ export function SocialIcon({ id, size = 36 }: { id: string; size?: number }) {
 
 /** Just the icons, on a profile; the link's address is never shown. Leaving Klique is checked by LeaveProvider. */
 export function SocialRow({ socials, className }: { socials?: SocialLink[]; className?: string }) {
-  const shown = (socials ?? []).filter((x) => socialOf(x.platform));
+  // only the ones the app shows too (Instagram, TikTok, Snapchat): links saved to the others stay hidden
+  const shown = (socials ?? []).filter((x) => socialShown(x.platform));
   if (!shown.length) return null;
   return (
     <div className={cx("flex flex-wrap gap-2", className)}>

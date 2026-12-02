@@ -27,6 +27,7 @@ import type { EventDTO, FeedPostDTO } from "@/lib/types";
 import { postHref, useVote } from "./PostCard";
 import { PostDialog } from "./PostDialog";
 import { RichText } from "./RichText";
+import { usePlace } from "@/components/providers/PlaceProvider";
 
 function RailButton({ icon, label, count, on, filled, onClick }: { icon: IconName; label: string; count?: number; /** its colour when it's chosen */ on?: string; filled?: boolean; onClick: () => void }) {
   return (
@@ -225,7 +226,9 @@ function Reels({ start }: { start?: string }) {
   // nothing goes between the first few, so these wait until someone gets that far
   const farEnough = items.length >= 8;
   const events = useApi(farEnough ? () => EventService.list({ page: 1 }) : null, [farEnough], { key: "reels-events" });
-  const kliques = useApi(farEnough ? () => CrewService.forYou({ limit: 30 }) : null, [farEnough], { key: "reels-kliques" });
+  // in the place picked, like everywhere else
+  const { where } = usePlace();
+  const kliques = useApi(farEnough ? () => CrewService.forYou({ where, limit: 30 }) : null, [farEnough, where], { key: `reels-kliques:${where}` });
   const ads = useAds("home-feed", { count: 3 }, farEnough);
   const [eventsNow, setEventsNow] = useState<Record<string, EventDTO>>({});
   const paging = useRef({ page: 0, at: undefined as number | undefined, hasMore: true, busy: false });

@@ -4,7 +4,7 @@ import type { CityId, InterestId } from "@/lib/constants";
 
 /** a cause as its owner writes it: goal in Hype (null: no goal) */
 export type CauseInput = { label: string; verb?: string; title: string; description?: string; imageUrl?: string | null; goalHype?: number | null; main?: boolean };
-import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopReportDTO, ShopPurchaseDTO } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopReportDTO, ShopPurchaseDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -65,6 +65,8 @@ export const CommunityService = {
   mine: () => api.get<Envelope<MyCommunityDTO[]>>("/api/me/communities", undefined, { ttl: 20 }),
   /** everything you can see there: read up to the newest message */
   markRead: (slug: string) => api.post<Envelope<{ read: boolean }>>(`/api/communities/${slug}/read`),
+  /** a community's shared pictures, videos and files ("media"), or links, from the rooms you can read (one room: `channel`) */
+  media: (slug: string, q: { kind?: ChatMediaKind; channel?: string | null; before?: string | null } = {}) => api.get<Envelope<ChatMediaPageDTO>>(`/api/communities/${slug}/media`, { ...(q.kind ? { kind: q.kind } : {}), ...(q.channel ? { channel: q.channel } : {}), ...(q.before ? { before: q.before } : {}) }),
   setMuted: (slug: string, muted: boolean) => api.put<Envelope<{ muted: boolean }>>(`/api/communities/${slug}/mute`, { muted }),
   /** header, channels and boards of up to 20 communities in one request (preloading) */
   sidebars: (slugs: string[]) => api.get<Envelope<Record<string, SidebarDTO | null>>>("/api/me/sidebars", { slugs: slugs.join(",") }),

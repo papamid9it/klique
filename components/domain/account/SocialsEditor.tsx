@@ -7,7 +7,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { SocialIcon } from "@/components/ui/SocialIcons";
-import { SOCIALS, socialHandle, type SocialId } from "@/lib/socials";
+import { SHOWN_SOCIALS, SOCIALS, socialHandle, type SocialId } from "@/lib/socials";
 import type { UserMe } from "@/lib/types";
 
 /** Settings → Socials: a username for each site. Your profile shows only the icons. */
@@ -40,7 +40,8 @@ export function SocialsEditor({ me }: { me: UserMe }) {
     <section className="max-w-lg">
       <p className="mb-4 text-sm text-ink-muted">Add your username or paste a link to your page. Your profile only shows the icons, and people are told they&apos;re leaving Klique before one opens.</p>
       <ul className="space-y-3">
-        {SOCIALS.map((s) => (
+        {/* the same ones as the app: Instagram, TikTok, Snapchat (links saved to the others are kept, just not offered) */}
+        {SHOWN_SOCIALS.map((s) => (
           <li key={s.id}>
             <div className="flex items-center gap-3">
               <SocialIcon id={s.id} size={38} />
