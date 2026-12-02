@@ -31,7 +31,7 @@ export function SlideOver({ open, onClose, side, title, children, wide }: { open
         tabIndex={-1}
         className={cx("absolute inset-y-0 flex flex-col", wide ? "w-[min(520px,100vw)]" : "w-[min(340px,88vw)]", "bg-canvas shadow-2xl outline-none", side === "left" ? "left-0 border-r border-line" : "right-0 border-l border-line")}
       >
-        <button type="button" onClick={onClose} aria-label="Close panel" className="absolute top-3 right-3 z-10 inline-flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+        <button type="button" onClick={onClose} aria-label="Close panel" className="absolute top-3 right-3 z-10 inline-flex size-9 items-center justify-center rounded-full bg-raised text-ink transition hover:bg-line">
           <Icon name="x" />
         </button>
         <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>

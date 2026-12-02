@@ -45,14 +45,17 @@ export function Modal({
         if (e.target === ref.current) onClose();
       }}
       className={cx(
-        "rounded-card border border-line bg-surface p-0 text-ink shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm",
+        // the app's round sheets (Dec 2026): soft 24px corners (a variable, so the site's small-corner rules leave it alone)
+        "rounded-[var(--sheet-r)] border border-line bg-surface p-0 text-ink shadow-2xl [--sheet-r:24px] backdrop:bg-black/60 backdrop:backdrop-blur-sm",
         // phones: a sheet up from the bottom, full width; bigger screens: a centred box
         "max-sm:mx-0 max-sm:mt-auto max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-x-0 max-sm:border-b-0 sm:m-auto sm:w-[calc(100%-2rem)]",
         size === "sm" ? "sm:max-w-sm" : size === "lg" ? "sm:max-w-2xl" : size === "xl" ? "sm:max-w-4xl" : "sm:max-w-md",
       )}
     >
       {open && (
-        <div className="relative max-h-[90dvh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:max-h-[85dvh] sm:p-6">
+        <div className="relative max-h-[90dvh] overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] [scrollbar-width:none] sm:max-h-[85dvh] sm:p-6 [&::-webkit-scrollbar]:hidden">
+          {/* phones: a grab bar at the top of the sheet, like the app's */}
+          <span aria-hidden="true" className="mx-auto -mt-2 mb-3 block h-1 w-9 rounded-full bg-ink-muted/40 sm:hidden" />
           <div className={icon ? "mb-5 text-center" : "mb-4 flex items-start justify-between gap-4"}>
             <div>
               {icon && (
@@ -60,13 +63,13 @@ export function Modal({
                   <Icon name={icon.name} size={25} />
                 </span>
               )}
-              <h2 id={titleId} className={cx("font-semibold tracking-tight", icon ? "text-xl" : "text-lg")}>
+              <h2 id={titleId} className={cx("font-extrabold tracking-tight", icon ? "text-xl" : "text-lg")}>
                 {title}
               </h2>
               {description && <p className={cx("mt-1 text-ink-muted", icon ? "text-[15px] leading-relaxed" : "text-sm")}>{description}</p>}
             </div>
-            <button type="button" onClick={onClose} aria-label="Close" className={cx("inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink sm:size-9", icon ? "absolute top-2.5 right-2.5" : "-mt-1 -mr-1")}>
-              <Icon name="x" />
+            <button type="button" onClick={onClose} aria-label="Close" className={cx("inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-ink transition hover:bg-line sm:size-9", icon ? "absolute top-3 right-3" : "-mt-1 -mr-1")}>
+              <Icon name="x" size={17} />
             </button>
           </div>
           {children}

@@ -13,8 +13,21 @@ export type MenuEntry =
   /** a row that opens a second menu beside this one (on hover with a mouse, on tap, or → from the keyboard) */
   | { type: "submenu"; label: string; leading?: ReactNode; width?: number; items: MenuEntry[] };
 
-const ITEM = "flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-2 text-left text-[14px] font-medium outline-none transition disabled:opacity-40";
-const ITEM_TONE = "text-ink-muted hover:bg-accent hover:text-accent-ink focus-visible:bg-accent focus-visible:text-accent-ink";
+/*
+ * The app's menus (Dec 2026): a soft round panel; each row its icon in a small round grey circle on the left, then a
+ * bold label; a row lights up grey when pointed at (red-tinted for a danger one). Corners are set inline (ROW, PANEL)
+ * so the site's small-corner rules don't square them off.
+ */
+const ITEM = "group/row flex w-full items-center gap-3 px-2 py-1.5 text-left text-[14.5px] font-bold outline-none transition disabled:opacity-40";
+const ITEM_TONE = "text-ink hover:bg-raised focus-visible:bg-raised";
+const ROW = { borderRadius: 14 };
+const PANEL = 22;
+/** an item's icon, in its round grey circle (red-tinted for a danger item) */
+const Chip = ({ name, danger }: { name: IconName; danger?: boolean }) => (
+  <span className={cx("flex size-8 shrink-0 items-center justify-center rounded-full", danger ? "bg-danger/12 text-danger" : "bg-raised text-ink group-hover/row:bg-line group-focus-visible/row:bg-line")}>
+    <Icon name={name} size={16} />
+  </span>
+);
 const ITEMS = '[role^="menuitem"]:not([disabled])';
 
 /**
@@ -198,11 +211,12 @@ export function Dropdown({
           data-sub={i}
           onPointerEnter={(e) => e.pointerType === "mouse" && openSub(i)}
           onClick={(e) => openSub(i, e.detail === 0)}
-          className={cx(ITEM, ITEM_TONE, "aria-expanded:bg-accent aria-expanded:text-accent-ink")}
+          className={cx(ITEM, ITEM_TONE, "aria-expanded:bg-raised")}
+          style={ROW}
         >
           {it.leading}
           <span className="min-w-0 flex-1 truncate">{it.label}</span>
-          <Icon name="chevron-right" size={14} className="shrink-0" />
+          <Icon name="chevron-right" size={14} className="shrink-0 text-ink-muted" />
         </button>
       ) : (
         <button
@@ -216,13 +230,14 @@ export function Dropdown({
             close();
             it.onSelect();
           }}
-          className={cx(ITEM, it.danger ? "text-danger hover:bg-danger/15 focus-visible:bg-danger/15" : ITEM_TONE)}
+          className={cx(ITEM, it.danger ? "text-danger hover:bg-danger/10 focus-visible:bg-danger/10" : ITEM_TONE)}
+          style={ROW}
         >
+          {it.icon && !it.leading && <Chip name={it.icon} danger={it.danger} />}
           {it.leading}
           <span className="min-w-0 flex-1 truncate">{it.label}</span>
-          {it.hint && <span className="font-mono text-[12px] opacity-70">{it.hint}</span>}
-          {it.icon && <Icon name={it.icon} size={16} className="shrink-0" />}
-          {it.checked && <Icon name="check" size={16} className="shrink-0" />}
+          {it.hint && <span className="text-[12.5px] font-medium text-ink-muted">{it.hint}</span>}
+          {it.checked && <Icon name="check" size={17} className="shrink-0 text-accent-text" />}
         </button>
       ),
     );
@@ -257,8 +272,8 @@ export function Dropdown({
               id={id}
               role="menu"
               aria-label={label}
-              style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, width, visibility: pos ? "visible" : "hidden" }}
-              className="fixed z-[300] animate-pop rounded-[10px] border border-line bg-canvas p-1.5 shadow-2xl ring-1 ring-black/20"
+              style={{ top: pos?.top ?? 0, left: pos?.left ?? 0, width, visibility: pos ? "visible" : "hidden", borderRadius: PANEL }}
+              className="fixed z-[300] animate-pop border border-line bg-surface p-1.5 shadow-2xl ring-1 ring-black/20"
             >
               {entries(items, false)}
             </div>
@@ -268,8 +283,8 @@ export function Dropdown({
                 role="menu"
                 aria-label={subEntry.label}
                 onPointerEnter={keepSub}
-                style={{ top: subPos?.top ?? 0, left: subPos?.left ?? 0, width: subEntry.width ?? 200, visibility: subPos ? "visible" : "hidden" }}
-                className="fixed z-[301] animate-pop rounded-[10px] border border-line bg-canvas p-1.5 shadow-2xl ring-1 ring-black/20"
+                style={{ top: subPos?.top ?? 0, left: subPos?.left ?? 0, width: subEntry.width ?? 200, visibility: subPos ? "visible" : "hidden", borderRadius: PANEL }}
+                className="fixed z-[301] animate-pop border border-line bg-surface p-1.5 shadow-2xl ring-1 ring-black/20"
               >
                 {entries(subEntry.items, true)}
               </div>
