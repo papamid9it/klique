@@ -7,8 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 
 /**
- * Notifications and Messages as two round icons at the top right of every page on big screens (phones keep their
- * own top bar and tabs). Each shows its unread count, live from the signed-in user.
+ * Notifications as a round icon at the top right of every page on big screens (phones keep their own top bar and
+ * tabs), with its unread count. Messages live in the panel beside the rail now (Dec 2026), so no icon for them here.
  */
 export function HeaderIcons({ className }: { className?: string }) {
   const { user, status } = useAuth();
@@ -16,7 +16,6 @@ export function HeaderIcons({ className }: { className?: string }) {
   if (status !== "authed" || !user) return null;
   const items = [
     { href: "/notifications", label: "Notifications", icon: "bell" as const, unread: user.unreadNotifications ?? 0, on: pathname.startsWith("/notifications") },
-    { href: "/messages", label: "Messages", icon: "message" as const, unread: user.unreadMessages ?? 0, on: pathname.startsWith("/messages") },
   ];
   return (
     <span className={cx("hidden shrink-0 items-center gap-1 lg:flex", className)}>

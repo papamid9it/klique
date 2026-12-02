@@ -72,13 +72,13 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
           {[0, 1, 2].map((i) => (
             <li key={i} className={cx("flex flex-col items-center gap-1", horizontal ? "w-14 shrink-0" : "w-full")}>
               {/* the same shape as a community's picture on the rail: a rounded square */}
-              <span className={cx("skeleton block rounded-[14px]", horizontal ? "size-11" : "size-14")} aria-hidden="true" />
+              <span className={cx("skeleton block rounded-full", horizontal ? "size-11" : "size-12")} aria-hidden="true" />
               {horizontal && <span className="skeleton block h-2 w-10 rounded" aria-hidden="true" />}
             </li>
           ))}
           <li className={cx("flex justify-center", horizontal ? "shrink-0 self-start" : "w-full")}>
             {/* the "find communities" box */}
-            <span className={cx("skeleton block rounded-control", horizontal ? "size-11" : "size-14")} aria-hidden="true" />
+            <span className={cx("skeleton block rounded-full", horizontal ? "size-11" : "size-12")} aria-hidden="true" />
           </li>
         </ul>
       </nav>
@@ -156,10 +156,10 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
         >
           {/* the one you're in: a bar on the rail's left edge (a short one on hover) */}
           {!horizontal && (
-            <span aria-hidden="true" className={cx("absolute top-0 left-0 w-1 bg-accent-text transition-all", active ? "h-14" : "h-0")} />
+            <span aria-hidden="true" className={cx("absolute top-1/2 left-0 w-1 -translate-y-1/2 rounded-r-full transition-all", active ? "h-8 bg-[#c8f560]" : "h-0 bg-ink group-hover:h-3")} />
           )}
           {/* someone's live in it: a red ring, and LIVE under it */}
-          <span className={cx("relative block overflow-hidden transition-[border-radius,box-shadow]", horizontal ? "size-11" : "size-14", active ? "rounded-[14px] ring-2 ring-accent-text ring-offset-2 ring-offset-canvas" : c.live ? "rounded-full ring-2 ring-danger ring-offset-2 ring-offset-canvas group-hover:rounded-[14px]" : "rounded-full opacity-70 transition-opacity group-hover:rounded-[14px] group-hover:opacity-100")}>
+          <span className={cx("relative block overflow-hidden transition-[border-radius,box-shadow]", horizontal ? "size-11" : "size-12", active ? "rounded-full ring-2 ring-[#c8f560] ring-offset-2 ring-offset-canvas" : c.live ? "rounded-full ring-2 ring-danger ring-offset-2 ring-offset-canvas" : "rounded-full opacity-80 transition-opacity group-hover:opacity-100")}>
             <Cover src={c.coverImage} seed={c.id} interest={c.interest} initialsOf={c.name} className={cx("size-full", c.muted && "opacity-50")} small />
           </span>
           {/* how many unseen messages (channels and your crews' chats); red when some mention you */}
@@ -168,7 +168,7 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
           ) : (
             c.unread && <span className="absolute top-0 right-1 size-3 rounded-full bg-accent ring-2 ring-canvas" aria-hidden="true" />
           )}
-          {c.live && <span aria-hidden="true" className={cx("absolute left-1/2 -translate-x-1/2 rounded-[4px] bg-danger px-1 font-mono text-[9px] leading-[13px] font-bold text-white ring-2 ring-canvas", horizontal ? "top-[38px]" : "top-[46px]")}>LIVE</span>}
+          {c.live && <span aria-hidden="true" className={cx("absolute left-1/2 -translate-x-1/2 rounded-[4px] bg-danger px-1 font-mono text-[9px] leading-[13px] font-bold text-white ring-2 ring-canvas", horizontal ? "top-[38px]" : "top-[40px]")}>LIVE</span>}
           {horizontal && <span className={cx("w-full truncate px-1 text-center text-[12px] leading-tight", active ? "font-semibold text-ink" : "text-ink-muted group-hover:text-ink")}>{c.name}</span>}
         </Link>
         </ContextMenu>
@@ -178,7 +178,7 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
 
   const add = (
     <li className={cx("flex justify-center", horizontal ? "shrink-0 self-start" : "w-full")}>
-      <Link href="/communities" onClick={onNavigate} title="Find communities" aria-label="Find communities" className={cx("flex items-center justify-center rounded-full border border-dashed border-line text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-14")}>
+      <Link href="/communities" onClick={onNavigate} title="Find communities" aria-label="Find communities" className={cx("flex items-center justify-center rounded-full border border-dashed border-line text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12")}>
         <Icon name="plus" size={18} />
       </Link>
     </li>

@@ -12,7 +12,9 @@ import { CityPosterRail } from "@/components/domain/home/CityPoster";
 import { VerifyBanner } from "./VerifyBanner";
 import { CommunityPreloader } from "./CommunityPreloader";
 import { Sidebar } from "./Sidebar";
-import { HomePanel } from "./HomePanel";
+import { SidePanel } from "./SidePanel";
+import Link from "next/link";
+import { Icon } from "@/components/ui/Icon";
 import { usePagePath } from "@/lib/nav";
 import { BirthdayGate } from "@/components/domain/account/BirthdayGate";
 
@@ -23,7 +25,8 @@ const SKIP =
   "sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:rounded-control focus:bg-ink focus:px-4 focus:py-2 focus:text-canvas";
 
 /**
- * Home and other top-level pages: home panel (main nav) · content; the home feed also gets a suggestions rail.
+ * Home and other top-level pages (big screens, Dec 2026): icon rail · messages panel (or the page's own sections) ·
+ * content; Home also gets a right panel.
  * Mobile: top bar + bottom tabs. Community pages: slim nav · [channels · chat · community info] — the right side is the page's own
  * content, not a fixed rail, so it can show whatever that page needs.
  */
@@ -120,15 +123,22 @@ function Shell({ children }: { children: ReactNode }) {
   const rail = home && !cityHome;
 
   return (
-    <div className={rail ? "min-h-dvh lg:grid lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[272px_minmax(0,1fr)_320px]" : cityHome ? "min-h-dvh lg:grid lg:grid-cols-[272px_minmax(0,1fr)] xl:grid-cols-[272px_minmax(0,1fr)_300px]" : "min-h-dvh lg:grid lg:grid-cols-[272px_minmax(0,1fr)]"}>
+    <div className={rail ? "min-h-dvh lg:grid lg:grid-cols-[76px_288px_minmax(0,1fr)] xl:grid-cols-[76px_288px_minmax(0,1fr)_320px]" : cityHome ? "min-h-dvh lg:grid lg:grid-cols-[76px_288px_minmax(0,1fr)] xl:grid-cols-[76px_288px_minmax(0,1fr)_300px]" : "min-h-dvh lg:grid lg:grid-cols-[76px_288px_minmax(0,1fr)]"}>
       <a href="#main" className={SKIP}>
         Skip to content
       </a>
-      <HomePanel />
+      {/* big screens: the icon rail (Home, Going out, Communities, your communities), then your messages */}
+      <Sidebar />
+      <SidePanel />
       <div className="min-w-0">
         <MobileTopBar />
-        {/* big screens: Notifications and Messages at the top right (on Home, 1280px and up: in its right panel) */}
-        <div className={`sticky top-0 z-30 hidden h-14 items-center justify-end bg-canvas/92 px-6 backdrop-blur-lg lg:flex ${rail || cityHome ? "xl:hidden" : ""}`}>
+        {/* big screens: search and Notifications at the top right (on Home, 1280px and up: in its right panel) */}
+        <div className={`sticky top-0 z-30 hidden h-14 items-center justify-end gap-2 bg-canvas/92 px-6 backdrop-blur-lg lg:flex ${rail || cityHome ? "xl:hidden" : ""}`}>
+          {pathname.replace(/\/$/, "") !== "/search" && (
+            <Link href="/search" className="flex h-9 w-full max-w-[280px] items-center gap-2 rounded-control border border-line bg-surface px-3 text-[13px] text-ink-muted transition hover:text-ink">
+              <Icon name="search" size={14} /> Search Klique
+            </Link>
+          )}
           <HeaderIcons />
         </div>
         <VerifyBanner />

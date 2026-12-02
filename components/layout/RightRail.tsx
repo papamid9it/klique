@@ -12,6 +12,7 @@ import { Icon } from "@/components/ui/Icon";
 import { RowSkeleton } from "@/components/ui/Skeleton";
 import { useApi } from "@/lib/hooks/useApi";
 import { DesktopPrompt } from "@/components/domain/DesktopPrompt";
+import { ScopeButton } from "@/components/domain/places/ScopeButton";
 
 export function RightRail() {
   const { where, ready } = usePlace();
@@ -26,10 +27,12 @@ export function RightRail() {
       {/* each card keeps its full height (never squeezed or clipped); the list scrolls instead, with the thin scrollbar that shows on hover */}
       <div className="flex min-h-0 flex-1 flex-col gap-7 overflow-y-auto px-6 pt-7 pb-4 [&>*]:shrink-0">
       <div className="flex items-center gap-1">
-      <RailSearch />
-      {/* Notifications and Messages: the top right of the page on Home */}
+      <RailSearch placeholder="Search Klique" />
+      {/* Notifications: the top right of the page on Home (messages are in the panel beside the rail) */}
       <HeaderIcons />
       </div>
+      {/* the place the home feed is for (it used to sit in the left panel) */}
+      <ScopeButton variant="pill" className="self-start" />
 
       <section aria-labelledby="rail-communities">
         <h2 id="rail-communities" className="mb-3 text-base font-semibold tracking-tight">

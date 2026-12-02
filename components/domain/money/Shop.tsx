@@ -7,6 +7,8 @@ import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { CommunityService } from "@/app/services/CommunityService";
 import { MessageService } from "@/app/services/MessageService";
+import { GiftService } from "@/app/services/GiftService";
+import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
 import { UploadService } from "@/app/services/UploadService";
 import { Panel } from "@/components/domain/admin/AdminParts";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -798,6 +800,53 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
 
 /** The owner's decorations for the Shop button, paid with Hype for 30 days (Admin → Plans → Shop sets the prices). */
 /**
+ * Not enough Hype (Dec 2026): the website's top-up packs (Paystack), the smallest one that covers what's missing picked
+ * already, plus "just what I need". Paying goes to Paystack and comes back here; nothing is spent by itself after.
+ */
+export function HypeTopUp({ need, what, onClose }: { need: number; what?: string; onClose: () => void }) {
+  const toast = useToast();
+  const { data: w } = useApi(() => GiftService.wallet(), [], { key: "gift-wallet" });
+  const [busy, setBusy] = useState<number | null>(null);
+  const exact = w ? Math.max(w.customMin, Math.ceil(need) * w.hypeNaira) : 0;
+  const packs = w ? [...w.webPacks.filter((p) => p.hype >= need).slice(0, 4), ...(w.webPacks.some((p) => p.hype === need) ? [] : [{ naira: exact, hype: Math.floor(exact / w.hypeNaira) }])].sort((a, b) => a.naira - b.naira) : [];
+  const best = packs.find((p) => p.hype >= need) ?? null;
+  const pay = async (naira: number) => {
+    setBusy(naira);
+    try {
+      const r = await GiftService.topup(naira, undefined, window.location.pathname + window.location.search);
+      window.location.assign(r.data.authorizationUrl);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+      setBusy(null);
+    }
+  };
+  return (
+    <Modal open onClose={onClose} title="Not enough Hype" size="sm">
+      <div className="space-y-4">
+        <div className="flex flex-col items-center gap-1 text-center">
+          <HypeCoin size={40} />
+          <p className="text-[15px] font-bold">You need {need.toLocaleString("en-NG")} more Hype{what ? ` ${what}` : ""}.</p>
+          {w ? <p className="text-[13px] text-ink-muted">You have {w.balance.toLocaleString("en-NG")} Hype</p> : null}
+        </div>
+        {!w ? <RowSkeleton rows={2} /> : !w.canBuyWeb ? <p className="text-center text-[14px] text-ink-muted">Buying Hype on the website isn&apos;t on right now.</p> : (
+          <ul className="space-y-2">
+            {packs.map((p) => (
+              <li key={p.naira}>
+                <button type="button" disabled={busy !== null} onClick={() => void pay(p.naira)} className={cx("flex h-12 w-full items-center gap-3 rounded-full px-4 text-left", p === best ? "bg-accent text-black" : "bg-raised hover:bg-line")}>
+                  <span className="flex-1 text-[15px] font-extrabold">{p.hype.toLocaleString("en-NG")} Hype</span>
+                  <span className="text-[13px] font-bold">{busy === p.naira ? "Opening…" : `₦${p.naira.toLocaleString("en-NG")}`}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-center text-[12px] text-ink-muted">Paid with Paystack. Hype can&apos;t be refunded or swapped for cash.</p>
+      </div>
+    </Modal>
+  );
+}
+
+/**
  * Decorate (Dec 2026, Jonah's pick; the phone has the same screen): a live preview of your own shop (its header and the
  * top of two products, the lime Shop button on it), "Button: … / Page: …" chips, a Shop button | Shop page switch, a
  * grid of cards (None first) with a thin edge, and one lime button that buys what's picked (both when both changed).
@@ -829,8 +878,11 @@ function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: S
     }
     setBusy(false);
   };
+  const [topUp, setTopUp] = useState(false);
   const buy = async () => {
     if (!buys.length || busy) return;
+    // not enough for all of it: the top-up packs first (the shortfall is for everything picked, not just one)
+    if (!d?.free && total > 0 && d && d.balance < total) return setTopUp(true);
     if (!d?.free && total > 0 && !window.confirm(`${buys.length > 1 ? "Buy both" : `Buy ${buys[0].name}`} for 30 days, for ${total.toLocaleString("en-NG")} Hype? Hype isn't refunded.`)) return;
     setBusy(true);
     try {
@@ -878,6 +930,7 @@ function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: S
   };
   return (
     <Modal open onClose={onClose} title="Decorate" size="lg">
+      {topUp && d ? <HypeTopUp need={total - d.balance} what={`for ${buys.map((o) => o.name).join(" and ")}`} onClose={() => setTopUp(false)} /> : null}
       {loading && !d ? (
         <RowSkeleton rows={3} />
       ) : error || !d ? (
@@ -1083,6 +1136,7 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
   const [item, setItem] = useState(x);
   const [busy, setBusy] = useState(false);
   const files = item.files ?? [];
+  const [topUp, setTopUp] = useState<number | null>(null);
   const unlock = async () => {
     if (!requireAuth()) return;
     if (item.hype && !window.confirm(`Unlock ${item.name} for ${item.hype.toLocaleString("en-NG")} Hype? It's yours for good. Hype isn't refunded.`)) return;
@@ -1091,7 +1145,11 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
       setItem((await CommunityService.unlockShopItem(slug, item.id)).data);
       toast("Unlocked: it's in My purchases too", "success");
     } catch (e) {
-      toast(errorMessage(e), "error");
+      // not enough Hype: what's missing, and the packs to get it
+      if ((e as { code?: string })?.code === "not_enough_hype" && item.hype) {
+        const w = await GiftService.wallet().catch(() => null);
+        setTopUp(Math.max(1, item.hype - (w?.data.balance ?? 0)));
+      } else toast(errorMessage(e), "error");
     }
     setBusy(false);
   };
@@ -1115,6 +1173,7 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
   const off = !!item.hype && !shop.hypeOn;
   return (
     <div className="space-y-1.5">
+      {topUp !== null ? <HypeTopUp need={topUp} what={`to unlock ${item.name}`} onClose={() => setTopUp(null)} /> : null}
       <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-black disabled:opacity-50">
         <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
       </button>

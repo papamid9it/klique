@@ -7,14 +7,14 @@ import { EventService } from "@/app/services/EventService";
 import { DesktopPrompt } from "@/components/domain/DesktopPrompt";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { HeaderIcons } from "@/components/layout/HeaderIcons";
+import { ScopeButton } from "@/components/domain/places/ScopeButton";
 import { PlansCard, RailFooter, RailSearch } from "@/components/layout/RightRail";
 import { crewHref } from "@/components/domain/crews/parts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Cover } from "@/components/ui/Cover";
 import { cx } from "@/components/ui/cx";
-import { communityNews } from "@/lib/constants";
 import { eventPhoto } from "@/lib/fake";
-import { compactCount, dateChip, formatDateShort, formatTime, relativeStamp, goingText, membersShown } from "@/lib/format";
+import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
 import type { CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
@@ -38,7 +38,6 @@ export function CityPoster({
   weekCount,
   forming,
   mine,
-  mineLoading,
   suggested,
 }: {
   events: EventDTO[];
@@ -88,9 +87,13 @@ export function CityPoster({
     <div className="hidden lg:block">
       {/* the heading, with the counts on the right */}
       <header className="flex items-end gap-6 border-b border-line pb-5">
-        <h1 className="min-w-0 flex-1 font-display text-[clamp(48px,6vw,96px)] leading-[.86] font-black tracking-[-0.025em] text-ink uppercase">
-          This week
-        </h1>
+        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-x-4 gap-y-2">
+          <h1 className="min-w-0 font-display text-[clamp(48px,6vw,96px)] leading-[.86] font-black tracking-[-0.025em] text-ink uppercase">
+            This week
+          </h1>
+          {/* the place it's for, beside the title (it used to sit in the left panel) */}
+          <ScopeButton variant="pill" className="mb-1 max-w-[14rem]" />
+        </div>
         {stats.length > 0 && (
           <ul className="shrink-0 space-y-1.5 pb-1 text-right font-mono text-[12px] tracking-[.12em] text-ink-muted uppercase">
             {stats.map((s) => (
@@ -173,35 +176,8 @@ export function CityPoster({
         </section>
       </div>
 
-      {/* your communities · communities for you · kliques */}
+      {/* communities for you · kliques (yours are on the rail now) */}
       <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-6">
-        <section aria-labelledby="poster-yours" className="min-w-0">
-          <h2 id="poster-yours" className={`${LABEL} mb-2`}>
-            Your communities
-          </h2>
-          {mineLoading && !mine.length ? (
-            <div className="skeleton h-32 !rounded-card" aria-hidden="true" />
-          ) : mine.length ? (
-            <ul>
-              {mine.slice(0, 3).map((c) => (
-                <li key={c.id}>
-                  <Link href={`/communities/${c.slug}`} className={cx(ROW, "hover:text-ink")}>
-                    <span className="min-w-0 flex-1 truncate text-sm font-semibold">{c.name}</span>
-                    <span className={cx("shrink-0 font-mono text-[12px] tracking-[.08em] uppercase", c.mentions || c.unreadCount ? "text-accent-text" : "text-ink-muted")}>
-                      {communityNews(c) ?? (c.lastActivityAt ? `Active ${relativeStamp(c.lastActivityAt)}` : "Quiet")}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="border-b border-line py-3 text-sm text-ink-muted">Join a few and they&apos;ll show here.</p>
-          )}
-          <Link href="/communities" className={MORE}>
-            See all →
-          </Link>
-        </section>
-
         <section aria-labelledby="poster-for-you" className="min-w-0">
           <h2 id="poster-for-you" className={`${LABEL} mb-2`}>
             Communities for you
@@ -279,7 +255,7 @@ export function CityPosterRail() {
   return (
     <aside aria-label="Kliques and more" className="sticky top-0 hidden h-dvh flex-col border-l border-line xl:flex">
       <div className="no-bar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-7 pb-4 [&>*]:shrink-0">
-        {/* search, then Notifications and Messages, at the top (the left panel's search steps aside here) */}
+        {/* search, then Notifications, at the top (messages are in the panel beside the rail) */}
         <div className="flex items-center gap-1">
           <RailSearch placeholder="Search Klique" />
           <HeaderIcons />

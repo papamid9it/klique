@@ -1,13 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { HeaderIcons } from "@/components/layout/HeaderIcons";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 
-/** Shown beside the list on desktop when no conversation is open (on phones the list itself is the page). */
+/** Shown beside the list when no conversation is open (big screens go to Home, which has the list; on phones the list itself is the page). */
 export default function MessagesHome() {
   const { status } = useAuth();
+  const router = useRouter();
+  // big screens: Home has this same list beside the rail now, so no empty "pick a conversation" page (Dec 2026)
+  useEffect(() => {
+    if (window.matchMedia("(min-width: 1024px)").matches) router.replace("/");
+  }, [router]);
   return (
     <div className="relative flex flex-1 items-center justify-center p-8">
       {/* the same top-right icons as every other page */}
