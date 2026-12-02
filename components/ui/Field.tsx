@@ -28,8 +28,9 @@ export function SaveMark({ status, className }: { status?: SaveStatus; className
   return null;
 }
 
+/* the app's round style (Dec 2026): grey and filled, no line until it's focused or wrong; one line is a pill */
 const CONTROL =
-  "w-full rounded-control border border-line bg-raised px-3.5 text-[15px] text-ink placeholder:text-ink-muted/70 transition focus:border-accent-text disabled:opacity-60 aria-[invalid=true]:border-danger";
+  "w-full rounded-full border-[1.5px] border-transparent bg-raised px-4 text-[15px] text-ink placeholder:text-ink-muted/70 transition focus:border-accent-text focus:outline-none disabled:opacity-60 aria-[invalid=true]:border-danger";
 
 export function Field({
   label,
@@ -51,7 +52,7 @@ export function Field({
   const describedBy = [hint ? hintId : "", error ? errId : ""].filter(Boolean).join(" ") || undefined;
   return (
     <div className="space-y-1.5">
-      <label htmlFor={id} className="block text-[13px] font-medium text-ink">
+      <label htmlFor={id} className="block text-[13.5px] font-extrabold text-ink">
         {label}
       </label>
       {children({ id, describedBy, invalid: !!error })}
@@ -87,7 +88,7 @@ export function TextArea({ label, hint, error, counter, value, ...rest }: AreaPr
     <Field label={label} hint={hint} error={error} htmlFor={rest.id}>
       {({ id, describedBy, invalid }) => (
         <div className="relative">
-          <textarea id={id} value={value} aria-describedby={describedBy} aria-invalid={invalid} className={cx(CONTROL, "min-h-24 resize-y py-2.5 leading-relaxed")} {...rest} />
+          <textarea id={id} value={value} aria-describedby={describedBy} aria-invalid={invalid} className={cx(CONTROL, "min-h-24 resize-y py-3 leading-relaxed")} style={{ borderRadius: 20 }} {...rest} />
           {counter !== undefined && (
             <span className={cx("pointer-events-none absolute right-3 bottom-2 text-[12px]", len > counter ? "text-danger" : "text-ink-muted")}>
               {len}/{counter}
@@ -132,9 +133,9 @@ export function SwitchButton({ on, onChange, label, id, disabled, busy }: { on: 
       aria-busy={busy || undefined}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={cx("relative h-7 w-12 shrink-0 rounded-full border-2 bg-transparent transition-colors disabled:opacity-50", on ? "border-accent-text" : "border-ink-muted")}
+      className={cx("relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:opacity-50", on ? "bg-[#C8F560]" : "bg-line")}
     >
-      <span className={cx("absolute top-[3px] left-[3px] size-[18px] rounded-full transition-[transform,background-color]", on ? "translate-x-5 bg-accent-text" : "bg-ink-muted")} />
+      <span className={cx("absolute top-1 left-1 size-5 rounded-full shadow-sm transition-[transform,background-color]", on ? "translate-x-5 bg-[#0A0A0A]" : "bg-white")} />
     </button>
   );
 }

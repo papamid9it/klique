@@ -1,6 +1,7 @@
 "use client";
 
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
+import { isChatFile } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { SelectBar } from "./SelectBar";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
@@ -785,7 +786,7 @@ function Composer({
           label="Add to your message"
           width={200}
           items={[
-            ...(attach.enabled ? [{ label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading, onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
+            ...(attach.enabled ? [{ label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some(isChatFile), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
             { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
           ]}
           trigger={({ props }) => (

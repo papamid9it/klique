@@ -7,22 +7,23 @@ import { cx } from "./cx";
 type Variant = "primary" | "ink" | "secondary" | "ghost" | "danger";
 type Size = "sm" | "md" | "lg";
 
+/* the app's round style (Dec 2026): pills, extra bold; the main one in the accent, the rest grey and filled (no outlines) */
 const VARIANTS: Record<Variant, string> = {
-  primary: "bg-accent text-accent-ink hover:brightness-110 active:brightness-95",
+  primary: "bg-accent text-accent-ink hover:brightness-105 active:brightness-95",
   ink: "bg-ink text-canvas hover:opacity-90 active:opacity-80",
-  secondary: "bg-surface text-ink border border-line hover:bg-raised",
+  secondary: "bg-raised text-ink hover:bg-line/80",
   ghost: "text-ink hover:bg-raised",
-  danger: "bg-transparent text-danger border border-danger/40 hover:bg-danger/10",
+  danger: "bg-danger/12 text-danger hover:bg-danger/20",
 };
 const SIZES: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] gap-1.5",
-  md: "h-10 px-4 text-sm gap-2",
-  lg: "h-12 px-6 text-[15px] gap-2",
+  sm: "h-9 px-4 text-[13px] gap-1.5",
+  md: "h-11 px-5 text-[14px] gap-2",
+  lg: "h-[52px] px-6 text-[16px] gap-2",
 };
 
 export function buttonClass(variant: Variant = "secondary", size: Size = "md", extra?: string) {
   return cx(
-    "inline-flex shrink-0 items-center justify-center rounded-control font-semibold whitespace-nowrap select-none",
+    "inline-flex shrink-0 items-center justify-center rounded-full font-extrabold whitespace-nowrap select-none",
     "transition duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
     VARIANTS[variant],
     SIZES[size],
@@ -77,7 +78,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cx(
-        "inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:bg-raised active:scale-95 disabled:opacity-50",
+        "inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-raised text-ink transition hover:bg-line/80 active:scale-95 disabled:opacity-50",
         className,
       )}
       {...rest}

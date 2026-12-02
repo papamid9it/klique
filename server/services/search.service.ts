@@ -1,4 +1,5 @@
 import "server-only";
+import { mediaWord } from "./replies";
 import { boardsOn, kliquesOn } from "../policies/features";
 import { Types } from "mongoose";
 import type { SearchHitDTO, SearchKind, CommunitySearchDTO } from "@/lib/types";
@@ -225,13 +226,13 @@ export async function searchCommunity(viewer: IUser, slug: string, raw: string, 
       const ch = nameOf.get(sid(chatThread?.parentChannelId ?? m.channelId));
       const thread = threadOf.get(sid(m.channelId));
       if (chatThread) {
-        return { kind: "message", id: sid(m._id), title: `Thread “${chatThread.name}” in #${ch?.name ?? "channel"}`, snippet: snippetOf(m.body || (m.images?.length ? "Photo" : m.sticker || m.stickerUrl ? "Sticker" : ""), words), author: briefs.get(sid(m.authorId)) ?? null, at: m.createdAt.toISOString(), href: `${base}?c=${ch?.slug ?? "general"}&th=${chatThread.slug}`, pinned: !!m.pinnedAt };
+        return { kind: "message", id: sid(m._id), title: `Thread “${chatThread.name}” in #${ch?.name ?? "channel"}`, snippet: snippetOf(m.body || (m.images?.length ? mediaWord(m.images) : m.sticker || m.stickerUrl ? "Sticker" : ""), words), author: briefs.get(sid(m.authorId)) ?? null, at: m.createdAt.toISOString(), href: `${base}?c=${ch?.slug ?? "general"}&th=${chatThread.slug}`, pinned: !!m.pinnedAt };
       }
       return {
         kind: "message",
         id: sid(m._id),
         title: thread ? `Reply on “${thread.name}”` : `#${ch?.name ?? "channel"}`,
-        snippet: snippetOf(m.body || (m.images?.length ? "Photo" : m.sticker || m.stickerUrl ? "Sticker" : ""), words),
+        snippet: snippetOf(m.body || (m.images?.length ? mediaWord(m.images) : m.sticker || m.stickerUrl ? "Sticker" : ""), words),
         author: briefs.get(sid(m.authorId)) ?? null,
         at: m.createdAt.toISOString(),
         href: thread ? `${base}?view=topics&t=${sid(thread.topicId!)}` : `${base}?${ch?.sub ? `g=${ch.sub}&` : ""}c=${ch?.slug ?? "general"}&m=${sid(m._id)}`,
@@ -316,7 +317,7 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
       id: sid(m._id),
       // a group goes by its own name, not one of the people in it
       title: groupNames.get(sid(m.conversationId)) ?? briefs.get(sid(other.get(sid(m.conversationId))!))?.displayName ?? "Chat",
-      snippet: snippetOf(m.body || (m.images?.length ? "Photo" : m.sticker || m.stickerUrl ? "Sticker" : ""), words),
+      snippet: snippetOf(m.body || (m.images?.length ? mediaWord(m.images) : m.sticker || m.stickerUrl ? "Sticker" : ""), words),
       author: briefs.get(sid(m.senderId)) ?? null,
       at: m.createdAt.toISOString(),
       href: `/messages/${sid(m.conversationId)}?m=${sid(m._id)}`,

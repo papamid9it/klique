@@ -98,23 +98,25 @@
 }
 
 /*
- * Sharp style, the look of Communities home ("city poster"), softened (12 Nov 2026): small corners from one scale,
- * mono labels and 1px lines. Set on <html> (app/layout.tsx), so every page and pop-up uses it.
- *   --radius-control  6px   buttons, fields, chips, tabs, menu items, label badges
- *   --radius-card    10px   cards, panels, menus, modals, sheets, chat bubbles, event tiles
+ * Corners, set on <html> (app/layout.tsx), so every page and pop-up uses them. Since the app's round restyle (Dec 2026)
+ * buttons, fields, chips and other pills are fully round (they set rounded-full themselves); cards keep small corners.
+ *   --radius-control  6px   menu items, small label badges (rounded, rounded-md/lg/xl)
+ *   --radius-card    10px   cards, panels, menus, modals, sheets, event tiles
  *   --radius-hero    12px   big hero posters (rounded-3xl, or data-hero)
- * People's avatars, presence dots, switches, radio buttons and count badges stay round.
  */
 [data-square] {
   --radius-control: 6px;
   --radius-card: 10px;
   --radius-hero: 12px;
 }
-[data-square] :is(a, button, input, select, textarea, label).rounded-full:not([role="switch"]),
-/* pill-shaped bars, tags and labels (they have padding; avatars, dots and count badges don't, or have a min width) */
-[data-square] .rounded-full:is([class*="px-"], [class*="py-"], [class*=" p-"], [class^="p-"], [class*="pl-"], [class*="pr-"]):not([class*="min-w-"]):not([role="switch"]),
-[data-square] .chip,
-[data-square] [data-pill],
+/*
+ * The app's round style on the site's hand-made controls too (Dec 2026): an outlined button or link, and a one-line
+ * field or picker, is a round pill (menu rows, list items and tabs keep their small corners).
+ */
+:is(button, a).rounded-control.border,
+:is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select).rounded-control {
+  border-radius: 9999px;
+}
 [data-square] :is(.rounded, .rounded-md, .rounded-lg, .rounded-xl):not(img) {
   border-radius: var(--radius-control);
 }
@@ -201,7 +203,7 @@ body {
   border-radius: 999px;
   padding: 0.25rem 0.75rem;
   font-size: 0.8125rem;
-  font-weight: 500;
+  font-weight: 700;
   line-height: 1.25;
   border: 1px solid transparent;
 }
@@ -218,7 +220,6 @@ body {
 .chip-ink {
   background: var(--raised);
   color: var(--ink);
-  border-color: var(--line);
 }
 
 /* Skeleton shimmer for loading states. */

@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { mediaWord } from "./replies";
 import type { MyCommunityDTO } from "@/lib/types";
 import { Channel, ChannelMember, ChannelMessage, ChannelRead, type IChannel, type IChannelRead } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
@@ -126,7 +127,7 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
     const options: NonNullable<MyCommunityDTO["preview"]>[] = [];
     const r = slot.lastChannel ? lastByChannel.get(sid(slot.lastChannel._id)) : undefined;
     if (slot.lastChannel && r && !(r.authorId && hiddenSet.has(sid(r.authorId)))) {
-      const text = stripFormat(r.body ?? "").replace(/\s+/g, " ").trim() || (r.images?.length ? "Photo" : r.sticker ? "Sticker" : "");
+      const text = stripFormat(r.body ?? "").replace(/\s+/g, " ").trim() || (r.images?.length ? mediaWord(r.images) : r.sticker ? "Sticker" : "");
       if (text) options.push({ kind: "message", channelName: slot.lastChannel.name, authorName: r.authorId ? firstName(r.authorId) : (r.webhook?.name ?? "Bot"), text: clip(text), at: r.createdAt.toISOString() });
     }
     const ev = newestEvent.get(communityId);

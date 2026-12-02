@@ -32,6 +32,8 @@ import { AttachmentStrip } from "@/components/domain/chat/AttachmentStrip";
 import { ChatImages } from "@/components/domain/chat/ChatImages";
 import { ReplyingTo, ReplyQuote } from "@/components/domain/chat/ReplyQuote";
 import { useAttachments } from "@/lib/hooks/useAttachments";
+import { CHAT_FILE_EXTS } from "@/lib/uploads";
+import { chatFileInfo, isChatFile, isChatVideo } from "@/lib/media-size";
 import { mutateApi, recallApi, rememberApi, useApi } from "@/lib/hooks/useApi";
 import { PollCard, PollComposer } from "@/components/domain/chat/Polls";
 import { ChatBody } from "@/components/domain/chat/Message";
@@ -110,6 +112,8 @@ export default function ConversationPage() {
   const [mentionAt, setMentionAt] = useState(0);
   const attach = useAttachments();
   const fileInput = useRef<HTMLInputElement>(null);
+  // a file (a PDF, a sheet, a zip…), sent on its own
+  const docInput = useRef<HTMLInputElement>(null);
   const stickers = useStickers();
   /** "Save sticker" for a sticker someone sent (stickers come from GIPHY: a picture can't be turned into one) */
   const saveItem = (m: Local) => {
@@ -591,15 +595,19 @@ export default function ConversationPage() {
               void send();
             }}
           >
-            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : "Photo")} onCancel={() => setReplyTo(null)} />}
+            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
             <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
             <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
             <div className="flex items-end gap-2">
             {attach.enabled && (
               <>
                 <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />
-                <button type="button" onClick={() => fileInput.current?.click()} disabled={attach.full || attach.uploading} aria-label="Add pictures" title="Add pictures" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={attach.full || attach.uploading || attach.urls.some(isChatFile)} aria-label="Add pictures" title="Add pictures" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
                   <Icon name="image" size={21} />
+                </button>
+                <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />
+                <button type="button" onClick={() => docInput.current?.click()} disabled={attach.urls.length > 0 || attach.uploading} aria-label="Send a file" title="Send a file (PDF, document, zip, audio)" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+                  <Icon name="file" size={21} />
                 </button>
               </>
             )}

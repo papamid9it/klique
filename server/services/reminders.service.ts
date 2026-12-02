@@ -50,6 +50,8 @@ export async function runReminders(): Promise<{ events: number; notified: number
   // threads nobody replied to (older than 10 minutes) go
   await (await import("./channels.service")).sweepEmptyThreads().catch((e) => console.warn("[threads] sweep:", (e as Error).message));
   await (await import("./channels.service")).sweepLiveChats().catch((e) => console.warn("[live] chat sweep:", (e as Error).message));
+  // a klique's chat is about to disappear by itself: its files go from storage first
+  await (await import("./crew-chat-purge")).sweepExpiringCrewFiles(now).catch((e) => console.warn("[kliques] file sweep:", (e as Error).message));
   return { events: due.length, notified };
 }
 

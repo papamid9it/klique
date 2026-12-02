@@ -15,6 +15,8 @@ function snippetOf(r: Row): string {
   if (r.cards?.length) return cardPreview(r.cards).slice(0, 120);
   if (r.sticker) return `${stickerOf(r.sticker)?.emoji ?? ""} Sticker`.trim();
   if (r.stickerUrl) return "Sticker";
+  if (r.images?.length && isChatVideo(r.images[0])) return "Video";
+  if (r.images?.length && isChatFile(r.images[0])) return chatFileInfo(r.images[0]).name.slice(0, 120);
   if (r.images?.length) return r.images.length > 1 ? `${r.images.length} photos` : "Photo";
   if (r.pollId) return "📊 Poll";
   return "Message";
@@ -23,6 +25,9 @@ function snippetOf(r: Row): string {
 export function toReplyRef(r: Row, authorName: string): ReplyRefDTO {
   return { id: String(r._id), authorName, snippet: snippetOf(r), deleted: !!r.deletedAt };
 }
+
+/** "Photo", "Video" or the file's name: a message with media and no words, in lists and search. */
+export const mediaWord = (images?: string[] | null) => (!images?.length ? "" : isChatVideo(images[0]) ? "Video" : isChatFile(images[0]) ? chatFileInfo(images[0]).name : images.length > 1 ? `${images.length} photos` : "Photo");
 
 /** What a chat list shows for a message that has no text (inbox preview). */
 export function previewOf(r: { body: string; sticker?: string | null; stickerUrl?: string | null; images?: string[]; cards?: MessageCard[] | null }): string {

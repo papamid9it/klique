@@ -19,7 +19,7 @@ export function AuthField({ label, error, hint, below, type, required, ...rest }
   const note = error ?? hint;
   return (
     <div>
-      <label htmlFor={id} className={cx("mb-2 block text-xs font-bold tracking-[0.06em] uppercase", error ? "text-danger" : "text-ink-muted")}>
+      <label htmlFor={id} className={cx("mb-2 block text-[14px] font-extrabold", error ? "text-danger" : "text-ink")}>
         {label}
         {required && <span aria-hidden="true" className="ml-1 text-danger">*</span>}
         {error && <span className="ml-1.5 font-medium tracking-normal normal-case">- {error}</span>}
@@ -32,8 +32,9 @@ export function AuthField({ label, error, hint, below, type, required, ...rest }
           aria-invalid={!!error}
           aria-describedby={note && !error ? `${id}-note` : undefined}
           className={cx(
-            "h-12 w-full rounded-[10px] border bg-canvas px-3.5 text-[15px] text-ink transition placeholder:text-ink-muted/60 focus:border-accent-text disabled:opacity-60",
-            error ? "border-danger" : "border-line",
+            // the app's round style (Dec 2026): a grey pill, no line until it's focused or wrong
+            "h-[52px] w-full rounded-full border-[1.5px] bg-raised px-5 text-[15px] text-ink transition placeholder:text-ink-muted/60 focus:border-accent-text focus:outline-none disabled:opacity-60",
+            error ? "border-danger" : "border-transparent",
             isPassword && "pr-16",
           )}
           {...rest}
@@ -43,7 +44,7 @@ export function AuthField({ label, error, hint, below, type, required, ...rest }
             type="button"
             onClick={() => setShown((s) => !s)}
             aria-pressed={shown}
-            className="absolute inset-y-0 right-1.5 my-auto h-8 rounded-md px-2.5 text-xs font-semibold text-ink-muted hover:bg-raised hover:text-ink"
+            className="absolute inset-y-0 right-2 my-auto h-9 rounded-full px-3.5 text-xs font-extrabold text-ink-muted hover:bg-line/80 hover:text-ink"
           >
             {shown ? "Hide" : "Show"}
           </button>

@@ -7,7 +7,29 @@ import { cdn } from "@/lib/cdn";
 import { isGif } from "@/lib/data-saver";
 import { useDataSaver } from "@/lib/hooks/useDataSaver";
 import { GifPlaceholder } from "@/components/domain/topics/TopicMedia";
-import { chatAspect, chatRows, chatVideoPoster, isChatVideo } from "@/lib/media-size";
+import { chatAspect, chatFileInfo, chatRows, chatVideoPoster, fileSizeLabel, isChatFile, isChatVideo } from "@/lib/media-size";
+import { Icon } from "@/components/ui/Icon";
+
+/**
+ * A file sent in a chat (a PDF, a sheet, a zip, a song): its name, size and kind on a row, like WhatsApp; clicking
+ * it opens or downloads it.
+ */
+export function ChatFile({ url, className }: { url: string; className?: string }) {
+  const f = chatFileInfo(url);
+  const ext = (f.name.split(".").pop() ?? "").toUpperCase().slice(0, 5);
+  return (
+    <a href={f.url} download={f.name} target="_blank" rel="noopener noreferrer" aria-label={`Download ${f.name}`} className={cx("group/file mt-1 flex w-full max-w-[340px] items-center gap-3 rounded-[14px] border border-line bg-surface px-3 py-2.5 transition hover:bg-raised", className)}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-raised text-ink-muted">
+        <Icon name="file" size={20} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[14px] font-semibold text-ink">{f.name}</span>
+        <span className="block text-[12.5px] text-ink-muted">{[ext, fileSizeLabel(f.size)].filter(Boolean).join(" · ")}</span>
+      </span>
+      <Icon name="download" size={18} className="shrink-0 text-ink-muted transition group-hover/file:text-ink" />
+    </a>
+  );
+}
 
 /** A single picture's frame: its saved shape, at most 400px wide and 350px tall; without a saved size, 320×240. */
 function frameOf(url: string): React.CSSProperties {
@@ -25,6 +47,8 @@ export function ChatImages({ images, className, mine }: { images: string[]; clas
   const [playing, setPlaying] = useState<Set<string>>(new Set());
   const shown = images.filter((u) => !broken.has(u));
   if (!shown.length) return null;
+  // a file (a PDF, a zip…): a row to open or download it
+  if (isChatFile(shown[0])) return <ChatFile url={shown[0]} className={className} />;
   // a video (Dec 2026, sent from the app): it plays right here, nothing loads until you press play
   if (isChatVideo(shown[0])) {
     return (

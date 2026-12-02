@@ -10,7 +10,7 @@ export function GoogleButton({ next, label = "Continue with Google" }: { next: s
   return (
     <a
       href={AuthService.googleUrl(next)}
-      className="flex h-12 w-full items-center justify-center gap-3 rounded-[10px] border border-line bg-raised text-[15px] font-semibold text-ink transition hover:brightness-110 active:scale-[0.99]"
+      className="flex h-[52px] w-full items-center justify-center gap-3 rounded-full bg-raised text-[15px] font-extrabold text-ink transition hover:bg-line/80 active:scale-[0.99]"
     >
       <span aria-hidden="true" className="inline-flex size-6 items-center justify-center rounded-full bg-white text-[13px] font-bold text-[#3c4043]">
         G
