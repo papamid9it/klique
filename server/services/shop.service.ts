@@ -367,14 +367,16 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
   if (!isShopDecorKey(key)) throw badRequest("We don't know that decoration.");
   if (!c.shop) throw badRequest("Open your shop first.");
   const free = isSiteAdmin(viewer);
-  if (!HYPE_ENABLED && !free) throw badRequest("Shop decorations are coming soon.");
   const offer = decorOffers(await shopSetting()).find((o) => o.key === key);
   if (!offer?.on && !free) throw badRequest("That decoration isn't available right now.");
+  // paid ones need Hype switched on; free ones (price 0) don't
+  if (!HYPE_ENABLED && !free && (offer?.price ?? 0) > 0) throw badRequest("Shop decorations are coming soon.");
   rateLimit(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   const onPage = offer?.place === "page" || shopDecor(key)?.place === "page";
   const current = onPage ? pageDecorOf(c) : decorOf(c);
   const from = current?.key === key ? +new Date(current.until) : Date.now();
-  if (!free) {
+  // a price of 0 (Admin → Plans) is free: no Hype taken, no balance needed
+  if (!free && offer!.price > 0) {
     const gifts = await import("./gifts.service");
     const balance = await gifts.moveHype(viewer._id, -offer!.price, "shop", `${shopDecor(key)?.name ?? "Decoration"} on ${c.name}'s shop, ${SHOP_DECOR_DAYS} days`, `shop-decor:${sid(c._id)}:${key}`);
     if (balance === null) {

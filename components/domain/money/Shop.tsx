@@ -325,7 +325,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           </div>
         </Modal>
       ) : null}
-      {decorating ? <DecorPicker slug={c.slug} onClose={() => setDecorating(false)} onChanged={() => void reload()} /> : null}
+      {decorating ? <DecorPicker slug={c.slug} shop={data} onClose={() => setDecorating(false)} onChanged={() => void reload()} /> : null}
     </div>
   );
 }
@@ -797,63 +797,152 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
 }
 
 /** The owner's decorations for the Shop button, paid with Hype for 30 days (Admin → Plans → Shop sets the prices). */
-function DecorPicker({ slug, onClose, onChanged }: { slug: string; onClose: () => void; onChanged: () => void }) {
+/**
+ * Decorate (Dec 2026, Jonah's pick; the phone has the same screen): a live preview of your own shop (its header and the
+ * top of two products, the lime Shop button on it), "Button: … / Page: …" chips, a Shop button | Shop page switch, a
+ * grid of cards (None first) with a thin edge, and one lime button that buys what's picked (both when both changed).
+ */
+function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: ShopDTO; onClose: () => void; onChanged: () => void }) {
   const toast = useToast();
-  const { data, loading, error, reload, setData } = useApi(() => CommunityService.shopDecor(slug), [slug], { key: `shop-decor:${slug}` });
-  const [busy, setBusy] = useState<string | null>(null);
-  const put = async (key: string | null, place: "button" | "page", o?: ShopDecorOfferDTO) => {
-    if (o && !data?.free && !window.confirm(`Put ${o.name} on your ${place === "page" ? "shop page" : "Shop button"} for 30 days, for ${o.price.toLocaleString("en-NG")} Hype?`)) return;
-    setBusy(key ?? `off-${place}`);
+  const { data: d, loading, error, reload, setData } = useApi(() => CommunityService.shopDecor(slug), [slug], { key: `shop-decor:${slug}` });
+  const [tab, setTab] = useState<"button" | "page">("button");
+  const [pickBtn, setPickBtn] = useState<string | null | undefined>(undefined);
+  const [pickPage, setPickPage] = useState<string | null | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const nowBtn = d?.current?.key ?? null;
+  const nowPage = d?.currentPage?.key ?? null;
+  const btn = pickBtn === undefined ? nowBtn : pickBtn;
+  const page = pickPage === undefined ? nowPage : pickPage;
+  const offer = (k: string | null) => (k ? (d?.offers.find((o) => o.key === k) ?? null) : null);
+  const buys = [btn !== nowBtn && btn ? offer(btn) : null, page !== nowPage && page ? offer(page) : null].filter(Boolean) as ShopDecorOfferDTO[];
+  const total = d?.free ? 0 : buys.reduce((n, o) => n + o.price, 0);
+  const open = !!d && (d.hypeOn || d.free);
+  const takeOff = async (place: "button" | "page") => {
+    setBusy(true);
     try {
-      setData((await CommunityService.setShopDecor(slug, key, place)).data);
+      setData((await CommunityService.setShopDecor(slug, null, place)).data);
+      if (place === "page") setPickPage(undefined);
+      else setPickBtn(undefined);
       onChanged();
-      toast(key ? (place === "page" ? "Your shop page is decorated" : "Your Shop button is decorated") : "Decoration taken off", "success");
     } catch (e) {
       toast(errorMessage(e), "error");
     }
-    setBusy(null);
+    setBusy(false);
   };
-  const open = !!data && (data.hypeOn || data.free);
-  // two parts: the Shop button, and the shop's own page (one of each at a time)
-  const part = (place: "button" | "page", title: string) => {
-    if (!data) return null;
-    const now = place === "page" ? data.currentPage : data.current;
-    const offers = data.offers.filter((o) => o.place === place && (o.on || data.free));
-    if (!offers.length) return null;
+  const buy = async () => {
+    if (!buys.length || busy) return;
+    if (!d?.free && total > 0 && !window.confirm(`${buys.length > 1 ? "Buy both" : `Buy ${buys[0].name}`} for 30 days, for ${total.toLocaleString("en-NG")} Hype? Hype isn't refunded.`)) return;
+    setBusy(true);
+    try {
+      for (const o of buys) setData((await CommunityService.setShopDecor(slug, o.key, o.place)).data);
+      setPickBtn(undefined);
+      setPickPage(undefined);
+      onChanged();
+      toast("Your shop is decorated", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  const until = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const nameOf = (k: string | null) => (k ? (shopDecor(k)?.name ?? "") : "None");
+  const picked = tab === "button" ? btn : page;
+  const pick = (k: string | null) => (tab === "button" ? setPickBtn(k) : setPickPage(k));
+  const offers = (d?.offers ?? []).filter((o) => o.place === tab && (o.on || d?.free));
+  const dark = pageDecorDark(page);
+  const card = (k: string | null) => {
+    const o = offer(k);
+    const on = picked === k;
+    const live = k !== null && (tab === "button" ? nowBtn : nowPage) === k;
     return (
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-[16px] font-extrabold">{title}</h3>
-          {now ? <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void put(null, place)}>Take off {shopDecor(now.key)?.name ?? ""}</Button> : null}
-        </div>
-        {now ? <p className="text-[12px] text-ink-muted">On now: {shopDecor(now.key)?.name ?? ""}, until {shortDate(now.until)}.</p> : null}
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {offers.map((o) => {
-            const current = now?.key === o.key;
-            return (
-              <li key={o.key} className={cx("flex flex-col items-center gap-2 rounded-[20px] bg-raised p-3", current && "ring-2 ring-accent")}>
-                {place === "page" ? <PagePreview decor={o.key} /> : <DecorPreview decor={o.key} />}
-                <p className="text-[14px] font-bold">{o.name}</p>
-                <p className="text-[12px] text-ink-muted">{o.season} · {o.price.toLocaleString("en-NG")} Hype</p>
-                <Button size="sm" variant={current ? "ghost" : "primary"} disabled={!open || !!busy} onClick={() => void put(o.key, place, o)}>{!open ? "Coming soon" : current ? "Add 30 days" : "Put on"}</Button>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      <button key={k ?? "none"} type="button" onClick={() => pick(k)} aria-pressed={on} className={cx("flex flex-col gap-1.5 rounded-[16px] bg-surface p-2 text-left", on ? "ring-[2.5px] ring-accent" : "ring-1 ring-line")}>
+        <span className="relative grid h-[76px] place-items-center overflow-hidden rounded-[12px] bg-canvas ring-1 ring-line">
+          {tab === "button" ? (
+            <span className="relative mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-black"><ButtonDecor decor={k} height={36} /><Icon name="bag" size={14} /> Shop</span>
+          ) : (
+            <>
+              <PageDecor decor={k} />
+              <span className="absolute left-2.5 top-[30px] flex items-center gap-1.5">
+                <span className="size-6 rounded-full bg-accent" />
+                <span className="flex flex-col gap-1"><span className={cx("h-1.5 w-10 rounded-full", pageDecorDark(k) ? "bg-white/90" : "bg-ink/80")} /><span className={cx("h-1 w-7 rounded-full", pageDecorDark(k) ? "bg-white/60" : "bg-ink-muted/60")} /></span>
+              </span>
+            </>
+          )}
+        </span>
+        <span className="px-0.5">
+          <span className="block truncate text-[14px] font-extrabold">{k ? o?.name : "None"}</span>
+          <span className="block text-[12px] text-ink-muted">{!k ? "Plain" : live ? "On" : o?.price ? `${o.price.toLocaleString("en-NG")} Hype` : "Free"}</span>
+        </span>
+      </button>
     );
   };
   return (
-    <Modal open onClose={onClose} title="Decorate your shop" size="lg">
-      {loading && !data ? (
+    <Modal open onClose={onClose} title="Decorate" size="lg">
+      {loading && !d ? (
         <RowSkeleton rows={3} />
-      ) : error || !data ? (
+      ) : error || !d ? (
         <ErrorState message={error} onRetry={reload} />
       ) : (
-        <div className="space-y-6">
-          <p className="text-[13px] text-ink-muted">{open ? `One for the Shop button and one for the shop page, 30 days each. ${data.free ? "Free for site admins." : `You have ${data.balance.toLocaleString("en-NG")} Hype.`}` : "Coming soon: decorations are bought with Hype."}</p>
-          {part("button", "Shop button")}
-          {part("page", "Shop page")}
+        <div className="space-y-3">
+          {/* your shop, wearing what's picked */}
+          <div className="relative overflow-hidden rounded-[18px] bg-surface ring-1 ring-line">
+            <div className="relative h-[104px]">
+              <PageDecor decor={page} />
+              <div className="absolute inset-x-3.5 top-10 flex items-center gap-2.5">
+                <span className="size-10 shrink-0 overflow-hidden rounded-full bg-accent">{shop.community.coverImage ? <img src={img(shop.community.coverImage, 80)} alt="" className="size-full object-cover" /> : null}</span>
+                <span className="min-w-0">
+                  <span className={cx("block truncate text-[16px] font-extrabold", dark && "text-white")}>{shop.name}</span>
+                  <span className={cx("block truncate text-[12px]", dark ? "text-white/75" : "text-ink-muted")}>{shop.items.length} {shop.items.length === 1 ? "item" : "items"} · {shop.community.name}</span>
+                </span>
+              </div>
+            </div>
+            <div className="grid h-[58px] grid-cols-2 gap-2 px-2.5 pt-2.5">
+              {[0, 1].map((n) => (
+                <span key={n} className={cx("relative overflow-hidden rounded-t-[14px] bg-raised", page === "goldframe" && "ring-[1.5px] ring-[#C9A227]")}>
+                  {shop.items[n]?.imageUrl ? <img src={img(shop.items[n].imageUrl, 200)} alt="" className="size-full object-cover" /> : null}
+                  {page === "saletape" && n === 0 ? <span className="absolute right-1.5 top-1.5 rounded-full bg-[#E23B3B] px-1.5 text-[10px] font-extrabold text-white">−20%</span> : null}
+                </span>
+              ))}
+            </div>
+            <span className="pointer-events-none absolute bottom-2.5 right-3 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black"><ButtonDecor decor={btn} height={40} /><Icon name="bag" size={16} /> {shop.name}</span>
+          </div>
+          {/* what's picked, and what's on now */}
+          <div className="flex flex-wrap gap-2">
+            {(["button", "page"] as const).map((place) => {
+              const now = place === "button" ? d.current : d.currentPage;
+              return (
+                <span key={place} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-raised pl-3 pr-1 text-[13px] font-extrabold">
+                  {place === "button" ? "Button" : "Page"}: {nameOf(place === "button" ? btn : page)}
+                  {now ? (
+                    <>
+                      <span className="text-[11px] font-medium text-ink-muted">on until {until(now.until)}</span>
+                      <button type="button" disabled={busy} onClick={() => void takeOff(place)} className="h-6 rounded-full bg-canvas px-2.5 text-[11px] font-extrabold">Take off</button>
+                    </>
+                  ) : <span className="w-2" />}
+                </span>
+              );
+            })}
+          </div>
+          {/* Shop button | Shop page */}
+          <div className="flex rounded-full bg-raised p-1">
+            {(["button", "page"] as const).map((x) => (
+              <button key={x} type="button" onClick={() => setTab(x)} className={cx("h-9 flex-1 rounded-full text-[14px] font-extrabold", tab === x ? "bg-accent text-black" : "text-ink-muted")}>{x === "button" ? "Shop button" : "Shop page"}</button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {card(null)}
+            {offers.map((o) => card(o.key))}
+          </div>
+          {!open ? (
+            <p className="text-center text-[13px] text-ink-muted">Coming soon: decorations are bought with Hype.</p>
+          ) : (
+            <div className="space-y-1.5 pt-1">
+              <button type="button" disabled={!buys.length || busy} onClick={() => void buy()} className="flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-extrabold text-black disabled:opacity-45">
+                {!buys.length ? "Pick a decoration" : d.free || !total ? (buys.length > 1 ? "Put both on for free" : "Put on for free") : buys.length > 1 ? `Buy both for ${total.toLocaleString("en-NG")} Hype` : `Buy for ${total.toLocaleString("en-NG")} Hype`}
+              </button>
+              <p className="text-center text-[12px] text-ink-muted">{d.free ? "Free for site admins." : `You have ${d.balance.toLocaleString("en-NG")} Hype · 30 days each`}</p>
+            </div>
+          )}
         </div>
       )}
     </Modal>
@@ -1166,7 +1255,7 @@ export function ShopNeedsPro() {
         </div>
         {SHOP_DECORATIONS.length ? <div>
           <p className="text-sm font-medium">Shop decorations (button and page)</p>
-          <p className="mb-2 text-[13px] text-ink-muted">Owners buy these with Hype, for 30 days at a time.</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Owners buy these with Hype, for 30 days at a time. A price of 0 makes it free.</p>
           <ul className="divide-y divide-line rounded-control border border-line">
             {(data?.decor ?? []).map((o) => (
               <li key={o.key} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
@@ -1182,11 +1271,11 @@ export function ShopNeedsPro() {
                   onChange={(e) => setPrices((p) => ({ ...p, [o.key]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
                   onBlur={() => {
                     const v = Number(prices[o.key]);
-                    if (prices[o.key] !== undefined && v >= 1 && v !== o.price) void set({ decor: { [o.key]: { price: v } } });
+                    if (prices[o.key] !== undefined && prices[o.key] !== "" && v >= 0 && v !== o.price) void set({ decor: { [o.key]: { price: v } } });
                   }}
                   className="h-9 w-24 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
                 />
-                <span className="text-[12px] text-ink-muted">Hype</span>
+                <span className="text-[12px] text-ink-muted">{o.price ? "Hype" : "Hype (free)"}</span>
                 <Switch checked={o.on} disabled={busy} onChange={(v) => void set({ decor: { [o.key]: { on: v } } })} label={o.on ? "On sale" : "Off"} />
               </li>
             ))}

@@ -26,7 +26,7 @@ export const PUT = withApi({ auth: "required" }, async ({ req, viewer }) => {
     z.object({
       needsPro: z.boolean().optional(),
       trialDays: z.number().int().min(0).max(365).optional(),
-      decor: z.record(z.string().max(20).refine(isShopDecorKey, "No such decoration"), z.object({ price: z.number().int().min(1).max(1_000_000).optional(), on: z.boolean().optional() })).optional(),
+      decor: z.record(z.string().max(20).refine(isShopDecorKey, "No such decoration"), z.object({ price: z.number().int().min(0).max(1_000_000).optional(), on: z.boolean().optional() })).optional(),
     }),
   );
   await setShopSetting(patch);
