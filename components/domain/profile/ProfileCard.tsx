@@ -4,7 +4,7 @@ import { compactCount } from "@/lib/format";
 import { PlanBadge } from "@/components/domain/account/PlanTab";
 import { ProfileEffect } from "@/components/ui/ProfileEffect";
 import { themeStyle } from "@/components/ui/profileTheme";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { MessageService } from "@/app/services/MessageService";
@@ -123,6 +123,9 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
   // not someone you chat with yet: a wave (one a day) until they accept, then the message icon (Dec 2026)
   const waving = !!view.messaging.request;
   const [wavedAt, setWavedAt] = useState(view.messaging.wavedAt ?? null);
+  // opened from inside your chat with them: you're already there, so no message button
+  const pathname = usePathname();
+  const inTheirChat = !!view.messaging.conversationId && pathname.replace(/\/$/, "") === `/messages/${view.messaging.conversationId}`;
 
   async function open() {
     if (busy || !requireAuth()) return;
@@ -153,7 +156,7 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
   return (
     <div className="mt-3.5 flex items-center justify-end gap-1.5">
       {/* they don't take messages from you (or you blocked them): no button */}
-      {view.messaging.allowed && (
+      {view.messaging.allowed && !inTheirChat && (
         <button
           type="button"
           onClick={() => void open()}
