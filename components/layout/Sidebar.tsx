@@ -17,7 +17,7 @@ export const LIME = "#c8f560";
 const INK = "#0a0a0a";
 
 /**
- * The icon rail on the left of every page on big screens (Discord style, Dec 2026): the Klique "k" (Home), Going out
+ * The icon rail on the left of every page on big screens (Discord style, Dec 2026): the Klique "k" (Home), Events
  * and Communities fixed at the top; your communities as round pictures (only these scroll); settings and your
  * account at the bottom. What's open gets a lime circle with a black icon and a small lime pill on the rail's edge.
  */
@@ -28,7 +28,7 @@ export function Sidebar() {
   const p = pathname.replace(/\/$/, "") || "/";
   const homeOn = p === "/" || p.startsWith("/search");
   const top: { href: string; label: string; icon: IconName; on: boolean }[] = [
-    { href: "/events", label: "Going out", icon: "calendar", on: p.startsWith("/events") || p === "/kliques" },
+    { href: "/events", label: "Events", icon: "calendar", on: p.startsWith("/events") || p === "/kliques" },
     { href: "/communities", label: "Communities", icon: "users", on: p === "/communities" },
   ];
   return (

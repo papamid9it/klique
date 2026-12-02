@@ -39,6 +39,10 @@ export interface ICommunity {
   mainChannelId?: Types.ObjectId | null;
   /** no kliques in the community itself (policies/features); unset = on, except Klique HQ (official) */
   kliquesOff?: boolean;
+  /** no chat rooms (policies/features, Dec 2026); unset = on */
+  chatOff?: boolean;
+  /** no events of its own (policies/features, Dec 2026); unset = on */
+  eventsOff?: boolean;
   /** made by Klique, can't be deleted. The default "Klique" community (slug "klique") is the official one */
   official?: boolean;
   /** points (lib/points) someone needs to join, and to post in the Posts section (nothing else). 0: anyone. Never on Klique. */
@@ -148,6 +152,8 @@ const CommunitySchema = new Schema<ICommunity>(
     boardsAt: { type: Number, default: undefined, min: 0, max: 1000 },
     mainChannelId: { type: Schema.Types.ObjectId, ref: "Channel", default: null },
     kliquesOff: { type: Boolean, default: undefined },
+    chatOff: { type: Boolean, default: undefined },
+    eventsOff: { type: Boolean, default: undefined },
     minPointsJoin: { type: Number, default: 0, min: 0, max: 1_000_000 },
     minPointsPost: { type: Number, default: 0, min: 0, max: 1_000_000 },
     memberEvents: { type: Boolean, default: true },

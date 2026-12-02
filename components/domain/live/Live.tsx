@@ -1,9 +1,9 @@
 "use client";
 
-import { BrandButton, YOUTUBE, YouTubeLogo } from "./BrandButtons";
+import { BrandButton, TWITCH, TwitchLogo, YOUTUBE, YouTubeLogo } from "./BrandButtons";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { errorMessage } from "@/app/ApiCore";
+import { errorMessage, isApiError } from "@/app/ApiCore";
 import { LiveService } from "@/app/services/LiveService";
 import { ReportDialog } from "@/components/domain/ReportDialog";
 import { LiveRoomChat } from "./LiveRoomChat";
@@ -231,57 +231,253 @@ function EndButton({ slug, onEnded }: { slug: string; onEnded: () => void }) {
 }
 
 /**
- * Go live on the website: start the stream on YouTube (YouTube Studio, OBS…), then paste its live link. From a phone,
- * the Klique app streams the camera to YouTube by itself.
+ * Go live on the website (Dec 2026, the same choice as the app): YouTube (start the stream on YouTube, then paste its
+ * live link) or Twitch (your connected channel: stream from OBS, and Klique shows LIVE once Twitch says you're on).
+ * Same server rules either way (who can go live, live passes, one stream at a time).
  */
-function GoLiveModal({ c, onLive, onClose, onChanged, eventId, eventTitle }: { c: Pick<CommunityDTO, "slug" | "name">; live: LiveDTO | null; onLive: (l: LiveDTO | null) => void; onClose: () => void; onChanged: () => void; /** streaming an event: the people going are told */ eventId?: string; eventTitle?: string }) {
+function GoLiveModal({ c, live, onLive, onClose, onChanged, eventId, eventTitle }: { c: Pick<CommunityDTO, "slug" | "name">; live: LiveDTO | null; onLive: (l: LiveDTO | null) => void; onClose: () => void; onChanged: () => void; /** streaming an event: the people going are told */ eventId?: string; eventTitle?: string }) {
   const toast = useToast();
+  const { user } = useAuth();
+  const twitch = useApi(() => LiveService.twitch(), [], { key: "twitch-status" });
+  const [provider, setProvider] = useState<"youtube" | "twitch">("youtube");
   const [title, setTitle] = useState(eventTitle ?? "");
   const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // pressed Go live on Twitch: waiting for Twitch to say the stream started
+  const waiting = live?.status === "waiting" && live.host.id === user?.id;
+
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(async () => {
+      try {
+        const r = await LiveService.current(c.slug);
+        if (r.data.live?.status === "live") {
+          onLive(r.data.live);
+          toast("You're live", "success");
+          onChanged();
+          onClose();
+        } else if (!r.data.live) onLive(null);
+      } catch {
+        /* try again next time */
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [waiting, c.slug, onLive, onChanged, onClose, toast]);
+
+  async function connect() {
+    try {
+      window.location.href = (await LiveService.twitchConnectUrl(`/communities/${c.slug}?live=1`)).data.url;
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
 
   async function go() {
     setBusy(true);
     setError(null);
     try {
-      const r = await LiveService.start(c.slug, { provider: "youtube", title, link, ...(eventId ? { eventId } : {}) });
+      const r = await LiveService.start(c.slug, { provider, title, ...(eventId ? { eventId } : {}), ...(provider === "youtube" ? { link } : {}) });
       onLive(r.data);
-      toast("You're live", "success");
-      onChanged();
-      onClose();
+      if (r.data.status === "live") {
+        toast("You're live", "success");
+        onChanged();
+        onClose();
+      }
     } catch (e) {
-      setError(errorMessage(e));
+      setError(isApiError(e) && e.code === "twitch_reconnect" ? "Twitch needs you to connect again." : errorMessage(e));
     } finally {
       setBusy(false);
     }
   }
 
+  const tw = twitch.data;
+  const ready = provider === "youtube" ? !!link.trim() : !!tw?.connected;
   return (
     <Modal open onClose={onClose} title="Go live" description={`One stream at a time in ${c.name}. Members are told when you're on.`} size="md">
-      <div className="space-y-4">
-        <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Friday night set" />
-        <TextField label="YouTube live link" value={link} onChange={(e) => setLink(e.target.value)} maxLength={300} placeholder="https://youtube.com/live/…" hint="Start the stream on YouTube first, then paste its link. On your phone, the Klique app streams your camera straight to YouTube." />
-        {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <BrandButton brand="youtube" disabled={!link.trim() || busy} onClick={() => void go()}>
-            {busy ? "Going live…" : "Go live"}
-          </BrandButton>
+      {waiting ? (
+        <div className="space-y-4">
+          <p className="text-[14px] leading-relaxed">Start streaming to Twitch now (OBS, or the Klique app on your phone). Klique shows you as LIVE as soon as Twitch says you&apos;re on.</p>
+          <StreamKey />
+          <div className="flex items-center gap-2 font-mono text-[12px] tracking-[.08em] text-ink-muted uppercase">
+            <span className="inline-block size-2 animate-pulse rounded-full bg-danger" /> Waiting for Twitch…
+          </div>
+          <div className="flex justify-end">
+            <EndButton slug={c.slug} onEnded={() => (onLive(null), onClose())} />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="space-y-4">
+          {/* where it streams: the same two as the app */}
+          <div>
+            <p className="mb-1.5 font-mono text-[12px] tracking-[.12em] text-ink-muted uppercase">Stream on</p>
+            <div role="radiogroup" aria-label="Stream on" className="grid grid-cols-2 gap-2">
+              {(["youtube", "twitch"] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={provider === p}
+                  onClick={() => (setProvider(p), setError(null))}
+                  className={cx("flex items-center gap-2.5 rounded-[10px] border px-3 py-2.5 text-left text-[14px] font-semibold transition", provider === p ? "border-ink bg-raised" : "border-line hover:bg-raised/60")}
+                >
+                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-[6px] text-white" style={{ background: p === "youtube" ? YOUTUBE : TWITCH }}>
+                    {p === "youtube" ? <YouTubeLogo size={16} /> : <TwitchLogo size={15} />}
+                  </span>
+                  {p === "youtube" ? "YouTube" : "Twitch"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Friday night set" />
+          {provider === "youtube" ? (
+            <TextField label="YouTube live link" value={link} onChange={(e) => setLink(e.target.value)} maxLength={300} placeholder="https://youtube.com/live/…" hint="Start the stream on YouTube first (YouTube Studio or OBS), then paste its link. On your phone, the Klique app streams your camera straight to YouTube." />
+          ) : twitch.loading && !tw ? (
+            <RowSkeleton rows={1} />
+          ) : !tw?.ready ? (
+            <p className="rounded-[10px] border border-line p-3 text-[13.5px] text-ink-muted">Twitch isn&apos;t set up on Klique yet. Use a YouTube link for now.</p>
+          ) : tw.connected ? (
+            <div className="flex items-center gap-2.5 rounded-[10px] border border-line px-3 py-2.5">
+              {tw.avatarUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={tw.avatarUrl} alt="" className="size-8 rounded-full" />
+              ) : null}
+              <span className="min-w-0 flex-1 text-[14px]">
+                Streaming as <b>{tw.displayName}</b>
+              </span>
+            </div>
+          ) : (
+            <div className="rounded-[10px] border border-line p-3">
+              <p className="text-[13.5px] text-ink-muted">Connect your Twitch channel once. Then stream from OBS, or from your phone&apos;s camera in the Klique app.</p>
+              <BrandButton brand="twitch" className="mt-3" onClick={() => void connect()}>
+                Connect Twitch
+              </BrandButton>
+            </div>
+          )}
+          {error && <p role="alert" className="text-[13px] text-danger">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button variant="primary" loading={busy} disabled={!ready} onClick={() => void go()}>
+              Go live
+            </Button>
+          </div>
+        </div>
+      )}
     </Modal>
   );
 }
 
-/** Settings → Connections: YouTube, for going live in communities. */
+/** For OBS: Twitch's server and the stream key (hidden until shown; never kept on the page). */
+function StreamKey() {
+  const toast = useToast();
+  const [key, setKey] = useState<{ server: string; key: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const copy = (t: string) => void navigator.clipboard.writeText(t).then(() => toast("Copied", "success"), () => toast("Couldn't copy it", "error"));
+  if (!key) {
+    return (
+      <Button
+        size="sm"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          try {
+            setKey((await LiveService.twitchKey()).data);
+          } catch (e) {
+            toast(errorMessage(e), "error");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Show OBS settings
+      </Button>
+    );
+  }
+  return (
+    <div className="space-y-2 rounded-[10px] border border-line p-3 text-[13px]">
+      {[
+        ["Server", key.server],
+        ["Stream key", key.key],
+      ].map(([label, value]) => (
+        <div key={label} className="flex items-center gap-2">
+          <span className="w-20 shrink-0 font-mono text-[12px] tracking-[.08em] text-ink-muted uppercase">{label}</span>
+          <code className="min-w-0 flex-1 truncate font-mono">{label === "Stream key" ? "•".repeat(16) : value}</code>
+          <button type="button" onClick={() => copy(value)} className="shrink-0 font-semibold text-ink-muted hover:text-ink">
+            Copy
+          </button>
+        </div>
+      ))}
+      <p className="text-ink-muted">Keep the key secret: anyone with it can stream on your channel.</p>
+    </div>
+  );
+}
+
+/** Settings → Connections: Twitch and YouTube, for going live in communities. */
 export function ConnectionsTab() {
   return (
     <section>
       <h3 className="eyebrow">Live streaming</h3>
-      <p className="mt-1.5 text-sm text-ink-muted">Connect YouTube to go live in communities. The Klique app streams your camera to your own channel; on a computer, start the stream on YouTube and paste its link.</p>
+      <p className="mt-1.5 text-sm text-ink-muted">Connect Twitch or YouTube to go live in communities. The Klique app streams your camera to your own channel; on a computer, stream to Twitch from OBS, or paste a YouTube live link.</p>
+      <TwitchConnection />
       <YouTubeConnection />
     </section>
+  );
+}
+
+/** Settings → Connections: your Twitch channel (connect once; then Go live on Twitch). */
+function TwitchConnection() {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const sp = useSearchParams();
+  const twitch = useApi(() => LiveService.twitch(), [], { key: "twitch-status" });
+  useEffect(() => {
+    const r = sp.get("twitch");
+    if (r === "connected") toast("Twitch connected", "success");
+    else if (r === "failed") toast("Couldn't connect Twitch. Try again.", "error");
+  }, [sp, toast]);
+  async function connect() {
+    try {
+      window.location.href = (await LiveService.twitchConnectUrl("/settings#connections")).data.url;
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+  async function disconnect() {
+    if (!(await confirm({ title: "Disconnect Twitch?", body: "You won't be able to go live on Twitch in communities until you connect again.", confirmLabel: "Disconnect", danger: true }))) return;
+    try {
+      await LiveService.twitchDisconnect();
+      toast("Twitch disconnected", "success");
+      void twitch.reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+  const t = twitch.data;
+  return (
+    <div className="mt-4 flex items-center gap-3 rounded-card border border-line bg-surface p-4">
+      {t?.avatarUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={t.avatarUrl} alt="" className="size-10 rounded-full" />
+      ) : (
+        <span className="inline-flex size-10 items-center justify-center rounded-full text-white" style={{ background: TWITCH }}>
+          <TwitchLogo size={18} />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] font-semibold">Twitch</span>
+        <span className="block truncate text-[13px] text-ink-muted">{twitch.loading && !t ? "…" : !t?.ready ? "Not available yet" : t.connected ? `Connected as ${t.displayName}` : "Not connected"}</span>
+      </span>
+      {t?.ready &&
+        (t.connected ? (
+          <Button size="sm" onClick={() => void disconnect()}>
+            Disconnect
+          </Button>
+        ) : (
+          <BrandButton brand="twitch" size="sm" onClick={() => void connect()}>
+            Connect
+          </BrandButton>
+        ))}
+    </div>
   );
 }
 

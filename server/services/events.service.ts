@@ -290,6 +290,8 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
       rateLimit(`event-submit:${sid(viewer._id)}:${sid(resolved.space.community._id)}`, 5, 24 * 60 * 60 * 1000);
       submitted = true;
     }
+    // the owner switched Events off (Community tabs)
+    if (resolved.space.community.eventsOff) throw forbidden(`${resolved.space.community.name} doesn't have events.`);
     space = resolved.space;
   } else if (input.subSlug) {
     throw new ApiError(422, "Choose the community this group belongs to.", { errors: { communitySlug: "Required with a group" } });

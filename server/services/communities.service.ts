@@ -16,6 +16,9 @@ import { ApiError, forbidden, notFound, unauthorized } from "../http/errors";
 import { rateLimit } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Event } from "../models/Event";
+import { Crew } from "../models/Crew";
+import { ShopItem } from "../models/ShopItem";
+import { chatOn, eventsOn, kliquesOn } from "../policies/features";
 import { Membership } from "../models/Membership";
 import { Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { User, type IUser } from "../models/User";
@@ -153,7 +156,7 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
           startsAt: { $gte: new Date() },
         })
       : null,
-    viewer && access.isMember ? Membership.findOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null }).select("suppressEveryone liveMuted").lean<{ suppressEveryone?: boolean; liveMuted?: boolean }>() : null,
+    viewer && access.isMember ? Membership.findOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null }).select("suppressEveryone liveMuted seen createdAt").lean<{ suppressEveryone?: boolean; liveMuted?: boolean; seen?: { shop?: Date; events?: Date; kliques?: Date }; createdAt?: Date }>() : null,
     // what's waiting for this viewer to approve (only people who approve things here)
     reviewCounts(viewer, space.community, access),
     // the cause shown under its name (the main one), for people who can see inside
@@ -166,6 +169,7 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
   if (viewer && access.isMember) {
     dto.suppressEveryone = !!membership?.suppressEveryone;
     dto.liveNotify = !membership?.liveMuted;
+    if (membership) dto.news = await newsFor(space.community, membership, viewer._id);
   }
   if (review) dto.review = review;
   if (causes) Object.assign(dto, causes);
@@ -189,6 +193,27 @@ export async function setSuppressEveryone(viewer: IUser, slug: string, on: boole
   const r = await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }, { $set: { suppressEveryone: on } });
   if (!r.matchedCount) throw notFound("Join first.");
   return { suppressEveryone: on };
+}
+
+/**
+ * Something new in its Shop, Events or Kliques since this member last opened them (Dec 2026): a dot, no number.
+ * Never opened: since they joined. Your own additions don't count.
+ */
+async function newsFor(c: ICommunity, m: { seen?: { shop?: Date; events?: Date; kliques?: Date }; createdAt?: Date }, me: Types.ObjectId): Promise<NonNullable<CommunityDTO["news"]>> {
+  const since = (k: "shop" | "events" | "kliques") => m.seen?.[k] ?? m.createdAt ?? new Date(0);
+  const [shop, events, kliques] = await Promise.all([
+    c.shop?.on ? ShopItem.exists({ communityId: c._id, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
+    eventsOn(c) ? Event.exists({ communityId: c._id, review: null, cancelled: false, createdAt: { $gt: since("events") }, hostId: { $ne: me } }) : null,
+    kliquesOn(c) ? Crew.exists({ communityId: c._id, createdAt: { $gt: since("kliques") }, hostId: { $ne: me } }) : null,
+  ]);
+  return { ...(shop ? { shop: true } : {}), ...(events ? { events: true } : {}), ...(kliques ? { kliques: true } : {}) };
+}
+
+/** You opened its Shop, Events or Kliques: their dot goes. */
+export async function markSeen(viewer: IUser, slug: string, part: "shop" | "events" | "kliques") {
+  const space = await resolveSpace(slug);
+  await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }, { $set: { [`seen.${part}`]: new Date() } });
+  return { seen: part };
 }
 
 /** Your "Live streams" notifications in this community ("… is live in …"): on unless you turn them off. */
@@ -234,6 +259,7 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
     if (refusal) throw forbidden(`Only ${input.audience} can start this kind of community. If that's you, set your gender in your profile settings first.`);
   }
   await assertCanCreateCommunity(viewer);
+  if (input.chatOn === false && input.eventsOn === false && input.kliquesOn === false && (input.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
   rateLimit(`community-create:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   const slug = await uniqueCommunitySlug(input.name);
   const doc = await Community.create({
@@ -246,6 +272,10 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
     privacy: input.privacy,
     groupPolicy: input.groupPolicy,
     feedPolicy: input.feedPolicy,
+    // what's in it (only what's switched off is stored)
+    ...(input.chatOn === false ? { chatOff: true } : {}),
+    ...(input.eventsOn === false ? { eventsOff: true } : {}),
+    ...(input.kliquesOn === false ? { kliquesOff: true } : {}),
     coverImage: input.coverImage || null,
     adult: input.adult,
     explicit: input.adult && input.explicit,
@@ -295,6 +325,13 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
     set.postTags = patch.postTags.map((g) => ({ _id: g.id && had.has(g.id) ? new Types.ObjectId(g.id) : new Types.ObjectId(), name: g.name, color: g.color }));
   }
   if (patch.kliquesOn !== undefined) set.kliquesOff = !patch.kliquesOn;
+  if (patch.chatOn !== undefined) set.chatOff = !patch.chatOn;
+  if (patch.eventsOn !== undefined) set.eventsOff = !patch.eventsOn;
+  // at least one of Chat, Events, Posts and Kliques stays on
+  if (patch.chatOn !== undefined || patch.eventsOn !== undefined || patch.kliquesOn !== undefined || patch.feedPolicy !== undefined) {
+    const next = { ...space.community, ...set };
+    if (!chatOn(next) && !eventsOn(next) && !kliquesOn(next) && (next.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
+  }
   if (patch.memberEvents !== undefined) set.memberEvents = patch.memberEvents;
   if (patch.membersMassMention !== undefined) set.membersMassMention = patch.membersMassMention;
   if (patch.showOnline !== undefined) {

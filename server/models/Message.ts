@@ -27,6 +27,8 @@ export interface IMessage {
   deletedById?: Types.ObjectId | null;
   /** hidden pending review (a "minor or non-consensual" report): shown as removed until an admin decides */
   hiddenAt?: Date | null;
+  /** a wave: the only thing someone can send while their message request waits (Dec 2026) */
+  wave?: boolean;
   createdAt: Date;
 }
 
@@ -47,6 +49,7 @@ const MessageSchema = new Schema<IMessage>(
     embeds: { type: [Schema.Types.Mixed], default: undefined },
     embedsPending: { type: Boolean, default: undefined },
     hiddenAt: { type: Date, default: null },
+    wave: { type: Boolean, default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

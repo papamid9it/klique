@@ -120,34 +120,51 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
   const { requireAuth } = useAuth();
   const [busy, setBusy] = useState(false);
   const p = view.profile;
+  // not someone you chat with yet: a wave (one a day) until they accept, then the message icon (Dec 2026)
+  const waving = !!view.messaging.request;
+  const [wavedAt, setWavedAt] = useState(view.messaging.wavedAt ?? null);
 
   async function open() {
     if (busy || !requireAuth()) return;
-    if (!view.messaging.allowed) return toast(view.messaging.message ?? "You can't message them.", "error");
     setBusy(true);
     try {
-      const convo = await MessageService.start(p.handle); // opens (or finds) the conversation
+      if (waving) {
+        const res = await MessageService.wave(p.handle);
+        if (res.data.chat) {
+          onClose();
+          router.push(`/messages/${res.data.conversationId}`);
+        } else {
+          setWavedAt(res.data.wavedAt ?? new Date().toISOString());
+          toast("Wave sent", "success");
+        }
+        return;
+      }
+      const convo = view.messaging.conversationId ?? (await MessageService.start(p.handle)).data.conversation.id; // opens (or finds) the conversation
       onClose();
-      router.push(`/messages/${convo.data.conversation.id}`);
+      router.push(`/messages/${convo}`);
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
   }
+  const label = waving ? (wavedAt ? "Waved. You can wave again tomorrow" : `Wave at @${p.handle}`) : `Message @${p.handle}`;
 
   return (
     <div className="mt-3.5 flex items-center justify-end gap-1.5">
-      <button
-        type="button"
-        onClick={() => void open()}
-        disabled={busy}
-        aria-label={view.messaging.allowed ? `Message @${p.handle}` : "You can't message them"}
-        title={view.messaging.allowed ? `Message @${p.handle}` : (view.messaging.message ?? "You can't message them.")}
-        className="grid size-9 shrink-0 place-items-center rounded-full border border-line bg-raised text-ink hover:bg-line disabled:opacity-60"
-      >
-        <Icon name={view.messaging.allowed ? "message" : "lock"} size={16} />
-      </button>
+      {/* they don't take messages from you (or you blocked them): no button */}
+      {view.messaging.allowed && (
+        <button
+          type="button"
+          onClick={() => void open()}
+          disabled={busy || (waving && !!wavedAt)}
+          aria-label={label}
+          title={label}
+          className={waving && !wavedAt ? "grid size-9 shrink-0 place-items-center rounded-full bg-[#c8f560] text-[#0a0a0a] hover:opacity-90 disabled:opacity-60" : "grid size-9 shrink-0 place-items-center rounded-full border border-line bg-raised text-ink hover:bg-line disabled:opacity-50"}
+        >
+          <Icon name={waving ? "wave" : "message"} size={16} />
+        </button>
+      )}
       <ProfileActions view={view} layout="popout" onFriendship={onFriendship} onReload={onReload} onNavigate={onClose} />
     </div>
   );

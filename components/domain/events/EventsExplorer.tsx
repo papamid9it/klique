@@ -1,6 +1,5 @@
 "use client";
 
-import { GoingOutTabs } from "./GoingOutTabs";
 import { useCategories } from "@/lib/hooks/useCategories";
 import { useSearchParams } from "next/navigation";
 import { Fragment, useState } from "react";
@@ -247,10 +246,9 @@ export function EventsExplorer() {
       {panel}
       <div className="min-w-0">
         {/* ------------------------------ hero ------------------------------ */}
-        <GoingOutTabs current="events" className="mb-6" />
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="eyebrow mb-3">What&apos;s on</p>
+            <p className="eyebrow mb-3">Events</p>
             <h1 className="display flex flex-wrap items-center gap-x-3 gap-y-2 text-[clamp(2rem,4.6vw,3rem)]">
               <span>Events in</span>
               <ScopeButton variant="heading" counts={counts} className="text-[clamp(1.75rem,4vw,2.6rem)] font-semibold tracking-[-0.03em]" />

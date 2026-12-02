@@ -261,7 +261,7 @@ export default function ConversationPage() {
         const res = await MessageService.open(id);
         // opening it marks it read on the server: the list and the unread badge say so too
         if (seenHere()) void refresh();
-        setDetail((d) => (d ? { ...d, conversation: res.data.conversation, canSend: res.data.canSend, cannotSendReason: res.data.cannotSendReason, pins: res.data.pins } : res.data));
+        setDetail((d) => (d ? { ...d, conversation: res.data.conversation, canSend: res.data.canSend, cannotSendReason: res.data.cannotSendReason, waiting: res.data.waiting, pins: res.data.pins } : res.data));
         // keep reactions you changed after this poll began (it would show the old counts for a moment)
         setMessages((prev) => {
           const keep = new Map(prev.filter((m) => (touched.current.get(m.id) ?? 0) > startedAt).map((m) => [m.id, m.reactions]));
@@ -673,6 +673,28 @@ export default function ConversationPage() {
             </Button>
             </div>
           </form>
+        ) : detail.waiting ? (
+          // your message request waits: only a wave (one a day) until they accept (Dec 2026)
+          <div className="flex items-center gap-3 rounded-control border border-line bg-surface px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-ink-muted">Waiting for {other.displayName} to accept.{detail.waiting.wavedAt ? " You can wave again tomorrow." : ""}</p>
+            <button
+              type="button"
+              disabled={!!detail.waiting.wavedAt}
+              onClick={() =>
+                void MessageService.wave(other.handle).then(
+                  (r) => {
+                    toast("Wave sent", "success");
+                    setDetail((d) => (d ? { ...d, waiting: { wavedAt: r.data.wavedAt ?? new Date().toISOString() } } : d));
+                    void load();
+                  },
+                  (e) => toast(errorMessage(e), "error"),
+                )
+              }
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#c8f560] px-4 text-sm font-bold text-[#0a0a0a] transition hover:opacity-90 disabled:bg-raised disabled:text-ink-muted"
+            >
+              <Icon name="wave" size={16} /> {detail.waiting.wavedAt ? "Waved" : "Wave"}
+            </button>
+          </div>
         ) : (
           <p className="flex items-start gap-2 rounded-control border border-line bg-surface px-4 py-3 text-sm text-ink-muted">
             <Icon name="lock" size={15} className="mt-0.5 shrink-0" /> {detail.cannotSendReason ?? "You can't send messages in this conversation."}

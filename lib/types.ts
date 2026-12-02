@@ -209,8 +209,12 @@ export interface FriendsSummaryDTO {
 
 export interface MessagingEligibility {
   allowed: boolean;
-  /** allowed, but only as a message request (one text message, waiting for them to accept) */
+  /** allowed, but only as a message request: a wave, waiting for them to accept (Dec 2026) */
   request?: boolean;
+  /** request: when you last waved at them (one wave a day); null: not in the last day */
+  wavedAt?: ISODate | null;
+  /** your chat with them, when there is one */
+  conversationId?: Id;
   reason?: "self" | "blocked" | "unavailable" | "policy_nobody" | "policy_shared" | "signed_out";
   message?: string;
 }
@@ -320,6 +324,11 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** its tags for posts (lib/postTags), in the order set; empty when it has none */
   postTags?: PostTagDTO[];
   kliquesOn: boolean;
+  /** its chat rooms and its events (Dec 2026; owners switch them, at least one of chat/events/posts/kliques stays) */
+  chatOn: boolean;
+  eventsOn: boolean;
+  /** members: something new since they last looked (a dot, no number): a shop item, an event, a klique */
+  news?: { shop?: boolean; events?: boolean; kliques?: boolean };
   /** its Shop, when it's on (name and decoration for the button), or null */
   shop?: { name: string; decor?: string | null } | null;
   /** the viewer may post there */
@@ -979,6 +988,8 @@ export interface MessageDTO {
   editedAt: ISODate | null;
   /** unsent: body is empty */
   deleted: boolean;
+  /** a wave (👋), sent while a message request waits */
+  wave?: boolean;
   /** a poll posted with this message */
   pollId?: Id | null;
   /** group chats: the members it tags (@handle), so their names show highlighted */
@@ -1053,6 +1064,8 @@ export interface ConversationDetailDTO {
   hasMore: boolean;
   canSend: boolean;
   cannotSendReason?: string;
+  /** your message request waits: you can only wave (once a day) until they accept */
+  waiting?: { wavedAt: ISODate | null };
   /** a group's pinned messages, newest first (at most 3) */
   pins?: ChatPinDTO[];
 }

@@ -193,12 +193,16 @@ function PagePreview({ decor }: { decor: string }) {
   );
 }
 
+/** A community's shop: a view inside its workspace (its panel stays beside it); `item` opens one product. */
+export const shopHref = (slug: string, item?: string) => `/communities/${slug}?view=shop${item ? `&item=${item}` : ""}`;
+
 /** The round lime Shop button (with its decoration), as on the community page. */
-export function ShopButton({ slug, name, decor, className }: { slug: string; name: string; decor?: string | null; className?: string }) {
+export function ShopButton({ slug, name, decor, className, active, dot }: { slug: string; name: string; decor?: string | null; className?: string; /** the shop is open beside it */ active?: boolean; /** something new in it since you last looked */ dot?: boolean }) {
   return (
-    <Link href={`/communities/${slug}/shop`} className={cx("relative inline-flex h-10 max-w-full items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black", className)}>
+    <Link href={shopHref(slug)} aria-current={active ? "page" : undefined} className={cx("relative inline-flex h-10 max-w-full items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black", active && "ring-2 ring-ink ring-offset-2 ring-offset-canvas", className)}>
       <ButtonDecor decor={decor} height={40} />
       <Icon name="bag" size={16} /> <span className="truncate">{name}</span>
+      {dot && <span aria-label="New items" className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-danger ring-2 ring-canvas" />}
     </Link>
   );
 }
@@ -307,7 +311,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
             </div>
             <div className="flex flex-wrap gap-2">
               {data.canToggle && SHOP_DECORATIONS.length ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
-              {data.on ? <Link href={`/communities/${c.slug}/shop`} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
+              {data.on ? <Link href={shopHref(c.slug)} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
             </div>
           </div>
         </>
@@ -1005,7 +1009,7 @@ function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: S
 /* --------------------------- the buyers' side --------------------------- */
 
 /** The buyers' page: search, price range, sort; items two or three across; an item opens with its photos. */
-export function ShopPage({ slug }: { slug: string }) {
+export function ShopPage({ slug, embedded }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean }) {
   const { user } = useAuth();
   const toast = useToast();
   const router = useRouter();
@@ -1044,7 +1048,7 @@ export function ShopPage({ slug }: { slug: string }) {
       {/* the header: back, the shop's round picture (its community's), its name; under it, the page's decoration */}
       <div className={cx("relative flex items-center gap-3", shop.pageDecor && "-mx-4 -mt-4 min-h-[104px] px-4 pt-6")}>
         <PageDecor decor={shop.pageDecor?.key} />
-        <Link href={`/communities/${slug}`} className="relative grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>
+        {embedded ? null : <Link href={`/communities/${slug}`} className="relative grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>}
         <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-accent text-black">
           {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full rounded-full object-cover" /> : <Icon name="bag" size={20} />}
         </span>
@@ -1120,8 +1124,6 @@ export function ShopPage({ slug }: { slug: string }) {
         </button>
       ) : null}
       {adding ? <ProductForm slug={slug} item={null} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), void reload())} /> : null}
-      {/* always at the very bottom of the page */}
-      <p className="mt-auto pt-4 text-center text-[12px] text-ink-muted">Physical items are sold directly by the seller. Klique doesn&apos;t handle these payments or deliveries.</p>
     </div>
   );
 }
@@ -1270,7 +1272,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: {
         </div>
       ) : null}
       <p className="text-[12px] text-ink-muted">
-        You pay the seller directly. Klique isn&apos;t part of the sale.
+        {/* physical items only, at the very bottom: digital ones are unlocked on Klique */}
+        {x.kind === "digital" ? null : "Physical items are sold directly by the seller. Klique doesn't handle these payments or deliveries."}
         {canReport && !reporting ? <> <button type="button" onClick={() => setReporting(true)} className="font-bold text-ink underline">Report</button></> : null}
       </p>
     </div>
@@ -1368,7 +1371,7 @@ export function MyPurchases() {
                 <div className="size-14 shrink-0 overflow-hidden rounded-[16px] bg-raised">{p.item.imageUrl ? <img src={img(p.item.imageUrl, 120)} alt="" className="size-full object-cover" /> : null}</div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-[15px] font-bold">{p.item.name}</p>
-                  <Link href={`/communities/${p.community.slug}/shop?item=${p.item.id}`} className="text-[13px] text-ink-muted hover:underline">{p.shopName} · {p.community.name}</Link>
+                  <Link href={shopHref(p.community.slug, p.item.id)} className="text-[13px] text-ink-muted hover:underline">{p.shopName} · {p.community.name}</Link>
                   <p className="text-[12px] text-ink-muted">{p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · {shortDate(p.createdAt)}</p>
                 </div>
               </div>

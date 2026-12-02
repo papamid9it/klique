@@ -1501,7 +1501,7 @@ export async function runCrewReminders(now = new Date()): Promise<number> {
     const claimed = await Crew.updateOne({ _id: c._id, reminderSentAt: null }, { $set: { reminderSentAt: now } });
     if (!claimed.modifiedCount) continue;
     const members = await CrewMember.find({ crewId: c._id, status: "active" }).select("userId").lean<{ userId: Types.ObjectId }[]>();
-    await notifyNow(members.map((m) => m.userId), { title: `${quote(c.title, 50)} meets soon`, body: `${c.meetupPoint} · ${at(c.meetupAt, c.timeZone)}`, data: { type: "crew", id: sid(c._id) } }, { category: "crews", ref: `crew:${sid(c._id)}` });
+    await notifyNow(members.map((m) => m.userId), { title: `${quote(c.title, 50)} meets soon`, body: `${c.meetupPoint} · ${at(c.meetupAt, c.timeZone)}`, data: { type: "crew", id: sid(c._id) } }, { category: "crews", ref: `crew:${sid(c._id)}`, noInbox: true });
     notified += members.length;
   }
   return notified;

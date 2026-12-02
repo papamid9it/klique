@@ -42,6 +42,9 @@ export interface CommunityInput {
   /** the board and the community's own kliques, on or off */
   boardsOn?: boolean;
   kliquesOn?: boolean;
+  /** Community tabs (Dec 2026): Chat and Events on or off (Posts is feedPolicy, Kliques kliquesOn) */
+  chatOn?: boolean;
+  eventsOn?: boolean;
   /** its tags for posts, the whole list in order (lib/postTags); a kept tag keeps its id */
   postTags?: { id?: string; name: string; color: string }[];
   /** points needed to join and to post (0: anyone) */
@@ -67,6 +70,8 @@ export const CommunityService = {
   sidebars: (slugs: string[]) => api.get<Envelope<Record<string, SidebarDTO | null>>>("/api/me/sidebars", { slugs: slugs.join(",") }),
   get: (slug: string) => api.get<Envelope<CommunityDTO>>(`/api/communities/${slug}`, undefined, { ttl: 15 }),
   create: (input: CommunityInput) => api.post<Envelope<CommunityDTO>>("/api/communities", input),
+  /** you opened its Shop, Events or Kliques: their "something new" dot goes */
+  seen: (slug: string, part: "shop" | "events" | "kliques") => api.post<Envelope<{ seen: string }>>(`/api/communities/${slug}/seen`, { part }),
   update: (slug: string, patch: Partial<CommunityInput> & { moveBoards?: Move; mainChannel?: string | null }) => api.patch<Envelope<CommunityDTO>>(`/api/communities/${slug}`, patch),
   /** the owner's dashboard: members and growth, what's waiting for approval, this week (owners and admins) */
   dashboard: (slug: string) => api.get<Envelope<CommunityDashboardDTO>>(`/api/communities/${slug}/dashboard`),

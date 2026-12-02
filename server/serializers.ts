@@ -1,5 +1,5 @@
 import { activePlan } from "@/lib/plans";
-import { boardsOn, kliquesOn } from "./policies/features";
+import { boardsOn, kliquesOn, chatOn, eventsOn } from "./policies/features";
 import { DEFAULT_ZONE } from "@/lib/timezones";
 import type { SocialLink } from "@/lib/socials";
 import { eventEndMs } from "@/lib/event-time";
@@ -259,6 +259,8 @@ export async function toCommunityDetail(
     boardsOn: boardsOn(c),
     postTags: (c.postTags ?? []).map((g) => ({ id: sid(g._id), name: g.name, color: g.color })),
     kliquesOn: kliquesOn(c),
+    chatOn: chatOn(c),
+    eventsOn: eventsOn(c),
     // its Shop, while it's open (the community page's Shop button)
     shop: card.locked ? null : await shopBadge(c),
     // the Posts section: owners/admins when it's on, everyone who's a member when members may post

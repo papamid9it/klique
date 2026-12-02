@@ -1,11 +1,10 @@
-import { REELS_MIN_VIDEOS } from "@/lib/constants";
 import { REACTIONS } from "@/lib/reactions";
 import "server-only";
 import { Types, type QueryFilter } from "mongoose";
 import type { z } from "zod";
 import type { FeedCommentDTO, FeedPostDTO, FeedSidebarDTO, HomeFeedItem, Paginated, PostTargetDTO, ReactionDTO, WhoReactedDTO } from "@/lib/types";
 import type { ReactionKind } from "@/lib/reactions";
-import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
+import { badRequest, forbidden, notFound } from "../http/errors";
 import { rateLimit } from "../http/rate-limit";
 import { after } from "next/server";
 import { AppSetting } from "../models/AppSetting";
@@ -660,20 +659,13 @@ export async function setReelsSetting(on: boolean) {
   return reelsSetting();
 }
 
-/** The team's switch, for reels themselves: off means off, a saved or shared link included. */
-export async function assertReelsOn() {
-  const setting = await AppSetting.findById(REELS_SETTING).lean<{ value?: unknown }>();
-  if (setting?.value !== true) throw new ApiError(403, "Reels aren't on right now.", { code: "reels_off" });
-}
+/** Reels are always on now (Dec 2026): the team's old switch and the "enough videos" check are gone. Kept as a no-op for the routes. */
+export async function assertReelsOn() {}
 
-/** Do posts open in reels for this person? The team has turned them on, and there's enough to swipe through. */
-export async function reelsReady(viewer: IUser): Promise<{ ready: boolean; on: boolean }> {
-  const setting = await AppSetting.findById(REELS_SETTING).lean<{ value?: unknown }>();
-  if (setting?.value !== true) return { ready: false, on: false };
-  const mine = await Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").lean<Pick<IMembership, "communityId">[]>();
-  const open = await Community.find(reelCommunities(mine.map((m) => m.communityId))).select("_id").limit(800).lean<{ _id: Types.ObjectId }[]>();
-  const videos = await FeedPost.countDocuments({ communityId: { $in: open.map((c) => c._id) }, ...recentVideos() }).limit(REELS_MIN_VIDEOS);
-  return { ready: videos >= REELS_MIN_VIDEOS, on: true };
+/** Do posts open in reels for this person? Always (Dec 2026): tapping a picture or video opens the viewer. */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export async function reelsReady(_viewer: IUser): Promise<{ ready: boolean; on: boolean }> {
+  return { ready: true, on: true };
 }
 
 export async function reelsFeed(viewer: IUser, page: number, at?: number, start?: string): Promise<{ items: FeedPostDTO[]; page: number; hasMore: boolean; at: number }> {

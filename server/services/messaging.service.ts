@@ -57,6 +57,13 @@ export async function messagingEligibility(viewer: IUser | null, target: IUser):
   if (await blockedEitherWay(viewer._id, target._id)) {
     return { allowed: false, reason: "unavailable", message: "You can't message this person." };
   }
+  // already chatting (or a request either way): that chat decides
+  const convo = await Conversation.findOne({ participantKey: participantKey(viewer._id, target._id) }).select("_id request").lean<Pick<IConversation, "_id" | "request">>();
+  if (convo) {
+    const conversationId = sid(convo._id);
+    if (convo.request && sid(convo.request.fromId) === sid(viewer._id)) return { allowed: true, request: true, conversationId, wavedAt: await lastWave(convo._id, viewer._id) };
+    return { allowed: true, conversationId };
+  }
   // Friends can always message each other, whatever the privacy setting says.
   if (await areFriends(viewer._id, target._id)) return { allowed: true };
   // under-18s: only friends (an adult and a minor never start a chat otherwise)
@@ -69,8 +76,15 @@ export async function messagingEligibility(viewer: IUser | null, target: IUser):
   if (target.dmPolicy === "shared") {
     return { allowed: false, reason: "policy_shared", message: `@${target.handle} only takes messages from friends and klique mates. Add them as a friend first.` };
   }
-  // anyone else: one message, as a request
-  return { allowed: true, request: true };
+  // anyone else: a wave, as a request
+  return { allowed: true, request: true, wavedAt: null };
+}
+
+const DAY = 24 * 60 * 60_000;
+/** when `who` last waved in this chat, if within the last day (one wave a day) */
+async function lastWave(conversationId: Types.ObjectId, who: Types.ObjectId): Promise<string | null> {
+  const w = await Message.findOne({ conversationId, senderId: who, wave: true, createdAt: { $gt: new Date(Date.now() - DAY) } }).sort({ _id: -1 }).select("createdAt").lean<{ createdAt: Date }>();
+  return w ? w.createdAt.toISOString() : null;
 }
 
 const isMinorUser = (u: Pick<IUser, "dob">) => {
@@ -89,8 +103,6 @@ async function chatsFreely(a: Types.ObjectId, b: Types.ObjectId): Promise<boolea
   return runs.length > 0 && !!(await Membership.exists({ userId: b, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] }, communityId: { $in: runs } }));
 }
 
-/** A pending request's first (and only) message may only be text, without links: no pictures, stickers or polls. */
-const REQUEST_LINK = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|ng|net|org|io|co|app|me|link|ly)\b)/i;
 
 /* ------------------------------------------------------------------ */
 /* Serialisation                                                       */
@@ -118,6 +130,7 @@ const toMessageShown = (m: IMessage, viewerId: Types.ObjectId, reactions: Reacti
   // a group chat's owner removed someone else's message
   ...(m.deletedAt && m.deletedById && sid(m.deletedById) !== sid(m.senderId) ? { deletedByAdmin: true } : {}),
   pollId: m.deletedAt || !m.pollId ? null : sid(m.pollId),
+  ...(m.wave ? { wave: true } : {}),
 });
 
 /** whether this person muted it (and it hasn't run out) */
@@ -274,11 +287,11 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
 
   let cannotSendReason: string | undefined;
   if (blocked) cannotSendReason = dto.blockedByMe ? `You blocked @${dto.other.handle}. Unblock them to send a message.` : "You can't message this person.";
-  // a request you sent: one message, then wait
-  let requestWait = false;
-  if (!blocked && convo.request && sid(convo.request.fromId) === sid(viewer._id) && (await Message.exists({ conversationId: convo._id, senderId: viewer._id }))) {
-    requestWait = true;
-    cannotSendReason = `Message request sent. You can send more once @${dto.other.handle} accepts.`;
+  // a request you sent: only waves (one a day) until they accept
+  let waiting: { wavedAt: string | null } | undefined;
+  if (!blocked && convo.request && sid(convo.request.fromId) === sid(viewer._id)) {
+    waiting = { wavedAt: await lastWave(convo._id, viewer._id) };
+    cannotSendReason = `Waiting for @${dto.other.handle} to accept. You can wave until then.`;
   }
 
   const reactionMap = await summarizeReactions("dm", messages.map((m) => m._id), viewer._id);
@@ -288,8 +301,9 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
     conversation: dto,
     messages: messages.map((m) => ({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) })),
     hasMore,
-    canSend: !blocked && !requestWait,
+    canSend: !blocked && !waiting,
     ...(cannotSendReason ? { cannotSendReason } : {}),
+    ...(waiting ? { waiting } : {}),
     ...(pins ? { pins } : {}),
   };
 }
@@ -349,7 +363,8 @@ export async function startConversation(viewer: IUser, handle: string, firstMess
   }
   if (!convo) throw notFound("We couldn't start that conversation.");
 
-  if (firstMessage) await sendMessage(viewer, sid(convo._id), firstMessage);
+  // a request waits for a wave (waveAt), never a typed first message
+  if (firstMessage && !(convo.request && sid(convo.request.fromId) === sid(viewer._id))) await sendMessage(viewer, sid(convo._id), firstMessage);
   return getConversation(viewer, sid(convo._id));
 }
 
@@ -368,14 +383,12 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     throw forbidden((await blockedByMe(viewer._id, otherId)) ? "You blocked this person. Unblock them to send a message." : "You can't message this person.");
   }
 
-  // a message request: the sender gets one text message (no pictures, stickers, polls or links) until it's accepted;
-  // the person it's for accepts it by replying
+  // a message request: the sender can only wave (waveAt) until it's accepted (Dec 2026); the person it's for accepts
+  // it by replying
   let pendingRequest = !!convo.request;
   if (convo.request) {
     if (sid(convo.request.fromId) === sid(viewer._id)) {
-      if (await Message.exists({ conversationId: convo._id, senderId: viewer._id })) throw forbidden("Your message request is waiting. You can send more once they accept it.");
-      if (images.length || sticker || stickerUrl || (typeof input !== "string" && input.poll)) throw badRequest("A message request is text only. You can send pictures once they accept.");
-      if (REQUEST_LINK.test(body)) throw badRequest("A message request can't have links. You can share them once they accept.");
+      throw forbidden("They haven't accepted yet. You can wave until then.");
     } else {
       await Conversation.updateOne({ _id: convo._id }, { $set: { request: null } });
       pendingRequest = false;
@@ -600,4 +613,46 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
   const msgs = await Message.find({ conversationId: convo._id }).select("_id images").lean<Pick<IMessage, "_id" | "images">[]>();
   await Promise.all([Message.deleteMany({ conversationId: convo._id }), purgeReactions("dm", msgs.map((m) => m._id)), Conversation.deleteOne({ _id: convo._id })]);
   return { deleted: true, blocked: action === "block" };
+}
+
+/* ------------------------------------------------------------------ */
+/* Waves                                                               */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Wave at someone (Dec 2026): the way to reach someone you can't chat with freely. It starts a message request (or
+ * adds to yours) with a 👋 they see in Message requests as "<name> waved at you"; one a day, and nothing else until
+ * they accept. Someone you can already chat with: nothing is sent, and `chat` says to open the chat instead.
+ */
+export async function waveAt(viewer: IUser, handle: string): Promise<{ conversationId: string; chat?: boolean; wavedAt?: string }> {
+  const target = await User.findOne({ handle: handle.toLowerCase() }).lean<IUser>();
+  if (!target) throw notFound("We couldn't find anyone with that handle.");
+  rateLimit(`wave:${sid(viewer._id)}`, 30, 60 * 60_000);
+  const eligibility = await messagingEligibility(viewer, target);
+  if (!eligibility.allowed) throw new ApiError(403, eligibility.message ?? "You can't message this person.", { code: `dm_${eligibility.reason}` });
+  if (!eligibility.request) {
+    // free to chat: the chat itself (started if it's new)
+    const d = eligibility.conversationId ? null : await startConversation(viewer, target.handle);
+    return { conversationId: eligibility.conversationId ?? d!.conversation.id, chat: true };
+  }
+  if (eligibility.wavedAt) throw new ApiError(429, "You already waved today. Try again tomorrow.", { code: "wave_daily" });
+
+  const key = participantKey(viewer._id, target._id);
+  let convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
+  if (!convo) {
+    try {
+      const made = await Conversation.create({ participants: [viewer._id, target._id], participantKey: key, unread: { [sid(viewer._id)]: 0, [sid(target._id)]: 0 }, request: { fromId: viewer._id, at: new Date() } });
+      convo = made.toObject() as IConversation;
+    } catch (err) {
+      if ((err as { code?: number }).code === 11000) convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
+      else throw err;
+    }
+  }
+  if (!convo) throw notFound("We couldn't start that conversation.");
+  const msg = await Message.create({ conversationId: convo._id, senderId: viewer._id, body: "👋", sticker: null, images: [], wave: true });
+  const preview = "👋 Waved";
+  await Conversation.updateOne({ _id: convo._id }, { $set: { lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt }, lastMessageAt: msg.createdAt, [`unread.${sid(viewer._id)}`]: 0 } });
+  emitDm([viewer._id, target._id], convo._id, toMessage(msg.toObject() as IMessage, viewer._id));
+  notify([target._id], { title: `${viewer.displayName} waved at you 👋`, body: "Accept to chat back.", data: { type: "dm", conversationId: sid(convo._id) } }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${sid(convo._id)}` });
+  return { conversationId: sid(convo._id), wavedAt: msg.createdAt.toISOString() };
 }

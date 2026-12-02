@@ -71,6 +71,8 @@ const PATHS = {
   coin: <><ellipse cx="12" cy="7" rx="7" ry="3" /><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5" /></>,
   gift: <><path d="M3.5 8.5h17v4h-17zM5 12.5v8h14v-8M12 8.5v12" /><path d="M12 8.5c-1.5-3.5-5.5-4-5.5-1.5 0 1.5 2.5 1.5 5.5 1.5zM12 8.5c1.5-3.5 5.5-4 5.5-1.5 0 1.5-2.5 1.5-5.5 1.5z" /></>,
   bag: <><path d="M5 8h14l-1 12.5H6z" /><path d="M9 10V7a3 3 0 0 1 6 0v3" /></>,
+  /** a waving hand: say hi before they accept your message request (Dec 2026) */
+  wave: <><path d="M7.5 14V7a1.5 1.5 0 0 1 3 0v4.5M10.5 11V5.5a1.5 1.5 0 0 1 3 0V11M13.5 11V6.5a1.5 1.5 0 0 1 3 0V12M16.5 12V9.5a1.5 1.5 0 0 1 3 0V15a6.5 6.5 0 0 1-6.5 6.5h-.8a6 6 0 0 1-4.7-2.3l-3-3.9a1.5 1.5 0 0 1 2.3-1.9L7.5 14" /><path d="M3 7c.4-1.7 1.4-3 2.8-3.8M19.5 2.8c1.1.5 1.9 1.4 2.3 2.5" /></>,
 } as const;
 
 export type IconName = keyof typeof PATHS;

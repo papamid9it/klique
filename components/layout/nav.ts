@@ -17,7 +17,7 @@ export const SCENE_DOT: Record<string, string> = {
 export const HOME_NAV: { href: string; label: string; icon: IconName; match: (p: string) => boolean; authed?: boolean }[] = [
   { href: "/", label: "Discover", icon: "home", match: (p) => p === "/" || p.startsWith("/search") },
   // events and kliques together (as in the app): Events | Kliques at the top of both pages
-  { href: "/events", label: "Going out", icon: "calendar", match: (p) => p.startsWith("/events") || p === "/kliques" },
+  { href: "/events", label: "Events", icon: "calendar", match: (p) => p.startsWith("/events") || p === "/kliques" },
   { href: "/communities", label: "Communities", icon: "users", match: (p) => p === "/communities" },
 ];
 

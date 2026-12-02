@@ -720,6 +720,8 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   }
   // replies on a board post live in its chat: stopped from Boards means these too, not ordinary chat
   else if (channel.topicId) assertNotPostBanned(access);
+  // the owner switched Chat off (Community tabs): its rooms take no new messages
+  else if (space.community.chatOff) throw forbidden("Chat is off in this community.");
   // custom emoji: :name: shortcuts, and only emoji they may use here
   const body = await normalizeEmoji(viewer, channel.communityId, input.body);
   if (!canPostInChannel(channel, access, invited)) {

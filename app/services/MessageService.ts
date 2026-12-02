@@ -19,6 +19,8 @@ export const MessageService = {
   removeFromGroup: (id: string, userId: string) => api.delete<Envelope<{ left: boolean }>>(`/api/conversations/${id}/group/members/${userId}`),
   /** Opens (or creates) the one-to-one conversation with `handle`. Fails clearly if they can't be messaged. */
   start: (handle: string, message?: string) => api.post<Envelope<ConversationDetailDTO>>("/api/conversations", { handle, message }),
+  /** wave at someone (a message request with a 👋, one a day); `chat`: you can already chat, open `conversationId` */
+  wave: (handle: string) => api.post<Envelope<{ conversationId: string; chat?: boolean; wavedAt?: string }>>("/api/conversations/wave", { handle }),
   open: (id: string, before?: string) => api.get<Envelope<ConversationDetailDTO>>(`/api/conversations/${id}`, { before }),
   send: (id: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: PollInput }) => api.post<Envelope<MessageDTO>>(`/api/conversations/${id}/messages`, input),
   edit: (id: string, messageId: string, body: string) => api.patch<Envelope<MessageDTO>>(`/api/conversations/${id}/messages/${messageId}`, { body }),

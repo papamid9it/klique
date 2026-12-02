@@ -14,8 +14,9 @@ import { cx } from "@/components/ui/cx";
 import Link from "next/link";
 import { COMMUNITY_AUDIENCES, LIMITS, audienceRefusal, isInterestId, type CommunityAudience, type InterestId } from "@/lib/constants";
 import { useAuth } from "@/components/providers/AuthProvider";
-import type { CommunityPrivacy, GroupPolicy } from "@/lib/types";
+import type { CommunityPrivacy } from "@/lib/types";
 import { usePlanLimit } from "@/components/domain/account/PlanTab";
+import { NEW_TABS, TabChecklist, type Tabs } from "./CommunityTabs";
 
 const STEPS = ["Who can join", "About it", "Where it is"] as const;
 
@@ -31,7 +32,8 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
   const [audience, setAudience] = useState<CommunityAudience | null>(null);
   const [privacy, setPrivacy] = useState<CommunityPrivacy>("public");
   const [age, setAge] = useState({ adult: false, explicit: false });
-  const [feedPolicy, setFeedPolicy] = useState<GroupPolicy>("off");
+  // what's in it (Community tabs): Chat and Events to start with
+  const [tabs, setTabs] = useState<Tabs>(NEW_TABS);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [interest, setInterest] = useState<InterestId>(categories[0].id);
@@ -48,7 +50,7 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
     setErrors({});
     setGeneral(null);
     try {
-      await onSubmit({ name: name.trim(), description: description.trim(), interest, ...place, neighborhood: neighborhood.trim(), privacy, audience: audience ?? "everyone", feedPolicy, coverImage: coverImage.trim() || null, ...(privacy === "private" ? age : {}) });
+      await onSubmit({ name: name.trim(), description: description.trim(), interest, ...place, neighborhood: neighborhood.trim(), privacy, audience: audience ?? "everyone", feedPolicy: tabs.posts ? "members" : "off", chatOn: tabs.chat, eventsOn: tabs.events, kliquesOn: tabs.kliques, coverImage: coverImage.trim() || null, ...(privacy === "private" ? age : {}) });
     } catch (err) {
       if (isApiError(err) && err.errors) {
         setErrors(err.errors);
@@ -164,11 +166,10 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
                 {errors.adult ?? errors.explicit}
               </p>
             )}
-            <SelectField label="Posts (pictures and videos)" value={feedPolicy} onChange={(e) => setFeedPolicy(e.target.value as GroupPolicy)}>
-              <option value="off">Off</option>
-              <option value="admins">On: only owners and admins post</option>
-              <option value="members">On: any member can post</option>
-            </SelectField>
+            <div>
+              <p className="mb-1.5 text-sm font-semibold">What&apos;s in your community?</p>
+              <TabChecklist value={tabs} onChange={(id, on) => setTabs((t) => ({ ...t, [id]: on }))} />
+            </div>
           </div>
         )}
 

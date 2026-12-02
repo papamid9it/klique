@@ -1,14 +1,8 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Suspense, use } from "react";
-import { ShopPage } from "@/components/domain/money/Shop";
-
-/** A community's Shop: its items, and Message / WhatsApp / Call the seller (nothing is paid on Klique). ?item= opens one. */
-export default function CommunityShopPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = use(params);
-  return (
-    <Suspense>
-      <ShopPage slug={slug} />
-    </Suspense>
-  );
+/** The Shop lives inside the community's workspace now (Dec 2026), so its panel stays beside it; old links still work. */
+export default async function CommunityShopPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ item?: string }> }) {
+  const { slug } = await params;
+  const { item } = await searchParams;
+  redirect(`/communities/${encodeURIComponent(slug)}?view=shop${item ? `&item=${encodeURIComponent(item)}` : ""}`);
 }

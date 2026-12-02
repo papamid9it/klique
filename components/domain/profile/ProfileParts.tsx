@@ -153,9 +153,23 @@ export function ProfileActions({
   const [reportOpen, setReportOpen] = useState(false);
   const p = view.profile;
 
+  // not someone you chat with yet: Wave (one a day) until they accept (Dec 2026)
+  const waving = !!view.messaging.request;
+  const [wavedAt, setWavedAt] = useState(view.messaging.wavedAt ?? null);
   async function message() {
     setBusy("msg");
     try {
+      if (waving) {
+        const w = await MessageService.wave(p.handle);
+        if (!w.data.chat) {
+          setWavedAt(w.data.wavedAt ?? new Date().toISOString());
+          toast("Wave sent", "success");
+          return;
+        }
+        onNavigate();
+        router.push(`/messages/${w.data.conversationId}`);
+        return;
+      }
       const res = await MessageService.start(p.handle);
       onNavigate();
       router.push(`/messages/${res.data.conversation.id}`);
@@ -232,8 +246,8 @@ export function ProfileActions({
   return (
     <>
       <div className={layout === "stack" ? "flex flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-2"}>
-        <Button variant="primary" onClick={message} disabled={!view.messaging.allowed} loading={busy === "msg"} className={layout === "stack" ? "w-full" : undefined}>
-          <Icon name="message" size={15} /> Message
+        <Button variant="primary" onClick={message} disabled={!view.messaging.allowed || (waving && !!wavedAt)} loading={busy === "msg"} className={layout === "stack" ? "w-full" : undefined}>
+          <Icon name={waving ? "wave" : "message"} size={15} /> {waving ? (wavedAt ? "Waved" : "Wave") : "Message"}
         </Button>
         <FriendButton handle={p.handle} status={view.friendship} onChange={onFriendship} noMenu />
         {withMenu && <OverflowMenu items={menu} label="Profile options" align="left" />}

@@ -28,7 +28,7 @@ const KLIQUE_PAGE = 30;
 export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug: string; sub: string | null; eventId: string | null; community: { slug: string; name: string; interest: string }; onChanged: () => void }) {
   const { requireAuth } = useAuth();
   const events = useApi(() => EventService.list({ community: slug, sub: sub ?? undefined, page: 1 }), [slug, sub], { key: `crew-events:${slug}:${sub ?? ""}` });
-  // like Going out → Kliques: search, All · Joined · Has spots, when, and for an event or just meeting up
+  // like the Kliques page: search, All · Joined · Has spots, when, and for an event or just meeting up
   const [show, setShow] = useState<"all" | "joined" | "open">("all");
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim(), 300);

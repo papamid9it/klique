@@ -7,6 +7,10 @@
  */
 export const kliquesOn = (c: { kliquesOff?: boolean | null; official?: boolean | null }) => !(c.kliquesOff ?? !!c.official);
 export const boardsOn = (c: { boardsOff?: boolean | null }) => !c.boardsOff;
+/** Chat (its rooms) and Events (Dec 2026): on unless the owner switched them off */
+export const chatOn = (c: { chatOff?: boolean | null }) => !c.chatOff;
+export const eventsOn = (c: { eventsOff?: boolean | null }) => !c.eventsOff;
+
 
 /** Mongo filter for the communities with kliques off (same rule as kliquesOn) */
 export const KLIQUES_OFF = { $or: [{ kliquesOff: true }, { official: true, kliquesOff: { $ne: false } }] };

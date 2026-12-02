@@ -32,6 +32,7 @@ import { PostsPanel } from "@/components/domain/space/PostsPanel";
 import { FeedPanel } from "@/components/domain/feed/FeedPanel";
 import { PostsSidebar } from "@/components/domain/feed/PostsSidebar";
 import { CommunityRail } from "@/components/layout/CommunityRail";
+import { ShopPage } from "@/components/domain/money/Shop";
 import { noteCommunityOpened } from "@/components/layout/prefetchCommunity";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { ReportDialog } from "@/components/domain/ReportDialog";
@@ -74,6 +75,8 @@ const VIEWS: Record<WorkspaceView, { label: string; icon: IconName }> = {
   kliques: { label: "Kliques", icon: "pin" },
   search: { label: "Search", icon: "search" },
   members: { label: "Members", icon: "users" },
+  // the community's Shop, inside its workspace so its panel stays beside it (Dec 2026)
+  shop: { label: "Shop", icon: "bag" },
 };
 
 const GROUP_VIEWS: Record<Exclude<GroupView, "updates">, { label: string; icon: IconName }> = {
@@ -202,7 +205,9 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const pool = gSlug ? groupList : ordered;
 
   // ?view=crews is the old name of ?view=kliques
-  const requestedView = sp.get("view") === "crews" ? "kliques" : sp.get("view");
+  // Chat switched off (Community tabs): the community opens on its first tab that's on
+  const firstTab = c && c.chatOn === false && !gSlug && !crewOpen && !sp.get("c") ? (c.eventsOn !== false ? "events" : c.feedPolicy !== "off" ? "posts" : c.kliquesOn ? "kliques" : null) : null;
+  const requestedView = (sp.get("view") === "crews" ? "kliques" : sp.get("view")) ?? firstTab;
   const viewTable: Record<string, { label: string; icon: IconName }> = gSlug ? GROUP_VIEWS : VIEWS;
   const view = (
     requestedView && requestedView in viewTable &&
@@ -213,6 +218,14 @@ function CommunityWorkspace({ slug }: { slug: string }) {
       : null
   ) as (WorkspaceView | GroupView) | null;
   const [voice, setVoice] = useState<VoiceSnapshot | null>(null);
+  // opening its Shop, Events or Kliques: their "something new" dot goes (here at once, and on the server)
+  const newsPart = !gSlug && (view === "shop" || view === "events" || view === "kliques") ? view : null;
+  const hasNews = !!(newsPart && c?.news?.[newsPart]);
+  useEffect(() => {
+    if (!newsPart || !hasNews) return;
+    setData((d: CommunityDTO | null) => (d ? { ...d, news: { ...d.news, [newsPart]: false } } : d));
+    void CommunityService.seen(slug, newsPart).catch(() => {});
+  }, [newsPart, hasNews, slug, setData]);
   const activeBoard = boards.find((b) => b.slug === sp.get("b")) ?? boards[0] ?? null;
   const requestedChannel = sp.get("c");
   const activeChannel: ChannelDTO | null = view || crewOpen ? null : (pool.find((x) => x.slug === requestedChannel) ?? mainRoom(pool, gSlug ? null : channels.data?.mainChannel));
@@ -581,6 +594,10 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <SectionHeader title="Dashboard" />
             <DashboardView c={c} />
           </Scroll>
+        ) : view === "shop" && !g ? (
+          <div className="relative min-h-0 flex-1 overflow-y-auto">
+            <ShopPage slug={slug} embedded />
+          </div>
         ) : view === "members" ? (
           <Scroll inner full>
             <SectionHeader title="Members" />

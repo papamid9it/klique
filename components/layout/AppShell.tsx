@@ -127,7 +127,7 @@ function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className={SKIP}>
         Skip to content
       </a>
-      {/* big screens: the icon rail (Home, Going out, Communities, your communities), then your messages */}
+      {/* big screens: the icon rail (Home, Events, Communities, your communities), then your messages */}
       <Sidebar />
       <SidePanel />
       <div className="min-w-0">

@@ -27,6 +27,8 @@ export interface IMembership {
   livePassUntil?: Date | null;
   /** turned off "… is live in …" notifications for this community */
   liveMuted?: boolean;
+  /** when they last opened its Shop, Events and Kliques: newer ones show a dot (Dec 2026) */
+  seen?: { shop?: Date; events?: Date; kliques?: Date };
   timeoutReason?: string | null;
   timeoutById?: Types.ObjectId | null;
   /**
@@ -60,6 +62,7 @@ const MembershipSchema = new Schema<IMembership>(
     timeoutUntil: { type: Date, default: null },
     livePassUntil: { type: Date, default: null },
     liveMuted: { type: Boolean, default: false },
+    seen: { type: new Schema({ shop: Date, events: Date, kliques: Date }, { _id: false }), default: undefined },
     timeoutReason: { type: String, default: null, maxlength: 300 },
     timeoutById: { type: Schema.Types.ObjectId, default: null },
     roleIds: { type: [Schema.Types.ObjectId], default: [] },

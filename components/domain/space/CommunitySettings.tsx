@@ -33,6 +33,7 @@ import { VerificationBlock } from "./VerificationBlock";
 import { WelcomePanel } from "./Welcome";
 import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
+import { CommunityTabsEditor } from "./CommunityTabs";
 
 export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections";
 const TITLES: Record<CommunityTab, string> = {
@@ -73,7 +74,6 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const massSave = useAutoSave<boolean>();
   const onlineSave = useAutoSave<boolean>();
   const boardsSave = useAutoSave<boolean>();
-  const kliquesSave = useAutoSave<boolean>();
   const privacySave = useAutoSave<boolean>();
   const saveTo = async (patch: Parameters<typeof CommunityService.update>[1], done: string) => {
     try {
@@ -88,7 +88,6 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const setFeed = (next: GroupPolicy) => feedSave.run(() => saveTo({ feedPolicy: next }, next === "off" ? "Posts turned off" : "Posts settings saved"), next);
   const setMemberEvents = (next: boolean) => eventsSave.run(() => saveTo({ memberEvents: next }, next ? "Members can suggest events" : "Only owners and admins post events now"), next);
   const setBoards = (next: boolean) => boardsSave.run(() => saveTo({ boardsOn: next }, next ? "Board turned on" : "Board turned off"), next);
-  const setKliques = (next: boolean) => kliquesSave.run(() => saveTo({ kliquesOn: next }, next ? "Kliques turned on" : "Kliques turned off"), next);
   const setOnline = (next: boolean) => onlineSave.run(() => saveTo({ showOnline: next }, next ? "The member list shows who's online" : "Who's online is hidden"), next);
   const setMass = (next: boolean) => massSave.run(() => saveTo({ membersMassMention: next }, next ? "Members can mention everyone" : "Only owners and admins can mention everyone"), next);
   const setPrivacy = (next: boolean) => privacySave.run(() => saveTo({ privacy: next ? "private" : "public" }, next ? "Community is now private" : "Community is now public"), next);
@@ -115,9 +114,9 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     {
       title: "What's inside",
       items: [
-        { id: "posts", label: "Posts and board", icon: "image", hint: "Photos, the board, and who can post", hidden: !admin },
+        { id: "posts", label: "Posts and board", icon: "image", hint: "The board, and who can post", hidden: !admin },
         { id: "events", label: "Events", icon: "calendar", hint: "Who can suggest events", hidden: !admin },
-        { id: "kliques", label: "Kliques", icon: "pin", hint: "Going out together, on or off", hidden: !admin },
+        { id: "kliques", label: "Community tabs", icon: "check", hint: "Chat, Events, Posts and Kliques: on or off", hidden: !admin },
       ],
     },
     {
@@ -220,11 +219,15 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
 
       {active === "posts" && (
         <SettingsBlock title="Posts" intro="An Instagram-style section of pictures and videos, with up and down votes and comments. Posts also reach members' home feeds.">
+          {/* on or off is in Community tabs; here only who posts */}
+          {c.feedPolicy === "off" ? (
+            <p className="text-sm text-ink-muted">Posts is off. Turn it on in Community tabs.</p>
+          ) : (
           <SelectField label="Who can post" value={feedSave.pending ?? c.feedPolicy} status={feedSave.status} onChange={(e) => void setFeed(e.target.value as GroupPolicy)}>
-            <option value="off">Nobody (Posts off)</option>
             <option value="admins">Only owners and admins</option>
             <option value="members">Any member</option>
           </SelectField>
+          )}
           {/* the Klique community never asks for points */}
           {!c.official && c.feedPolicy !== "off" && (
             <MinPointField
@@ -259,14 +262,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       )}
 
       {(active === "kliques" || active === "sections") && (
-        <SettingsBlock title="Kliques" intro="Small groups going out together. Nothing is deleted when it's off: switching it back on brings it all back.">
-          <Switch
-            checked={kliquesSave.pending ?? c.kliquesOn}
-            status={kliquesSave.status}
-            onChange={(v) => void setKliques(v)}
-            label="Kliques"
-            hint="Small groups members start to do something together. Off: nobody can start one in this community, and its kliques are hidden from everyone but the people in them. Kliques for this community's events still work."
-          />
+        <SettingsBlock title="Community tabs" intro="What's in this community: Chat, Events, Posts and Kliques. Switch any of them off; nothing is deleted, and switching back on brings it all back. Keep at least one.">
+          <CommunityTabsEditor c={c} onChanged={onChanged} />
         </SettingsBlock>
       )}
 

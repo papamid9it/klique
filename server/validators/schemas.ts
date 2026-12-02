@@ -136,6 +136,10 @@ export const communityCreateSchema = z.object({
   explicit: z.boolean().default(false),
   /** who it's for; women or men only must be private */
   audience: z.enum(["everyone", "women", "men"]).default("everyone"),
+  /** "What's in your community?" (Dec 2026): left out = on (older apps) */
+  chatOn: z.boolean().optional(),
+  eventsOn: z.boolean().optional(),
+  kliquesOn: z.boolean().optional(),
 });
 
 /** a points minimum to join or post (lib/points); 0 turns it off */
@@ -158,7 +162,10 @@ export const communityUpdateSchema = z.object({
     .max(POST_TAGS_MAX, `Up to ${POST_TAGS_MAX} tags`)
     .refine((l) => new Set(l.map((g) => g.name.toLowerCase())).size === l.length, "Two tags have the same name.")
     .optional(),
+  /** the community's tabs (Dec 2026, "Community tabs"): Chat, Events, Kliques; Posts is feedPolicy (off or who posts) */
   kliquesOn: z.boolean().optional(),
+  chatOn: z.boolean().optional(),
+  eventsOn: z.boolean().optional(),
   /** move the Boards section up, down, to the top or the bottom of the channel list */
   moveBoards: z.enum(["top", "up", "down", "bottom"]).optional(),
   /** the main chat room, by its slug (null: back to the default, #general) */

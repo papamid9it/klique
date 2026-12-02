@@ -28,7 +28,7 @@ import { compactCount } from "@/lib/format";
 import type { BoardDTO, ChannelCategoryDTO, ChannelDTO, ChannelGroupDTO, ChannelsDTO, CommunityDTO, Move, MyCrewDTO } from "@/lib/types";
 import { CategoryModal, ChannelSettings, CreateChannelModal } from "./ChannelFormModal";
 
-export type WorkspaceView = "dashboard" | "review" | "topics" | "posts" | "events" | "kliques" | "search" | "members";
+export type WorkspaceView = "dashboard" | "review" | "topics" | "posts" | "events" | "kliques" | "search" | "members" | "shop";
 export type GroupView = "updates" | "events" | "kliques" | "members";
 
 import { orderChannels } from "./order";
@@ -36,6 +36,7 @@ import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { ShopButton } from "@/components/domain/money/Shop";
+import { EditTabsModal } from "@/components/domain/space/CommunityTabs";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 export { orderChannels };
 
@@ -119,6 +120,8 @@ export function ChannelList({
   const [categoryModal, setCategoryModal] = useState<{ category?: ChannelCategoryDTO } | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<ChannelCategoryDTO | null>(null);
   const [newGroup, setNewGroup] = useState(false);
+  // "Edit tabs": Chat, Events, Posts, Kliques
+  const [tabsOpen, setTabsOpen] = useState(false);
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [boardModal, setBoardModal] = useState<{ board?: BoardDTO } | null>(null);
   const [deletingBoard, setDeletingBoard] = useState<BoardDTO | null>(null);
@@ -165,7 +168,7 @@ export function ChannelList({
     { label: "Invite people", icon: "userplus", onSelect: inviteCommunity },
     // your own notification settings here ("Suppress @everyone and @here", an on/off switch)
     ...(c.viewer.isMember ? ([{ label: "Notification settings", icon: "bell", onSelect: () => setNotifyOpen(true) }] as MenuEntry[]) : []),
-    ...(manage ? ([{ label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),
+    ...(manage ? ([{ label: "Edit tabs", icon: "check", onSelect: () => setTabsOpen(true) }, { label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),
     ...(manage || c.canCreateGroup ? ([{ type: "sep" }] as MenuEntry[]) : []),
     ...(manage ? ([{ label: "Create board", icon: "topics", onSelect: () => setBoardModal({}) }] as MenuEntry[]) : []),
     ...(chMgr ? ([{ label: "Create channel", icon: "plus", onSelect: () => setCreating({ categoryId: null }) }, { label: "Create category", icon: "folder", onSelect: () => setCategoryModal({}) }] as MenuEntry[]) : []),
@@ -177,20 +180,23 @@ export function ChannelList({
     ...(siteAdmin && !c.official ? ([{ type: "sep" }, { label: c.verified ? "Remove Verified (admin)" : "Give Verified badge (admin)", icon: "check", onSelect: () => void setVerified(!c.verified) }] as MenuEntry[]) : []),
   ];
 
-  const nav: { id: WorkspaceView; label: string; icon: IconName; count?: number | null; badge?: number; show: boolean }[] = [
+  // something new since you last looked (a dot, no number): its events and kliques (the Shop button has its own)
+  const news = c.news ?? {};
+  const nav: { id: WorkspaceView; label: string; icon: IconName; count?: number | null; badge?: number; show: boolean; dot?: boolean }[] = [
     // members' events waiting for approval and join requests (owners, admins, and roles with "Approve and manage events")
     { id: "review", label: "To review", icon: "shield", badge: toReview, show: !!c.review },
     // the Posts section (pictures and videos), when the community has it turned on
     { id: "posts", label: "Posts", icon: "image", show: c.feedPolicy !== "off" },
-    { id: "events", label: "Events", icon: "calendar", count: c.upcomingEventCount, show: true },
+    { id: "events", label: "Events", icon: "calendar", count: c.upcomingEventCount, show: c.eventsOn !== false, dot: !!news.events },
     // a community's own kliques (switched off: its events' kliques still show on each event)
-    { id: "kliques", label: "Kliques", icon: "pin", show: c.kliquesOn },
+    { id: "kliques", label: "Kliques", icon: "pin", show: c.kliquesOn, dot: !!news.kliques },
     // the member list is for owners, admins and moderators
     { id: "members", label: "Members", icon: "users", count: c.memberCount, show: !!c.viewer.canSeeMembers },
   ];
 
   const modals = (
     <>
+      {tabsOpen && <EditTabsModal c={c} onClose={() => setTabsOpen(false)} onChanged={onChanged} />}
       {creating && (
         <CreateChannelModal
           space={{ slug: c.slug, sub: creating.sub ?? null }}
@@ -383,7 +389,7 @@ export function ChannelList({
   ];
 
   /** `unread`: new messages behind it (a group), shown like a channel's: bold, with a badge instead of the count */
-  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number) => {
+  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number, dot?: boolean) => {
     const fresh = !on && !!unread && (unread.n > 0 || unread.mentions > 0);
     return (
       <li key={label}>
@@ -396,6 +402,8 @@ export function ChannelList({
         >
           <Icon name={icon} size={16} />
           {label}
+          {/* something new here since you last looked */}
+          {dot && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-danger" />}
           {waiting ? (
             <CountBadge n={waiting} mention className="ml-auto" label={`${waiting} waiting for you`} />
           ) : fresh ? (
@@ -676,13 +684,13 @@ export function ChannelList({
         {/* its Shop, while it's open (Dec 2026) */}
         {!c.locked && c.shop ? (
           <div className="mb-3 pt-2">
-            <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} />
+            <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
           </div>
         ) : null}
         <ul className="space-y-0.5">
           {nav
             .filter((n) => n.show)
-            .map((n) => navLink(`${base}?view=${n.id}`, view === n.id, n.label, n.icon, n.count, undefined, n.badge))}
+            .map((n) => navLink(`${base}?view=${n.id}`, view === n.id, n.label, n.icon, n.count, undefined, n.badge, n.dot && view !== n.id))}
           {/* the community's live stream: one at a time (LIVE while on; "Go live" for those allowed) */}
           {!c.locked && <LiveRow c={c} onChanged={onChanged} />}
         </ul>
@@ -692,7 +700,8 @@ export function ChannelList({
 
         <div className="my-3 h-px bg-line" />
 
-        {sections.length === 0 && (
+        {c.chatOn === false ? boardsSection : null}
+        {c.chatOn !== false && sections.length === 0 && (
           <div className="px-2.5 py-2 text-sm text-ink-muted">
             {chMgr ? (
               <button type="button" onClick={() => setCreating({ categoryId: null })} className="inline-flex items-center gap-1.5 font-semibold text-accent-text hover:underline">
@@ -704,7 +713,7 @@ export function ChannelList({
           </div>
         )}
 
-        {sections.map(({ category, channels }, i) => {
+        {c.chatOn !== false && sections.map(({ category, channels }, i) => {
           const isCollapsed = !!category && collapsed.has(category.id);
           // keep the active channel visible even in a collapsed category
           const shown = isCollapsed ? channels.filter((ch) => ch.slug === activeChannel && !view) : channels;
@@ -769,7 +778,7 @@ export function ChannelList({
           );
         })}
         {/* last of all when the community put it at the bottom (or there are no sections yet) */}
-        {boardsBefore < 0 && boardsSection}
+        {c.chatOn !== false && boardsBefore < 0 && boardsSection}
       </div>
 
       {modals}
