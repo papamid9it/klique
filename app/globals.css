@@ -110,12 +110,19 @@
   --radius-hero: 12px;
 }
 /*
- * The app's round style on the site's hand-made controls too (Dec 2026): an outlined button or link, and a one-line
- * field or picker, is a round pill (menu rows, list items and tabs keep their small corners).
+ * The app's round style on the site's hand-made controls too (Dec 2026): an outlined button or link, a one-line field
+ * or picker, and a search box (a box holding one field) is a round pill (menu rows, list items and tabs keep their
+ * small corners).
  */
+:is(div, label, form).rounded-control:has(> input:not([type="checkbox"], [type="radio"], [type="range"])),
 :is(button, a).rounded-control.border,
 :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select).rounded-control {
   border-radius: 9999px;
+}
+/* filled action buttons (the accent or ink ones): round and extra bold, like the app's */
+:is(button, a).rounded-control:is(.bg-accent, .bg-ink) {
+  border-radius: 9999px;
+  font-weight: 800;
 }
 [data-square] :is(.rounded, .rounded-md, .rounded-lg, .rounded-xl):not(img) {
   border-radius: var(--radius-control);

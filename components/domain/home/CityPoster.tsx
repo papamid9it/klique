@@ -111,7 +111,7 @@ export function CityPoster({
           <div data-hero="" className="flex h-[420px] flex-col items-start justify-end gap-3 border border-line p-8">
             <p className={LABEL}>Nothing coming up yet</p>
             <p className="max-w-sm text-sm text-ink-muted">Events from your communities and your city show here.</p>
-            <Link href="/events" className="inline-flex h-11 items-center rounded-control bg-accent px-5 text-sm font-bold text-accent-ink">
+            <Link href="/events" className="inline-flex h-11 items-center rounded-full bg-accent px-5 text-sm font-extrabold text-accent-ink">
               Find events
             </Link>
           </div>
@@ -121,18 +121,18 @@ export function CityPoster({
               <Cover src={eventPhoto(top.id, top.coverImage)} seed={top.id} interest={top.interest} className="absolute inset-0 !rounded-none" />
               <span aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,.88)_0%,rgba(0,0,0,.45)_38%,transparent_68%)]" />
             </Link>
-            <span className="pointer-events-none absolute top-4 left-4 rounded-control bg-white px-2 py-1 font-mono text-[12px] tracking-[.08em] text-black uppercase">{formatDateShort(top.startsAt)}</span>
+            <span className="pointer-events-none absolute top-4 left-4 rounded-full bg-white px-3 py-1 text-[12px] font-extrabold text-black">{formatDateShort(top.startsAt)}</span>
             <div className="pointer-events-none absolute inset-x-6 bottom-6 flex flex-wrap items-end gap-x-6 gap-y-4 text-white">
               <div className="min-w-0 flex-[1_1_320px]">
                 <h2 className="line-clamp-2 font-display text-[clamp(30px,3.2vw,48px)] leading-[.92] font-black tracking-[-0.02em] uppercase">{top.title}</h2>
                 <p className="mt-2 truncate text-sm text-white/80">{[!top.online && top.venue, top.community?.name, goingText(top.goingCount)].filter(Boolean).join(" · ")}</p>
               </div>
               {top.viewer.rsvp === "going" ? (
-                <Link href={`/events/${top.id}`} className="pointer-events-auto inline-flex h-11 shrink-0 items-center rounded-control border border-white/70 px-5 text-sm font-bold text-white">
+                <Link href={`/events/${top.id}`} className="pointer-events-auto inline-flex h-11 shrink-0 items-center rounded-full bg-white/20 px-5 text-sm font-extrabold text-white backdrop-blur-md">
                   You&apos;re going
                 </Link>
               ) : (
-                <button type="button" disabled={busy} onClick={() => void going(top)} className="pointer-events-auto inline-flex h-11 shrink-0 items-center rounded-control bg-accent px-5 text-sm font-bold text-accent-ink transition hover:opacity-90 disabled:opacity-60">
+                <button type="button" disabled={busy} onClick={() => void going(top)} className="pointer-events-auto inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-5 text-sm font-extrabold text-accent-ink transition hover:opacity-90 disabled:opacity-60">
                   I&apos;m going
                 </button>
               )}
@@ -191,7 +191,7 @@ export function CityPoster({
                   </Link>
                   {c.memberCount != null && <span className="shrink-0 text-[13px] text-ink-muted tabular-nums">{membersShown(c.memberCount) ? compactCount(c.memberCount) : "New"}</span>}
                   {/* the usual join rules (public, request, points), drawn as a square outlined button */}
-                  <span className="shrink-0 [&_button]:!h-8 [&_button]:!rounded-control [&_button]:!border [&_button]:!border-ink [&_button]:!bg-transparent [&_button]:!px-3 [&_button]:!text-[13px] [&_button]:!font-semibold [&_button]:!text-ink [&_button]:!shadow-none [&_span[role=img]]:!rounded-none">
+                  <span className="shrink-0 [&_button]:!h-9 [&_button]:!rounded-full [&_button]:!border-0 [&_button]:!bg-raised [&_button]:!px-4 [&_button]:!text-[13px] [&_button]:!font-extrabold [&_button]:!text-ink [&_button]:!shadow-none [&_span[role=img]]:!rounded-none">
                     <JoinButton community={joined[c.id] ?? c} onChange={(n) => setJoined((j) => ({ ...j, [c.id]: n }))} />
                   </span>
                 </li>
@@ -240,7 +240,7 @@ function PosterKliques({ className }: { className?: string }) {
       ) : (
         <p className="border-b border-line py-3 text-sm text-ink-muted">No kliques yet</p>
       )}
-      <Link href="/kliques?start=1" className="mt-4 flex h-11 items-center justify-center rounded-control bg-ink text-sm font-bold text-canvas transition hover:opacity-90">
+      <Link href="/kliques?start=1" className="mt-4 flex h-11 items-center justify-center rounded-full bg-ink text-sm font-extrabold text-canvas transition hover:opacity-90">
         Start a klique
       </Link>
     </section>
