@@ -213,6 +213,8 @@ export async function createPost(viewer: IUser, space: Space, access: SpaceAcces
   const again = input.clientKey ? await FeedPost.findOne({ authorId: viewer._id, clientKey: input.clientKey }).lean<IFeedPost>() : null;
   if (again) return (await toPosts([again], viewer))[0];
   rateLimit(`feed-post:${sid(viewer._id)}`, 15, 60 * 60_000);
+  // posts are pictures and videos (Dec 2026): no words-only posts
+  if (!input.media?.length) throw badRequest("Add a photo or video. Posts are pictures and videos.");
   await checkAutoMod(space, viewer, access, { text: `${input.title ?? ""} ${input.caption}`.trim(), where: "Posts" });
   // a title and a card colour only mean something on a post without pictures or a video
   const style = textStyleOf(input);

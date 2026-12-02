@@ -155,7 +155,7 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
         </EmptyState>
       ) : (
         <ul className="space-y-5">
-          {items.map((p) => (
+          {items.filter((p) => p.media.length > 0).map((p) => (
             <li key={p.id}>
               <PostCard post={p} onChange={patch} onRemoved={() => setItems((list) => list.filter((x) => x.id !== p.id))} onOpenComments={() => open(p)} />
             </li>

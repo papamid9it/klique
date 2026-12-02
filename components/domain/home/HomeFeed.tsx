@@ -431,9 +431,10 @@ export function HomeFeed({
           const joinable = n === COMMUNITIES_AT ? communities.filter((c) => !c.viewer.isMember).slice(0, 8) : [];
           return (
             <Fragment key={it.post.id}>
-              <li>
+              {/* words-only posts (from before Dec 2026) aren't shown: posts are pictures and videos */}
+              {it.post.media.length > 0 && <li>
                 <PostCard post={it.post} trending={it.trending} showCommunity onChange={patch} onRemoved={() => drop(it.post.id)} onOpenComments={() => open(it.post)} />
-              </li>
+              </li>}
               {kliqueRow.length > 0 && (
                 <li>
                   <KliquesRow kliques={kliqueRow} onDismiss={onDismissKlique ?? (() => {})} />

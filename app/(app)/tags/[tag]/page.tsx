@@ -70,7 +70,7 @@ export default function TagPage() {
         </EmptyState>
       ) : (
         <ul className="space-y-5">
-          {items.map((p) => (
+          {items.filter((p) => p.media.length > 0).map((p) => (
             <li key={p.id}>
               <PostCard post={p} showCommunity onChange={patch} onRemoved={() => void first.reload()} onOpenComments={() => router.push(`/p/${p.id}`)} />
             </li>

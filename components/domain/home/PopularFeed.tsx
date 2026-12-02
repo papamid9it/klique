@@ -24,7 +24,7 @@ export function PopularFeed() {
   return (
     <>
       <ul className="space-y-4">
-        {items.map((it) => (
+        {items.filter((it) => it.post.media.length > 0).map((it) => (
           <li key={it.post.id}>
             <PostCard post={it.post} trending={!it.post.isMember} showCommunity onChange={patch} onRemoved={() => drop(it.post.id)} onOpenComments={() => open(it.post)} />
           </li>

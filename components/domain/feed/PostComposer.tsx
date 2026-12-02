@@ -34,7 +34,8 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
   const [tagId, setTagId] = useState<string | null>(null);
   const toast = useToast();
   const status = useUploadStatus();
-  const [mode, setMode] = useState<"media" | "text">("text");
+  // posts are pictures and videos only (Dec 2026, as in the app): no Text tab
+  const [mode] = useState<"media" | "text">("media");
   const [caption, setCaption] = useState("");
   // @people and @communities as you type the caption
   const captionRef = useRef<HTMLTextAreaElement | null>(null);
@@ -119,20 +120,6 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
         </div>
         {/* the community's tags (tag shapes): pick one, or none */}
         <PostTagPicker tags={postTags} value={tagId} onChange={setTagId} />
-        {step === 1 && (
-        <div role="tablist" aria-label="What to post" className="flex border-b border-line">
-          {(
-            [
-              ["text", "edit", "Text"],
-              ["media", "image", "Images & video"],
-            ] as const
-          ).map(([id, icon, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={mode === id} onClick={() => setMode(id)} className={cx("-mb-px inline-flex h-10 flex-1 items-center justify-center gap-1.5 border-b-2 text-[14px] transition", mode === id ? "border-ink font-bold text-ink" : "border-transparent font-semibold text-ink-muted hover:text-ink")}>
-              <Icon name={icon} size={15} /> {label}
-            </button>
-          ))}
-        </div>
-        )}
         {mode === "text" ? (
           <TextFields title={title} caption={caption} setCaption={setCaption} textBg={textBg} setTextBg={setTextBg} captionRef={captionRef} suggest={suggest} />
         ) : step === 1 ? (
