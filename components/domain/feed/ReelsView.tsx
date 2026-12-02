@@ -7,10 +7,9 @@ import { errorMessage, isApiError } from "@/app/ApiCore";
 import { FeedService } from "@/app/services/FeedService";
 import { ReportDialog } from "@/components/domain/ReportDialog";
 import { absoluteUrl } from "@/components/domain/ShareButton";
-import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Avatar } from "@/components/ui/Avatar";
+import { Cover } from "@/components/ui/Cover";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { CrewService } from "@/app/services/CrewService";
@@ -21,7 +20,6 @@ import { EventFeedCard } from "@/components/domain/home/HomeFeed";
 import { mixReels, newFeedSeed } from "@/lib/feedMix";
 import { useApi } from "@/lib/hooks/useApi";
 import { Spinner } from "@/components/ui/Button";
-import { UserName } from "@/components/ui/UserName";
 import { cdn, videoPoster, videoSrc } from "@/lib/cdn";
 import { isDataSaver } from "@/lib/data-saver";
 import { compactCount } from "@/lib/format";
@@ -154,12 +152,13 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
           )}
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pt-14 pr-16 pb-4 text-white sm:pr-4">
             <div className="pointer-events-auto flex w-fit max-w-full items-center gap-2">
-              <ProfileTrigger handle={p.author.handle} className="flex min-w-0 items-center gap-2 text-left">
-                <Avatar name={p.author.displayName} src={p.author.avatarUrl} size={34} />
-                <span className="truncate text-sm font-semibold"><UserName name={p.author.displayName} effect={p.author.nameEffect} /></span>
-              </ProfileTrigger>
-              <span aria-hidden="true">·</span>
-              <Link href={`/communities/${p.community.slug}?view=posts`} className="truncate text-[13px] font-medium text-white/85 hover:underline">{p.community.name}</Link>
+              {/* only the community (Dec 2026): who posted shows in the comments, not over the reel */}
+              <Link href={`/communities/${p.community.slug}?view=posts`} className="flex min-w-0 items-center gap-2 hover:underline">
+                <span className="size-[34px] shrink-0 overflow-hidden rounded-full border-2 border-white bg-white">
+                  <Cover src={p.community.coverImage} seed={p.community.id} interest={p.community.interest} initialsOf={p.community.name} className="size-full !rounded-none" small />
+                </span>
+                <span className="truncate text-sm font-semibold">{p.community.name}</span>
+              </Link>
             </div>
             {p.caption && (
               <div className={`pointer-events-auto mt-1.5 text-sm leading-snug [&_a]:text-white [&_a]:underline ${more ? "max-h-40 overflow-y-auto" : "line-clamp-2"}`}>
