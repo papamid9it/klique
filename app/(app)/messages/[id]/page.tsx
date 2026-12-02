@@ -124,6 +124,7 @@ export default function ConversationPage() {
   const fileInput = useRef<HTMLInputElement>(null);
   // a file (a PDF, a sheet, a zip…), sent on its own
   const docInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const stickers = useStickers();
   /** "Save sticker" for a sticker someone sent (stickers come from GIPHY: a picture can't be turned into one) */
   const saveItem = (m: Local) => {
@@ -622,8 +623,12 @@ export default function ConversationPage() {
             {attach.enabled && (
               <>
                 <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />
-                <button type="button" onClick={() => fileInput.current?.click()} disabled={attach.full || attach.uploading || attach.urls.some(isChatFile)} aria-label="Add pictures" title="Add pictures" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+                <button type="button" onClick={() => fileInput.current?.click()} disabled={attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVideo(u))} aria-label="Add pictures" title="Add pictures" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
                   <Icon name="image" size={21} />
+                </button>
+                <input ref={videoInput} type="file" hidden accept="video/*" onChange={(e) => (void attach.addVideo(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a video" />
+                <button type="button" onClick={() => videoInput.current?.click()} disabled={attach.urls.length > 0 || attach.uploading} aria-label="Send a video" title="Send a video" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+                  <Icon name="video" size={21} />
                 </button>
                 <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />
                 <button type="button" onClick={() => docInput.current?.click()} disabled={attach.urls.length > 0 || attach.uploading} aria-label="Send a file" title="Send a file (PDF, document, zip, audio)" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">

@@ -1,7 +1,7 @@
 "use client";
 
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
-import { isChatFile } from "@/lib/media-size";
+import { isChatFile, isChatVideo } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { SelectBar } from "./SelectBar";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
@@ -471,6 +471,7 @@ function Composer({
   const attach = useAttachments();
   const fileInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
   const { user, status } = useAuth();
   const toast = useToast();
   const [text, setText] = useState("");
@@ -780,13 +781,14 @@ function Composer({
       <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
       <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
         {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />}
+        {attach.enabled && <input ref={videoInput} type="file" hidden accept="video/*" onChange={(e) => (void attach.addVideo(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a video" />}
         {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
           width={200}
           items={[
-            ...(attach.enabled ? [{ label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some(isChatFile), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
+            ...(attach.enabled ? [{ label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVideo(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a video", icon: "video" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => videoInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
             { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
           ]}
           trigger={({ props }) => (

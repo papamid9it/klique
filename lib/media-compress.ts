@@ -125,14 +125,18 @@ async function posterFrom(video: Blob): Promise<Blob | null> {
   }
 }
 
-export async function compressVideo(file: Blob & { name?: string }, onProgress?: (fraction: number) => void): Promise<Compressed> {
+/** A chat video's own limits (the sender's plan, Dec 2026) in place of the usual 5 minutes and 100 MB. */
+export type VideoLimits = { maxSeconds: number; maxBytes: number; tooLong: string; tooBig: string };
+
+export async function compressVideo(file: Blob & { name?: string }, onProgress?: (fraction: number) => void, limits?: VideoLimits): Promise<Compressed> {
   const mb = await import("mediabunny");
   const input = new mb.Input({ source: new mb.BlobSource(file), formats: mb.ALL_FORMATS });
   try {
     const track = await input.getPrimaryVideoTrack();
     if (!track) throw new CompressError("That file has no video in it.");
     const duration = await input.computeDuration();
-    if (duration > MEDIA_LIMITS.videoMaxSeconds) throw new CompressError(`Videos can be up to ${MEDIA_LIMITS.videoMaxSeconds / 60} minutes long.`);
+    // checked before any compressing, so a too-long video is turned away at once
+    if (limits ? duration > limits.maxSeconds + 5 : duration > MEDIA_LIMITS.videoMaxSeconds) throw new CompressError(limits ? limits.tooLong : `Videos can be up to ${MEDIA_LIMITS.videoMaxSeconds / 60} minutes long.`);
 
     const scale = Math.min(1, MEDIA_LIMITS.videoLongEdgePx / Math.max(track.displayWidth, track.displayHeight));
     const width = even(track.displayWidth * scale);
@@ -161,7 +165,7 @@ export async function compressVideo(file: Blob & { name?: string }, onProgress?:
     if (!buffer) throw new CompressError("Couldn't compress that video.");
     const type = avc ? "video/mp4" : "video/webm";
     const main = new Blob([buffer], { type });
-    if (main.size > UPLOAD_SPECS.video.variants.main!.maxBytes) throw new CompressError("That video is still too big after compressing. Try a shorter clip.");
+    if (main.size > (limits ? limits.maxBytes : UPLOAD_SPECS.video.variants.main!.maxBytes)) throw new CompressError(limits ? limits.tooBig : "That video is still too big after compressing. Try a shorter clip.");
     const poster = await posterFrom(main);
     return { files: [{ variant: "main", blob: main }, ...(poster ? [{ variant: "poster" as const, blob: poster }] : [])], width, height, duration };
   } finally {

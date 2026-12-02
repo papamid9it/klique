@@ -1,6 +1,5 @@
 "use client";
 
-import { FilterChip, FilterSelect } from "@/components/domain/space/ListFilters";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +8,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { pointsNote } from "@/lib/points";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { Modal } from "@/components/ui/Modal";
 import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { softNavigate } from "@/lib/nav";
@@ -39,6 +39,10 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
   // New or Popular (most love and comments), and how far back
   const [order, setOrder] = useState<"new" | "popular">("new");
   const [since, setSince] = useState<"any" | "today" | "week" | "month" | "year">("any");
+  // all of them behind one filter button, in a pop-up (Dec 2026); the button counts the ones on
+  const [filtering, setFiltering] = useState(false);
+  const activeFilters = [order !== "new", since !== "any", !!tagId].filter(Boolean).length;
+  const pickTag = (id: string | null) => softNavigate(`/communities/${c.slug}?view=posts${id ? `&tag=${id}` : ""}`, { replace: true });
   const feed = useInfiniteFeed<FeedPostDTO>(`feed:${c.slug}:${tagId ?? ""}:${order}:${since}`, async (page, at) => (await FeedService.list(c.slug, page, at, tagId, order, since)).data, (p) => p.id);
   const items = feed.items ?? [];
   const setItems = feed.setItems;
@@ -81,7 +85,8 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
       busy.current = false;
     }
   };
-  useNewerPosts(feed.items, async () => (await FeedService.list(c.slug, 1, undefined, tagId)).data.items, setNewer);
+  // "↑ New posts" only makes sense sorted by New over any time (Popular or a past range don't change with new posts)
+  useNewerPosts(feed.items, async () => (await FeedService.list(c.slug, 1, undefined, tagId)).data.items, setNewer, order === "new" && since === "any");
   useRefreshKeys(() => void refresh(), {
     inApp,
     // the Posts link of this community, while Posts is what's on screen (and no post is open over it)
@@ -108,6 +113,12 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
           </h2>
           <p className="text-sm text-ink-muted">{c.feedPolicy === "admins" ? "Pictures and videos from the organisers." : `Pictures and videos from ${c.name}.`}</p>
         </div>
+        <div className="flex items-center gap-2">
+        {/* the filters: sort, how far back, a tag */}
+        <button type="button" onClick={() => setFiltering(true)} aria-label={activeFilters ? `Filters, ${activeFilters} on` : "Filters"} title="Filters" className={cx("relative inline-flex size-9 items-center justify-center rounded-full transition", activeFilters ? "bg-ink text-canvas" : "bg-raised text-ink hover:bg-line")}>
+          <Icon name="sliders" size={17} />
+          {activeFilters > 0 && <span className="absolute -top-1 -right-1 flex size-[18px] items-center justify-center rounded-full bg-accent text-[11px] font-extrabold text-accent-ink">{activeFilters}</span>}
+        </button>
         {c.canPostToFeed ? (
           <Button variant="primary" size="sm" onClick={() => setComposing(true)}>
             <Icon name="plus" size={15} /> New post
@@ -117,28 +128,43 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
             <Icon name="lock" size={13} /> Posting needs {c.viewer.pointsToPost.toLocaleString("en-NG")} points · you have {(user?.points ?? 0).toLocaleString("en-NG")}
           </span>
         ) : null}
+        </div>
       </div>
 
-      {/* New · Popular, and how far back */}
-      <div className="flex flex-wrap items-center gap-2">
-        <FilterChip label="New" on={order === "new"} onClick={() => setOrder("new")} />
-        <FilterChip label="Popular" on={order === "popular"} onClick={() => setOrder("popular")} />
-        <FilterSelect label="From" value={since} onChange={setSince} options={[{ id: "any", label: "Any time" }, { id: "today", label: "Today" }, { id: "week", label: "This week" }, { id: "month", label: "This month" }, { id: "year", label: "This year" }]} />
-      </div>
-      {/* the community's tags: All, then each; picking one shows only its posts */}
-      {tags.length > 0 && (
-        <div role="tablist" aria-label="Filter by tag" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-0.5">
-          <Link role="tab" aria-selected={!tagId} href={`/communities/${c.slug}?view=posts`} scroll={false} className={cx("inline-flex h-8 shrink-0 items-center rounded-[6px] border px-3 text-[13.5px] font-semibold", !tagId ? "border-ink bg-ink text-canvas" : "border-line text-ink hover:bg-raised")}>
-            All
-          </Link>
-          {tags.map((g) => (
-            <Link key={g.id} role="tab" aria-selected={tagId === g.id} href={`/communities/${c.slug}?view=posts&tag=${g.id}`} scroll={false} className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[6px] border px-3 text-[13.5px] font-semibold", tagId === g.id ? "border-ink bg-ink text-canvas" : "border-line text-ink hover:bg-raised")}>
-              <span aria-hidden="true" className="size-2.5 rounded-[3px]" style={{ background: postTagColor(g.color).bg }} />
-              {g.name}
-            </Link>
-          ))}
+      <Modal open={filtering} onClose={() => setFiltering(false)} title="Filter posts" size="sm">
+        <div className="space-y-5">
+          <FilterGroup title="Sort">
+            <Pick on={order === "new"} onClick={() => setOrder("new")}>New</Pick>
+            <Pick on={order === "popular"} onClick={() => setOrder("popular")}>Popular</Pick>
+          </FilterGroup>
+          <FilterGroup title="From">
+            {([["any", "Any time"], ["today", "Today"], ["week", "This week"], ["month", "This month"], ["year", "This year"]] as const).map(([id, label]) => (
+              <Pick key={id} on={since === id} onClick={() => setSince(id)}>{label}</Pick>
+            ))}
+          </FilterGroup>
+          {tags.length > 0 && (
+            <FilterGroup title="Tag">
+              <Pick on={!tagId} onClick={() => pickTag(null)}>All</Pick>
+              {tags.map((g) => (
+                <Pick key={g.id} on={tagId === g.id} onClick={() => pickTag(g.id)}>
+                  <span aria-hidden="true" className="size-2.5 rounded-full" style={{ background: postTagColor(g.color).bg }} />
+                  {g.name}
+                </Pick>
+              ))}
+            </FilterGroup>
+          )}
+          <div className="flex gap-2 pt-1">
+            {activeFilters > 0 && (
+              <Button className="flex-1" onClick={() => (setOrder("new"), setSince("any"), pickTag(null))}>
+                Clear filters
+              </Button>
+            )}
+            <Button variant="primary" className="flex-1" onClick={() => setFiltering(false)}>
+              Done
+            </Button>
+          </div>
         </div>
-      )}
+      </Modal>
 
       {/* new posts since the newest one on screen: a pill that stays at the top as you scroll, like Reddit */}
       {newer.length > 0 && (
@@ -180,5 +206,24 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
       )}
       <PostDialog post={opened} onChange={patch} onClose={close} focusComment={sp.get("c")} />
     </div>
+  );
+}
+
+/** A titled row of choices in the filter pop-up. */
+function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <p className="mb-2 text-[13.5px] font-extrabold">{title}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** One choice: a round pill, filled when it's the one on. */
+function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={cx("inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-bold transition", on ? "bg-ink text-canvas" : "bg-raised text-ink hover:bg-line")}>
+      {children}
+    </button>
   );
 }

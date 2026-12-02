@@ -1,6 +1,6 @@
 import ApiClient from "@/app/ApiCore";
 import { ApiRequestError } from "@/app/ApiCore";
-import { compressImage, compressVideo, CompressError, type Compressed } from "@/lib/media-compress";
+import { compressImage, compressVideo, CompressError, type Compressed, type VideoLimits } from "@/lib/media-compress";
 import { chatFileType, checkFile, type UploadKind } from "@/lib/uploads";
 import { chatFileUrl } from "@/lib/media-size";
 import type { Envelope, UploadedFileDTO, UploadSignatureDTO, UploadStatusDTO } from "@/lib/types";
@@ -11,6 +11,8 @@ export interface UploadOptions {
   /** 0 → 1 across compressing and uploading */
   onProgress?: (fraction: number) => void;
   signal?: AbortSignal;
+  /** a video for a chat: the sender's plan's length and size (the server checks them again) */
+  chat?: VideoLimits;
 }
 
 /** The file shape this service needs. A web `File`, or `{ uri, name, size, type }` wrapped for React Native / Electron. */
@@ -56,7 +58,8 @@ export const UploadService = {
   },
 
   async upload(kind: UploadKind, file: UploadableFile, opts: UploadOptions = {}): Promise<UploadedFileDTO> {
-    const problem = checkFile(kind, file);
+    // a chat video's size is held to the sender's plan instead (checked by the caller and when compressed)
+    const problem = opts.chat && kind === "video" ? (file.type.startsWith("video/") ? null : "That isn't a video.") : checkFile(kind, file);
     if (problem) throw new ApiRequestError(400, problem, "invalid_file");
     // profile effects go through the server, which checks them (EffectService.uploadFile)
     if (kind === "effect") throw new ApiRequestError(400, "Upload profile effects in Admin → Profile effects.", "invalid_file");
@@ -66,7 +69,7 @@ export const UploadService = {
     let done: Compressed;
     try {
       opts.onProgress?.(0.02);
-      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share)) : await compressImage(kind, file);
+      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share), opts.chat) : await compressImage(kind, file);
     } catch (e) {
       if (e instanceof CompressError) throw new ApiRequestError(400, e.message, "invalid_file");
       throw new ApiRequestError(400, kind === "video" ? "Couldn't compress that video. Try a different file." : "Couldn't process that picture. Try a different file.", "invalid_file");
@@ -75,7 +78,7 @@ export const UploadService = {
     opts.onProgress?.(share);
 
     // 2. one signed link per file, locked to its type and size
-    const sig = (await UploadService.sign(kind, done.files.map((f) => ({ variant: f.variant, type: f.blob.type, size: f.blob.size })))).data;
+    const sig = (await UploadService.sign(kind, done.files.map((f) => ({ variant: f.variant, type: f.blob.type, size: f.blob.size })), opts.chat && kind === "video" ? { seconds: done.duration } : undefined)).data;
 
     // 3. upload them all, with one progress bar across the bytes
     const total = done.files.reduce((n, f) => n + f.blob.size, 0);

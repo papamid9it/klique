@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from "@/components/ui/Icon";
-import { chatFileInfo, fileSizeLabel, isChatFile } from "@/lib/media-size";
+import { chatFileInfo, chatVideoPoster, fileSizeLabel, isChatFile, isChatVideo } from "@/lib/media-size";
 import { cdn } from "@/lib/cdn";
 
 /** Thumbnails of pictures waiting to be sent, with a remove button each and upload progress. */
@@ -26,7 +26,13 @@ export function AttachmentStrip({ urls, progress, error, onRemove }: { urls: str
           ) : (
           <li key={u} className="relative size-16 overflow-hidden rounded-control border border-line bg-raised">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img loading="lazy" src={cdn(u, { w: 128, h: 128, fit: "fill" })} alt={`Attached picture ${i + 1}`} className="size-full object-cover" />
+            <img loading="lazy" src={cdn(isChatVideo(u) ? chatVideoPoster(u) : u, { w: 128, h: 128, fit: "fill" })} alt={isChatVideo(u) ? "Attached video" : `Attached picture ${i + 1}`} className="size-full object-cover" />
+            {/* a video: its first frame with ▶ */}
+            {isChatVideo(u) && (
+              <span className="absolute inset-0 flex items-center justify-center bg-black/25 text-white">
+                <Icon name="play" size={18} />
+              </span>
+            )}
             <button type="button" onClick={() => onRemove(u)} aria-label={`Remove picture ${i + 1}`} className="absolute top-0.5 right-0.5 inline-flex size-5 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black">
               <Icon name="x" size={11} />
             </button>

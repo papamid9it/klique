@@ -4,6 +4,7 @@ import { CHAT_IMAGES_MAX, withSize } from "@/lib/media-size";
 import { useCallback, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { UploadService } from "@/app/services/UploadService";
+import { SubscriptionService } from "@/app/services/SubscriptionService";
 import { checkFile } from "@/lib/uploads";
 import { useUploadStatus } from "./useUploads";
 
@@ -40,6 +41,36 @@ export function useAttachments() {
     }
   }, []);
 
+  /**
+   * A video (Dec 2026, as in the app): on its own in the message, made smaller first, as long and as big as your plan
+   * allows (Free 3 min, Lite 20, Pro 60 by default: Admin → Plans). Too long is said at once, before any compressing.
+   */
+  const addVideo = useCallback(async (file: File | null | undefined) => {
+    if (!file || urlsRef.current.length) return;
+    setError(null);
+    const sub = await SubscriptionService.mine().then((r) => r.data, () => null);
+    const plan = sub?.plan ?? "free";
+    const cfg = sub?.config;
+    const mins = cfg?.chatVideoMinutes?.[plan] ?? 3;
+    const mb = cfg?.chatVideoMB?.[plan] ?? 200;
+    const size = (n: number) => (n >= 1000 ? `${n / 1000} GB` : `${n} MB`);
+    const nudge = plan === "pro" ? "" : ` Lite gets ${cfg?.chatVideoMinutes?.lite ?? 20} min, Pro ${cfg?.chatVideoMinutes?.pro ?? 60} min (Settings, Plan).`;
+    // way over what any compressing could bring down: said before anything happens
+    if (file.size > mb * 4 * 1024 * 1024) return setError(`That video is too big. Videos in chats can be up to ${size(mb)} on your plan.${nudge}`);
+    try {
+      setProgress(0);
+      const up = await UploadService.upload("video", file, {
+        onProgress: setProgress,
+        chat: { maxSeconds: mins * 60, maxBytes: mb * 1024 * 1024, tooLong: `Videos in chats can be up to ${mins} min on your plan.${nudge}`, tooBig: `That video is over ${size(mb)} even after making it smaller. Try a shorter one.` },
+      });
+      setUrls([up.url]);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setProgress(null);
+    }
+  }, []);
+
   /** a file (pdf, doc, zip, audio…): on its own in the message */
   const addFile = useCallback(async (file: File | null | undefined) => {
     if (!file || urlsRef.current.length) return;
@@ -58,6 +89,7 @@ export function useAttachments() {
   return {
     enabled,
     addFile,
+    addVideo,
     urls,
     progress,
     uploading: progress !== null,
