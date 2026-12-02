@@ -1,7 +1,6 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { reportHomeStyle, useHomeStyle } from "@/lib/hooks/useHomeStyle";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { MobileNav } from "./MobileNav";
@@ -40,10 +39,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     (window as unknown as { kliqueDesktop?: { setBadge?: (n: number) => void } }).kliqueDesktop?.setBadge?.(unread);
   }, [unread]);
-  // which Home style this device uses, counted for the admin overview (once per visit)
-  useEffect(() => {
-    if (status === "authed") reportHomeStyle();
-  }, [status]);
   // no date of birth yet: that comes first, before /welcome and everything else (the server insists too)
   const needsBirthday = status === "authed" && !!user && !user.dob;
   const mustOnboard = !needsBirthday && status === "authed" && !!user && !user.onboarded && pathname !== "/welcome";
@@ -67,7 +62,6 @@ function Shell({ children }: { children: ReactNode }) {
   // the page on screen (under an open post's /p/[id] link, the feed it was opened from)
   const pathname = usePagePath();
   const { status } = useAuth();
-  const homeStyle = useHomeStyle();
 
   // Settings is a full-screen surface of its own (categories · page), like Discord's.
   if (pathname === "/settings" || pathname === "/settings/") return <>{children}</>;
@@ -118,7 +112,8 @@ function Shell({ children }: { children: ReactNode }) {
   // and the suggestions rail beside the home feed on wide screens.
   const home = pathname === "/";
   // Communities home: the same home panel as every other page, the city poster across the rest (no suggestions rail)
-  const cityHome = home && homeStyle === "communities" && status === "authed";
+  // (always, since Dec 2026: there's no Casual style any more; signed-out visitors still get the discover page)
+  const cityHome = home && status === "authed";
   const wide = ["/events", "/kliques", "/saved", "/communities", "/search", "/notifications"].includes(pathname.replace(/\/$/, ""));
   const rail = home && !cityHome;
 

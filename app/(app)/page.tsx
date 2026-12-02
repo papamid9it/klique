@@ -8,7 +8,6 @@ import { DiscoverService } from "@/app/services/DiscoverService";
 import { HomeFeed, rankEvents } from "@/components/domain/home/HomeFeed";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { CommunitiesHome } from "@/components/domain/home/CommunitiesHome";
-import { useHomeStyle } from "@/lib/hooks/useHomeStyle";
 import { usePlace } from "@/components/providers/PlaceProvider";
 import { BackToTop } from "@/components/domain/feed/BackToTop";
 import { NewPostsPill, useRefreshKeys } from "@/components/domain/feed/NewPosts";
@@ -36,13 +35,14 @@ function readDismissed(): string[] {
  * communities (with a klique, an event or an ad between every few), with a trending post from
  * elsewhere now and then, sponsored cards, rows of more events and communities to join in between.
  */
-/** Home: the feed (Casual), or just your communities (Communities), as picked in Settings on this device. */
+/**
+ * Home: your communities, always (Dec 2026: the Casual style and its switch are gone). Signed out, it's the discover
+ * page (events, communities to join), since community Home needs an account.
+ */
 export default function HomePage() {
-  const style = useHomeStyle();
   const { status } = useAuth();
-  // the choice is read in the browser: nothing shows until then, so neither style flashes before the right one
-  if (style === null || (style === "communities" && status === "loading")) return <div className="min-h-dvh" aria-busy="true" />;
-  if (style === "communities" && status === "authed") return <CommunitiesHome />;
+  if (status === "loading") return <div className="min-h-dvh" aria-busy="true" />;
+  if (status === "authed") return <CommunitiesHome />;
   return <CasualHome />;
 }
 
