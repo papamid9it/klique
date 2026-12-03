@@ -59,6 +59,15 @@ export function r2Config(): { accountId: string; accessKeyId: string; secretAcce
   return accountId && accessKeyId && secretAccessKey && bucket && publicUrl ? { accountId, accessKeyId, secretAccessKey, bucket, publicUrl, endpoint } : null;
 }
 
+/**
+ * Where uploads used to be served from, before R2_PUBLIC_URL moved to our own domain (Dec 2026: so Cloudflare's CSAM
+ * Scanning Tool checks every picture shown). Comma-separated, e.g. the bucket's old r2.dev address. Links saved with an
+ * old address still count as ours (deleting, checks) and are sent to apps on the new address (server/http/api.ts).
+ */
+export function r2PreviousPublicUrls(): string[] {
+  return (process.env.R2_PUBLIC_URL_PREVIOUS ?? "").split(",").map((u) => u.trim().replace(/\/$/, "")).filter(Boolean);
+}
+
 /** Realtime pings (Ably). Null until ABLY_API_KEY is set; the app then falls back to polling. */
 export const ablyKey = (): string | null => process.env.ABLY_API_KEY?.trim() || null;
 

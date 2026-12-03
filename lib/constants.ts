@@ -157,6 +157,21 @@ export function rankMyCommunities<T extends { mentions: number; unreadCount: num
 export const communityNews = (c: { mentions: number; unreadCount: number }) =>
   c.mentions ? `${c.mentions} ${c.mentions === 1 ? "mention" : "mentions"}` : c.unreadCount ? `${c.unreadCount >= 99 ? "99+" : c.unreadCount} new ${c.unreadCount === 1 ? "message" : "messages"}` : null;
 
+/** The youngest anyone may be to use Klique (the Terms: 18). Sign-up and the birthday question refuse anyone younger. */
+export const MIN_AGE = 18;
+
+/** Whole years old today, from a "YYYY-MM-DD" date of birth. */
+export function ageFromDob(dob: string): number {
+  const d = new Date(`${dob.slice(0, 10)}T00:00:00Z`);
+  const now = new Date();
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  if (now.getUTCMonth() < d.getUTCMonth() || (now.getUTCMonth() === d.getUTCMonth() && now.getUTCDate() < d.getUTCDate())) age--;
+  return age;
+}
+
+/** An account whose date of birth says under MIN_AGE (made before sign-up checked it): it only sees "Klique is for 18+". */
+export const underAge = (dob: string | null | undefined) => !!dob && ageFromDob(dob) < MIN_AGE;
+
 export const LIMITS = {
   /** groups are private: at most this many people, owner included */
   groupMembers: 1000,

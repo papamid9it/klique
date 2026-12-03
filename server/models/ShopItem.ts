@@ -33,6 +33,9 @@ export interface IShopItem {
   hidden: boolean;
   /** buttons to the seller's links, each with its own label (lib/shop: up to 3) */
   links?: { label: string; url: string }[];
+  /** digital: a link buyers get once they unlock it (a course, a Drive folder…), instead of or as well as files; kept
+   *  private like the files (only the seller, admins and buyers ever see it) */
+  unlockUrl?: string | null;
   position: number;
   views: number;
   taps: number;
@@ -59,6 +62,7 @@ const ShopItemSchema = new Schema<IShopItem>(
     hypeEarned: { type: Number, default: 0 },
     hidden: { type: Boolean, default: false },
     links: { type: [{ label: { type: String, maxlength: 30 }, url: { type: String, maxlength: 500 }, _id: false }], default: undefined },
+    unlockUrl: { type: String, maxlength: 500, default: null },
     position: { type: Number, default: 0 },
     views: { type: Number, default: 0 },
     taps: { type: Number, default: 0 },

@@ -2,7 +2,7 @@ import { MAX_AD_INTERESTS } from "@/lib/ads";
 import { CHAT_IMAGES_MAX } from "@/lib/media-size";
 import { z } from "zod";
 import { DATE_FILTERS } from "@/lib/dates";
-import { DM_POLICIES, LIMITS, MEDIA_FIT_IDS, PRESENCES, PROFILE_VISIBILITY, REPORT_REASONS, SLOW_MODE_STEPS } from "@/lib/constants";
+import { DM_POLICIES, LIMITS, MEDIA_FIT_IDS, MIN_AGE, PRESENCES, PROFILE_VISIBILITY, REPORT_REASONS, SLOW_MODE_STEPS } from "@/lib/constants";
 import { FRAME_IDS, NAME_EFFECT_IDS } from "@/lib/cosmetics";
 import { MOOD_PREFS } from "@/lib/moods";
 import { GROUP_POWERS, GROUP_TITLE_MAX } from "@/lib/roles";
@@ -14,6 +14,19 @@ import { MAX_CAUSE_GIFT } from "@/lib/money";
 import { GIFT_PRICE_MAX } from "@/lib/gifts";
 import { POST_TAG_COLOR_IDS, POST_TAG_NAME_MAX, POST_TAGS_MAX } from "@/lib/postTags";
 import { blankToUndef, handle, httpUrl, interestId, objectId, pageQuery, placeDefault, placeOptional, placeReach, placeReachOptional, placeRequired, whereParam } from "./common";
+
+/**
+ * Klique is for adults (Dec 2026, as the Terms say): a date of birth under 18 can't sign up, and a Google sign-in that's
+ * asked for one can't go on with it. lib/constants MIN_AGE.
+ */
+const oldEnough = (v: string) => {
+  const d = new Date(`${v}T00:00:00Z`);
+  const now = new Date();
+  let age = now.getUTCFullYear() - d.getUTCFullYear();
+  if (now.getUTCMonth() < d.getUTCMonth() || (now.getUTCMonth() === d.getUTCMonth() && now.getUTCDate() < d.getUTCDate())) age--;
+  return age >= MIN_AGE;
+};
+const OLD_ENOUGH_MESSAGE = `You need to be ${MIN_AGE} or older to use Klique.`;
 
 const text = (max: number, min = 0) => z.string().trim().min(min).max(max);
 const optText = (max: number) => z.string().trim().max(max).optional();
@@ -42,7 +55,8 @@ export const signupSchema = z.object({
   dob: z
     .string({ error: "Add your date of birth" })
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Add your date of birth")
-    .refine((v) => { const d = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(d) && d < Date.now() && d > Date.parse("1900-01-01T00:00:00Z"); }, "Enter your real date of birth"),
+    .refine((v) => { const d = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(d) && d < Date.now() && d > Date.parse("1900-01-01T00:00:00Z"); }, "Enter your real date of birth")
+    .refine(oldEnough, OLD_ENOUGH_MESSAGE),
 });
 
 export const loginSchema = z.object({
@@ -103,6 +117,7 @@ export const profileUpdateSchema = z.object({
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter a date")
     .refine((v) => { const d = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(d) && d < Date.now() && d > Date.parse("1900-01-01T00:00:00Z"); }, "Enter your real date of birth")
+    .refine(oldEnough, OLD_ENOUGH_MESSAGE)
     .optional(),
   mood: z.enum(MOOD_PREFS as [string, ...string[]]).optional(),
   profileVisibility: z.enum(PROFILE_VISIBILITY.map((p) => p.id) as [string, ...string[]]).optional(),

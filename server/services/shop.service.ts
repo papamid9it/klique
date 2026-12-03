@@ -43,7 +43,8 @@ const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): ShopItemDTO => {
   const images = x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : [];
   const files = x.files ?? [];
-  const digital = x.kind === "digital" && files.length > 0;
+  // something to unlock: files, a link buyers get, or both
+  const digital = x.kind === "digital" && (files.length > 0 || !!x.unlockUrl);
   return {
     id: sid(x._id),
     kind: x.kind,
@@ -63,6 +64,9 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): Sho
     reports: staff ? reports : null,
     fileCount: files.length,
     files: staff || bought ? files.map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })) : null,
+    // the link itself only for the seller and buyers; everyone else just learns there is one
+    hasUnlockLink: !!x.unlockUrl,
+    unlockUrl: staff || bought ? (x.unlockUrl ?? null) : null,
     links: (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
     hype: digital ? hypeFor({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) }) : null,
     bought,
@@ -192,6 +196,13 @@ function cleanItem(input: Partial<ShopItemInput>) {
     const n = input.name.trim();
     if (n.length < 2) throw badRequest("Give the item a name.");
     out.name = n.slice(0, 60);
+  }
+  // a digital item's private link: https only (a typed "www…" gets https:// in front); empty clears it
+  if (input.unlockUrl !== undefined) {
+    const raw = (input.unlockUrl ?? "").trim();
+    const url = raw && !/^[a-z]+:\/\//i.test(raw) ? `https://${raw}` : raw;
+    if (url && !/^https:\/\/[^\s/$.?#][^\s]*$/i.test(url)) throw badRequest("The link buyers get must be a full https:// address.");
+    out.unlockUrl = url ? url.slice(0, 500) : null;
   }
   if (input.description !== undefined) out.description = (input.description ?? "").trim().slice(0, 600);
   if (input.category !== undefined) out.category = (input.category ?? "").trim().slice(0, 24);
@@ -536,7 +547,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
-  if (row.kind !== "digital" || !(row.files ?? []).length) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
+  if (row.kind !== "digital" || (!(row.files ?? []).length && !row.unlockUrl)) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
   if (canManage) throw badRequest("It's your shop's item: you can already download it.");
   if (await ShopPurchase.exists({ itemId: row._id, userId: viewer._id })) return itemDto(row, false, 0, true);
   if (row.soldOut) throw badRequest("This item is sold out.");
@@ -623,6 +634,7 @@ export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
       community: { slug: c.slug, name: c.name },
       shopName: c.shop?.name || "Shop",
       files: (x.files ?? []).map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })),
+      unlockUrl: x.unlockUrl ?? null,
       hype: r.hype,
       createdAt: r.createdAt.toISOString(),
     }];

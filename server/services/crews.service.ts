@@ -44,7 +44,7 @@ import { previewOf, toReplyRef } from "./replies";
 import { assertStickerUrl, noteStickerUse } from "./stickers.service";
 import { createPoll, deletePoll, pollPreview } from "./polls.service";
 import type { pollInput } from "../validators/schemas";
-import { assertNoCommunityTimeout } from "../policies/access";
+import { assertKliquesAllowed } from "../policies/access";
 import { normalizeEmoji } from "./emoji.service";
 
 /**
@@ -865,7 +865,7 @@ export async function createCommunityKlique(viewer: IUser, input: z.infer<typeof
   if (!community || isMinor(viewer)) throw notFound("We couldn't find that community.");
   if (!kliquesOn(community)) throw forbidden(`${community.name} doesn't have kliques.${canStartEverywhere(viewer) ? " Start one for All communities instead." : ""}`);
   if (!(await isMemberOf(viewer, community._id))) throw forbidden(`Join ${community.name} to start a klique there.`);
-  await assertNoCommunityTimeout(viewer._id, community._id);
+  await assertKliquesAllowed(viewer._id, community._id);
   const { community: _slug, ...rest } = input;
   void _slug;
   const made = await startKlique(viewer, rest, { event: null, community, place });
@@ -935,7 +935,7 @@ export async function updateCrew(viewer: IUser, crewId: string, patchIn: z.infer
       if (!community) throw notFound("We couldn't find that community.");
       if (!kliquesOn(community)) throw forbidden(`${community.name} doesn't have kliques.`);
       if (!(await isMemberOf(viewer, community._id))) throw forbidden(`Join ${community.name} to move your klique there.`);
-      await assertNoCommunityTimeout(viewer._id, community._id);
+      await assertKliquesAllowed(viewer._id, community._id);
       Object.assign(relocate, { communityId: community._id, subcommunityId: null });
       if (sid(community._id) !== (crew.communityId ? sid(crew.communityId) : "")) movedTo = community.name;
     }
@@ -1049,6 +1049,8 @@ export async function joinCrew(viewer: IUser, crewId: string, message: string): 
   if (isClosed(crew, event)) throw conflict(closedMessage(event));
   if (event) assertEventOpen(event);
   if (await CrewMember.exists({ crewId: crew._id, userId: viewer._id })) return getCrew(viewer, crewId);
+  // stopped from this community's kliques (or timed out there)
+  await assertKliquesAllowed(viewer._id, crew.communityId);
   const blocked = await joinBlock(viewer, crew, event, { closed: isClosed(crew, event), isFull: crew.memberCount >= crew.maxMembers });
   if (blocked) throw new ApiError(403, blocked, (await kliqueJoinBlock(viewer)) === blocked ? { code: "plan_limit" } : {});
   rateLimit(`crew-join:${sid(viewer._id)}`, 30, 60 * 60_000);
@@ -1304,7 +1306,7 @@ const READING_MS = 3 * 60_000;
 export async function postCrewMessage(viewer: IUser, crewId: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; poll?: z.infer<typeof pollInput> }, replyToId: string | null = null): Promise<ChannelMessageDTO> {
   const { crew } = await assertInCrew(viewer, crewId);
   // a community's klique: a timeout there holds in its kliques' chats too
-  await assertNoCommunityTimeout(viewer._id, crew.communityId);
+  await assertKliquesAllowed(viewer._id, crew.communityId);
   const sticker = input.sticker ?? null;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   const body = await normalizeEmoji(viewer, crew.communityId ?? null, input.body);

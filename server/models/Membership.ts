@@ -36,6 +36,8 @@ export interface IMembership {
    * They stay in the community and can still chat, react and go to events. until: null = until it's lifted.
    */
   postBan?: { until: Date | null; reason?: string; byId?: Types.ObjectId } | null;
+  /** stopped from the community's kliques (start, join, chat), still a member (Dec 2026): like postBan */
+  kliqueBan?: { until: Date | null; reason?: string; byId?: Types.ObjectId } | null;
   /** custom roles they hold (community rows; models/CommunityRole) */
   roleIds?: Types.ObjectId[];
   /** a group row: the title its owner gave them ("Moderator", "Treasurer"…), and what it lets them do (lib/roles GROUP_POWERS) */
@@ -67,6 +69,7 @@ const MembershipSchema = new Schema<IMembership>(
     timeoutById: { type: Schema.Types.ObjectId, default: null },
     roleIds: { type: [Schema.Types.ObjectId], default: [] },
     postBan: { type: { until: Date, reason: String, byId: Schema.Types.ObjectId, _id: false }, default: null },
+    kliqueBan: { type: { until: Date, reason: String, byId: Schema.Types.ObjectId, _id: false }, default: null },
     title: { type: String, default: null },
     powers: { type: [String], default: undefined },
     rulesAcceptedAt: { type: Date, default: null },

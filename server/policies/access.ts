@@ -121,6 +121,24 @@ export function timeoutMessage(until: string): string {
 }
 
 /** Throws when this person is timed out in that community (for writes that don't go through spaceAccess). */
+/** Are they stopped from this community's kliques right now? Owners never are. */
+export function kliqueBanOf(m: Pick<IMembership, "kliqueBan" | "role" | "status"> | null | undefined): { until: string | null; reason: string | null } | null {
+  const ban = m?.kliqueBan;
+  if (!m || !ban || m.status !== "active" || m.role === "owner") return null;
+  if (ban.until && +new Date(ban.until) <= Date.now()) return null;
+  return { until: ban.until ? new Date(ban.until).toISOString() : null, reason: ban.reason || null };
+}
+
+/** Starting, joining or chatting in a community's kliques: not while timed out there, nor stopped from its kliques. */
+export async function assertKliquesAllowed(userId: Types.ObjectId, communityId: Types.ObjectId | null | undefined) {
+  if (!communityId) return;
+  const m = await Membership.findOne({ userId, communityId, subcommunityId: null }).select("timeoutUntil kliqueBan role status").lean<IMembership>();
+  const until = timeoutOf(m);
+  if (until) throw forbidden(timeoutMessage(until));
+  const ban = kliqueBanOf(m);
+  if (ban) throw forbidden(ban.until ? `You can't use this community's kliques until ${new Date(ban.until).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })}. You can still chat and post.` : "You've been stopped from this community's kliques. You can still chat and post.");
+}
+
 export async function assertNoCommunityTimeout(userId: Types.ObjectId, communityId: Types.ObjectId | null | undefined) {
   if (!communityId) return;
   const m = await Membership.findOne({ userId, communityId, subcommunityId: null }).select("timeoutUntil role status").lean<IMembership>();

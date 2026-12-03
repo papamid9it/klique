@@ -1,5 +1,7 @@
 "use client";
 
+import { TooYoung } from "@/components/domain/account/TooYoung";
+import { underAge } from "@/lib/constants";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -41,11 +43,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [unread]);
   // no date of birth yet: that comes first, before /welcome and everything else (the server insists too)
   const needsBirthday = status === "authed" && !!user && !user.dob;
+  // Klique is for 18+: an older account whose birthday says under 18 sees only this
+  const tooYoung = status === "authed" && !!user && underAge(user.dob);
   const mustOnboard = !needsBirthday && status === "authed" && !!user && !user.onboarded && pathname !== "/welcome";
   useEffect(() => {
     // ?why=finish: the welcome page says why they're back there instead of silently bouncing them
     if (mustOnboard) router.replace("/welcome?why=finish");
   }, [mustOnboard, router]);
+  if (tooYoung) return <TooYoung />;
   if (needsBirthday) return <BirthdayGate />;
   if (mustOnboard) return null;
   // /welcome is a full-screen flow of its own

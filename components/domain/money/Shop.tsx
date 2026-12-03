@@ -615,7 +615,7 @@ function PhotosField({ value, onChange }: { value: string[]; onChange: (v: strin
  * A digital item's files: what buyers download once they unlock it with Hype (kept private). Up to 5 files of 500 MB,
  * 2 GB for the whole shop. New ones upload when the item is saved; removing one deletes it at once.
  */
-function DigitalFiles({ slug, itemId, files, setFiles, pending, setPending }: { slug: string; itemId: string | null; files: ShopFileDTO[]; setFiles: (f: ShopFileDTO[]) => void; pending: File[]; setPending: (f: File[]) => void }) {
+function DigitalFiles({ slug, itemId, files, setFiles, pending, setPending, link, setLink }: { slug: string; itemId: string | null; files: ShopFileDTO[]; setFiles: (f: ShopFileDTO[]) => void; pending: File[]; setPending: (f: File[]) => void; /** the private link buyers get (a course, a folder…) */ link: string; setLink: (v: string) => void }) {
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
   const room = SHOP_FILES_PER_ITEM - files.length - pending.length;
@@ -637,8 +637,11 @@ function DigitalFiles({ slug, itemId, files, setFiles, pending, setPending }: { 
   };
   return (
     <div className="space-y-2 rounded-[16px] bg-raised p-4">
-      <p className="text-[14px] font-bold">Files buyers get</p>
-      <p className="text-[12px] text-ink-muted">Buyers unlock this item with Hype ({files.length + pending.length}/{SHOP_FILES_PER_ITEM} files, up to 500 MB each). Your community gets 90%, paid out through Payouts.</p>
+      <p className="text-[14px] font-bold">What buyers get</p>
+      {/* a link (a course, a Drive folder, a private page…), or files, or both: private until they unlock it */}
+      <input value={link} onChange={(e) => setLink(e.target.value)} maxLength={SHOP_LINK_URL_MAX} inputMode="url" placeholder="Paste a link (https://…)" aria-label="Link buyers get" className="h-11 w-full rounded-full border-[1.5px] border-transparent bg-surface px-4 text-[14px] focus:border-accent-text focus:outline-none" />
+      <div className="flex items-center gap-3 text-[12px] font-bold text-ink-muted"><span className="h-px flex-1 bg-line" />or<span className="h-px flex-1 bg-line" /></div>
+      <p className="text-[12px] text-ink-muted">A link, files, or both. Buyers only see them after they unlock it with Hype ({files.length + pending.length}/{SHOP_FILES_PER_ITEM} files, up to 500 MB each). Your community gets 90%, paid out through Payouts.</p>
       <ul className="space-y-1.5">
         {files.map((f) => (
           <li key={f.key} className="flex items-center gap-2 rounded-full bg-surface px-3 py-2 text-[13px]">
@@ -681,6 +684,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // where to get it, more about it: up to 3 buttons, each with the seller's own words on it
   const [links, setLinks] = useState<{ label: string; url: string }[]>(item?.links ?? []);
+  // the private link buyers get once they unlock it
+  const [unlockLink, setUnlockLink] = useState(item?.unlockUrl ?? "");
   const [busy, setBusy] = useState(false);
   // digital: files already on it, and new ones picked (uploaded after the item is saved)
   const [files, setFiles] = useState<ShopFileDTO[]>(item?.files ?? []);
@@ -702,6 +707,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       hidden,
       soldOut,
       links: links.filter((l) => l.url.trim()),
+      ...(kind === "digital" ? { unlockUrl: unlockLink.trim() || null } : {}),
     };
     setBusy(true);
     try {
@@ -782,7 +788,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
               </div>
             </div>
             {kind === "digital" ? (
-              <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} />
+              <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} />
             ) : null}
             {progress ? <p className="text-[13px] text-ink-muted">{progress}</p> : null}
             <Switch checked={!hidden} onChange={(v) => setHidden(!v)} label="Show in the shop" hint={item ? "Off hides it from buyers." : "Members hear about new products (at most once a day)."} />
@@ -1159,10 +1165,15 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
     }
     setBusy(false);
   };
-  if (item.bought || (shop.canManage && files.length)) {
+  if (item.bought || (shop.canManage && (files.length || item.unlockUrl))) {
     return (
       <div className="space-y-2 rounded-[20px] bg-raised p-4">
-        <p className="text-[14px] font-bold">{shop.canManage ? "The files buyers get" : "Yours: download it any time"}</p>
+        <p className="text-[14px] font-bold">{shop.canManage ? "What buyers get" : "Yours: open it any time"}</p>
+        {item.unlockUrl ? (
+          <a href={item.unlockUrl} target="_blank" rel="noopener noreferrer nofollow" className="flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black">
+            <Icon name="link" size={15} /> Open the link
+          </a>
+        ) : null}
         <ul className="space-y-1.5">
           {files.map((f) => (
             <li key={f.key}>
@@ -1183,7 +1194,7 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
       <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-black disabled:opacity-50">
         <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
       </button>
-      <p className="text-center text-[12px] text-ink-muted">{item.fileCount} {item.fileCount === 1 ? "file" : "files"} to download. Yours for good; Hype isn&apos;t refunded.</p>
+      <p className="text-center text-[12px] text-ink-muted">{[item.hasUnlockLink ? "A link" : null, item.fileCount ? `${item.fileCount} ${item.fileCount === 1 ? "file" : "files"} to download` : null].filter(Boolean).join(" and ")}. Yours for good; Hype isn&apos;t refunded.</p>
     </div>
   );
 }
@@ -1390,6 +1401,11 @@ export function MyPurchases() {
                   <p className="text-[12px] text-ink-muted">{p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · {shortDate(p.createdAt)}</p>
                 </div>
               </div>
+              {p.unlockUrl ? (
+                <a href={p.unlockUrl} target="_blank" rel="noopener noreferrer nofollow" className="flex items-center gap-2 rounded-full bg-raised px-4 py-2.5 text-[14px] font-bold hover:bg-line">
+                  <Icon name="link" size={14} /> Open the link
+                </a>
+              ) : null}
               {p.files.length ? (
                 <ul className="space-y-1.5">
                   {p.files.map((f) => (

@@ -36,6 +36,7 @@ import {
   groupPowersOf,
   pointsShort,
   postBanOf,
+  kliqueBanOf,
   spaceAccess,
   type Space,
   type SpaceAccess,
@@ -352,7 +353,7 @@ export async function listMembers(
         joinedAt: m.createdAt.toISOString(),
         canChangeRole: !isSelf && canSetRole(access.role, m.role, m.role === "admin" ? "member" : "admin"),
         canRemove: below && (can(access, "kick") || can(access, "ban")),
-        ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) ? { postBan: postBanOf(m), canPostBan: !isSelf && m.role !== "owner" && (isSiteAdmin(viewer) || theirRank < myRank) } : {}),
+        ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) ? { postBan: postBanOf(m), kliqueBan: kliqueBanOf(m), canPostBan: !isSelf && m.role !== "owner" && (isSiteAdmin(viewer) || theirRank < myRank) } : {}),
         // a pass to go live for a while (only plain members need one: the owner and admins can always)
         ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) && m.role === "member" && !space.community.adult ? { livePassUntil: m.livePassUntil && +new Date(m.livePassUntil) > Date.now() ? new Date(m.livePassUntil).toISOString() : null, canLivePass: !isSelf } : {}),
         ...(space.sub ? { title: m.title ?? null, powers: groupPowersOf(m) as GroupPower[], canEditMod: access.role === "owner" || access.canModerate } : {}),
@@ -491,6 +492,37 @@ export async function setPostBan(viewer: IUser, space: Space, access: SpaceAcces
     { category: "community", ref: `postban:${sid(space.community._id)}` },
   );
   return { userId, postBan: lifting ? null : { until: until?.toISOString() ?? null, reason: why || null } };
+}
+
+/**
+ * An owner or admin stops someone using the community's kliques (starting, joining, chatting in them): for a while
+ * (seconds), until it's lifted (null), or lifts it (0). They stay in the community and can still chat and post.
+ */
+export async function setKliqueBan(viewer: IUser, space: Space, access: SpaceAccess, userId: string, seconds: number | null, reason: string) {
+  if (space.sub) throw badRequest("Kliques belong to the community, so do this from the community.");
+  const siteAdmin = isSiteAdmin(viewer);
+  if (!access.canManage && !siteAdmin) throw forbidden("Only the community's owner and admins can do that.");
+  const target = await targetMembership(space, userId);
+  if (sid(target.userId) === sid(viewer._id)) throw forbidden("You can't do that to yourself.");
+  if (target.role === "owner") throw forbidden("The owner can't be stopped from kliques.");
+  if (!siteAdmin && (await rankOf(space, target.userId)) >= (access.rank ?? 0)) throw forbidden("You can't do that to someone at or above your own rank.");
+  const lifting = seconds === 0;
+  if (seconds !== null && !lifting && !(TIMEOUT_SECONDS as readonly number[]).includes(seconds)) throw badRequest("Pick how long.");
+  const why = reason.trim().slice(0, 300);
+  const until = seconds ? new Date(Date.now() + seconds * 1000) : null;
+  await Membership.updateOne({ _id: target._id }, { $set: { kliqueBan: lifting ? null : { until, reason: why, byId: viewer._id } } });
+  const who = await User.findById(target.userId).select("displayName").lean<{ displayName: string }>();
+  await ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: lifting ? "kliqueban.remove" : "kliqueban", targetType: "member", targetId: target.userId, label: `${who?.displayName ?? "someone"}${!lifting && why ? `: ${why}` : ""}`, authorId: target.userId });
+  const href = `/communities/${space.community.slug}`;
+  const forHow = seconds ? ` for ${durationLabel(seconds)}` : "";
+  notify(
+    [target.userId],
+    lifting
+      ? { title: `You can use ${space.community.name}'s kliques again`, body: "An admin lifted the limit.", data: { href } }
+      : { title: `You can't use ${space.community.name}'s kliques${forHow}`, body: `${why ? `Reason: ${why.slice(0, 150)}. ` : ""}You're still in the community and can still chat and post.`, data: { href } },
+    { category: "community", ref: `kliqueban:${sid(space.community._id)}` },
+  );
+  return { userId, kliqueBan: lifting ? null : { until: until?.toISOString() ?? null, reason: why || null } };
 }
 
 /** "60 seconds", "5 minutes", "1 hour", "1 day", "1 week" */

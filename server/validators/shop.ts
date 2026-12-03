@@ -15,5 +15,7 @@ export const shopItemSchema = z.object({
   soldOut: z.boolean().optional(),
   hidden: z.boolean().optional(),
   /** where to get it, more about it: a button each, with its own label */
+  /** digital: the link buyers get once they unlock it (private); "" or null clears it */
+  unlockUrl: z.string().trim().max(SHOP_LINK_URL_MAX).nullable().optional(),
   links: z.array(z.object({ label: z.string().max(SHOP_LINK_LABEL_MAX).default(""), url: z.string().max(SHOP_LINK_URL_MAX) })).max(SHOP_LINKS_MAX, `Up to ${SHOP_LINKS_MAX} links`).optional(),
 });

@@ -1,6 +1,6 @@
 import "server-only";
 import { AwsClient } from "aws4fetch";
-import { r2Config } from "../env";
+import { r2PreviousPublicUrls, r2Config } from "../env";
 
 /**
  * Cloudflare R2 through its S3-compatible API. Only this file talks to it: signed upload links for the
@@ -36,8 +36,10 @@ export function keyFromUrl(url: string): string | null {
   const cfg = r2Config();
   if (!cfg) return null;
   const clean = url.split(/[?#]/)[0];
-  if (!clean.startsWith(`${cfg.publicUrl}/`)) return null;
-  const key = decodeURIComponent(clean.slice(cfg.publicUrl.length + 1));
+  // today's address, or one it was served from before (R2_PUBLIC_URL_PREVIOUS): the same file either way
+  const base = [cfg.publicUrl, ...r2PreviousPublicUrls()].find((b) => clean.startsWith(`${b}/`));
+  if (!base) return null;
+  const key = decodeURIComponent(clean.slice(base.length + 1));
   return key.startsWith("klique/") ? key : null;
 }
 

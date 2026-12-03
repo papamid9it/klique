@@ -49,6 +49,10 @@ export function ModLogPanel({ slug }: { slug: string }) {
                 <>
                   {r.action === "postban" ? "stopped from writing in Posts and Boards:" : "let write in Posts and Boards again:"} <span className="font-medium">{r.label}</span>
                 </>
+              ) : r.action === "kliqueban" || r.action === "kliqueban.remove" ? (
+                <>
+                  {r.action === "kliqueban" ? "stopped from kliques:" : "let use kliques again:"} <span className="font-medium">{r.label}</span>
+                </>
               ) : r.action === "timeout" || r.action === "timeout.remove" ? (
                 <>
                   {r.action === "timeout" ? "timed out" : "lifted the timeout on"} <span className="font-medium">{r.label}</span>

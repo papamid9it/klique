@@ -2,22 +2,38 @@ import { unstable_rethrow } from "next/navigation";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
 import { connectDb } from "../db";
-import { allowedOrigins } from "../env";
+import { allowedOrigins, r2Config, r2PreviousPublicUrls } from "../env";
 import { tokenFromRequest, verifySession } from "../auth/session";
 import { User, type IUser } from "../models/User";
 import { ApiError, unauthorized } from "./errors";
 import { rateLimitShared } from "./rate-limit";
 import { maybeRunReminders } from "../services/reminders.service";
 import { getCategories } from "../services/categories.service";
+import { isAdult } from "../policies/adult";
+import { MIN_AGE } from "@/lib/constants";
 import type { Envelope } from "@/lib/types";
 
 /* ------------------------------------------------------------------ */
 /* Responses                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Pictures saved with an old address (R2_PUBLIC_URL_PREVIOUS, e.g. the bucket's r2.dev one) go out on today's
+ * (R2_PUBLIC_URL, our own domain), so every picture anyone sees is served through Cloudflare and checked by its CSAM
+ * Scanning Tool. Nothing saved is changed: only what's sent. Only "…/klique/…" upload paths are touched.
+ */
+function withCurrentMedia(json: string): string {
+  const now = r2Config()?.publicUrl;
+  if (!now) return json;
+  let out = json;
+  for (const old of r2PreviousPublicUrls()) if (old !== now) out = out.split(`${old}/klique/`).join(`${now}/klique/`);
+  return out;
+}
+
 export function respond<T>(data: T, init?: { status?: number; message?: string }) {
   const body: Envelope<T> = { success: true, data, ...(init?.message ? { message: init.message } : {}) };
-  return NextResponse.json(body, { status: init?.status ?? 200, headers: { "Cache-Control": "no-store" } });
+  if (!r2PreviousPublicUrls().length) return NextResponse.json(body, { status: init?.status ?? 200, headers: { "Cache-Control": "no-store" } });
+  return new NextResponse(withCurrentMedia(JSON.stringify(body)), { status: init?.status ?? 200, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });
 }
 
 export const created = <T>(data: T, message?: string) => respond(data, { status: 201, message });
@@ -170,6 +186,9 @@ export function withApi<P = Record<string, never>, A extends AuthMode = "optiona
           // no date of birth yet (a Google sign-up, or an account from before it was asked): nothing else until it's
           // given, so age rules (18+ communities, kliques) always have it. The site and app show "When's your birthday?"
           if (viewer && !viewer.dob && !DOB_FREE(req)) throw new ApiError(428, "Add your date of birth to carry on.", { code: "dob_required" });
+          // Klique is for adults (the Terms: 18+). An account from before that was checked, under 18: only its own
+          // account (to see this, sign out or delete it), nothing else.
+          if (viewer?.dob && !isAdult(viewer) && !DOB_FREE(req)) throw new ApiError(403, `Klique is for people ${MIN_AGE} or older.`, { code: "under_age" });
         }
       }
       if (opts.auth === "required" && !viewer) throw unauthorized();

@@ -245,6 +245,8 @@ export interface ViewerAccess {
   timedOutUntil?: ISODate | null;
   /** stopped from writing in Posts and on Boards (until: null = until it's lifted); they can still chat */
   postBan?: { until: ISODate | null; reason: string | null } | null;
+  /** stopped from the community's kliques (start, join, chat), until then (null: until lifted) */
+  kliqueBan?: { until: ISODate | null; reason: string | null } | null;
   /** they must accept the community's rules before posting (welcome screen) */
   needsRules?: boolean;
   /** show them the welcome screen */
@@ -524,6 +526,8 @@ export interface MemberDTO {
   canEditRoles?: boolean;
   /** stopped from writing in Posts and on Boards, and whether you can change that */
   postBan?: { until: ISODate | null; reason: string | null } | null;
+  /** stopped from the community's kliques (start, join, chat), until then (null: until lifted) */
+  kliqueBan?: { until: ISODate | null; reason: string | null } | null;
   canPostBan?: boolean;
   /** may go live here until then (a pass from the owner or admins), and whether you can give or take it */
   livePassUntil?: ISODate | null;
@@ -2585,6 +2589,9 @@ export interface ShopItemDTO {
   hypeEarned: number | null;
   /** buttons to the seller's links (where to get it, more about it): their own label on each, up to 3 */
   links: { label: string; url: string }[];
+  /** digital: there's a link buyers get once they unlock it (everyone), and the link itself (the seller, and buyers) */
+  hasUnlockLink?: boolean;
+  unlockUrl?: string | null;
 }
 
 export interface ShopFileDTO {
@@ -2601,6 +2608,8 @@ export interface ShopPurchaseDTO {
   community: { slug: string; name: string };
   shopName: string;
   files: ShopFileDTO[];
+  /** the link it came with (a course, a folder…), if any */
+  unlockUrl?: string | null;
   hype: number;
   createdAt: ISODate;
 }
@@ -2699,6 +2708,8 @@ export interface AdminShopDTO {
 
 export interface ShopItemInput {
   kind?: "physical" | "digital";
+  /** digital: the private link buyers get once they unlock it ("" or null clears it) */
+  unlockUrl?: string | null;
   name: string;
   description?: string;
   category?: string;
