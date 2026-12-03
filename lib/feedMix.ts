@@ -86,23 +86,31 @@ export function mixFeed(posts: number, kliques: CrewCardDTO[], events: EventDTO[
 }
 
 /** Reels between two cards: at least, and at most. Fewer than on Home: reels are for watching. */
-const REEL_GAP_MIN = 8;
-const REEL_GAP_MAX = 12;
+const REEL_GAP_MIN = 6;
+const REEL_GAP_MAX = 9;
+/** Between reels ads come up more often than on Home (full screen, like Snapchat's), events and kliques less. */
+const REEL_CHANCE = { ad: 0.4, event: 0.35, klique: 0.25 };
 
-/** What goes between reels now and then: an event, a klique or an ad. It stays put for one `seed`, like Home's. */
+/**
+ * What goes between reels now and then: an ad, an event or a klique. Ads take turns (a different one each time, then
+ * round again) for as long as you scroll; an event or a klique shows once. It stays put for one `seed`, like Home's.
+ */
 export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO[], ads: number, seed: number) {
   const slots = new Map<number, FeedSlot>();
   const random = randomFrom(seed);
-  const left = { klique: shuffled(kliques, seed), event: shuffled(events, seed), ad: Array.from({ length: ads }, (_, i) => i) };
+  const left = { klique: shuffled(kliques, seed), event: shuffled(events, seed) };
+  // which ad starts differs per seed, so a new visit doesn't always open on the same one
+  let adNo = ads ? Math.floor(random() * ads) : 0;
+  const has = (k: FeedSlot["kind"]) => (k === "ad" ? ads > 0 : left[k].length > 0);
   let at = REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
   while (at <= PLANNED_POSTS && at < reels) {
     const roll = random();
-    const wanted = roll < CHANCE.event ? "event" : roll < CHANCE.event + CHANCE.klique ? "klique" : "ad";
-    const kind = ([wanted, "event", "klique", "ad"] as const).find((k) => left[k].length);
+    const wanted = roll < REEL_CHANCE.ad ? "ad" : roll < REEL_CHANCE.ad + REEL_CHANCE.event ? "event" : "klique";
+    const kind = ([wanted, "ad", "event", "klique"] as const).find(has);
     if (!kind) break;
     if (kind === "event") slots.set(at, { kind, event: left.event.shift()! });
     else if (kind === "klique") slots.set(at, { kind, klique: left.klique.shift()! });
-    else slots.set(at, { kind, ad: left.ad.shift()! });
+    else slots.set(at, { kind, ad: adNo++ % ads });
     at += REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
   }
   return slots;

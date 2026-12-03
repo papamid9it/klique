@@ -4,14 +4,30 @@ import type { EventDTO } from "./types";
  * server (which always recomputes the price itself). Prices are per day, per placement, in naira; how far an
  * ad reaches multiplies it.
  */
-/** Every placement there is. */
+export type AdKind = "event" | "community" | "brand";
+
+/**
+ * Every placement there is: where it shows (like Meta's placements: "both" the website and the phone app, "web" the
+ * website only, "app" the app only) and which kinds of ad it takes (Dec 2026): your own ad only in the feed; a
+ * community at the top of community lists, in Discover, in For you and the feed; an event in the events list, For you,
+ * event pages, a community's posts and the feed. In the app's feed every ad is full screen, like Snapchat's.
+ */
 export const ALL_AD_PLACEMENTS = [
-  { id: "home-feed", label: "Homepage feed", hint: "Between posts in the home feed, every few posts. The most seen spot." },
-  { id: "home-rail", label: "Homepage side panel", hint: "The column beside the homepage on big screens." },
-  { id: "events-list", label: "Events page", hint: "In the list on the Events page." },
-  { id: "event-page", label: "Event pages", hint: "On other events' pages, under the RSVP button." },
-  { id: "search", label: "Search results", hint: "At the top of search results." },
+  { id: "home-feed", on: "both", kinds: ["event", "community", "brand"], label: "Feed", hint: "Between posts in the feed on the website, and full screen between videos in the app. The most seen spot.", appLabel: "Feed", appHint: "Full screen between posts and videos, like Snapchat. The most seen spot." },
+  { id: "for-you", on: "app", kinds: ["event", "community"], label: "For you (app)", hint: "In the For you row at the top of Home in the phone app.", appLabel: "For you", appHint: "In the For you row at the top of Home." },
+  { id: "communities", on: "both", kinds: ["community"], label: "Communities lists", hint: "At the top of the communities list and in Discover, with a Join button.", appLabel: "Communities and Discover", appHint: "Now and then at the top of the communities list on Home, and in Discover, with a Join button." },
+  { id: "events-list", on: "both", kinds: ["event"], label: "Events list", hint: "In the list on the Events page.", appLabel: "Events list", appHint: "In the list on the Events page." },
+  { id: "event-page", on: "both", kinds: ["event"], label: "Event pages", hint: "On other events' pages, under the RSVP button.", appLabel: "Event pages", appHint: "On other events' pages, under the RSVP button." },
+  { id: "community-page", on: "app", kinds: ["event"], label: "Community posts (app)", hint: "Between posts in a community's Posts in the phone app.", appLabel: "Community posts", appHint: "Between posts as people scroll a community's Posts." },
+  { id: "search", on: "both", kinds: ["event", "community"], label: "Search results", hint: "At the top of search results, when the search matches it.", appLabel: "Search results", appHint: "At the top of search results, when the search matches it." },
+  { id: "home-rail", on: "web", kinds: ["event", "community", "brand"], label: "Homepage side panel", hint: "The column beside the homepage. Website only, on big screens.", appLabel: "Homepage side panel", appHint: "" },
 ] as const;
+/** shown in the phone app (on both, or the app only) */
+export const APP_AD_PLACEMENTS = ALL_AD_PLACEMENTS.filter((p) => p.on !== "web");
+/** the placements a kind of ad can use */
+export const placementsFor = (kind: AdKind) => ALL_AD_PLACEMENTS.filter((p) => (p.kinds as readonly string[]).includes(kind));
+/** a new ad's starting choice: the feed, plus the kind's own list */
+export const defaultPlacements = (kind: AdKind): AdPlacement[] => (kind === "brand" ? ["home-feed"] : kind === "community" ? ["home-feed", "communities"] : ["home-feed", "events-list"]);
 export type AdPlacement = (typeof ALL_AD_PLACEMENTS)[number]["id"];
 
 /** The placements on sale: what Create ad, the price list and the server accept. */
@@ -41,7 +57,7 @@ export const MAX_AD_INTERESTS = 5;
 
 export const DEFAULT_AD_PRICING: AdPricing = {
   currency: "NGN",
-  perDay: { "home-feed": 10000, "home-rail": 6000, "events-list": 5000, "event-page": 3000, search: 3000 },
+  perDay: { "home-feed": 10000, "for-you": 6000, communities: 5000, "events-list": 5000, "event-page": 3000, "community-page": 4000, search: 3000, "home-rail": 6000 },
   reach: { city: 1, country: 2, world: 3 },
   minDays: 1,
   maxDays: 30,

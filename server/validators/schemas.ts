@@ -754,7 +754,7 @@ export const adminSourceSchema = z.object({
 
 /* --------------------------------- ads ------------------------------ */
 
-const adSlot = z.enum(["home-feed", "home-rail", "events-list", "event-page", "search", "communities"]);
+const adSlot = z.enum(["home-feed", "home-rail", "events-list", "event-page", "search", "communities", "for-you", "community-page"]);
 
 export const adServeQuery = z.object({
   slot: adSlot,
@@ -762,7 +762,8 @@ export const adServeQuery = z.object({
   interest: z.preprocess(blankToUndef, interestId.optional()),
   q: z.string().max(100).optional(),
   exclude: z.preprocess(blankToUndef, objectId.optional()),
-  count: z.coerce.number().int().min(1).max(3).default(1),
+  // up to 6: the reels feed takes turns between several
+  count: z.coerce.number().int().min(1).max(6).default(1),
 });
 
 export const adInputSchema = z.object({
@@ -951,6 +952,8 @@ export const adCampaignSchema = z.object({
   title: z.string().trim().max(120).optional(),
   body: z.string().trim().max(200).optional(),
   imageUrl: z.string().trim().max(1000).nullable().optional(),
+  /** your own ad: a video (imageUrl is then its first frame) */
+  videoUrl: z.string().trim().max(1000).nullable().optional(),
   ctaLabel: z.string().trim().max(24).optional(),
   url: z.string().trim().max(1000).optional(),
   placements: z.array(z.string()).min(1, "Pick at least one placement").max(10),

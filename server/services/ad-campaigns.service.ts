@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import type { z } from "zod";
-import { AD_PLACEMENTS, MAX_AD_INTERESTS, adPrice, adStoreProductId, adStoreTier, pricingOf, type AdPlacement, type AdPricing } from "@/lib/ads";
+import { AD_PLACEMENTS, MAX_AD_INTERESTS, placementsFor, adPrice, adStoreProductId, adStoreTier, pricingOf, type AdPlacement, type AdPricing } from "@/lib/ads";
 import { parseScope, scopeLabel } from "@/lib/places";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
 import { adminEmails, appUrl } from "../env";
@@ -94,6 +94,7 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       title: c.title,
       body: c.body,
       imageUrl: c.imageUrl,
+      videoUrl: c.videoUrl ?? null,
       ctaLabel: c.ctaLabel,
       url: c.url,
       event: e ? { id: sid(e._id), title: e.title, startsAt: e.startsAt.toISOString(), coverImage: e.coverImage } : null,
@@ -141,6 +142,10 @@ const dateLabel = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short",
 async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>, pricing: AdPricing): Promise<Partial<IAdCampaign>> {
   const placements = [...new Set(input.placements)].filter((p): p is AdPlacement => AD_PLACEMENTS.some((x) => x.id === p));
   if (!placements.length) throw badRequest("Pick at least one place on Klique for your ad.");
+  // each kind of ad has its own spots (lib/ads): your own ad only in the feed, a community in community lists, …
+  const allowed = new Set(placementsFor(input.kind).map((p) => p.id as string));
+  const wrong = placements.filter((p) => !allowed.has(p));
+  if (wrong.length) throw badRequest(`${wrong.map((id) => AD_PLACEMENTS.find((x) => x.id === id)?.label ?? id).join(", ")} can't show ${input.kind === "brand" ? "your own ad" : input.kind === "community" ? "a community" : "an event"}. Pick from the spots listed.`);
   if (input.days < pricing.minDays || input.days > pricing.maxDays) throw badRequest(`Ads run for ${pricing.minDays} to ${pricing.maxDays} days.`);
   let place: string | null = null;
   if (input.reach !== "world") {
@@ -198,7 +203,7 @@ async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>
   const advertiser = (input.advertiser ?? "").trim();
   if (!title) throw badRequest("Add a headline.");
   if (!advertiser) throw badRequest("Add who the ad is from. It's shown next to \"Sponsored\".");
-  return { ...base, advertiser, title, body: (input.body ?? "").trim(), imageUrl: input.imageUrl ? httpUrl(input.imageUrl) : null, ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url };
+  return { ...base, advertiser, title, body: (input.body ?? "").trim(), imageUrl: input.imageUrl ? httpUrl(input.imageUrl) : null, videoUrl: input.videoUrl ? httpUrl(input.videoUrl) : null, ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url };
 }
 
 export async function siteAdminIds(): Promise<Types.ObjectId[]> {
@@ -327,13 +332,16 @@ async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple"
   const event = claimed.eventId ? await Event.findById(claimed.eventId).select("interest").lean<Pick<IEvent, "interest">>() : null;
   const ad = await Ad.create({
     name: `${claimed.kind === "event" ? "Event" : claimed.kind === "community" ? "Community" : "Ad"}: ${claimed.title} · ${claimed.days}d`,
-    kind: claimed.kind === "event" ? "event" : "brand",
+    // a community's ad is a real sponsored community (a row with Join in the app's lists), not a link
+    kind: claimed.kind,
     status: "active",
     eventId: claimed.eventId,
+    communityId: claimed.communityId ?? null,
     advertiser: claimed.advertiser,
     title: claimed.title,
     body: claimed.body,
     imageUrl: claimed.imageUrl,
+    videoUrl: claimed.videoUrl ?? null,
     ctaLabel: claimed.ctaLabel,
     url: claimed.url,
     slots: claimed.placements,

@@ -94,7 +94,11 @@ export function AdRequests() {
                     </a>
                   </p>
                 )}
-                {c.status === "paid" && <p className="text-sm">{phaseLine(c, now)} · {c.impressions} views · {c.clicks} taps · paid {c.paymentMethod === "manual" ? "by transfer" : "by card"}</p>}
+                {/* a video ad (from the phone app): watch it before approving */}
+                {c.videoUrl && (
+                  <video src={c.videoUrl} poster={c.imageUrl ?? undefined} controls muted playsInline preload="none" className="mt-1 max-h-[360px] w-auto max-w-full rounded-[12px] bg-black" />
+                )}
+                {c.status === "paid" && <p className="text-sm">{phaseLine(c, now)} · {c.impressions} views · {c.clicks} taps · paid {c.paymentMethod === "manual" ? "by transfer" : c.paymentMethod === "apple" ? "with Apple" : c.paymentMethod === "google" ? "with Google Play" : "by card"}</p>}
                 {c.reviewNote && <p className="text-xs text-ink-muted">Note: {c.reviewNote}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {c.status === "pending" && (

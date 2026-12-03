@@ -72,7 +72,8 @@ export async function serveAds(
   const joined = viewer && comms.length ? new Set((await Membership.find({ userId: viewer._id, communityId: { $in: comms.map((c) => c._id) }, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>()).map((m) => sid(m.communityId))) : new Set<string>();
   const commById = new Map(comms.filter((c) => !joined.has(sid(c._id))).map((c) => [sid(c._id), c]));
   eligible = eligible.filter((a) =>
-    (q.slot === "communities") !== (a.kind === "community") ? false : a.kind === "brand" ? true : a.kind === "community" ? !!a.communityId && commById.has(sid(a.communityId)) : !!a.eventId && visible.has(sid(a.eventId)) && sid(a.eventId) !== q.exclude,
+    // the communities lists take only communities; other spots take any kind bought for them (lib/ads placementsFor)
+    q.slot === "communities" && a.kind !== "community" ? false : a.kind === "brand" ? true : a.kind === "community" ? !!a.communityId && commById.has(sid(a.communityId)) : !!a.eventId && visible.has(sid(a.eventId)) && sid(a.eventId) !== q.exclude,
   );
 
   // one ad per community: two ads for the same community never sit side by side
@@ -108,6 +109,7 @@ export async function serveAds(
       title: a.title || ev?.title || "",
       body: a.body,
       imageUrl: a.imageUrl ?? ev?.coverImage ?? null,
+      videoUrl: a.videoUrl ?? null,
       ctaLabel: a.ctaLabel || (a.kind === "event" ? "See event" : "Learn more"),
       url: a.kind === "brand" ? a.url : null,
       event: ev,

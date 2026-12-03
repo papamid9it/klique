@@ -17,7 +17,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
-import { AD_PLACEMENTS, AD_REACHES, MAX_AD_INTERESTS, adInterestFactor, adPrice, canPromoteEvent, type AdPlacement, type AdReach } from "@/lib/ads";
+import { AD_REACHES, defaultPlacements, placementsFor, MAX_AD_INTERESTS, adInterestFactor, adPrice, canPromoteEvent, type AdPlacement, type AdReach } from "@/lib/ads";
 import { getInterest, KLIQUE_SLUG, visibleCategories } from "@/lib/constants";
 import { formatPrice } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
@@ -62,7 +62,7 @@ function NewAdForm() {
   const [ctaLabel, setCtaLabel] = useState("Learn more");
   const [url, setUrl] = useState("");
   const [adInterests, setAdInterests] = useState<string[]>([]);
-  const [placements, setPlacements] = useState<AdPlacement[]>(["home-feed", "events-list"]);
+  const [placements, setPlacements] = useState<AdPlacement[]>(() => defaultPlacements(sp.get("event") ? "event" : "community"));
   const [reach, setReach] = useState<AdReach>("city");
   const [days, setDays] = useState("7");
   const [startOn, setStartOn] = useState("");
@@ -171,7 +171,7 @@ function NewAdForm() {
           <div className="grid gap-2 sm:grid-cols-3">
             {KINDS.map((k) => (
               <label key={k.id} className={cx("flex cursor-pointer flex-col gap-1.5 rounded-card border bg-surface p-3.5 transition", kind === k.id ? "border-accent-text" : "border-line hover:border-ink-muted/50")}>
-                <input type="radio" name="kind" className="sr-only" checked={kind === k.id} onChange={() => setKind(k.id)} />
+                <input type="radio" name="kind" className="sr-only" checked={kind === k.id} onChange={() => { setKind(k.id); setPlacements(defaultPlacements(k.id)); }} />
                 <Icon name={k.icon} size={18} className="text-accent-text" />
                 <span className="text-sm font-semibold">{k.title}</span>
                 <span className="text-xs text-ink-muted">{k.hint}</span>
@@ -237,11 +237,14 @@ function NewAdForm() {
           <legend className="mb-1 text-base font-semibold">Where on Klique</legend>
           <p className="mb-3 text-sm text-ink-muted">Pick one or more. Prices are per day.</p>
           <div className="space-y-2">
-            {AD_PLACEMENTS.map((pl) => (
+            {placementsFor(kind).map((pl) => (
               <label key={pl.id} className={cx("flex cursor-pointer items-center gap-3 rounded-control border bg-surface p-3 transition", placements.includes(pl.id) ? "border-accent-text" : "border-line")}>
                 <input type="checkbox" checked={placements.includes(pl.id)} onChange={() => toggle(pl.id)} className="size-4 accent-[var(--accent-text)]" />
                 <span className="min-w-0 flex-1">
-                  <span className="block text-sm font-semibold">{pl.label}</span>
+                  <span className="flex items-center gap-1.5 text-sm font-semibold">
+                    {pl.label}
+                    {pl.on !== "both" ? <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] font-extrabold text-ink-muted">{pl.on === "web" ? "Website only" : "App only"}</span> : null}
+                  </span>
                   <span className="block text-xs text-ink-muted">{pl.hint}</span>
                 </span>
                 <span className="shrink-0 font-mono text-sm">{p ? formatPrice(p.perDay[pl.id], "NGN") : ""}</span>

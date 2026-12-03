@@ -2,7 +2,7 @@ import { Schema, type Model, type Types } from "mongoose";
 import { type InterestId } from "@/lib/constants";
 import { defineModel } from "./define";
 
-export const AD_SLOTS = ["home-feed", "home-rail", "events-list", "event-page", "search", "communities"] as const;
+export const AD_SLOTS = ["home-feed", "home-rail", "events-list", "event-page", "search", "communities", "for-you", "community-page"] as const;
 export type AdSlot = (typeof AD_SLOTS)[number];
 
 /**
@@ -24,6 +24,8 @@ export interface IAd {
   title: string;
   body: string;
   imageUrl: string | null;
+  /** a video ad (imageUrl is its first frame): plays full screen between reels */
+  videoUrl?: string | null;
   ctaLabel: string;
   url: string;
   slots: AdSlot[];
@@ -61,6 +63,7 @@ const AdSchema = new Schema<IAd>(
     title: { type: String, default: "", maxlength: 120 },
     body: { type: String, default: "", maxlength: 200 },
     imageUrl: { type: String, default: null },
+    videoUrl: { type: String, default: null },
     ctaLabel: { type: String, default: "Learn more", maxlength: 24 },
     url: { type: String, default: "", maxlength: 1000 },
     slots: { type: [String], enum: AD_SLOTS, default: [] },

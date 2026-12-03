@@ -2043,7 +2043,7 @@ export interface SystemStatusDTO {
 /* -------------------------------- ads ------------------------------- */
 
 /** "communities": "Sponsored communities" on the Communities page (sponsored-community ads only) */
-export type AdSlot = "home-feed" | "home-rail" | "events-list" | "event-page" | "search" | "communities";
+export type AdSlot = "home-feed" | "home-rail" | "events-list" | "event-page" | "search" | "communities" | "for-you" | "community-page";
 
 /** An ad as the app shows it. Always rendered with a "Sponsored" label. */
 export interface AdDTO {
@@ -2053,6 +2053,8 @@ export interface AdDTO {
   title: string;
   body: string;
   imageUrl: string | null;
+  /** a video ad (imageUrl is its first frame): full screen between reels in the app; elsewhere its picture */
+  videoUrl?: string | null;
   ctaLabel: string;
   /** brand ads: where the button goes (opens in a new tab) */
   url: string | null;
@@ -2180,6 +2182,7 @@ export interface AdCampaignDTO {
   title: string;
   body: string;
   imageUrl: string | null;
+  videoUrl?: string | null;
   ctaLabel: string;
   url: string;
   event: { id: Id; title: string; startsAt: ISODate; coverImage: string | null } | null;
@@ -2219,6 +2222,7 @@ export interface AdCampaignInput {
   title?: string;
   body?: string;
   imageUrl?: string | null;
+  videoUrl?: string | null;
   ctaLabel?: string;
   url?: string;
   placements: string[];

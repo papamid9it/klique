@@ -19,6 +19,8 @@ export interface IAdCampaign {
   title: string;
   body: string;
   imageUrl: string | null;
+  /** your own ad: a video instead (imageUrl is then its first frame), shown full screen between reels */
+  videoUrl?: string | null;
   ctaLabel: string;
   url: string;
   placements: AdPlacement[];
@@ -65,6 +67,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     title: { type: String, default: "", maxlength: 120 },
     body: { type: String, default: "", maxlength: 200 },
     imageUrl: { type: String, default: null },
+    videoUrl: { type: String, default: null },
     ctaLabel: { type: String, default: "Learn more", maxlength: 24 },
     url: { type: String, default: "", maxlength: 1000 },
     placements: { type: [String], enum: AD_PLACEMENTS.map((p) => p.id), default: [] },
