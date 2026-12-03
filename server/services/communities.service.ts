@@ -25,7 +25,7 @@ import { User, type IUser } from "../models/User";
 import { spaceAccess } from "../policies/access";
 import { ensureDefaultChannels } from "./channels.service";
 import { Channel, ChannelCategory } from "../models/Channel";
-import { emitChannel } from "./realtime";
+import { emitChannel, emitCommunity } from "./realtime";
 import { ONLINE_WINDOW_MS, toCommunityCards, toCommunityDetail } from "../serializers";
 import type { communityCreateSchema, communityListQuery, communityUpdateSchema } from "../validators/schemas";
 import { PAGE_SIZE, purgeSpaceData, recountMembers, sid, uniqueCommunitySlug } from "./helpers";
@@ -373,6 +373,8 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
   }
 
   await Community.updateOne({ _id: space.community._id }, set);
+  // members with it open see the change at once (its name, picture, tabs…), without reloading
+  emitCommunity(space.community._id, space.community.slug);
   if (set.boardsAt !== undefined || set.mainChannelId !== undefined) emitChannel(space.community._id, space.community._id); // open channel lists follow
   if (set.coverImage !== undefined && space.community.coverImage && !sameFile(space.community.coverImage, set.coverImage)) deleteUploads([space.community.coverImage]);
 

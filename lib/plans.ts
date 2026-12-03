@@ -44,9 +44,9 @@ export interface PlanConfig {
 
 export const DEFAULT_PLAN_CONFIG: PlanConfig = {
   prices: { lite: 2000, pro: 5000 },
-  // Pro is "unlimited", with a fair-use cap
-  create: { free: 2, lite: 6, pro: 30 },
-  join: { free: 3, lite: 12, pro: null },
+  // kliques started a month, and kliques you're in at once (Dec 2026: Pro 10 and 20, no longer "unlimited")
+  create: { free: 2, lite: 6, pro: 10 },
+  join: { free: 3, lite: 12, pro: 20 },
   mediaSlots: { free: 2, lite: 4, pro: 6 },
   communitiesCreate: { free: 5, lite: 10, pro: 25 },
   communitiesJoin: { free: 50, lite: 100, pro: 200 },
@@ -73,7 +73,7 @@ export const planUnlocksStyle = (plan: PlanId, kind: StyleKind) => STYLE_ACCESS[
 /** What a plan gets you, in lines for the plan cards. */
 export function planPerks(plan: PlanId, c: PlanConfig): string[] {
   const join = c.join[plan];
-  const kliques = [`Start ${plan === "pro" ? "unlimited kliques" : `${c.create[plan]} kliques a month`}`, join === null ? "Join as many kliques as you like" : `Be in ${join} kliques at once`];
+  const kliques = [`Start ${c.create[plan]} kliques a month`, join === null ? "Join as many kliques as you like" : `Be in ${join} kliques at once`];
   const slots = c.mediaSlots[plan];
   const media = `${slots} photos or videos in your gallery, any mix`;
   const w = c.webhooks[plan];

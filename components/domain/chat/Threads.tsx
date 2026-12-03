@@ -144,7 +144,8 @@ export function ThreadsModal({ slug, channel, onOpen, onClose }: { slug: string;
   const now = useNow();
   const { data, loading, error, reload } = useApi(() => api.get<Envelope<ThreadDTO[]>>(`/api/communities/${slug}/channels/${channel.slug}/threads`), [slug, channel.slug], { key: `threads:${slug}:${channel.slug}` });
   // new threads and replies show up while it's open
-  useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "channel", debounceMs: 600 });
+  // (any chat's ping, as a thread is its own channel: at most every 5 seconds)
+  useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "channel", throttleMs: 5_000 });
   return (
     <Modal open onClose={onClose} title={`Threads in #${channel.name}`} description="Start one from any message: hover it (or press and hold) and pick Start thread." size="md">
       {loading && !data ? (

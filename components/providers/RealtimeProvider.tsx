@@ -159,18 +159,37 @@ export const useRealtime = () => useContext(RealtimeCtx);
  * Run `fn` when a matching event arrives. `filter` picks the events you care about; `debounceMs` merges a burst
  * into one call (good for "reload the list"). Also fires on `resync` (the connection came back after a gap).
  */
-export function useRealtimeEvent(fn: Handler, opts: { filter?: (e: RealtimeEvent) => boolean; debounceMs?: number } = {}) {
+export function useRealtimeEvent(fn: Handler, opts: { filter?: (e: RealtimeEvent) => boolean; debounceMs?: number; /** at most once in this long, however busy it gets: the first at once, one more at the end of the wait */ throttleMs?: number } = {}) {
   const { on } = useRealtime();
   const latest = useRef({ fn, filter: opts.filter });
   useEffect(() => {
     latest.current = { fn, filter: opts.filter };
   });
   const debounceMs = opts.debounceMs ?? 0;
+  const throttleMs = opts.throttleMs ?? 0;
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let last = 0;
+    let waiting: RealtimeEvent | null = null;
     const off = on((e) => {
       const { fn: run, filter } = latest.current;
       if (e.type !== "resync" && filter && !filter(e)) return;
+      if (throttleMs) {
+        const now = Date.now();
+        if (now - last >= throttleMs && !timer) {
+          last = now;
+          return run(e);
+        }
+        waiting = e;
+        if (!timer)
+          timer = setTimeout(() => {
+            timer = undefined;
+            last = Date.now();
+            if (waiting) latest.current.fn(waiting);
+            waiting = null;
+          }, Math.max(0, throttleMs - (now - last)));
+        return;
+      }
       if (!debounceMs) return run(e);
       clearTimeout(timer);
       timer = setTimeout(() => run(e), debounceMs);
@@ -179,5 +198,5 @@ export function useRealtimeEvent(fn: Handler, opts: { filter?: (e: RealtimeEvent
       off();
       clearTimeout(timer);
     };
-  }, [on, debounceMs]);
+  }, [on, debounceMs, throttleMs]);
 }

@@ -70,7 +70,8 @@ export function CommunitiesHome() {
   const going = useApi(() => EventService.list({ scope: "going" }), [], { key: "home-places-going" });
   const { where, ready } = usePlace();
   const discover = useApi(() => DiscoverService.discover(where), [where], { key: `discover:${where}`, wait: !ready });
-  useRealtimeEvent(() => void mine.reload(), { filter: (e) => e.type === "channel" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && e.category === "community"), debounceMs: 1500 });
+  // unread counts: at most every 15 seconds, so a busy chat doesn't make everyone on Home reload on each message
+  useRealtimeEvent(() => void mine.reload(), { filter: (e) => e.type === "channel" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && e.category === "community"), throttleMs: 15_000 });
 
   const places = rankMyCommunities(mine.data ?? []);
   const next = (going.data?.items ?? []).find((e) => !e.isPast);

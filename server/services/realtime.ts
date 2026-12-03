@@ -52,6 +52,10 @@ export const emitRemoved = (communityId: Types.ObjectId | string | null | undefi
 /** A post's love, comments or comment reactions changed: everyone in its community with it open refreshes it. */
 export const emitPost = (communityId: Types.ObjectId | string, postId: Types.ObjectId | string) => publish([rtChannel.community(communityId)], { type: "post", postId: String(postId) });
 
+/** A community's own settings changed (name, picture, tabs, rules…): its members' open pages and lists reload it. */
+export const emitCommunity = (communityId: Types.ObjectId | string, slug: string) =>
+  publish([rtChannel.community(communityId)], { type: "community", communityId: String(communityId), slug });
+
 export const emitTopic = (communityId: Types.ObjectId | string, topicId: Types.ObjectId | string) =>
   publish([rtChannel.community(communityId)], { type: "topic", communityId: String(communityId), topicId: String(topicId) });
 
@@ -61,7 +65,8 @@ export const emitDm = (participants: (Types.ObjectId | string)[], conversationId
     { type: "dm", conversationId: String(conversationId), ...(message ? { message } : {}) },
   );
 
-const MAX_COMMUNITIES = 100;
+// as many as anyone may be in (Pro joins up to 200, Admin → Plans), with room: past it, those chats fall back to checking
+const MAX_COMMUNITIES = 250;
 
 /** A short-lived, listen-only Ably token limited to this person's own channels. */
 export async function realtimeToken(viewer: IUser): Promise<RealtimeTokenDTO> {

@@ -97,7 +97,7 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
   useRealtimeEvent(() => void fetchNew(), { filter: (e) => e.type === "channel" && e.channelId === channel.id, debounceMs: 250 });
   useEffect(() => {
     // live updates reach members only (and only while connected): everyone else checks every 3 seconds, members every 8
-    const t = setInterval(() => document.visibilityState === "visible" && void fetchNew(), connected && isMember ? 8_000 : 3_000);
+    const t = setInterval(() => document.visibilityState === "visible" && void fetchNew(), connected && isMember ? 20_000 : 5_000);
     return () => clearInterval(t);
   }, [connected, isMember, fetchNew]);
 

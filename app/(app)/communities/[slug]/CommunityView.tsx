@@ -174,7 +174,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   }, [canUse, member, reloadChannels, connected]);
   // activity in this community: refresh unread badges and the channel list right away
   const communityId = c?.id;
-  useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "channel" && e.communityId === communityId, debounceMs: 1200 });
+  // its rooms' unread counts: at most every 8 seconds, so a busy chat doesn't make everyone here reload on each message
+  useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "channel" && e.communityId === communityId, throttleMs: 8_000 });
   // someone went live here (or stopped): LIVE shows or goes without a refresh
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "live" && e.communityId === communityId, debounceMs: 500 });
   // you were let in (or added to a group): the community opens up without a refresh

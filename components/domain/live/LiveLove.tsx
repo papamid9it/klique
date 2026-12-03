@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { LiveService } from "@/app/services/LiveService";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { compactCount } from "@/lib/format";
 
 const LOVE = "#FF3040";
@@ -18,7 +18,8 @@ const Heart = ({ size }: { size: number }) => (
  * Love a live stream, as in the app (Nov 2026): a pill with a heart and how many loves; each click floats a heart up.
  * Clicks are sent a few at once; the total follows everyone's loves (live updates, and a check every 4 seconds).
  */
-export function LiveLove({ slug, liveId, initial, canLove }: { slug: string; liveId: string; initial: number; canLove: boolean }) {
+export function LiveLove({ slug, liveId, initial, canLove, member }: { slug: string; liveId: string; initial: number; canLove: boolean; /** a member: live updates bring everyone's loves, so asking is only a backstop */ member?: boolean }) {
+  const { connected } = useRealtime();
   const { user } = useAuth();
   const [loves, setLoves] = useState(initial);
   const [hearts, setHearts] = useState<{ k: number; x: number }[]>([]);
@@ -49,9 +50,9 @@ export function LiveLove({ slug, liveId, initial, canLove }: { slug: string; liv
         },
         () => {},
       );
-    }, 4_000);
+    }, connected && member ? 30_000 : 6_000);
     return () => window.clearInterval(t);
-  }, [slug, liveId]);
+  }, [slug, liveId, connected, member]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => void (timer.current && window.clearTimeout(timer.current)), []);
 
   const flush = () => {

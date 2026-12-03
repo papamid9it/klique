@@ -1730,6 +1730,8 @@ export type RealtimeEvent =
   | { type: "removed"; what: "post" | "topic" | "event" | "klique"; id: Id }
   /** someone went live in a community (`on`), or its stream ended: open pages show or drop LIVE at once */
   | { type: "live"; communityId: Id; on: boolean }
+  /** a community's settings changed (name, picture, tabs…): its open page and your communities list reload */
+  | { type: "community"; communityId: Id; slug: string }
   /** a post's love, comments or comment reactions changed: open copies of it fetch it again */
   | { type: "post"; postId: Id }
   /** an award landed on something ("post:<id>", "comment:<id>"…: lib/gifts giftTargetKey): its award count refreshes */
