@@ -128,6 +128,10 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
 
   const menu = [
     { label: "Copy link", icon: "link" as const, onSelect: () => void navigator.clipboard?.writeText(absoluteUrl(postHref(p))).then(() => toast("Link copied", "success")) },
+    // Download (like TikTok's): when its poster allows it, or it's yours; each picture or video opens to save
+    ...(p.canDownload !== false && p.media.length ? [{ label: p.media.length > 1 ? "Download all" : "Download", icon: "download" as const, onSelect: () => p.media.forEach((m) => window.open(m.url, "_blank", "noopener")) }] : []),
+    // its poster: let others save it, or not
+    ...(p.canEdit && p.media.length ? [{ label: p.allowDownload === false ? "Allow downloads" : "Turn off downloads", icon: "download" as const, onSelect: () => void FeedService.setDownload(p.community.slug, p.id, p.allowDownload === false).then((r) => (onChange(r.data), toast(r.data.allowDownload === false ? "Only you can download it now" : "People can download it now", "success")), (e) => toast(errorMessage(e), "error")) }] : []),
     { label: "Report post", icon: "flag" as const, danger: true, onSelect: () => setReporting(true) },
     // in a community that allows explicit content: the poster and its owner and admins mark posts explicit (blurred)
     ...(p.community.explicit && p.canDelete

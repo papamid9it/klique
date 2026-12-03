@@ -296,6 +296,8 @@ export const feedPostSchema = z
     explicit: z.boolean().default(false),
     /** a spoiler: blurred until tapped */
     spoiler: z.boolean().default(false),
+    /** others may save it to their phone (like TikTok's "Allow downloads") */
+    allowDownload: z.boolean().default(true),
     /** in reels: plain black behind a wider picture or video, not a blurred copy of it */
     plainBackdrop: z.boolean().default(false),
     mediaFit: z.enum(MEDIA_FIT_IDS).default("cover"),
@@ -318,7 +320,7 @@ export const feedPostSchema = z
   .refine((v) => v.title.trim().length > 0 || v.media.length > 0, { path: ["title"], message: "Add a title." })
   .refine((v) => v.media.length > 0 || v.caption.length <= TEXT_CARD_MAX || v.title.length > 0, { path: ["title"], message: "Add a title for a longer post." });
 /** edit a post: its caption (its author), or whether it's explicit (its author, or the community's owner and admins) */
-export const feedCaptionSchema = z.object({ caption: text(LIMITS.feedCaption).optional(), explicit: z.boolean().optional(), spoiler: z.boolean().optional(), mediaFit: z.enum(MEDIA_FIT_IDS).optional(), /** change the post's tag (null: none) */ tagId: objectId.nullable().optional() }).refine((v) => v.caption !== undefined || v.explicit !== undefined || v.spoiler !== undefined || v.mediaFit !== undefined || v.tagId !== undefined, "Nothing to change.");
+export const feedCaptionSchema = z.object({ caption: text(LIMITS.feedCaption).optional(), explicit: z.boolean().optional(), spoiler: z.boolean().optional(), mediaFit: z.enum(MEDIA_FIT_IDS).optional(), /** change the post's tag (null: none) */ tagId: objectId.nullable().optional(), /** its poster: others may save it, or not */ allowDownload: z.boolean().optional() }).refine((v) => v.caption !== undefined || v.explicit !== undefined || v.spoiler !== undefined || v.mediaFit !== undefined || v.tagId !== undefined || v.allowDownload !== undefined, "Nothing to change.");
 /** edit your own comment's text */
 export const feedCommentEditSchema = z.object({ body: text(LIMITS.feedComment) });
 export const feedVoteSchema = z.object({ value: z.union([z.literal(1), z.literal(-1), z.literal(0)]) });

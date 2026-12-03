@@ -31,6 +31,8 @@ export interface IFeedPost {
   explicit?: boolean;
   /** a spoiler (a film, a match…): its picture, video or text card is blurred until tapped, like Reddit's */
   spoiler?: boolean;
+  /** others may save its pictures and video to their phone (its poster decides, like TikTok's "Allow downloads"); on unless switched off */
+  noDownload?: boolean;
   /** hidden pending review (a "minor or non-consensual" report): nobody but site admins sees it */
   hiddenAt?: Date | null;
   /** a one-off id the app sends with "Post", so a repeat of the same send never makes a second post */
@@ -57,6 +59,7 @@ const FeedPostSchema = new Schema<IFeedPost>(
     textBg: { type: String, default: null },
     explicit: { type: Boolean, default: false },
     spoiler: { type: Boolean, default: false },
+    noDownload: { type: Boolean, default: undefined },
     plainBackdrop: { type: Boolean, default: false },
     mediaFit: { type: String, enum: ["cover", "black", "backdrop"], default: "cover" },
     hiddenAt: { type: Date, default: null },

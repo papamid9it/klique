@@ -34,6 +34,8 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
   const suggest = useTagSuggest(captionRef, caption, setCaption);
   const [explicit, setExplicit] = useState(false);
   const [spoiler, setSpoiler] = useState(false);
+  // others may save it (like TikTok's "Allow downloads"): on unless switched off
+  const [allowDownload, setAllowDownload] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const [media, setMedia] = useState<TopicMediaDTO[]>([]);
   // pictures or a video: first choose them, then a second page to see how it looks and finish it
@@ -82,7 +84,7 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
     setBusy(true);
     try {
       // no title: the caption is what shows (the server takes its first line where a title is needed)
-      const res = await FeedService.create(slug, { caption: caption.trim(), media: media.map((m, i) => (i === 0 && frame ? { ...m, frame } : m)), plainBackdrop: false, mediaFit: "cover", ...(explicitAllowed ? { explicit } : {}), spoiler, clientKey, ...(tagId ? { tagId } : {}) });
+      const res = await FeedService.create(slug, { caption: caption.trim(), media: media.map((m, i) => (i === 0 && frame ? { ...m, frame } : m)), plainBackdrop: false, mediaFit: "cover", ...(explicitAllowed ? { explicit } : {}), spoiler, allowDownload, clientKey, ...(tagId ? { tagId } : {}) });
       toast("Posted", "success");
       onPosted(res.data);
     } catch (err) {
@@ -162,7 +164,7 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
         {/* rarely needed options (Spoiler), out of everyone's way behind ⋯ */}
         {step === 2 && !moreOpen && (
           <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={false} className="inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-ink-muted hover:text-ink">
-            <Icon name="more" size={16} /> More options{spoiler ? " · Spoiler" : ""}
+            <Icon name="more" size={16} /> More options{spoiler ? " · Spoiler" : ""}{allowDownload ? "" : " · No downloads"}
           </button>
         )}
         {/* a spoiler (a film, a match): blurred until someone taps, like Reddit's */}
@@ -172,6 +174,15 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
             <span>
               <span className="block font-semibold">Spoiler</span>
               <span className="block text-xs text-ink-muted">Its picture or video shows blurred until someone taps it. The caption still shows.</span>
+            </span>
+          </label>
+        )}
+        {step === 2 && moreOpen && (
+          <label className="flex items-start gap-2.5 rounded-control border border-line bg-raised/40 p-3 text-sm">
+            <input type="checkbox" checked={allowDownload} onChange={(e) => setAllowDownload(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
+            <span>
+              <span className="block font-semibold">Allow downloads</span>
+              <span className="block text-xs text-ink-muted">People can save its pictures and video. You always can.</span>
             </span>
           </label>
         )}

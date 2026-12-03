@@ -97,6 +97,8 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
         postTag: tag ? { id: sid(tag._id), name: tag.name, color: tag.color } : null,
         explicit: !!p.explicit,
         spoiler: !!p.spoiler,
+        allowDownload: !p.noDownload,
+        canDownload: !p.noDownload || mine || siteAdmin,
         ...(p.plainBackdrop ? { plainBackdrop: true } : {}),
         mediaFit: p.mediaFit ?? "cover",
         textBg: p.media.length ? null : (p.textBg ?? null),
@@ -238,6 +240,7 @@ export async function createPost(viewer: IUser, space: Space, access: SpaceAcces
     // only a community that allows explicit content takes explicit posts
     explicit: !!space.community.explicit && input.explicit,
     spoiler: !!input.spoiler,
+    ...(input.allowDownload === false ? { noDownload: true } : {}),
     media: input.media.map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null, aspect: m.aspect ?? null, frame: m.frame ?? null })),
     });
   } catch (e) {
@@ -340,6 +343,15 @@ export async function setPostSpoiler(viewer: IUser, space: Space, access: SpaceA
   const p = await loadPost(space, postId);
   if (!((sid(p.authorId) === sid(viewer._id) && access.isMember) || access.canManage)) throw forbidden("Only the poster and this community's owner and admins can do that.");
   await FeedPost.updateOne({ _id: p._id }, { $set: { spoiler: on } });
+  return getPost(viewer, space, access, postId);
+}
+
+/** Whether others may save it to their phone: its poster only (like TikTok's "Allow downloads"). */
+export async function setPostDownload(viewer: IUser, space: Space, access: SpaceAccess, postId: string, on: boolean): Promise<FeedPostDTO> {
+  assertFeed(space);
+  const p = await loadPost(space, postId);
+  if (sid(p.authorId) !== sid(viewer._id)) throw forbidden("Only the person who posted it decides that.");
+  await FeedPost.updateOne({ _id: p._id }, on ? { $unset: { noDownload: 1 } } : { $set: { noDownload: true } });
   return getPost(viewer, space, access, postId);
 }
 

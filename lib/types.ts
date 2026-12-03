@@ -432,6 +432,10 @@ export interface FeedPostDTO {
   explicit: boolean;
   /** a spoiler: blurred until tapped (the title and caption still show), like Reddit's */
   spoiler?: boolean;
+  /** its poster lets others save its pictures and video (like TikTok's "Allow downloads"); on by default */
+  allowDownload?: boolean;
+  /** this viewer may save it: downloads allowed, or it's theirs (or they're a site admin) */
+  canDownload?: boolean;
   /** in reels: plain black behind a wider picture or video, not a blurred copy of it */
   plainBackdrop?: boolean;
   /** how a picture or video shows in the post's frame: cover (cropped to fill), black (whole, black bars), backdrop (whole, blurred copy behind) */

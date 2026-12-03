@@ -12,7 +12,9 @@ export const FeedService = {
     api.get<Envelope<Paginated<FeedPostDTO> & { at: number }>>(base(slug), { page, ...(at ? { at } : {}), ...(tag ? { tag } : {}), ...(order !== "new" ? { order } : {}), ...(since !== "any" ? { since } : {}) }),
   sidebar: (slug: string) => api.get<Envelope<FeedSidebarDTO>>(`${base(slug)}/sidebar`),
   /** pictures or a video (caption optional), or text: a title (needed past lib/feedText TEXT_CARD_MAX) and a card colour */
-  create: (slug: string, input: { caption: string; title?: string; textBg?: string; explicit?: boolean; spoiler?: boolean; plainBackdrop?: boolean; mediaFit?: "cover" | "black" | "backdrop"; media: TopicMediaDTO[]; clientKey?: string }) => api.post<Envelope<FeedPostDTO>>(base(slug), input),
+  create: (slug: string, input: { caption: string; title?: string; textBg?: string; explicit?: boolean; spoiler?: boolean; plainBackdrop?: boolean; mediaFit?: "cover" | "black" | "backdrop"; media: TopicMediaDTO[]; clientKey?: string; tagId?: string; allowDownload?: boolean }) => api.post<Envelope<FeedPostDTO>>(base(slug), input),
+  /** its poster: others may save it, or not (like TikTok's "Allow downloads") */
+  setDownload: (slug: string, postId: string, allowDownload: boolean) => api.patch<Envelope<FeedPostDTO>>(`${base(slug)}/${postId}`, { allowDownload }),
   get: (slug: string, postId: string) => api.get<Envelope<FeedPostDTO>>(`${base(slug)}/${postId}`),
   editCaption: (slug: string, postId: string, caption: string) => api.patch<Envelope<FeedPostDTO>>(`${base(slug)}/${postId}`, { caption }),
   /** mark a post explicit or not (its poster, or the community's owner and admins; explicit communities only) */
