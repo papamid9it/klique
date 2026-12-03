@@ -24,6 +24,12 @@ export interface ISubscription {
   cancelledAt: Date | null;
   /** Paystack references of the renewals already counted (the last few), so a resent webhook adds no extra month */
   renewalRefs?: string[];
+  /**
+   * An auto-renewing subscription in Apple's or Google's store (source "store", Dec 2026). `ref`: Apple's original
+   * transaction id, or Google's latest purchase token (an upgrade on Google makes a new token). What the store says is
+   * copied here and onto the user every time it's checked: on a purchase, a store notification, or the daily check.
+   */
+  store?: { platform: "apple" | "google"; productId: string; ref: string; autoRenew: boolean; checkedAt: Date; test?: boolean } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -44,11 +50,18 @@ const SubscriptionSchema = new Schema<ISubscription>(
     },
     cancelledAt: { type: Date, default: null },
     renewalRefs: { type: [String], default: [] },
+    store: {
+      type: new Schema({ platform: { type: String, enum: ["apple", "google"] }, productId: String, ref: String, autoRenew: Boolean, checkedAt: Date, test: Boolean }, { _id: false }),
+      default: null,
+    },
   },
   { timestamps: true },
 );
 SubscriptionSchema.index({ "paystack.subscriptionCode": 1 });
 SubscriptionSchema.index({ "paystack.customerCode": 1 });
+// a store notification finds its person; the daily check finds store subscriptions about to end
+SubscriptionSchema.index({ "store.ref": 1 }, { partialFilterExpression: { "store.ref": { $type: "string" } } });
+SubscriptionSchema.index({ source: 1, currentPeriodEnd: 1 });
 
 export const Subscription: Model<ISubscription> = defineModel<ISubscription>("Subscription", SubscriptionSchema);
 

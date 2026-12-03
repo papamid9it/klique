@@ -124,6 +124,13 @@ export function activePlan(u: { plan?: PlanId | null; planUntil?: Date | string 
  * products with these ids have to exist in App Store Connect (as non-renewing subscriptions) and Play Console.
  */
 export const PLAN_STORE_PRODUCTS: Record<PaidPlan, string> = { lite: "plan_lite_30d", pro: "plan_pro_30d" };
+/**
+ * Lite and Pro in the phone app since Dec 2026: auto-renewing monthly subscriptions in Apple's and Google's stores
+ * (one subscription group on Apple, Pro ranked above Lite; on Google each has a monthly auto-renewing base plan). They
+ * renew until cancelled in the store. The 30-day products above are no longer sold; older purchases still count.
+ */
+export const PLAN_STORE_SUBSCRIPTIONS: Record<PaidPlan, string> = { lite: "plan_lite_monthly", pro: "plan_pro_monthly" };
+export const planFromStoreSubscription = (id: string): PaidPlan | null => (id === PLAN_STORE_SUBSCRIPTIONS.lite ? "lite" : id === PLAN_STORE_SUBSCRIPTIONS.pro ? "pro" : null);
 export const planFromStoreProduct = (id: string): PaidPlan | null => (id === PLAN_STORE_PRODUCTS.lite ? "lite" : id === PLAN_STORE_PRODUCTS.pro ? "pro" : null);
 const PLAN_DAY_MS = 24 * 60 * 60 * 1000;
 /**

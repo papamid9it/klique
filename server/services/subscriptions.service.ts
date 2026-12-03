@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Types } from "mongoose";
 import type { z } from "zod";
-import { PLAN_NAMES, PLAN_STORE_PRODUCTS, activePlan, planAfterPurchase, planConfigOf, planFromStoreProduct, type PaidPlan, type PlanConfig, type PlanId } from "@/lib/plans";
+import { PLAN_NAMES, PLAN_STORE_PRODUCTS, PLAN_STORE_SUBSCRIPTIONS, activePlan, planAfterPurchase, planConfigOf, planFromStoreProduct, type PaidPlan, type PlanConfig, type PlanId } from "@/lib/plans";
 import type { PayProvider, SubscriptionDTO } from "@/lib/types";
 import { appUrl } from "../env";
 import { pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
@@ -109,10 +109,12 @@ export async function mySubscription(viewer: IUser): Promise<SubscriptionDTO> {
     until: paid && me?.planUntil ? me.planUntil.toISOString() : null,
     status: paid ? (row?.status ?? "active") : null,
     source: paid ? (row?.source ?? null) : null,
-    renews: paid && row?.source === "paystack" && (row.status === "active" || row.status === "attention"),
+    renews: paid && (row?.source === "paystack" || (row?.source === "store" && !!row.store)) && (row.status === "active" || row.status === "attention"),
+    // a store subscription is managed (and cancelled) in that store
+    managedBy: paid && row?.source === "store" && row.store && row.status !== "ended" ? row.store.platform : null,
     siteAdmin: isSiteAdmin(viewer),
     canBuy: await webPaymentsOn(),
-    store: { ...storeBillingStatus(), products: PLAN_STORE_PRODUCTS, accountToken: planStoreToken(sid(viewer._id)) },
+    store: { ...storeBillingStatus(), products: PLAN_STORE_PRODUCTS, subscriptions: PLAN_STORE_SUBSCRIPTIONS, accountToken: planStoreToken(sid(viewer._id)) },
     config,
     usage,
   };
@@ -161,6 +163,8 @@ export async function startCheckout(viewer: IUser, plan: PaidPlan, asked?: PayPr
   const current = planOf(viewer);
   const row = await Subscription.findOne({ userId: viewer._id }).lean<ISubscription>();
   if (current === plan && row?.source === "paystack" && row.status === "active") throw badRequest(`You're already on ${PLAN_NAMES[plan]}.`);
+  // subscribed in the app's store: change or cancel it there, so nobody pays twice
+  if (row?.source === "store" && row.store && (row.status === "active" || row.status === "attention")) throw badRequest(`You subscribe in the Klique app through ${row.store.platform === "apple" ? "the App Store" : "Google Play"}. Change or cancel it there.`);
   rateLimit(`sub-checkout:${sid(viewer._id)}`, 15, 60 * 60_000);
   const config = await getPlanConfig();
   const amount = config.prices[plan];
@@ -280,7 +284,15 @@ export async function verifyPlanStorePurchase(viewer: IUser, input: z.infer<type
 /** Stop renewing. The plan lasts to the end of the month already paid. */
 export async function cancelSubscription(viewer: IUser): Promise<SubscriptionDTO> {
   const row = await Subscription.findOne({ userId: viewer._id }).lean<ISubscription>();
+  // a store subscription is cancelled in the store (Apple and Google don't let apps do it)
+  if (row?.source === "store" && row.store && row.status !== "ended") throw badRequest(`Cancel it in your ${row.store.platform === "apple" ? "App Store" : "Google Play"} subscriptions. It lasts to the end of the month already paid.`);
   if (!row || row.source !== "paystack" || row.status === "ended" || row.status === "non_renewing") throw badRequest("You don't have a subscription that renews.");
+  await stopPaystackRenewal(row);
+  return mySubscription(viewer);
+}
+
+/** Turn off a Paystack subscription's renewing (cancelling; or a store subscription taking over, so nobody pays twice). */
+export async function stopPaystackRenewal(row: ISubscription): Promise<void> {
   let { subscriptionCode, emailToken } = row.paystack ?? {};
   // the codes come with Paystack's subscription.create; if that hasn't reached us, ask Paystack
   if ((!subscriptionCode || !emailToken) && row.paystack?.customerCode) {
@@ -291,7 +303,6 @@ export async function cancelSubscription(viewer: IUser): Promise<SubscriptionDTO
   if (!subscriptionCode || !emailToken) throw badRequest("We couldn't reach your subscription on Paystack just now. Try again in a few minutes.");
   await paystack("/subscription/disable", { method: "POST", body: { code: subscriptionCode, token: emailToken } });
   await Subscription.updateOne({ _id: row._id }, { $set: { status: "non_renewing", cancelledAt: new Date(), "paystack.subscriptionCode": subscriptionCode, "paystack.emailToken": emailToken } });
-  return mySubscription(viewer);
 }
 
 /* ------------------------------ webhooks ------------------------------ */

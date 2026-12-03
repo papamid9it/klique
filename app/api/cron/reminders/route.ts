@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { connectDb } from "@/server/db";
 import { cronSecret } from "@/server/env";
 import { runReminders } from "@/server/services/reminders.service";
+import { checkStoreSubscriptions } from "@/server/services/store-subscriptions.service";
 
 /**
  * "Starts soon" reminders. They also run on their own every few minutes while people use the site; calling this
@@ -21,5 +22,8 @@ function authorised(req: NextRequest) {
 export async function GET(req: NextRequest) {
   if (!authorised(req)) return NextResponse.json({ success: false, message: "Not allowed." }, { status: 401 });
   await connectDb();
-  return NextResponse.json({ success: true, ...(await runReminders()) });
+  const done = await runReminders();
+  // store subscriptions about to end: checked again with Apple and Google, in case a notification never came
+  const storeChecked = await checkStoreSubscriptions().catch(() => 0);
+  return NextResponse.json({ success: true, ...done, storeChecked });
 }

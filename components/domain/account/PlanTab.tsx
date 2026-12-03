@@ -256,7 +256,11 @@ export function PlanTab() {
             </div>
           </dl>
         )}
-        {s.renews && (
+        {/* subscribed in the phone app's store: cancelled there (Apple and Google don't let others do it) */}
+        {s.renews && s.managedBy && (
+          <p className="mt-4 text-sm text-ink-muted">You subscribe through {s.managedBy === "apple" ? "the App Store" : "Google Play"} in the Klique app. To cancel or change it, open your {s.managedBy === "apple" ? "Apple ID" : "Google Play"} subscriptions on your phone.</p>
+        )}
+        {s.renews && !s.managedBy && (
           <Button size="sm" variant="ghost" className="mt-4" onClick={() => setCancelling(true)}>
             Cancel subscription
           </Button>

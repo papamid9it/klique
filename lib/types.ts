@@ -820,12 +820,14 @@ export interface SubscriptionDTO {
   source: "paystack" | "hype" | "grant" | "store" | "flutterwave" | "opay" | null;
   /** it renews by itself next month (so it can be cancelled) */
   renews: boolean;
+  /** a subscription in the phone app's store (Dec 2026): managed and cancelled there, not here */
+  managedBy?: "apple" | "google" | null;
   /** site admins have everything free */
   siteAdmin: boolean;
   /** Paystack is set up, so plans can be bought */
   canBuy: boolean;
   /** buying in the phone app: the store products, and what ties a purchase to this person */
-  store: { apple: boolean; google: boolean; products: Record<"lite" | "pro", string>; accountToken: string };
+  store: { apple: boolean; google: boolean; products: Record<"lite" | "pro", string>; /** the auto-renewing monthly subscriptions (what the app sells) */ subscriptions?: Record<"lite" | "pro", string>; accountToken: string };
   config: import("./plans").PlanConfig;
   /** kliques started this month, and kliques you're in now (not hosting) */
   usage: { started: number; inNow: number };

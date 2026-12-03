@@ -981,6 +981,11 @@ export const adReviewSchema = z.object({ action: z.enum(["approve", "changes", "
 export const adCampaignListQuery = z.object({ status: z.enum(["review", "approved", "running", "all"]).default("review") });
 export const adVerifySchema = z.object({ reference: z.string().trim().min(6).max(80) });
 /** a purchase made in the phone app, to check with the store */
+/** a Lite or Pro subscription the phone app bought or restored: which one (the store is asked what it is) */
+export const storeSubscriptionSchema = z.discriminatedUnion("platform", [
+  z.object({ platform: z.literal("apple"), transactionId: z.string().trim().min(1).max(100) }),
+  z.object({ platform: z.literal("google"), purchaseToken: z.string().trim().min(1).max(4000) }),
+]);
 export const adStoreVerifySchema = z.discriminatedUnion("platform", [
   z.object({ platform: z.literal("apple"), transactionId: z.string().trim().min(1).max(64) }),
   z.object({ platform: z.literal("google"), productId: z.string().trim().min(1).max(64), purchaseToken: z.string().trim().min(1).max(2000) }),

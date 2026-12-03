@@ -18,7 +18,9 @@ const APPLE_SANDBOX = "https://api.storekit-sandbox.itunes.apple.com";
 
 export type StoreSale = { id: string; productId: string; accountToken: string | null; test: boolean; refunded: boolean; pending: boolean };
 
-const allowTest = () => process.env.STORE_IAP_ALLOW_TEST === "1";
+export const allowTest = () => process.env.STORE_IAP_ALLOW_TEST === "1";
+export const STORE_APP_ID = "app.getklique.mobile";
+export const APPLE_HOSTS = { live: "https://api.storekit.itunes.apple.com", sandbox: "https://api.storekit-sandbox.itunes.apple.com" };
 const key = (v: string | undefined) => (v ?? "").replace(/\\n/g, "\n");
 
 export const storeBillingStatus = () => ({
@@ -40,7 +42,7 @@ export function planStoreToken(userId: string): string {
 
 /* ------------------------------- Apple ------------------------------- */
 
-async function appleToken(): Promise<string> {
+export async function appleToken(): Promise<string> {
   const pk = await importPKCS8(key(process.env.APPLE_IAP_PRIVATE_KEY), "ES256");
   return new SignJWT({ bid: APP_ID })
     .setProtectedHeader({ alg: "ES256", kid: process.env.APPLE_IAP_KEY_ID!, typ: "JWT" })
@@ -72,7 +74,7 @@ export async function appleSale(transactionId: string): Promise<StoreSale> {
 
 /* ------------------------------- Google ------------------------------ */
 
-async function googleAccess(): Promise<string> {
+export async function googleAccess(): Promise<string> {
   const account = JSON.parse(process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON!) as { client_email: string; private_key: string };
   const pk = await importPKCS8(key(account.private_key), "RS256");
   const assertion = await new SignJWT({ scope: "https://www.googleapis.com/auth/androidpublisher" })
