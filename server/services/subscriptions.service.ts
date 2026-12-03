@@ -42,8 +42,9 @@ const PAYSTACK_PLANS_KEY = "paystackPlans";
 /* ------------------------------ settings ------------------------------ */
 
 export async function getPlanConfig(): Promise<PlanConfig> {
-  const row = await AppSetting.findById(CONFIG_KEY).lean();
-  return planConfigOf(row?.value);
+  const [row, shop] = await Promise.all([AppSetting.findById(CONFIG_KEY).lean(), import("./shop-setting").then((m) => m.shopSetting())]);
+  // the shop rule rides along for the plan cards ("Open a shop" on Pro); it's set in Admin → Shop, never saved here
+  return { ...planConfigOf(row?.value), shopNeedsPro: shop.needsPro };
 }
 
 export async function setPlanConfig(input: z.infer<typeof planConfigSchema>): Promise<PlanConfig> {

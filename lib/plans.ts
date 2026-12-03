@@ -38,6 +38,8 @@ export interface PlanConfig {
   chatVideoMB: Record<PlanId, number>;
   /** files in chats: how big (MB) one can be */
   chatFileMB: Record<PlanId, number>;
+  /** read only, from Admin → Shop: a community's shop needs its owner on Pro (shown as a Pro perk) */
+  shopNeedsPro?: boolean;
 }
 
 export const DEFAULT_PLAN_CONFIG: PlanConfig = {
@@ -81,7 +83,7 @@ export function planPerks(plan: PlanId, c: PlanConfig): string[] {
   const spaces = [`Create ${c.communitiesCreate[plan]} communities, join up to ${c.communitiesJoin[plan]}`, ...(w ? [`${w} ${w === 1 ? "bot" : "bots"} (webhooks) in each community you own`] : []), `${em} custom emoji in each community you own`, ...(plan === "pro" ? ["Use your communities' emoji anywhere"] : [])];
   if (plan === "free") return [...kliques, media, ...spaces, vid];
   if (plan === "lite") return [...kliques, media, ...spaces, vid, "Community growth stats: who's active, your busiest channels", "Lite badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
-  return [...kliques, media, ...spaces, vid, "Full growth stats: best times to post, most active members", "Pro badge by your name", "Your comments, kliques and communities shown higher", "No points needed to join communities"];
+  return [...kliques, media, ...spaces, vid, ...(c.shopNeedsPro ? ["Open a shop in your community: things to sell and digital unlocks"] : []), "Full growth stats: best times to post, most active members", "Pro badge by your name", "Your comments, kliques and communities shown highest", "No points needed to join communities"];
 }
 
 const int = (v: unknown, min: number, max: number, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : fallback);

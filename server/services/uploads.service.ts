@@ -1,4 +1,5 @@
 import "server-only";
+import { AD_VIDEO_MAX_MB, AD_VIDEO_MAX_SECONDS, AD_VIDEO_MIN_SECONDS } from "@/lib/ads";
 import { CHAT_FILE_TYPES } from "@/lib/uploads";
 import { randomBytes } from "node:crypto";
 import { r2Config, type UploadKind } from "../env";
@@ -25,7 +26,7 @@ export function uploadStatus(): UploadStatusDTO {
  * the rules for that kind and signs a link for each, locked to that type and exact size.
  * Works the same for the web app, a phone app or a desktop app.
  */
-export async function signUpload(viewer: IUser, kind: UploadKind, files: { variant: UploadVariant; type: string; size: number }[], chat?: { chat: true; seconds?: number }): Promise<UploadSignatureDTO> {
+export async function signUpload(viewer: IUser, kind: UploadKind, files: { variant: UploadVariant; type: string; size: number }[], chat?: { chat?: true; ad?: true; seconds?: number }): Promise<UploadSignatureDTO> {
   const cfg = r2Config();
   if (!cfg) throw new ApiError(503, `${UPLOAD_SPECS[kind].label} uploads aren't set up yet.`, { code: "uploads_not_configured" });
   if (kind === "effect" && !isSiteAdmin(viewer)) throw new ApiError(403, "Only the Klique team uploads profile effects.");
@@ -39,7 +40,7 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
   let chatCap: number | null = null;
   // a file goes only in a chat, up to the sender's plan's size (Free 25 MB, Lite 500 MB, Pro 2 GB by default)
   if (kind === "file") {
-    if (!chat) throw new ApiError(422, "Files go in chats.", { code: "invalid_file" });
+    if (!chat?.chat) throw new ApiError(422, "Files go in chats.", { code: "invalid_file" });
     const { getPlanConfig, planOf } = await import("./subscriptions.service");
     const cfg = await getPlanConfig();
     const plan = planOf(viewer);
@@ -49,7 +50,16 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
     const nudge = plan === "pro" ? "" : ` Lite gets ${cfg.chatFileMB.lite >= 1000 ? `${cfg.chatFileMB.lite / 1000} GB` : `${cfg.chatFileMB.lite} MB`}, Pro ${cfg.chatFileMB.pro >= 1000 ? `${cfg.chatFileMB.pro / 1000} GB` : `${cfg.chatFileMB.pro} MB`}.`;
     if (main && main.size > chatCap) throw new ApiError(413, `Files in chats can be up to ${mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`} on your plan.${nudge}`, { code: "plan_limit" });
   }
-  if (chat && kind === "video") {
+  // a video ad: 3 seconds to a minute, up to 100 MB (lib/ads), whatever the plan
+  if (chat?.ad) {
+    if (kind !== "video") throw new ApiError(422, "That upload isn't allowed.", { code: "invalid_file" });
+    if (chat.seconds !== undefined && chat.seconds > AD_VIDEO_MAX_SECONDS + 1) throw new ApiError(413, `Video ads can be up to ${AD_VIDEO_MAX_SECONDS} seconds. Trim it and try again.`, { code: "too_long" });
+    if (chat.seconds !== undefined && chat.seconds < AD_VIDEO_MIN_SECONDS) throw new ApiError(422, `Video ads need at least ${AD_VIDEO_MIN_SECONDS} seconds.`, { code: "too_short" });
+    chatCap = AD_VIDEO_MAX_MB * 1024 * 1024;
+    const main = files.find((f) => f.variant === "main");
+    if (main && main.size > chatCap) throw new ApiError(413, `Video ads can be up to ${AD_VIDEO_MAX_MB} MB. Try a shorter one.`, { code: "too_large" });
+  }
+  if (chat?.chat && kind === "video") {
     const { getPlanConfig, planOf } = await import("./subscriptions.service");
     const cfg = await getPlanConfig();
     const plan = planOf(viewer);

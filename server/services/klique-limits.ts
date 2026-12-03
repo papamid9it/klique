@@ -1,9 +1,9 @@
 import "server-only";
 import type { Types } from "mongoose";
 import { PLAN_NAMES } from "@/lib/plans";
-import type { IUser } from "../models/User";
+import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
-import { getPlanConfig, kliqueUsage, planOf, proHosts } from "./subscriptions.service";
+import { getPlanConfig, kliqueUsage, planOf } from "./subscriptions.service";
 import { extraOf, moreFor } from "./limits.service";
 
 /**
@@ -37,6 +37,8 @@ export async function kliqueJoinBlock(viewer: IUser): Promise<string | null> {
 }
 
 /** Hosts whose kliques are first in "Kliques for you" (Lite and Pro). */
-export async function kliqueBoost(hostIds: Types.ObjectId[]): Promise<Set<string>> {
-  return proHosts(hostIds);
+export async function kliqueBoost(hostIds: Types.ObjectId[]): Promise<Map<string, "lite" | "pro">> {
+  if (!hostIds.length) return new Map();
+  const rows = await User.find({ _id: { $in: hostIds }, plan: { $in: ["lite", "pro"] }, planUntil: { $gt: new Date() } }).select("_id plan").lean<{ _id: Types.ObjectId; plan: "lite" | "pro" }[]>();
+  return new Map(rows.map((r) => [String(r._id), r.plan]));
 }

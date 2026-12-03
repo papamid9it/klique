@@ -627,7 +627,8 @@ export const uploadSignSchema = z.object({
     .min(1)
     .max(3),
   /** a video for a chat (Dec 2026): its length and size are held to the sender's plan (Admin → Plans) */
-  purpose: z.enum(["chat"]).optional(),
+  // "ad": a video ad, held to lib/ads AD_VIDEO_* (3 to 60 seconds, 100 MB)
+  purpose: z.enum(["chat", "ad"]).optional(),
   seconds: z.number().min(0).max(24 * 3600).optional(),
 });
 

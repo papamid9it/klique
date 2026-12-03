@@ -4,6 +4,14 @@ import type { EventDTO } from "./types";
  * server (which always recomputes the price itself). Prices are per day, per placement, in naira; how far an
  * ad reaches multiplies it.
  */
+/**
+ * A video ad (your own ad): long enough to say something, short enough for a feed, like Snapchat's and Instagram's
+ * (Dec 2026). The size is after the app shrinks it to 720p, where a minute is usually 20 to 40 MB.
+ */
+export const AD_VIDEO_MIN_SECONDS = 3;
+export const AD_VIDEO_MAX_SECONDS = 60;
+export const AD_VIDEO_MAX_MB = 100;
+
 export type AdKind = "event" | "community" | "brand";
 
 /**

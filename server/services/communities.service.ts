@@ -37,14 +37,17 @@ import { assertCanCreateCommunity } from "./space-limits";
 
 type ListQuery = z.infer<typeof communityListQuery>;
 
-/** Lite and Pro owners' communities count as this many members ahead, so only a much bigger community stays above. */
-const COMMUNITY_BOOST = 500;
+/**
+ * Paid owners' communities count as this many members ahead, so only a much bigger community stays above: Pro twice
+ * Lite's (Dec 2026), in Discover and in search (where the best name match still comes first).
+ */
+const COMMUNITY_BOOST = { lite: 500, pro: 1000 };
 /** And verified ones (checked by hand by the Klique team) this many: they rank above what's only paid for. */
 const VERIFIED_BOOST = 2000;
 
-/** Everyone on Lite or Pro now (checked at most every 5 minutes). */
-const paidOwnerIds = async () =>
-  (await remember("paid-owners", "all", 300, async () => (await User.find({ plan: { $in: ["lite", "pro"] }, planUntil: { $gt: new Date() } }).select("_id").limit(50_000).lean<{ _id: Types.ObjectId }[]>()).map((u) => String(u._id)))).map((id: string) => new Types.ObjectId(id));
+/** Everyone on Lite, and everyone on Pro, now (checked at most every 5 minutes). */
+const paidOwnerIds = async (plan: "lite" | "pro") =>
+  (await remember("paid-owners", plan, 300, async () => (await User.find({ plan, planUntil: { $gt: new Date() } }).select("_id").limit(50_000).lean<{ _id: Types.ObjectId }[]>()).map((u) => String(u._id)))).map((id: string) => new Types.ObjectId(id));
 
 /** Adds `rank`, for browsing and search: members, plus a lift for verified communities and for Lite and Pro owners'. */
 /** how much a community's own place lifts it for someone looking from there (its city > state > country > continent) */
@@ -74,11 +77,11 @@ function placeBoost(near: Scope | null | undefined): Record<string, unknown> | 0
 
 /** Popular first: members, a paid owner, verified; `near` lifts the communities based there (it never filters). */
 export async function communityRankStage(near?: Scope | null) {
-  const paid = await paidOwnerIds();
+  const [lite, pro] = await Promise.all([paidOwnerIds("lite"), paidOwnerIds("pro")]);
   return {
     $addFields: {
       rank: {
-        $add: ["$memberCount", { $cond: [{ $in: ["$ownerId", paid] }, COMMUNITY_BOOST, 0] }, { $cond: [{ $or: [{ $eq: ["$verified", true] }, { $eq: ["$official", true] }] }, VERIFIED_BOOST, 0] }, placeBoost(near)],
+        $add: ["$memberCount", { $cond: [{ $in: ["$ownerId", pro] }, COMMUNITY_BOOST.pro, { $cond: [{ $in: ["$ownerId", lite] }, COMMUNITY_BOOST.lite, 0] }] }, { $cond: [{ $or: [{ $eq: ["$verified", true] }, { $eq: ["$official", true] }] }, VERIFIED_BOOST, 0] }, placeBoost(near)],
       },
     },
   };
