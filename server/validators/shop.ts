@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SHOP_MAX_PHOTOS } from "@/lib/shop";
+import { SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_PHOTOS } from "@/lib/shop";
 
 /** A Shop item from its owner or an admin (lib/shop has the rules). */
 export const shopItemSchema = z.object({
@@ -14,4 +14,6 @@ export const shopItemSchema = z.object({
   images: z.array(z.string().max(600)).max(SHOP_MAX_PHOTOS).optional(),
   soldOut: z.boolean().optional(),
   hidden: z.boolean().optional(),
+  /** where to get it, more about it: a button each, with its own label */
+  links: z.array(z.object({ label: z.string().max(SHOP_LINK_LABEL_MAX).default(""), url: z.string().max(SHOP_LINK_URL_MAX) })).max(SHOP_LINKS_MAX, `Up to ${SHOP_LINKS_MAX} links`).optional(),
 });

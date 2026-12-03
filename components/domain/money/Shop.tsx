@@ -22,7 +22,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useApi } from "@/lib/hooks/useApi";
-import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus } from "@/lib/shop";
+import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
@@ -679,6 +679,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [ends, setEnds] = useState(item?.saleEndsAt ? item.saleEndsAt.slice(0, 10) : "");
   const [hidden, setHidden] = useState(item?.hidden ?? false);
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
+  // where to get it, more about it: up to 3 buttons, each with the seller's own words on it
+  const [links, setLinks] = useState<{ label: string; url: string }[]>(item?.links ?? []);
   const [busy, setBusy] = useState(false);
   // digital: files already on it, and new ones picked (uploaded after the item is saved)
   const [files, setFiles] = useState<ShopFileDTO[]>(item?.files ?? []);
@@ -699,6 +701,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       images,
       hidden,
       soldOut,
+      links: links.filter((l) => l.url.trim()),
     };
     setBusy(true);
     try {
@@ -744,6 +747,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
             </div>
             <TextField label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={24} placeholder="Jerseys" />
             <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder="Sizes, colours, how you deliver…" />
+            <LinksEditor links={links} onChange={setLinks} />
           </div>
         ) : null}
         {step === 2 ? (
@@ -1237,6 +1241,17 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: {
         {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : null}
       </div>
       {x.description ? <p className="whitespace-pre-line text-[14px] leading-relaxed">{x.description}</p> : null}
+      {/* the seller's links: a button each, with their own words on it (they open in a new tab) */}
+      {x.links?.length ? (
+        <div className="flex flex-col gap-2">
+          {x.links.map((l) => (
+            <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-raised px-5 text-[14px] font-extrabold text-ink transition hover:bg-line">
+              <Icon name="link" size={15} />
+              <span className="truncate">{l.label}</span>
+            </a>
+          ))}
+        </div>
+      ) : null}
       {shop.seller ? (
         <div className="flex items-center gap-2 rounded-[18px] bg-raised p-3 text-[13px]">
           <Avatar name={shop.seller.displayName} src={shop.seller.avatarUrl} size={32} />
@@ -1391,6 +1406,35 @@ export function MyPurchases() {
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  );
+}
+
+/** The item's links in the editor: up to 3, each a button name and its link (lib/shop cleans them on the server). */
+function LinksEditor({ links, onChange }: { links: { label: string; url: string }[]; onChange: (l: { label: string; url: string }[]) => void }) {
+  const set = (i: number, patch: Partial<{ label: string; url: string }>) => onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  return (
+    <div className="space-y-2.5">
+      <div>
+        <p className="text-[13.5px] font-extrabold">Links (optional)</p>
+        <p className="text-xs text-ink-muted">Where to get it, more about it. Each one is a button with your words on it.</p>
+      </div>
+      {links.map((l, i) => (
+        <div key={i} className="flex items-start gap-2">
+          <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
+            <input value={l.label} onChange={(e) => set(i, { label: e.target.value })} maxLength={SHOP_LINK_LABEL_MAX} placeholder="Button, e.g. Buy on Jumia" aria-label={`Link ${i + 1} button name`} className="h-11 w-full rounded-full border-[1.5px] border-transparent bg-raised px-4 text-[14px] focus:border-accent-text focus:outline-none" />
+            <input value={l.url} onChange={(e) => set(i, { url: e.target.value })} maxLength={SHOP_LINK_URL_MAX} inputMode="url" placeholder="https://…" aria-label={`Link ${i + 1} address`} className="h-11 w-full rounded-full border-[1.5px] border-transparent bg-raised px-4 text-[14px] focus:border-accent-text focus:outline-none" />
+          </div>
+          <button type="button" onClick={() => onChange(links.filter((_, j) => j !== i))} aria-label={`Remove link ${i + 1}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+      ))}
+      {links.length < SHOP_LINKS_MAX && (
+        <button type="button" onClick={() => onChange([...links, { label: "", url: "" }])} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">
+          <Icon name="plus" size={14} /> Add a link
+        </button>
       )}
     </div>
   );

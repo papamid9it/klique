@@ -5,7 +5,7 @@ import type { z } from "zod";
 import { AD_PLACEMENTS, MAX_AD_INTERESTS, adPrice, adStoreProductId, adStoreTier, pricingOf, type AdPlacement, type AdPricing } from "@/lib/ads";
 import { parseScope, scopeLabel } from "@/lib/places";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
-import { adminEmails, appUrl, paystackConfig } from "../env";
+import { adminEmails, appUrl } from "../env";
 import { pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -411,12 +411,21 @@ export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof a
   if (!tier || adStoreProductId(tier) !== sale.productId) throw new ApiError(409, "That purchase doesn't cover this ad's price. Contact us and we'll sort it out.", { code: "store_no_ad" });
   try {
     // the unique index on paymentRef stops one purchase paying for two ads
-    await AdCampaign.updateOne({ _id: c._id, status: "approved" }, { $set: { paymentRef: ref, paymentUrl: null } });
+    const claimed = await AdCampaign.updateOne({ _id: c._id, status: "approved" }, { $set: { paymentRef: ref, paymentUrl: null } });
+    // paid some other way in the meantime (the website's checkout at the same moment): this purchase isn't counted, so
+    // the phone leaves it unfinished (Google refunds it) instead of charging twice for one ad
+    if (!claimed.matchedCount) {
+      const now = await AdCampaign.findById(c._id).select("status paymentRef").lean<Pick<IAdCampaign, "status" | "paymentRef">>();
+      if (now?.status === "paid" && now.paymentRef === ref) return getMyCampaign(viewer, sid(c._id));
+      throw new ApiError(409, "This ad is already paid for. Contact us and we'll sort out the second payment.", { code: "store_no_ad" });
+    }
   } catch (e) {
     if ((e as { code?: number })?.code === 11000) throw new ApiError(409, "That purchase has already paid for an ad.", { code: "store_no_ad" });
     throw e;
   }
   await startRun(c, input.platform);
+  const after = await AdCampaign.findById(c._id).select("paymentMethod").lean<Pick<IAdCampaign, "paymentMethod">>();
+  if (after?.paymentMethod !== input.platform) throw new ApiError(409, "This ad is already paid for. Contact us and we'll sort out the second payment.", { code: "store_no_ad" });
   return getMyCampaign(viewer, sid(c._id));
 }
 
@@ -445,7 +454,7 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
     await AdCampaign.updateOne({ _id: c._id }, { $set: { status, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
     const msg =
       action === "approve"
-        ? { title: `Your ad was approved: ${c.title}`, body: paystackConfig() ? `Pay ₦${c.amount.toLocaleString("en-NG")} to start it.` : "We'll be in touch about payment." }
+        ? { title: `Your ad was approved: ${c.title}`, body: "Open Your ads to pay and start it." }
         : action === "changes"
           ? { title: `Your ad needs a change: ${c.title}`, body: note.trim() }
           : { title: `Your ad wasn't approved: ${c.title}`, body: note.trim() };

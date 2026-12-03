@@ -31,6 +31,8 @@ export interface IShopItem {
   hypeEarned: number;
   /** hidden from buyers (the seller still sees it) */
   hidden: boolean;
+  /** buttons to the seller's links, each with its own label (lib/shop: up to 3) */
+  links?: { label: string; url: string }[];
   position: number;
   views: number;
   taps: number;
@@ -56,6 +58,7 @@ const ShopItemSchema = new Schema<IShopItem>(
     sales: { type: Number, default: 0 },
     hypeEarned: { type: Number, default: 0 },
     hidden: { type: Boolean, default: false },
+    links: { type: [{ label: { type: String, maxlength: 30 }, url: { type: String, maxlength: 500 }, _id: false }], default: undefined },
     position: { type: Number, default: 0 },
     views: { type: Number, default: 0 },
     taps: { type: Number, default: 0 },

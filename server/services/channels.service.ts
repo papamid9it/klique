@@ -708,7 +708,10 @@ export async function listMessages(viewer: IUser | null, space: Space, access: S
   return { items: await toMessages(page, viewer, access, space), hasMore: rows.length > PAGE };
 }
 
-export async function postMessage(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput>; /** only bots: the chat routes don't accept these from people */ cards?: MessageCard[] }): Promise<ChannelMessageDTO> {
+/** how long a resent message is matched to the one already saved (lib/api on the phone gives up after 45s) */
+const CLIENT_KEY_WINDOW_S = 15 * 60;
+
+export async function postMessage(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput>; /** the phone's id for this message: a resend after a slow answer gives back the one already saved */ clientKey?: string; /** only bots: the chat routes don't accept these from people */ cards?: MessageCard[] }): Promise<ChannelMessageDTO> {
   assertNotTimedOut(access);
   const { sticker, images = [], replyToId } = input;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
@@ -731,6 +734,11 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     if (access.banned) throw forbidden("You can't post here.");
     if (!access.isMember) throw forbidden("Join to chat.");
     throw forbidden("Only owners and admins can post in this channel.");
+  }
+  // sent before but the answer never came back (a slow connection): the same message, not a second copy
+  if (input.clientKey) {
+    const again = await ChannelMessage.findOne({ channelId: channel._id, authorId: viewer._id, _id: { $gt: Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - CLIENT_KEY_WINDOW_S) }, clientKey: input.clientKey }).lean<IChannelMessage>();
+    if (again) return (await toMessages([again], viewer, access, space))[0];
   }
   rateLimit(`chat:${sid(viewer._id)}`, 20, 15_000);
   // AutoMod: the community's rules (blocks throw with the reason)
@@ -756,7 +764,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   const poll = input.poll ? await createPoll(viewer, { scope: "channel", targetId: channel._id, communityId: channel.communityId }, input.poll) : null;
   const doc = poll
     ? await ChannelMessage.create({ channelId: channel._id, communityId: channel.communityId, authorId: viewer._id, body: "", images: [], pollId: poll._id, replyToId: replyTarget?._id ?? null, mentions: [] })
-    : await ChannelMessage.create({ channelId: channel._id, communityId: channel.communityId, authorId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, mentions, massMention, ...(input.cards?.length ? { cards: input.cards } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
+    : await ChannelMessage.create({ channelId: channel._id, communityId: channel.communityId, authorId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, mentions, massMention, ...(input.clientKey ? { clientKey: input.clientKey } : {}), ...(input.cards?.length ? { cards: input.cards } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
   if (!poll) fetchEmbedsLater(doc._id, body, channel);
   noteStickerUse(viewer._id, stickerUrl);
   await Promise.all([

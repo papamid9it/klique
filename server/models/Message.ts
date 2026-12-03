@@ -31,6 +31,8 @@ export interface IMessage {
   wave?: boolean;
   /** a shop inquiry: "Hi, I'm interested in …" about this item, sent at most once per buyer (Dec 2026) */
   shopItemId?: Types.ObjectId | null;
+  /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
+  clientKey?: string;
   createdAt: Date;
 }
 
@@ -53,6 +55,7 @@ const MessageSchema = new Schema<IMessage>(
     hiddenAt: { type: Date, default: null },
     wave: { type: Boolean, default: undefined },
     shopItemId: { type: Schema.Types.ObjectId, default: undefined },
+    clientKey: { type: String, default: undefined, maxlength: 64 },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

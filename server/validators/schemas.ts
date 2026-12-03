@@ -305,7 +305,8 @@ export const feedPostSchema = z
     /** a random id per "New post" box: the same send twice makes one post */
     clientKey: clientKey.optional(),
   })
-  .refine((v) => v.media.length > 0 || v.caption.length > 0 || v.title.trim().length > 0, { path: ["title"], message: "Add a title." })
+  // posts are pictures and videos only (Dec 2026: no more words-only posts, on the site or in the app)
+  .refine((v) => v.media.length > 0, { path: ["media"], message: "Add a picture or a video." })
   // every post has a title (as on Reddit); an older app that sends none gets its caption's first line as the title
   .transform((v) => {
     if (v.title.trim()) return v;
@@ -530,6 +531,8 @@ const chatPayload = z
     images: z.array(mediaUrl).max(CHAT_IMAGES_MAX, `Up to ${CHAT_IMAGES_MAX} pictures per message`).default([]),
     replyToId: objectId.optional(),
     poll: pollInput.optional(),
+    /** the app's id for this message, so a resend on a slow connection isn't saved twice */
+    clientKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
   })
   .refine((v) => v.body.length > 0 || !!v.sticker || !!v.stickerUrl || v.images.length > 0 || !!v.poll, { message: "Write a message, add a picture or pick a sticker.", path: ["body"] });
 export const sendMessageSchema = chatPayload;

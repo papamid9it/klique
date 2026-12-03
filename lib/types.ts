@@ -2571,6 +2571,8 @@ export interface ShopItemDTO {
   sales: number | null;
   /** Hype paid for it in all (seller's dashboard only) */
   hypeEarned: number | null;
+  /** buttons to the seller's links (where to get it, more about it): their own label on each, up to 3 */
+  links: { label: string; url: string }[];
 }
 
 export interface ShopFileDTO {
@@ -2695,4 +2697,6 @@ export interface ShopItemInput {
   images?: string[];
   soldOut?: boolean;
   hidden?: boolean;
+  /** up to 3 links, each a button with its own label (lib/shop cleanShopLinks) */
+  links?: { label: string; url: string }[];
 }

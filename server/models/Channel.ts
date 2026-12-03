@@ -164,6 +164,8 @@ export interface IChannelMessage {
   notice?: boolean;
   embeds?: LinkPreviewDTO[];
   embedsPending?: boolean;
+  /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
+  clientKey?: string;
   createdAt: Date;
 }
 
@@ -194,6 +196,7 @@ const MessageSchema = new Schema<IChannelMessage>(
     embeds: { type: [Schema.Types.Mixed], default: undefined },
     embedsPending: { type: Boolean, default: undefined },
     hiddenAt: { type: Date, default: null },
+    clientKey: { type: String, default: undefined, maxlength: 64 },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

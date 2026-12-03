@@ -368,13 +368,22 @@ export async function startConversation(viewer: IUser, handle: string, firstMess
   return getConversation(viewer, sid(convo._id));
 }
 
-export async function sendMessage(viewer: IUser, id: string, input: string | { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput> }): Promise<MessageDTO> {
+export async function sendMessage(viewer: IUser, id: string, input: string | { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput>; /** the phone's id for this message: a resend after a slow answer gives back the one already saved */ clientKey?: string }): Promise<MessageDTO> {
   const { body: raw, sticker, images = [], replyToId } = typeof input === "string" ? { body: input, sticker: undefined, images: [], replyToId: undefined } : input;
   // custom emoji in DMs: Pro members' (from communities they're in)
   const body = await normalizeEmoji(viewer, null, raw);
   const stickerUrl = typeof input !== "string" && input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   rateLimit(`dm:${sid(viewer._id)}`, 40, 60_000);
   const convo = await loadMyConversation(viewer, id);
+  // sent before but the answer never came back (a slow connection): the same message, not a second copy
+  const clientKey = typeof input === "string" ? undefined : input.clientKey;
+  if (clientKey) {
+    const again = await Message.findOne({ conversationId: convo._id, createdAt: { $gte: new Date(Date.now() - 15 * 60_000) }, senderId: viewer._id, clientKey }).lean<IMessage>();
+    if (again) {
+      const replies = await replyRefs([again]);
+      return { ...toMessage(again, viewer._id, [], again.replyToId ? (replies.get(sid(again.replyToId)) ?? null) : null), ...withMentions(again, await mentionsOf([again])) };
+    }
+  }
   const otherId = otherParticipant(convo, viewer._id);
   // everyone else who gets it
   const others = convo.group ? convo.participants.filter((p) => sid(p) !== sid(viewer._id)) : [otherId];
@@ -405,7 +414,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   const mentions = convo.group && !poll ? await groupMentions(viewer, convo, body) : [];
   const msg = poll
     ? await Message.create({ conversationId: convo._id, senderId: viewer._id, body: "", images: [], pollId: poll._id, replyToId: replyTarget?._id ?? null })
-    : await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, ...(mentions.length ? { mentions } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
+    : await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, ...(clientKey ? { clientKey } : {}), ...(mentions.length ? { mentions } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
   if (!poll) fetchEmbedsLater(msg._id, body, convo);
   noteStickerUse(viewer._id, stickerUrl);
   const preview = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images });

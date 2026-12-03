@@ -1,7 +1,7 @@
 import "server-only";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_BYTES, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, naira, onSale, shopDecor, shopReportLabel } from "@/lib/shop";
+import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_BYTES, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, naira, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
 import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit } from "../http/rate-limit";
@@ -63,6 +63,7 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): Sho
     reports: staff ? reports : null,
     fileCount: files.length,
     files: staff || bought ? files.map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })) : null,
+    links: (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
     hype: digital ? hypeFor({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) }) : null,
     bought,
     sales: staff ? (x.sales ?? 0) : null,
@@ -217,6 +218,7 @@ function cleanItem(input: Partial<ShopItemInput>) {
   if (input.soldOut !== undefined) out.soldOut = !!input.soldOut;
   if (input.hidden !== undefined) out.hidden = !!input.hidden;
   if (input.kind !== undefined) out.kind = input.kind === "digital" ? "digital" : "physical";
+  if (input.links !== undefined) out.links = cleanShopLinks(input.links);
   return out;
 }
 
@@ -548,6 +550,21 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
     const fee = Math.min(amount, Math.round((amount * SHOP_FEE_PERCENT) / 100));
     // one per person per item: a second tap can't charge twice
     const reference = `ksh_${sid(row._id)}_${sid(viewer._id)}`;
+    // one left behind by an earlier try that stopped half way (a minute or more old): paid for (its Hype was taken),
+    // it's finished now and they get the item; not paid, it's cleared so this try can go ahead. A fresh one is a tap
+    // still going through, and the unique reference refuses its twin (no double charge)
+    const earlier = await Payment.findOne({ reference }).lean<{ _id: Types.ObjectId; status: string; createdAt: Date }>();
+    if (earlier && (earlier.status === "paid" || Date.now() - +earlier.createdAt > 60_000)) {
+      const { HypeEntry } = await import("../models/Gift");
+      const charged = earlier.status === "paid" || !!(await HypeEntry.exists({ userId: viewer._id, ref: `shop:${sid(earlier._id)}` }));
+      if (charged) {
+        await Payment.updateOne({ _id: earlier._id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } });
+        const made = await ShopPurchase.create({ communityId: c._id, itemId: row._id, userId: viewer._id, hype, paymentId: earlier._id }).then(() => true, (e: { code?: number }) => (e?.code === 11000 ? false : Promise.reject(e)));
+        if (made) await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
+        return itemDto((await ShopItem.findById(row._id).lean<IShopItem>()) ?? row, false, 0, true);
+      }
+      await Payment.deleteOne({ _id: earlier._id, status: "pending" });
+    }
     let payId: Types.ObjectId;
     try {
       payId = (await Payment.create({ kind: "shop", communityId: c._id, userId: viewer._id, amount, feePercent: SHOP_FEE_PERCENT, fee, net: amount - fee, hype, message: row.name.slice(0, 200), reference, status: "pending" }))._id;
@@ -567,11 +584,15 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
     await Payment.updateOne({ _id: payId }, { $set: { status: "paid", paidAt: new Date(), net } });
     paymentId = payId;
   }
+  // counted once: a second tap that got here too doesn't add a sale
+  let made = true;
   try {
     await ShopPurchase.create({ communityId: c._id, itemId: row._id, userId: viewer._id, hype, paymentId });
   } catch (e) {
     if ((e as { code?: number })?.code !== 11000) throw e;
+    made = false;
   }
+  if (!made) return itemDto(row, false, 0, true);
   await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
   const shopName = c.shop?.name || "Shop";
   notify(

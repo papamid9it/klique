@@ -46,6 +46,7 @@ import { EventPanel } from "@/components/domain/events/EventPanel";
 import { crewsHref } from "@/components/domain/crews/parts";
 import { canPromoteEvent } from "@/lib/ads";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { MoreText } from "@/components/ui/MoreText";
 
 /** a date and time typed in the event's zone, as an instant */
 const toIso = (date: string, time: string, zone: string) => wallToIso(date, time, zone) ?? new Date(`${date}T${time}:00+01:00`).toISOString();
@@ -587,7 +588,8 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
           {event.description && (
             <section id="about" aria-label="About this event" className="scroll-mt-6">
               <h2 className="mb-2 text-base font-semibold">About</h2>
-              <p className="leading-relaxed whitespace-pre-line text-ink">{event.description}</p>
+              {/* the first 6 lines, then Show more (up to 4,000 characters in all) */}
+              <MoreText text={event.description} lines={6} className="leading-relaxed text-ink" />
             </section>
           )}
 

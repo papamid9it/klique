@@ -130,12 +130,14 @@ export const REELS_MIN_VIDEOS = 10;
  */
 export const postShape = (aspect?: number | null) => (aspect ? Math.min(1.91, Math.max(4 / 5, aspect)) : 1);
 
-/** The frames someone can pick for their post. Original follows the picture's own shape. */
+/**
+ * The frames someone can pick for their post, like Instagram's (Dec 2026: Wide is gone; older wide posts still show
+ * as they were). Original follows the picture's own shape.
+ */
 export const POST_FRAMES: { label: string; ratio: number | null }[] = [
   { label: "Original", ratio: null },
   { label: "Square", ratio: 1 },
   { label: "Tall", ratio: 4 / 5 },
-  { label: "Wide", ratio: 16 / 9 },
 ];
 
 /** The shape a post shows at: the frame its poster picked, or the shape of its first picture or video. */

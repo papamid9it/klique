@@ -210,3 +210,33 @@ export function shopPageDecorSvg(key: string | null | undefined, w: number, h = 
   } else return null;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
 }
+
+/**
+ * An item's links (Dec 2026): where to get it, more about it… each a button with the seller's own words on it. Up to
+ * three, a short label (30) and an https link (500).
+ */
+export const SHOP_LINKS_MAX = 3;
+export const SHOP_LINK_LABEL_MAX = 30;
+export const SHOP_LINK_URL_MAX = 500;
+export type ShopLink = { label: string; url: string };
+/** A seller's links tidied: https only (http becomes https), blank ones dropped, a label for each (the site's name if none). */
+export function cleanShopLinks(raw: { label?: string | null; url?: string | null }[] | null | undefined): ShopLink[] {
+  const out: ShopLink[] = [];
+  for (const l of raw ?? []) {
+    let url = (l.url ?? "").trim().slice(0, SHOP_LINK_URL_MAX);
+    if (!url) continue;
+    if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+    url = url.replace(/^http:\/\//i, "https://");
+    let host = "";
+    try {
+      host = new URL(url).hostname.replace(/^www\./, "");
+    } catch {
+      continue;
+    }
+    if (!host.includes(".")) continue;
+    const label = (l.label ?? "").trim().replace(/\s+/g, " ").slice(0, SHOP_LINK_LABEL_MAX) || host.slice(0, SHOP_LINK_LABEL_MAX);
+    out.push({ label, url });
+    if (out.length >= SHOP_LINKS_MAX) break;
+  }
+  return out;
+}
