@@ -439,7 +439,8 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   // and in the phone notification too (when it's small: a notification holds about 4KB in all), so tapping it opens
   // the chat with the message already there, even when the app was closed
   const asText = JSON.stringify(live);
-  const dmData = { type: "dm", conversationId: sid(convo._id), ...(asText.length <= 2000 ? { message: asText } : {}) };
+  // the very message too, so tapping it opens the chat right there (a mention or reply in a busy group)
+  const dmData = { type: "dm", conversationId: sid(convo._id), messageId: sid(msg._id), ...(asText.length <= 2000 ? { message: asText } : {}) };
   // a request (someone who isn't your friend writing first): it waits in Requests, and you hear about it once, as a
   // decision to make (the Friends setting), not as a chat buzz
   if (convo.group) {
@@ -713,7 +714,7 @@ export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, item
     { $set: { lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt }, lastMessageAt: msg.createdAt, [`unread.${sid(viewer._id)}`]: 0 }, ...(pending ? {} : { $inc: { [`unread.${sid(seller._id)}`]: 1 } }) },
   );
   emitDm([viewer._id, seller._id], convo._id, toMessage(msg.toObject() as IMessage, viewer._id));
-  const data = { type: "dm", conversationId };
+  const data = { type: "dm", conversationId, messageId: sid(msg._id) };
   if (pending) notify([seller._id], { title: `${viewer.displayName} asked about your item`, body: preview, data }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${conversationId}` });
   else if (!mutedFor(convo, seller._id).muted) notify([seller._id], { title: viewer.displayName, body: preview, data }, { actorId: viewer._id, category: "messages", ref: `dm:${conversationId}` });
   return { conversationId, sent: true };

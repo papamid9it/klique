@@ -49,9 +49,9 @@ export function urlFor(data: Record<string, string>): string {
     case "event":
       return `/events/${data.id}`;
     case "crew":
-      return `/kliques/${data.id}`;
+      return `/kliques/${data.id}${data.messageId ? `?m=${data.messageId}` : ""}`;
     case "dm":
-      return `/messages/${data.conversationId}`;
+      return `/messages/${data.conversationId}${data.messageId ? `?m=${data.messageId}` : ""}`;
     case "group":
       return `/communities/${data.communitySlug}?g=${data.subSlug}`;
     case "channel":

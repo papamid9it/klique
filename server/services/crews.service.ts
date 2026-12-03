@@ -1329,7 +1329,8 @@ export async function postCrewMessage(viewer: IUser, crewId: string, input: { bo
   const busy = new Set(reading.map((r) => sid(r.userId)));
   const away = members.map((m) => m.userId).filter((u) => !busy.has(sid(u)));
   const where = `klique ${quote(crew.title, 40)}`;
-  const data = { type: "crew", id: sid(crew._id) };
+  // the very message too, so tapping it opens the klique's chat right there
+  const data = { type: "crew", id: sid(crew._id), messageId: sid(row._id) };
   const forYou = new Map<string, Types.ObjectId>();
   if (parent && sid(parent.userId) !== sid(viewer._id) && away.some((u) => sid(u) === sid(parent.userId))) forYou.set(sid(parent.userId), parent.userId);
   for (const m of mentions) if (away.some((u) => sid(u) === sid(m))) forYou.set(sid(m), m);
