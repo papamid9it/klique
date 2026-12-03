@@ -11,20 +11,20 @@ export interface TabItem {
   href?: string;
 }
 
-/** Underline tabs (WAI-ARIA tablist). Works as buttons (state) or links (routes). */
+/** Tabs as round chips, like the app's (Dec 2026; WAI-ARIA tablist). Works as buttons (state) or links (routes). */
 export function Tabs({ items, active, onChange, label }: { items: TabItem[]; active: string; onChange?: (id: string) => void; label: string }) {
   return (
-    <div role="tablist" aria-label={label} className="-mx-1 flex gap-1 overflow-x-auto no-bar border-b border-line px-1">
+    <div role="tablist" aria-label={label} className="-mx-1 flex gap-2 overflow-x-auto no-bar px-1 py-0.5">
       {items.map((t) => {
         const selected = t.id === active;
         const cls = cx(
-          "relative flex shrink-0 items-center gap-2 px-3 py-3 text-sm font-medium transition",
-          selected ? "text-ink after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 after:rounded-full after:bg-ink" : "text-ink-muted hover:text-ink",
+          "flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[14px] transition",
+          selected ? "bg-ink font-extrabold text-canvas" : "bg-raised font-bold text-ink hover:bg-line",
         );
         const inner = (
           <>
             {t.label}
-            {t.count != null && t.count > 0 && <span className="font-mono text-[12px] text-ink-muted">{t.count}</span>}
+            {t.count != null && t.count > 0 && <span className={cx("text-[12.5px]", selected ? "text-canvas/70" : "text-ink-muted")}>{t.count}</span>}
           </>
         );
         return t.href ? (
