@@ -55,6 +55,7 @@ import { AdCampaign } from "../models/AdCampaign";
 import { Crew, type ICrew } from "../models/Crew";
 import { standingOf } from "../policies/standing";
 import { purgeCrews } from "./crews.service";
+import { ShopItem, type IShopItem } from "../models/ShopItem";
 
 /** Everything here is for site admins only (ADMIN_EMAILS). */
 export function assertAdmin(viewer: IUser) {
@@ -126,6 +127,13 @@ async function describeTarget(r: IReport, briefs: Map<string, UserBrief>): Promi
       const watch = l.provider === "twitch" ? `https://www.twitch.tv/${l.channel}` : `https://www.youtube.com/watch?v=${l.channel}`;
       const on = l.status !== "ended";
       return { title: `Live stream${on ? "" : " (ended)"}: ${l.title || "no title"} in ${c?.name ?? "a community"}`, body: `On ${l.provider === "twitch" ? "Twitch" : "YouTube"}: ${watch}`, images: [], author, href: c ? `/communities/${c.slug}?live=1` : null, gone: !on, removable: on };
+    }
+    case "shopItem": {
+      const x = await ShopItem.findById(r.targetId).lean<IShopItem>();
+      if (!x) return none;
+      const c = await Community.findById(x.communityId).select("slug name ownerId").lean<Pick<ICommunity, "slug" | "name" | "ownerId">>();
+      const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
+      return { title: `Shop product: ${x.name} in ${c?.name ?? "a community"}${x.hidden ? " · hidden" : ""}`, body: [`₦${x.price.toLocaleString("en-NG")}`, x.description].filter(Boolean).join(" · "), images: x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : [], author, href: c ? `/communities/${c.slug}?view=shop&item=${sid(x._id)}` : null, gone: false, removable: true };
     }
     case "ad": {
       const a = await Ad.findById(r.targetId).lean<IAd>();
@@ -235,6 +243,10 @@ async function removeTarget(r: IReport, admin: IUser) {
       if (l) publish([rtChannel.community(l.communityId)], { type: "live", communityId: sid(l.communityId), on: false });
       return;
     }
+    case "shopItem":
+      // a reported product is hidden from buyers (its owner sees it, marked hidden, and can fix or remove it)
+      await ShopItem.updateOne({ _id: r.targetId }, { $set: { hidden: true } });
+      return;
     case "ad":
       // reported ads are paused, not deleted, so the advertiser's record and numbers survive
       await Ad.updateOne({ _id: r.targetId }, { status: "paused" });
@@ -269,6 +281,11 @@ async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
     case "live": {
       const { LiveStream } = await import("../models/Live");
       return (await LiveStream.findById(r.targetId).select("hostId").lean<{ hostId: Types.ObjectId }>())?.hostId ?? null;
+    }
+    case "shopItem": {
+      // the shop is the community's: its owner answers for it
+      const x = await ShopItem.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      return x ? ((await Community.findById(x.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>())?.ownerId ?? null) : null;
     }
     case "ad":
       return null;

@@ -20,6 +20,7 @@ import { canSeeChannel, canViewEvent, spaceAccess } from "../policies/access";
 import { toBrief } from "../serializers";
 import type { reportSchema } from "../validators/schemas";
 import { sid } from "./helpers";
+import { ShopItem } from "../models/ShopItem";
 
 /* ------------------------------ blocking ---------------------------- */
 
@@ -80,6 +81,15 @@ export async function createReport(viewer: IUser, input: z.infer<typeof reportSc
       const space = await loadSpace(post.communityId, post.subcommunityId);
       if (!(await spaceAccess(space, viewer)).canView) throw notFound();
       communityId = post.communityId;
+      break;
+    }
+    case "shopItem": {
+      // a shop's product (Dec 2026), to Klique itself (its owner and admins get their own reports in the shop)
+      const x = await ShopItem.findById(input.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      if (!x) throw notFound();
+      const space = await loadSpace(x.communityId, null);
+      if (!(await spaceAccess(space, viewer)).canView) throw notFound();
+      communityId = x.communityId;
       break;
     }
     case "ad": {

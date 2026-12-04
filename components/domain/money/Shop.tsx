@@ -13,6 +13,7 @@ import { Panel } from "@/components/domain/admin/AdminParts";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { ReportDialog } from "@/components/domain/ReportDialog";
 import { Button } from "@/components/ui/Button";
 import { Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -1196,7 +1197,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       )}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="md">
-          <ItemView key={open.id} onOpen={setOpenId} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+          <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
       {/* owner and admins: a round lime + to add a product, right here */}
@@ -1272,10 +1273,37 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
 }
 
 /** One item: its photos (arrows and thumbnails), price, words, and Message / WhatsApp / Call. */
-function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void }) {
+function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen, onChanged, onRemoved }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void; onChanged?: () => void; onRemoved?: () => void }) {
   const toast = useToast();
   const [i, setI] = useState(0);
   const [reporting, setReporting] = useState(false);
+  // ⋯: Report (buyers: to the shop's owner, or to Klique), or Edit, Sold out, Hide, Remove (the owner and admins)
+  const [menu, setMenu] = useState(false);
+  const [toKlique, setToKlique] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // a photo whole, full screen (the page shows them square)
+  const [zoom, setZoom] = useState(false);
+  const change = async (patch: Partial<ShopItemInput>, done: string) => {
+    setMenu(false);
+    try {
+      await CommunityService.updateShopItem(slug, x.id, patch);
+      toast(done, "success");
+      onChanged?.();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const remove = async () => {
+    setMenu(false);
+    if (!window.confirm(`Remove ${x.name}? It leaves the shop for good.`)) return;
+    try {
+      await CommunityService.removeShopItem(slug, x.id);
+      toast("Removed", "success");
+      onRemoved?.();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
   const [reason, setReason] = useState<string | null>(null);
   const [details, setDetails] = useState("");
   const [sending, setSending] = useState(false);
@@ -1292,12 +1320,47 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
     setSending(false);
   };
   const photo = x.images[i] ?? x.imageUrl;
+  const items: { label: string; onClick: () => void; danger?: boolean }[] = shop.canManage
+    ? [
+        { label: "Edit product", onClick: () => (setMenu(false), setEditing(true)) },
+        { label: x.soldOut ? "Back in stock" : "Mark sold out", onClick: () => void change({ soldOut: !x.soldOut }, x.soldOut ? "Back in stock" : "Marked sold out") },
+        { label: x.hidden ? "Show in the shop" : "Hide from the shop", onClick: () => void change({ hidden: !x.hidden }, x.hidden ? "Showing in the shop" : "Hidden from buyers") },
+        ...(onSale(x) ? [{ label: "End the sale", onClick: () => void change({ salePrice: null, saleEndsAt: null }, "Sale ended") }] : []),
+        { label: "Remove", danger: true, onClick: () => void remove() },
+      ]
+    : canReport
+      ? [
+          { label: "Report to the shop's owner", danger: true, onClick: () => (setMenu(false), setReporting(true)) },
+          { label: "Report to Klique", danger: true, onClick: () => (setMenu(false), setToKlique(true)) },
+        ]
+      : [];
   return (
     <div className="space-y-4">
+      {items.length ? (
+        <div className="relative flex justify-end">
+          <button type="button" aria-label="Product options" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="grid size-9 place-items-center rounded-full bg-raised hover:bg-line">
+            <Icon name="more" size={17} />
+          </button>
+          {menu ? (
+            <>
+              <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenu(false)} />
+              <ul className="absolute right-0 top-11 z-40 w-56 overflow-hidden rounded-[18px] bg-surface p-1.5 shadow-lg ring-1 ring-line">
+                {items.map((m) => (
+                  <li key={m.label}>
+                    <button type="button" onClick={m.onClick} className={cx("w-full rounded-[12px] px-3 py-2 text-left text-[14px] font-semibold hover:bg-raised", m.danger && "text-danger")}>{m.label}</button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+      ) : null}
       {photo ? (
         <div className="space-y-2">
           <div className="relative overflow-hidden rounded-[22px] bg-raised">
-            <img src={img(photo, 900)} alt="" className="aspect-square w-full object-cover" />
+            <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
+              <img src={img(photo, 900)} alt="" className="aspect-square w-full object-cover" />
+            </button>
             {x.images.length > 1 ? (
               <>
                 <button type="button" aria-label="Previous photo" onClick={() => setI((i - 1 + x.images.length) % x.images.length)} className="absolute left-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white"><Icon name="chevron-left" size={18} /></button>
@@ -1381,6 +1444,15 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         {x.kind === "digital" ? null : "Physical items are sold directly by the seller. Klique doesn't handle these payments or deliveries."}
         {canReport && !reporting ? <> <button type="button" onClick={() => setReporting(true)} className="font-bold text-ink underline">Report</button></> : null}
       </p>
+      {zoom && photo ? (
+        <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img(photo, 1800)} alt="" className="max-h-full max-w-full object-contain" />
+          <button type="button" aria-label="Close" onClick={() => setZoom(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><Icon name="x" size={18} /></button>
+        </div>
+      ) : null}
+      <ReportDialog open={toKlique} onClose={() => setToKlique(false)} targetType="shopItem" targetId={x.id} subject="this product" />
+      {editing ? <ProductForm slug={slug} item={x} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged?.())} /> : null}
       {/* more from this shop (as every store does): the rest, live ones first */}
       {onOpen && shop.items.some((y) => y.id !== x.id && !y.hidden) ? (
         <div className="space-y-2 border-t border-line pt-4">
