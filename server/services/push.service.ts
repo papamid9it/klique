@@ -2,7 +2,7 @@ import { after } from "next/server";
 import { isExplicitSlug } from "../policies/adult";
 import type { Types } from "mongoose";
 import webpush from "web-push";
-import { expoAccessToken, webPushConfig } from "../env";
+import { appUrl, expoAccessToken, webPushConfig } from "../env";
 import { PushToken } from "../models/PushToken";
 import { WebPushSubscription, type IWebPushSubscription } from "../models/WebPushSubscription";
 import { User, type IUser } from "../models/User";
@@ -27,6 +27,8 @@ export interface PushPayload {
   body: string;
   /** what the app opens when tapped: { type: "dm", conversationId } | { type: "channel", ... } | { type: "event", id } */
   data: Record<string, string>;
+  /** the picture on the phone alert (who did it, or the event or community); the Klique logo when there's none */
+  image?: string | null;
 }
 
 export async function registerPushToken(viewer: IUser, token: string, platform: "ios" | "android") {
@@ -121,7 +123,9 @@ async function deliverPhones(ids: string[], p: PushPayload) {
 
   for (let i = 0; i < rows.length; i += 100) {
     const chunk = rows.slice(i, i + 100);
-    const messages = chunk.map((r) => ({ to: r.token, title: clip(p.title, 60), body: clip(p.body), data: p.data, sound: "default", priority: "high", channelId: "default" }));
+    const image = p.image ?? logo();
+    // richContent shows on Android as is; on iPhone it needs the app's notification extension (mutableContent lets it run)
+    const messages = chunk.map((r) => ({ to: r.token, title: clip(p.title, 60), body: clip(p.body), data: p.data, sound: "default", priority: "high", channelId: "default", richContent: { image }, mutableContent: true }));
     try {
       const res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify(messages) });
       const json = (await res.json()) as { data?: { status: string; details?: { error?: string } }[] };
@@ -134,6 +138,21 @@ async function deliverPhones(ids: string[], p: PushPayload) {
       console.warn("[push] send failed:", (err as Error)?.message);
     }
   }
+}
+
+const logo = () => `${appUrl()}/notify-logo.png`;
+/** only a full https link works in a phone alert */
+const webPic = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
+
+/** The alert's picture: the one given (an event's cover), else the face of who did it, else the logo. */
+async function alertPicture(meta?: NotifyMeta): Promise<string> {
+  if (!meta) return logo();
+  if (meta.image !== undefined) return webPic(meta.image) ?? logo();
+  if (meta.actorId) {
+    const actor = await User.findById(meta.actorId).select("avatarUrl").lean<{ avatarUrl?: string | null }>().catch(() => null);
+    return webPic(actor?.avatarUrl) ?? logo();
+  }
+  return logo();
 }
 
 /* ------------------------- the inbox ----------------------------- */
@@ -217,6 +236,8 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
   const scrubbed = await explicitScrub({ ...payload, title: hideSpoilers(payload.title), body: hideSpoilers(payload.body) }, metaIn);
   const p = scrubbed.payload;
   const meta = scrubbed.meta;
+  // an explicit community's alert keeps only the logo (its scrub sets image: null, which wins over who did it)
+  p.image = await alertPicture(meta);
   const alert = { title: p.title, body: p.body, href: urlFor(p.data) };
   if (!meta) {
     publish(ids.map((id) => rtChannel.user(id)), { type: "notify", category: "system", ref: null, inbox: false, alert });

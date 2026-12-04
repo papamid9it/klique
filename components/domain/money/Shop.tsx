@@ -207,6 +207,25 @@ export function ShopButton({ slug, name, decor, className, active, dot }: { slug
   );
 }
 
+/**
+ * A shop photo (Dec 2026): a soft shimmer in its place while it loads, then it fades in, so a slow picture never shows
+ * as a blank box. Already loaded (from the cache, or before the page woke up): shown straight away.
+ */
+function ShopImg({ src, className }: { src: string; className?: string }) {
+  const [loaded, setLoaded] = useState(false);
+  const ref = useRef<HTMLImageElement | null>(null);
+  useEffect(() => {
+    if (ref.current?.complete && ref.current.naturalWidth) setLoaded(true);
+  }, [src]);
+  return (
+    <>
+      {loaded ? null : <span aria-hidden className="skeleton absolute inset-0" />}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img ref={ref} src={src} alt="" onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} className={cx("transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", className)} />
+    </>
+  );
+}
+
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} className={cx("h-9 shrink-0 rounded-full px-4 text-[13px] font-bold", on ? "bg-ink text-canvas" : "bg-raised text-ink hover:bg-line")}>
@@ -1127,7 +1146,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   };
   const filtered = !!(q || min || max || kind !== "all" || sort !== "new");
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] max-w-3xl flex-col gap-4 p-4">
+    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col gap-4 p-4 lg:px-6">
       {/* the header: back, the shop's round picture (its community's), its name; under it, the page's decoration */}
       <div className={cx("relative flex items-center gap-3", shop.pageDecor && "-mx-4 -mt-4 min-h-[104px] px-4 pt-6")}>
         <PageDecor decor={shop.pageDecor?.key} />
@@ -1176,12 +1195,12 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       {shown.length === 0 ? (
         <EmptyState icon="bag" title={shop.items.length ? "Nothing matches" : "Nothing here yet"}>{shop.items.length ? "Try another search or price." : "Check back soon."}</EmptyState>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((x) => (
             <li key={x.id}>
               <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[22px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
                 <div className="relative aspect-square bg-raised">
-                  {x.imageUrl ? <img src={img(x.imageUrl, 500)} alt="" className={cx("size-full object-cover", x.soldOut && "opacity-50")} /> : null}
+                  {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
                   {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-black">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : pageDecorCards(shop.pageDecor?.key) === "sale" && onSale(x) ? <span className="absolute right-2 top-2 rounded-full bg-[#E23B3B] px-2 py-0.5 text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
@@ -1196,7 +1215,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         </ul>
       )}
       {open ? (
-        <Modal open onClose={() => setOpenId(null)} title={open.name} size="md">
+        <Modal open onClose={() => setOpenId(null)} title={open.name} size="lg">
           <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
@@ -1359,7 +1378,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         <div className="space-y-2">
           <div className="relative overflow-hidden rounded-[22px] bg-raised">
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
-              <img src={img(photo, 900)} alt="" className="aspect-square w-full object-cover" />
+              <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className="size-full object-cover" /></span>
             </button>
             {x.images.length > 1 ? (
               <>
@@ -1373,7 +1392,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
             <div className="flex gap-2 overflow-x-auto">
               {x.images.map((u, n) => (
                 <button key={u} type="button" onClick={() => setI(n)} className={cx("size-14 shrink-0 overflow-hidden rounded-[12px] bg-raised", n === i ? "ring-2 ring-accent" : "opacity-70")}>
-                  <img src={img(u, 120)} alt="" className="size-full object-cover" />
+                  <span className="relative block size-full"><ShopImg src={img(u, 120)} className="size-full object-cover" /></span>
                 </button>
               ))}
             </div>
@@ -1446,8 +1465,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       </p>
       {zoom && photo ? (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={img(photo, 1800)} alt="" className="max-h-full max-w-full object-contain" />
+          <span className="relative grid max-h-full max-w-full place-items-center"><ShopImg src={img(photo, 1800)} className="max-h-[92dvh] max-w-full object-contain" /></span>
           <button type="button" aria-label="Close" onClick={() => setZoom(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><Icon name="x" size={18} /></button>
         </div>
       ) : null}
@@ -1461,9 +1479,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
             {shop.items.filter((y) => y.id !== x.id && !y.hidden).sort((a2, b2) => Number(a2.soldOut) - Number(b2.soldOut)).slice(0, 10).map((y) => (
               <li key={y.id} className="w-32 shrink-0">
                 <button type="button" onClick={() => onOpen(y.id)} className="block w-full text-left">
-                  <span className="block aspect-square overflow-hidden rounded-[16px] bg-raised">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {y.imageUrl || y.images[0] ? <img src={cdn(y.imageUrl ?? y.images[0], { w: 260 })} alt="" className={cx("size-full object-cover", y.soldOut && "opacity-50")} /> : null}
+                  <span className="relative block aspect-square overflow-hidden rounded-[16px] bg-raised">
+                    {y.imageUrl || y.images[0] ? <ShopImg src={cdn(y.imageUrl ?? y.images[0], { w: 260 })} className={cx("size-full object-cover", y.soldOut && "!opacity-50")} /> : null}
                   </span>
                   <span className="mt-1 block truncate text-[13px] font-semibold">{y.name}</span>
                   <Price x={y} />
