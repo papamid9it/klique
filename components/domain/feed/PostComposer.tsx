@@ -8,8 +8,7 @@ import { FeedService, newClientKey } from "@/app/services/FeedService";
 import { UploadService } from "@/app/services/UploadService";
 import { MOCK_IMAGES, MOCK_VIDEOS } from "@/components/domain/topics/TopicMedia";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Button } from "@/components/ui/Button";
-import { TextArea } from "@/components/ui/Field";
+import { SwitchButton } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { cx } from "@/components/ui/cx";
@@ -36,7 +35,6 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
   const [spoiler, setSpoiler] = useState(false);
   // others may save it (like TikTok's "Allow downloads"): on unless switched off
   const [allowDownload, setAllowDownload] = useState(true);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [media, setMedia] = useState<TopicMediaDTO[]>([]);
   // pictures or a video: first choose them, then a second page to see how it looks and finish it
   const [step, setStep] = useState<1 | 2>(1);
@@ -95,130 +93,148 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
     }
   }
 
+  const at = Math.min(previewAt, Math.max(0, media.length - 1));
+  const current = media[at];
+  const pickPhotos = () => (status?.photo ? photos.current?.click() : setMedia((x) => [...x, { kind: "image", url: MOCK_IMAGES[x.length % MOCK_IMAGES.length], poster: null }]));
+  const pickVideo = () => (status?.video ? video.current?.click() : setMedia([{ kind: "video", ...MOCK_VIDEOS[Math.floor(Math.random() * MOCK_VIDEOS.length)] }]));
+  const removeAt = (i: number) => {
+    setMedia((x) => x.filter((_, k) => k !== i));
+    setPreviewAt((p) => Math.max(0, p >= i ? p - 1 : p));
+  };
+  const near = caption.length > LIMITS.feedCaption * 0.85;
+
+  // the same look as the app's (Dec 2026): first the picture big on black with the caption bar under it, like a chat;
+  // then "Post to" with the tag and the options as rounded cards, and a lime Post
   return (
-    <Modal open onClose={onClose} size="lg" title={step === 2 ? "Preview and finish" : "New post"} description={`Posting to ${communityName}`}>
+    <Modal open onClose={onClose} size="lg" title={step === 2 ? `Post to ${communityName}` : "New post"} description={step === 1 ? `Posting to ${communityName}` : undefined}>
       <form onSubmit={submit} onKeyDown={(e) => { if (e.key === "Enter" && step === 1 && (e.target as HTMLElement).tagName === "INPUT") e.preventDefault(); }} className="space-y-4">
-        {/* the community's tags (tag shapes): pick one, or none */}
-        <PostTagPicker tags={postTags} value={tagId} onChange={setTagId} />
+        <input ref={photos} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => void upload("photo", e.target.files)} aria-label="Choose pictures" />
+        <input ref={video} type="file" hidden accept=".mp4,.mov,.webm,.m4v" onChange={(e) => void upload("video", e.target.files)} aria-label="Choose a video" />
         {step === 1 ? (
-        <fieldset>
-          <legend className="mb-1.5 text-sm font-medium">
-            Pictures or a video <span className="font-normal text-ink-muted">(up to {LIMITS.feedMedia} pictures, or one video)</span>
-          </legend>
-          {media.length > 0 && (
-            <ul className="mb-3 flex flex-wrap gap-2">
-              {media.map((m, i) => (
-                <li key={`${m.url}${i}`} className="relative size-24 overflow-hidden rounded-control border border-line bg-raised">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" src={m.kind === "video" ? (m.poster ?? "") : cdn(m.url, { w: 200 })} alt="" className="size-full object-cover" onError={(e) => (e.currentTarget.style.visibility = "hidden")} />
-                  {m.kind === "video" && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/30 text-white">
-                      <Icon name="video" size={22} />
-                    </span>
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-[20px] bg-black">
+              {current ? (
+                <div className="relative flex h-[min(56vh,480px)] items-center justify-center">
+                  {current.kind === "video" ? (
+                    <video key={current.url} src={current.url} poster={current.poster ?? undefined} muted loop autoPlay playsInline className="size-full object-contain" />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={current.url} alt="" className="size-full object-contain" />
                   )}
-                  <button type="button" onClick={() => setMedia((x) => x.filter((_, k) => k !== i))} aria-label={`Remove ${m.kind === "video" ? "the video" : `picture ${i + 1}`}`} className="absolute top-1 right-1 inline-flex size-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-black">
-                    <Icon name="x" size={12} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          <input ref={photos} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => void upload("photo", e.target.files)} aria-label="Choose pictures" />
-          <input ref={video} type="file" hidden accept=".mp4,.mov,.webm,.m4v" onChange={(e) => void upload("video", e.target.files)} aria-label="Choose a video" />
-          <div className="flex flex-wrap items-center gap-2">
-            {status?.photo ? (
-              <Button size="sm" variant="secondary" disabled={full || uploading} onClick={() => photos.current?.click()}>
-                <Icon name="image" size={15} /> Upload pictures
-              </Button>
-            ) : (
-              <Button size="sm" variant="secondary" disabled={full} onClick={() => setMedia((x) => [...x, { kind: "image", url: MOCK_IMAGES[x.length % MOCK_IMAGES.length], poster: null }])}>
-                <Icon name="image" size={15} /> Add a sample picture
-              </Button>
-            )}
-            {status?.video ? (
-              <Button size="sm" variant="secondary" disabled={media.length > 0 || uploading} onClick={() => video.current?.click()}>
-                <Icon name="video" size={15} /> Upload a video
-              </Button>
-            ) : (
-              <Button size="sm" variant="secondary" disabled={media.length > 0} onClick={() => setMedia([{ kind: "video", ...MOCK_VIDEOS[Math.floor(Math.random() * MOCK_VIDEOS.length)] }])}>
-                <Icon name="video" size={15} /> Add a sample video
-              </Button>
-            )}
-            {uploading && (
-              <span role="status" className="font-mono text-xs text-ink-muted">
-                Uploading {Math.round((progress ?? 0) * 100)}%
-              </span>
-            )}
-          </div>
-        </fieldset>
-        ) : (
-        <div className="grid gap-5 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
-          <PostPreview media={media} at={Math.min(previewAt, media.length - 1)} onAt={setPreviewAt} caption={caption} frame={frame} onFrame={setFrame} />
-          <div className="min-w-0 space-y-4">
-            <FormatButton area={captionRef} value={caption} onChange={setCaption} />
-            <TextArea ref={captionRef} label="Caption (optional)" value={caption} onChange={(e) => setCaption(e.target.value)} onKeyDown={(e) => suggest.onKeyDown(e)} maxLength={LIMITS.feedCaption} counter={LIMITS.feedCaption} placeholder="Say something about it… @someone" />
+                  {/* the top, like the app's: remove on the left, the count, and adding more on the right */}
+                  <div className="absolute inset-x-0 top-0 flex items-center gap-2 p-3">
+                    <button type="button" onClick={() => removeAt(at)} aria-label={current.kind === "video" ? "Remove the video" : `Remove picture ${at + 1}`} className={TOOL}>
+                      <Icon name="trash" size={20} />
+                    </button>
+                    {media.length > 1 && <span className="rounded-full bg-black/60 px-2.5 py-1 text-[13px] font-extrabold text-white">{at + 1}/{media.length}</span>}
+                    <span className="flex-1" />
+                    {!full && (
+                      <button type="button" disabled={uploading} onClick={pickPhotos} aria-label="Add pictures" title="Add pictures" className={TOOL}>
+                        <Icon name="plus" size={22} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex h-[min(56vh,420px)] flex-col items-center justify-center gap-5 p-6 text-center text-white">
+                  <div className="flex gap-5">
+                    <button type="button" disabled={uploading} onClick={pickPhotos} className="flex flex-col items-center gap-2 text-[13px] font-bold">
+                      <span className="inline-flex size-16 items-center justify-center rounded-full bg-[#C8F560] text-[#0A0A0A] transition hover:scale-105"><Icon name="image" size={26} /></span>
+                      Pictures
+                    </button>
+                    <button type="button" disabled={uploading} onClick={pickVideo} className="flex flex-col items-center gap-2 text-[13px] font-bold">
+                      <span className="inline-flex size-16 items-center justify-center rounded-full bg-white/15 transition hover:scale-105 hover:bg-white/25"><Icon name="video" size={26} /></span>
+                      Video
+                    </button>
+                  </div>
+                  <p className="text-[13px] text-white/60">Up to {LIMITS.feedMedia} pictures, or one video</p>
+                </div>
+              )}
+              {uploading && (
+                <div role="status" className="border-t border-white/10 px-4 py-2 text-center font-mono text-xs text-white/70">
+                  Uploading {Math.round((progress ?? 0) * 100)}%
+                </div>
+              )}
+              {media.length > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto px-3 pb-3">
+                  {media.map((m, i) => (
+                    <button key={`${m.url}${i}`} type="button" aria-label={`See picture ${i + 1}`} aria-current={i === at} onClick={() => setPreviewAt(i)} className={cx("size-12 shrink-0 overflow-hidden rounded-[10px] border-2", i === at ? "border-[#C8F560]" : "border-transparent opacity-60 hover:opacity-100")}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={m.kind === "video" ? (m.poster ?? "") : cdn(m.url, { w: 100 })} alt="" className="size-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            {/* the caption, a big bar like a chat's, with Next beside it */}
+            <div className="flex items-end gap-2">
+              <div className="min-w-0 flex-1 rounded-[26px] bg-raised px-4 py-2.5">
+                <textarea ref={captionRef} rows={1} value={caption} onChange={(e) => { setCaption(e.target.value); e.currentTarget.style.height = "auto"; e.currentTarget.style.height = `${Math.min(e.currentTarget.scrollHeight, 130)}px`; }} onKeyDown={(e) => suggest.onKeyDown(e)} maxLength={LIMITS.feedCaption} placeholder="Add a caption… @someone" aria-label="Caption" className="block max-h-[130px] min-h-[30px] w-full resize-none bg-transparent text-[15px] leading-[22px] text-ink outline-none placeholder:text-ink-muted" />
+                <div className="flex items-center justify-between">
+                  <FormatButton area={captionRef} value={caption} onChange={setCaption} />
+                  {near && <span className="font-mono text-[11px] text-ink-muted">{caption.length}/{LIMITS.feedCaption}</span>}
+                </div>
+              </div>
+              {/* its own key: Post takes its place, and reusing this button would send the post on this same click */}
+              <button key="next" type="button" disabled={!media.length || uploading} onClick={() => setStep(2)} className={cx(LIME, "h-[50px] px-5")}>
+                Next <Icon name="chevron-right" size={17} />
+              </button>
+            </div>
             {suggest.panel}
           </div>
-        </div>
+        ) : (
+          <div className="grid gap-5 sm:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+            <PostPreview media={media} at={at} onAt={setPreviewAt} caption={caption} frame={frame} onFrame={setFrame} />
+            <div className="min-w-0 space-y-5">
+              {/* the community's tags (tag shapes): pick one, or none */}
+              {postTags.length > 0 && (
+                <section>
+                  <h3 className="mb-2 text-[15px] font-bold">Tag</h3>
+                  <div className="rounded-[20px] bg-surface p-3">
+                    <PostTagPicker tags={postTags} value={tagId} onChange={setTagId} />
+                  </div>
+                </section>
+              )}
+              <section>
+                <h3 className="mb-2 text-[15px] font-bold">More</h3>
+                <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-surface">
+                  <OptionRow icon="download" title="Allow downloads" hint="People can save its pictures and video. You always can." on={allowDownload} onChange={setAllowDownload} />
+                  {/* a spoiler (a film, a match): blurred until someone taps, like Reddit's */}
+                  <OptionRow icon="eye" title="Spoiler" hint="Its picture or video shows blurred until someone taps it." on={spoiler} onChange={setSpoiler} />
+                  {/* a community that allows explicit content: the poster says whether this post is (it's blurred until tapped) */}
+                  {explicitAllowed && <OptionRow icon="shield" title="Mark as explicit" hint="It shows blurred until someone taps to view it." on={explicit} onChange={setExplicit} />}
+                </div>
+              </section>
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setStep(1)} aria-label="Back" className="inline-flex size-[50px] shrink-0 items-center justify-center rounded-full bg-raised text-ink hover:bg-line">
+                  <Icon name="chevron-left" size={20} />
+                </button>
+                <button key="share" type="submit" disabled={busy || !media.length || uploading} className={cx(LIME, "h-[50px] flex-1")}>
+                  {busy ? "Posting…" : <>Post <Icon name="send" size={16} /></>}
+                </button>
+              </div>
+            </div>
+          </div>
         )}
-        {/* rarely needed options (Spoiler), out of everyone's way behind ⋯ */}
-        {step === 2 && !moreOpen && (
-          <button type="button" onClick={() => setMoreOpen(true)} aria-expanded={false} className="inline-flex items-center gap-1.5 self-start text-[13px] font-semibold text-ink-muted hover:text-ink">
-            <Icon name="more" size={16} /> More options{spoiler ? " · Spoiler" : ""}{allowDownload ? "" : " · No downloads"}
-          </button>
-        )}
-        {/* a spoiler (a film, a match): blurred until someone taps, like Reddit's */}
-        {step === 2 && moreOpen && (
-          <label className="flex items-start gap-2.5 rounded-control border border-line bg-raised/40 p-3 text-sm">
-            <input type="checkbox" checked={spoiler} onChange={(e) => setSpoiler(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
-            <span>
-              <span className="block font-semibold">Spoiler</span>
-              <span className="block text-xs text-ink-muted">Its picture or video shows blurred until someone taps it. The caption still shows.</span>
-            </span>
-          </label>
-        )}
-        {step === 2 && moreOpen && (
-          <label className="flex items-start gap-2.5 rounded-control border border-line bg-raised/40 p-3 text-sm">
-            <input type="checkbox" checked={allowDownload} onChange={(e) => setAllowDownload(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
-            <span>
-              <span className="block font-semibold">Allow downloads</span>
-              <span className="block text-xs text-ink-muted">People can save its pictures and video. You always can.</span>
-            </span>
-          </label>
-        )}
-        {/* a community that allows explicit content: the poster says whether this post is (it's blurred until tapped) */}
-        {explicitAllowed && step === 2 && (
-          <label className="flex items-start gap-2.5 rounded-control border border-line bg-raised/40 p-3 text-sm">
-            <input type="checkbox" checked={explicit} onChange={(e) => setExplicit(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
-            <span>
-              <span className="block font-semibold">Mark as explicit</span>
-              <span className="block text-xs text-ink-muted">It shows blurred until someone taps to view it.</span>
-            </span>
-          </label>
-        )}
-        <div className="flex justify-end gap-2 pt-1">
-          {step === 2 ? (
-            <Button variant="ghost" onClick={() => setStep(1)}>
-              <Icon name="chevron-left" size={15} /> Back
-            </Button>
-          ) : (
-            <Button variant="ghost" onClick={onClose}>
-              Cancel
-            </Button>
-          )}
-          {step === 1 ? (
-            // its own key: Share takes its place, and reusing this button would send the post on this same click
-            <Button key="next" variant="primary" disabled={!media.length || uploading} onClick={() => setStep(2)}>
-              Next <Icon name="chevron-right" size={15} />
-            </Button>
-          ) : (
-            <Button key="share" type="submit" variant="primary" loading={busy} disabled={!media.length || uploading}>
-              Share
-            </Button>
-          )}
-        </div>
       </form>
     </Modal>
+  );
+}
+
+const TOOL = "inline-flex size-11 items-center justify-center rounded-full border border-white/35 bg-black/60 text-white transition hover:bg-black/80 disabled:opacity-50";
+const LIME = "inline-flex items-center justify-center gap-1.5 rounded-full bg-[#C8F560] text-[15px] font-bold text-[#0A0A0A] transition hover:brightness-95 disabled:opacity-40";
+
+/** One option in "More", as in the app: a round icon, its name and a line about it, and a switch. */
+function OptionRow({ icon, title, hint, on, onChange }: { icon: "download" | "eye" | "shield"; title: string; hint: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center gap-3 px-3 py-3">
+      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-raised text-ink"><Icon name={icon} size={17} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[14px] font-bold">{title}</span>
+        <span className="block text-[12px] text-ink-muted">{hint}</span>
+      </span>
+      <SwitchButton on={on} onChange={onChange} label={title} />
+    </div>
   );
 }
 
