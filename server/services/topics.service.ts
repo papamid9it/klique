@@ -5,7 +5,7 @@ import { deleteUploads } from "./media.service";
 import type { z } from "zod";
 import type { Paginated, TopicCommentDTO, TopicDTO, TopicDetailDTO, WhoReactedDTO } from "@/lib/types";
 import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
 import { Board, Topic, TopicComment, TopicFollow, TopicLike, type ITopic, type ITopicComment } from "../models/Topic";
@@ -21,7 +21,7 @@ import { hiddenUserIds } from "./blocks";
 import { escapeRegex, sid, topicFileUrls } from "./helpers";
 import type { IUser } from "../models/User";
 import { awardPointsLater } from "./points.service";
-import { notify } from "./push.service";
+import { notify, firstTime } from "./push.service";
 import { isSiteAdmin } from "../policies/hosting";
 import { logModDelete } from "./admin-audit";
 import { checkAutoMod } from "./automod.service";
@@ -293,11 +293,16 @@ export async function createTopic(viewer: IUser, space: Space, access: SpaceAcce
   assertCommunity(space);
   assertCanPost(access);
   assertNotPostBanned(access);
+  // the same send again (a double tap, a retry on a slow connection): the post it already made, not a second one
+  if (input.clientKey) {
+    const again = await Topic.findOne({ communityId: space.community._id, authorId: viewer._id, clientKey: input.clientKey, createdAt: { $gte: new Date(Date.now() - 30 * 60_000) } }).lean<ITopic>();
+    if (again) return (await toTopics([again], viewer))[0];
+  }
   const board = await resolveBoard(space, input.board);
   await checkAutoMod(space, viewer, access, { text: `${input.title} ${input.body ?? ""}`.trim(), where: `the ${board.name} board` });
   if (!canPostIn(board, access)) throw forbidden(`Only owners and admins can post in ${board.name}.`);
-  rateLimit(`topic:${sid(viewer._id)}`, 10, 10 * 60_000);
-  const doc = await Topic.create({ communityId: space.community._id, boardId: board._id, authorId: viewer._id, title: input.title, body: input.body ?? "", media: (input.media ?? []).map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })), tags: cleanTags(input.tags), tagId: tagIdIn(space, input.tagId) });
+  await rateLimitShared(`topic:${sid(viewer._id)}`, 10, 10 * 60_000);
+  const doc = await Topic.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), communityId: space.community._id, boardId: board._id, authorId: viewer._id, title: input.title, body: input.body ?? "", media: (input.media ?? []).map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })), tags: cleanTags(input.tags), tagId: tagIdIn(space, input.tagId) });
   await TopicFollow.create({ topicId: doc._id, userId: viewer._id }); // you hear about replies to your own post
   return (await toTopics([doc.toObject() as ITopic], viewer))[0];
 }
@@ -383,7 +388,15 @@ export async function createComment(viewer: IUser, space: Space, access: SpaceAc
   assertCanPost(access);
   assertNotPostBanned(access);
   if (t.locked && !access.canManage) throw forbidden("This topic is locked.");
-  rateLimit(`comment:${sid(viewer._id)}`, 30, 5 * 60_000);
+  // the same reply again (a double tap, a retry): the one already made
+  if (input.clientKey) {
+    const again = await TopicComment.findOne({ topicId: t._id, authorId: viewer._id, clientKey: input.clientKey }).lean<ITopicComment>();
+    if (again) {
+      const [topic] = await toTopics([t], viewer);
+      return (await toComments([again], viewer, topic))[0];
+    }
+  }
+  await rateLimitShared(`comment:${sid(viewer._id)}`, 30, 5 * 60_000);
   await checkAutoMod(space, viewer, access, { text: input.body ?? "", where: `"${t.title}"` });
   let parentId: Types.ObjectId | null = null;
   let parentAuthor: Types.ObjectId | null = null;
@@ -393,7 +406,7 @@ export async function createComment(viewer: IUser, space: Space, access: SpaceAc
     parentId = parent._id;
     parentAuthor = parent.deletedAt ? null : parent.authorId;
   }
-  const doc = await TopicComment.create({ topicId: t._id, communityId: t.communityId, authorId: viewer._id, parentId, body: input.body });
+  const doc = await TopicComment.create({ topicId: t._id, communityId: t.communityId, authorId: viewer._id, parentId, body: input.body, ...(input.clientKey ? { clientKey: input.clientKey } : {}) });
   emitTopic(t.communityId, t._id);
   await Topic.updateOne({ _id: t._id }, { $inc: { commentCount: 1 }, $set: { lastActivityAt: doc.createdAt } });
   // the topic's author and the person answered hear about it (never yourself), bundled per topic
@@ -491,7 +504,7 @@ export async function toggleLike(viewer: IUser, space: Space, access: SpaceAcces
       // an upvote on a board post earns its author points (once per person per post)
       if (targetType === "topic") awardPointsLater(t.authorId, "boardUpvote", `topic:${sid(t._id)}:${sid(viewer._id)}`, viewer._id);
       // its author hears about it (bundled per board post or comment), never for their own
-      if (sid(ownerId) !== sid(viewer._id)) {
+      if (sid(ownerId) !== sid(viewer._id) && (await firstTime(`like:${sid(targetId)}:${sid(viewer._id)}`))) {
         const b = t.boardId ? await Board.findById(t.boardId).select("slug").lean<{ slug: string }>() : null;
         const href = `/communities/${space.community.slug}?view=topics${b ? `&b=${b.slug}` : ""}&t=${sid(t._id)}`;
         notify([ownerId], { title: `${viewer.displayName} liked your ${targetType === "topic" ? "board post" : "comment"}`, body: said, data: { href } }, { actorId: viewer._id, category: "likes", groupKey: `like:${sid(targetId)}`, many: (n) => `${n} people liked your ${targetType === "topic" ? "board post" : "comment"}`, ref: `like:${sid(targetId)}` });

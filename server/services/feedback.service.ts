@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import type { UserBrief } from "@/lib/types";
 import { badRequest, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { adminEmails } from "../env";
 import { Feedback, type IFeedback } from "../models/Feedback";
 import { User, type IUser } from "../models/User";
@@ -31,7 +31,7 @@ const LABEL: Record<IFeedback["kind"], string> = { feedback: "Feedback", problem
 
 /** Someone sends feedback from the app (a few a day at most); site admins hear about it, a safety concern at once. */
 export async function submitFeedback(viewer: IUser, input: z.infer<typeof feedbackSchema>): Promise<{ sent: true }> {
-  rateLimit(`feedback:${sid(viewer._id)}`, 10, 24 * 60 * 60_000);
+  await rateLimitShared(`feedback:${sid(viewer._id)}`, 10, 24 * 60 * 60_000);
   if (!input.message.trim()) throw badRequest("Write a few words.");
   const doc = await Feedback.create({ userId: viewer._id, kind: input.kind, message: input.message, source: input.source });
   const admins = await User.find({ email: { $in: [...adminEmails()] } }).select("_id").lean<{ _id: Types.ObjectId }[]>();

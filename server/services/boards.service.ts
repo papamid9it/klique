@@ -6,7 +6,7 @@ import type { z } from "zod";
 import type { BoardDTO, BoardPostDTO, BoardSidebarDTO } from "@/lib/types";
 import { LIMITS } from "@/lib/constants";
 import { ApiError, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Board, Topic, TopicComment, TopicFollow, TopicLike, type IBoard, type ITopic } from "../models/Topic";
 import { Channel, ChannelMessage, ChannelRead } from "../models/Channel";
 import { assertCanView, type Space, type SpaceAccess } from "../policies/access";
@@ -141,7 +141,7 @@ async function dto(b: IBoard, access: SpaceAccess, viewer: IUser): Promise<Board
 export async function createBoard(viewer: IUser, space: Space, access: SpaceAccess, input: z.infer<typeof boardCreateSchema>): Promise<BoardDTO> {
   assertCommunity(space);
   assertManager(access);
-  rateLimit(`board:${sid(viewer._id)}`, 20, 10 * 60_000);
+  await rateLimitShared(`board:${sid(viewer._id)}`, 20, 10 * 60_000);
   const existing = await ensureBoards(space, space.community.ownerId);
   if (existing.length >= LIMITS.maxBoards) throw new ApiError(422, `A community can have up to ${LIMITS.maxBoards} boards.`, { code: "limit" });
   if (existing.some((b) => b.name.toLowerCase() === input.name.toLowerCase())) throw new ApiError(409, "There's already a board with that name.", { errors: { name: "Already used" } });

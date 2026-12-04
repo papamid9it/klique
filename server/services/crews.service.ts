@@ -7,7 +7,7 @@ import { GOOD_REACTIONS } from "@/lib/points";
 import type { ReactionKind } from "@/lib/reactions";
 import type { ChannelMessageDTO, CrewCardDTO, CrewDTO, CrewStanding, EventCrewsDTO, JoinedKliqueDTO, KliqueListDTO, KliqueStartDTO, MyCrewDTO, ReactionDTO, UserBrief } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import { mailerConfigured } from "../mailer";
 import { Crew, CrewMember, CrewMessage, CrewRead, type ICrew, type ICrewMember, type ICrewMessage, type ICrewRead } from "../models/Crew";
 import { Community, type ICommunity } from "../models/Community";
@@ -33,11 +33,11 @@ import { citiesIn, getCityEntry, parseScope, placeForReach, placeLabel, reachErr
 import { purgeCrewChat } from "./crew-chat-purge";
 import { kliqueBoost, kliqueCreateBlock, kliqueJoinBlock } from "./klique-limits";
 import { logModDelete } from "./admin-audit";
-import { noteKliqueStart, planOf } from "./subscriptions.service";
+import { noteKliqueStart } from "./subscriptions.service";
 import { deleteUploads } from "./media.service";
 import { mentionBriefs } from "./mentions";
 import { awardPointsLater } from "./points.service";
-import { notify, notifyNow } from "./push.service";
+import { notify, notifyNow, pushBundleRead } from "./push.service";
 import { emitRemoved, publish, rtChannel } from "./realtime";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { previewOf, toReplyRef } from "./replies";
@@ -586,11 +586,10 @@ export async function listKliques(viewer: IUser | null, q: z.infer<typeof klique
   const visible = pool.filter((c) => {
     if (c.eventId) {
       if (!eventOk.get(sid(c.eventId))) return false;
-    } else if (c.communityId && !communityOk.get(sid(c.communityId))) return false;
+    } else if (!c.communityId) return false; // an older All communities klique: no list shows it any more
+    else if (!communityOk.get(sid(c.communityId))) return false;
     if (opts.forYou) {
       if (already.has(sid(c._id)) || (viewer && sid(c.hostId) === sid(viewer._id))) return false;
-      // all communities: recommended only to people into it (anyone can still find it in the list)
-      if (!c.eventId && !c.communityId && !interests.has(c.interest)) return false;
       const a = audienceOf(c);
       if ((a === "women" && viewer?.gender !== "woman") || (a === "men" && viewer?.gender !== "man")) return false;
     }
@@ -625,7 +624,7 @@ export async function kliqueStartInfo(viewer: IUser): Promise<KliqueStartDTO> {
     canWomenOnly: viewer.gender === "woman",
     canMenOnly: viewer.gender === "man",
     blockedReason: personBlock(viewer, "start") ?? (await kliqueCreateBlock(viewer)),
-    allCommunities: canStartEverywhere(viewer),
+    allCommunities: false,
     communities: communities.map((c) => ({ slug: c.slug, name: c.name, interest: c.interest })),
   };
 }
@@ -708,7 +707,8 @@ async function markCrewRead(userId: Types.ObjectId, crew: Pick<ICrew, "_id" | "e
     // already further along: still note that they're looking
     if (looking) await CrewRead.updateOne({ userId, crewId: crew._id }, { $set: { readAt: new Date() } });
   });
-  // the chat's bundled notifications are read now too
+  // the chat's bundled notifications are read now too (and its next message buzzes again)
+  void pushBundleRead(`crew-chat:${sid(crew._id)}`, userId);
   const cleared = await Notification.updateMany({ userId, groupKey: { $in: [`crew-chat:${sid(crew._id)}`, `crew-reply:${sid(crew._id)}`] }, read: false }, { $set: { read: true } });
   // the bell (and the notifications page) catch up in every open tab
   if (cleared.modifiedCount) publish([rtChannel.user(sid(userId))], { type: "notify", category: "crews", ref: `crew:${sid(crew._id)}`, inbox: true });
@@ -770,7 +770,7 @@ async function startKlique(viewer: IUser, input: KliqueInput, where: { event: IE
   if (viewer.avatarUrl && input.coverImage.split("#")[0] === viewer.avatarUrl.split("#")[0]) {
     throw new ApiError(422, "Add a picture for your klique: the place, the movie poster, the vibe.", { errors: { coverImage: "Upload a picture for this klique." } });
   }
-  rateLimit(`crew-create:${sid(viewer._id)}`, 10, DAY_MS);
+  await rateLimitShared(`crew-create:${sid(viewer._id)}`, 10, DAY_MS);
 
   const { event, community, place } = where;
   if (event && (await CrewMember.exists({ eventId: event._id, userId: viewer._id }))) throw conflict("You're already in a klique for this event. Leave it to start your own.");
@@ -846,24 +846,22 @@ export async function createCrew(viewer: IUser, eventId: string, input: EventKli
   return startKlique(viewer, { ...input, interest: community?.interest ?? event.interest }, { event, community: null });
 }
 
-/** Kliques for All communities (open to anyone in the city) are started by Lite and Pro members (and the Klique team). */
-const ALL_COMMUNITIES_PAID = "Kliques for All communities come with Lite and Pro. You can start one in a community you're in, or join anyone's.";
-const canStartEverywhere = (viewer: IUser) => isSiteAdmin(viewer) || planOf(viewer) !== "free";
+/**
+ * Every klique belongs to a community or an event (Dec 2026): "All communities" kliques (open to anyone in a city) are
+ * gone, so a klique only reaches people who share that community, never strangers into something else. Older ones
+ * still open by link until they run out (a day after they meet), but no list shows them.
+ */
+const NO_ALL_COMMUNITIES = "Kliques belong to a community now. Pick a community you're in.";
 
 /** A community's klique: anything its members want to do together. `community: null` is all communities, in a place. */
 export async function createCommunityKlique(viewer: IUser, input: z.infer<typeof kliqueCreateSchema>): Promise<CrewDTO> {
   // where it is: a city, a state, a country, a continent or everywhere (an older app sends none for a community's)
   const place = kliquePlaceOf(input);
-  if (input.community === null) {
-    if (isMinor(viewer)) throw forbidden("Kliques are for people 18 and over.");
-    // open to anyone: a Lite and Pro perk (anyone can still join one)
-    if (!canStartEverywhere(viewer)) throw new ApiError(403, ALL_COMMUNITIES_PAID, { code: "plan_limit" });
-    if (!place) throw new ApiError(400, "Where is it?", { errors: { city: "Where is it?" } });
-    return startKlique(viewer, input, { event: null, community: null, place });
-  }
+  // an older app may still offer All communities
+  if (input.community === null) throw new ApiError(400, NO_ALL_COMMUNITIES, { errors: { community: NO_ALL_COMMUNITIES } });
   const community = await Community.findOne({ slug: input.community.toLowerCase() }).select(COMMUNITY_FIELDS).lean<CommunityBits>();
   if (!community || isMinor(viewer)) throw notFound("We couldn't find that community.");
-  if (!kliquesOn(community)) throw forbidden(`${community.name} doesn't have kliques.${canStartEverywhere(viewer) ? " Start one for All communities instead." : ""}`);
+  if (!kliquesOn(community)) throw forbidden(`${community.name} doesn't have kliques.`);
   if (!(await isMemberOf(viewer, community._id))) throw forbidden(`Join ${community.name} to start a klique there.`);
   await assertKliquesAllowed(viewer._id, community._id);
   const { community: _slug, ...rest } = input;
@@ -927,9 +925,8 @@ export async function updateCrew(viewer: IUser, crewId: string, patchIn: z.infer
     // only its host picks where it lives (a community's admins can edit it, not take it elsewhere)
     if (sid(crew.hostId) !== sid(viewer._id)) throw forbidden("Only the klique's host can move it.");
     if (moveTo === null) {
-      if (crew.communityId && !canStartEverywhere(viewer)) throw new ApiError(403, ALL_COMMUNITIES_PAID, { code: "plan_limit" });
-      Object.assign(relocate, { communityId: null, subcommunityId: null });
-      if (crew.communityId) movedTo = "All communities";
+      // into All communities: not any more (one already there can move into a community)
+      if (crew.communityId) throw new ApiError(400, NO_ALL_COMMUNITIES, { errors: { community: NO_ALL_COMMUNITIES } });
     } else {
       const community = await Community.findOne({ slug: moveTo.toLowerCase() }).select(COMMUNITY_FIELDS).lean<CommunityBits>();
       if (!community) throw notFound("We couldn't find that community.");
@@ -1053,7 +1050,7 @@ export async function joinCrew(viewer: IUser, crewId: string, message: string): 
   await assertKliquesAllowed(viewer._id, crew.communityId);
   const blocked = await joinBlock(viewer, crew, event, { closed: isClosed(crew, event), isFull: crew.memberCount >= crew.maxMembers });
   if (blocked) throw new ApiError(403, blocked, (await kliqueJoinBlock(viewer)) === blocked ? { code: "plan_limit" } : {});
-  rateLimit(`crew-join:${sid(viewer._id)}`, 30, 60 * 60_000);
+  await limitShared(`crew-join:${sid(viewer._id)}`, 30, 60 * 60_000, "You've joined a lot of kliques in the last hour. Try again later.");
 
   const status = crew.joinMode === "open" ? "active" : "pending";
   // the spot they take (mixed kliques); asking to join gets one when they're let in
@@ -1074,10 +1071,10 @@ export async function joinCrew(viewer: IUser, crewId: string, message: string): 
       throw conflict("This klique just filled up.");
     }
     void pingCrew(crew._id);
-    notify([crew.hostId], { title: `${viewer.displayName} joined your klique`, body: `${name} · ${crew.memberCount + 1} in now.`, data: { type: "crew", id: sid(crew._id) } }, { actorId: viewer._id, category: "crews", groupKey: `crew-join:${sid(crew._id)}`, many: (n) => `${n} people joined your klique ${name}`, ref: `crew:${sid(crew._id)}` });
+    notify([crew.hostId], { title: `${viewer.displayName} joined your klique`, body: `${name} · ${crew.memberCount + 1} in now.`, data: { type: "crew", id: sid(crew._id) } }, { actorId: viewer._id, category: "crews", pushOnce: true, groupKey: `crew-join:${sid(crew._id)}`, many: (n) => `${n} people joined your klique ${name}`, ref: `crew:${sid(crew._id)}` });
   } else {
     void pingCrew(crew._id);
-    notify([crew.hostId], { title: `${viewer.displayName} wants to join your klique`, body: message ? `"${message}"` : `${name}. Tap to accept or decline.`, data: { href: `/kliques/${sid(crew._id)}?tab=requests` } }, { actorId: viewer._id, action: { kind: "crewRequest", crewId: sid(crew._id), userId: sid(viewer._id) }, image: crew.coverImage ?? event?.coverImage ?? null, category: "crews", groupKey: `crew-req:${sid(crew._id)}`, many: (n) => `${n} people want to join your klique ${name}`, ref: `crew:${sid(crew._id)}` });
+    notify([crew.hostId], { title: `${viewer.displayName} wants to join your klique`, body: message ? `"${message}"` : `${name}. Tap to accept or decline.`, data: { href: `/kliques/${sid(crew._id)}?tab=requests` } }, { actorId: viewer._id, action: { kind: "crewRequest", crewId: sid(crew._id), userId: sid(viewer._id) }, image: crew.coverImage ?? event?.coverImage ?? null, category: "crews", pushOnce: true, groupKey: `crew-req:${sid(crew._id)}`, many: (n) => `${n} people want to join your klique ${name}`, ref: `crew:${sid(crew._id)}` });
   }
   return getCrew(viewer, crewId);
 }
@@ -1091,7 +1088,7 @@ export async function leaveCrew(viewer: IUser, crewId: string): Promise<CrewDTO>
   await CrewMember.deleteOne({ _id: me._id });
   if (me.status === "active") {
     await Crew.updateOne({ _id: crew._id, memberCount: { $gt: 1 } }, { $inc: { memberCount: -1 } });
-    notify([crew.hostId], { title: `${viewer.displayName} left your klique`, body: `${quote(crew.title, 50)}. A spot is open again.`, data: { type: "crew", id: sid(crew._id) } }, { actorId: viewer._id, category: "crews", groupKey: `crew-left:${sid(crew._id)}`, many: (n) => `${n} people left your klique ${quote(crew.title, 50)}`, ref: `crew:${sid(crew._id)}` });
+    notify([crew.hostId], { title: `${viewer.displayName} left your klique`, body: `${quote(crew.title, 50)}. A spot is open again.`, data: { type: "crew", id: sid(crew._id) } }, { actorId: viewer._id, category: "crews", pushOnce: true, groupKey: `crew-left:${sid(crew._id)}`, many: (n) => `${n} people left your klique ${quote(crew.title, 50)}`, ref: `crew:${sid(crew._id)}` });
   }
   void pingCrew(crew._id);
   return getCrew(viewer, crewId);
@@ -1114,8 +1111,14 @@ export async function decideRequest(viewer: IUser, crewId: string, userId: strin
   const gender = (await User.findById(row.userId).select("gender").lean<Pick<IUser, "gender">>())?.gender;
   const slot = slotFor(crew, gender, (await slotCounts([crew._id])).get(sid(crew._id)));
   if (slot !== "woman" && slot !== "man" && slot !== "any") throw conflict(`No spot for them: ${slot.replace(GENDER_HINT, "Their profile doesn't say a gender.")}`);
-  if (!(await takeSpot(crew._id))) throw conflict("Your klique is full. Raise the limit or remove someone first.");
-  await CrewMember.updateOne({ _id: row._id }, { $set: { status: "active", slot } });
+  // let them in first, only while the request still waits: accepting twice at once (a double tap, or the app and the
+  // notification's Accept) used to count them twice and use up a spot
+  const claimed = await CrewMember.updateOne({ _id: row._id, status: "pending" }, { $set: { status: "active", slot } });
+  if (!claimed.modifiedCount) return getCrew(viewer, crewId);
+  if (!(await takeSpot(crew._id))) {
+    await CrewMember.updateOne({ _id: row._id }, { $set: { status: "pending", slot: null } });
+    throw conflict("Your klique is full. Raise the limit or remove someone first.");
+  }
   void pingCrew(crew._id);
   notify([row.userId], welcome(crew), { category: "crews", ref: `crew:${sid(crew._id)}` });
   return getCrew(viewer, crewId);
@@ -1303,22 +1306,27 @@ export async function crewMentionable(viewer: IUser, crewId: string, q?: string)
 /** People whose open chat checked in within the last 3 minutes are reading along: no notification for them. */
 const READING_MS = 3 * 60_000;
 
-export async function postCrewMessage(viewer: IUser, crewId: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; poll?: z.infer<typeof pollInput> }, replyToId: string | null = null): Promise<ChannelMessageDTO> {
+export async function postCrewMessage(viewer: IUser, crewId: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; poll?: z.infer<typeof pollInput>; clientKey?: string }, replyToId: string | null = null): Promise<ChannelMessageDTO> {
   const { crew } = await assertInCrew(viewer, crewId);
+  // sent before but the answer never came back (a slow connection, or Retry): the same message, not a second copy
+  if (input.clientKey) {
+    const again = await CrewMessage.findOne({ crewId: crew._id, userId: viewer._id, _id: { $gt: Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 15 * 60) }, clientKey: input.clientKey }).lean<ICrewMessage>();
+    if (again) return (await toMessages([again], viewer, crew))[0];
+  }
   // a community's klique: a timeout there holds in its kliques' chats too
   await assertKliquesAllowed(viewer._id, crew.communityId);
   const sticker = input.sticker ?? null;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   const body = await normalizeEmoji(viewer, crew.communityId ?? null, input.body);
   const images = input.images ?? [];
-  rateLimit(`crew-msg:${sid(viewer._id)}`, 30, 60_000);
+  await rateLimitShared(`crew-msg:${sid(viewer._id)}`, 30, 60_000);
   // a poll rides on its own message (anything else sent with it is dropped)
   const poll = input.poll ? await createPoll(viewer, { scope: "crew", targetId: crew._id }, input.poll) : null;
   const said = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images });
   const parent = replyToId ? await CrewMessage.findOne({ _id: oid(replyToId, "message"), crewId: crew._id }).select("userId").lean<Pick<ICrewMessage, "_id" | "userId">>() : null;
   if (replyToId && !parent) throw notFound("That message is gone.");
   const mentions = await crewMentions(viewer, crew._id, body);
-  const row = (await CrewMessage.create(poll ? { crewId: crew._id, userId: viewer._id, body: "", pollId: poll._id, mentions: [], replyToId: parent?._id ?? null, expiresAt: crew.expiresAt } : { crewId: crew._id, userId: viewer._id, body, sticker, stickerUrl, images, mentions, replyToId: parent?._id ?? null, expiresAt: crew.expiresAt })).toObject() as ICrewMessage;
+  const row = (await CrewMessage.create(poll ? { crewId: crew._id, userId: viewer._id, body: "", pollId: poll._id, mentions: [], replyToId: parent?._id ?? null, expiresAt: crew.expiresAt } : { crewId: crew._id, userId: viewer._id, body, sticker, stickerUrl, images, mentions, replyToId: parent?._id ?? null, expiresAt: crew.expiresAt, ...(input.clientKey ? { clientKey: input.clientKey } : {}) })).toObject() as ICrewMessage;
   noteStickerUse(viewer._id, stickerUrl);
   await markCrewRead(viewer._id, crew, row._id, false);
   void pingCrew(crew._id, { chat: true });
@@ -1341,7 +1349,7 @@ export async function postCrewMessage(viewer: IUser, crewId: string, input: { bo
   }
   const rest = away.filter((u) => !forYou.has(sid(u)));
   if (rest.length) {
-    notify(rest, { title: `${viewer.displayName} in your ${where}`, body: snippet(said, 140), data }, { actorId: viewer._id, category: "crews", groupKey: `crew-chat:${sid(crew._id)}`, many: (n) => `${n} new messages in your ${where}`, ref: `crew:${sid(crew._id)}`, pushOnce: true });
+    notify(rest, { title: `${viewer.displayName} in your ${where}`, body: snippet(said, 140), data }, { actorId: viewer._id, category: "crews", groupKey: `crew-chat:${sid(crew._id)}`, many: (n) => `${n} new messages in your ${where}`, ref: `crew:${sid(crew._id)}`, pushOnce: true, noInbox: true });
   }
   return (await toMessages([row], viewer, crew))[0];
 }

@@ -13,7 +13,7 @@ import type { ChatPinDTO, ConversationDetailDTO, ConversationDTO, MentionDTO, Me
 import { extractMentionHandles } from "@/lib/mentions";
 import { Poll } from "../models/Poll";
 import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import { Conversation, participantKey, type IConversation } from "../models/Conversation";
 import { Message, type IMessage } from "../models/Message";
 import { Block } from "../models/Safety";
@@ -32,6 +32,7 @@ import { previewOf, toReplyRef } from "./replies";
 import type { ReactionDTO, ReplyRefDTO } from "@/lib/types";
 import { emitDm } from "./realtime";
 import { normalizeEmoji } from "./emoji.service";
+import { cacheGet, cacheSet } from "../cache";
 
 const PAGE = 40;
 
@@ -373,7 +374,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   // custom emoji in DMs: Pro members' (from communities they're in)
   const body = await normalizeEmoji(viewer, null, raw);
   const stickerUrl = typeof input !== "string" && input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
-  rateLimit(`dm:${sid(viewer._id)}`, 40, 60_000);
+  await rateLimitShared(`dm:${sid(viewer._id)}`, 40, 60_000);
   const convo = await loadMyConversation(viewer, id);
   // sent before but the answer never came back (a slow connection): the same message, not a second copy
   const clientKey = typeof input === "string" ? undefined : input.clientKey;
@@ -609,6 +610,9 @@ export async function requestCount(viewer: IUser): Promise<number> {
  * Answer a message request: accept (it becomes a normal chat), delete (gone for both; the sender isn't told), or block
  * (blocks them and deletes it).
  */
+/** a message request this person deleted: its sender waits before starting another (30 days) */
+const requestDeletedKey = (from: Types.ObjectId | string, to: Types.ObjectId | string) => `dm-req-deleted:${sid(from)}:${sid(to)}`;
+
 export async function decideMessageRequest(viewer: IUser, id: string, action: "accept" | "delete" | "block") {
   const convo = await loadMyConversation(viewer, id);
   if (!convo.request || sid(convo.request.fromId) === sid(viewer._id)) throw badRequest("That isn't a request for you.");
@@ -620,6 +624,9 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
     return { accepted: true };
   }
   if (action === "block") await Block.updateOne({ blockerId: viewer._id, blockedId: otherId }, {}, { upsert: true });
+  // deleted: they can't start another request to this person for a while (waves and shop questions), so "delete"
+  // really ends it rather than inviting the next one
+  else await cacheSet(requestDeletedKey(otherId, viewer._id), 1, 30 * 24 * 60 * 60).catch(() => {});
   const msgs = await Message.find({ conversationId: convo._id }).select("_id images").lean<Pick<IMessage, "_id" | "images">[]>();
   // a request deleted or blocked: its pictures and videos go from storage too
   deleteUploads(msgs.flatMap((m) => m.images ?? []));
@@ -639,7 +646,8 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
 export async function waveAt(viewer: IUser, handle: string): Promise<{ conversationId: string; chat?: boolean; wavedAt?: string }> {
   const target = await User.findOne({ handle: handle.toLowerCase() }).lean<IUser>();
   if (!target) throw notFound("We couldn't find anyone with that handle.");
-  rateLimit(`wave:${sid(viewer._id)}`, 30, 60 * 60_000);
+  await limitShared(`wave:${sid(viewer._id)}`, 30, 60 * 60_000, "You've waved at a lot of people in the last hour. Try again later.");
+  await limitShared(`wave-day:${sid(viewer._id)}`, 60, 24 * 60 * 60_000, "You've waved at a lot of people today. Try again tomorrow.");
   const eligibility = await messagingEligibility(viewer, target);
   if (!eligibility.allowed) throw new ApiError(403, eligibility.message ?? "You can't message this person.", { code: `dm_${eligibility.reason}` });
   if (!eligibility.request) {
@@ -648,6 +656,8 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
     return { conversationId: eligibility.conversationId ?? d!.conversation.id, chat: true };
   }
   if (eligibility.wavedAt) throw new ApiError(429, "You already waved today. Try again tomorrow.", { code: "wave_daily" });
+  // they deleted your last request lately: not again for a while (the words don't say they deleted it)
+  if (await cacheGet<number>(requestDeletedKey(viewer._id, target._id)).catch(() => null)) throw new ApiError(429, `You can't wave at @${target.handle} right now.`, { code: "wave_cooldown" });
 
   const key = participantKey(viewer._id, target._id);
   let convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
@@ -661,6 +671,8 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
     }
   }
   if (!convo) throw notFound("We couldn't start that conversation.");
+  // three waves unanswered is enough: no more until they accept (a wave a day, forever, would be hounding someone)
+  if ((await Message.countDocuments({ conversationId: convo._id, senderId: viewer._id, wave: true })) >= 3) throw new ApiError(429, "You've waved 3 times. Wait for them to accept your request.", { code: "wave_limit" });
   const msg = await Message.create({ conversationId: convo._id, senderId: viewer._id, body: "👋", sticker: null, images: [], wave: true });
   const preview = "👋 Waved";
   await Conversation.updateOne({ _id: convo._id }, { $set: { lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt }, lastMessageAt: msg.createdAt, [`unread.${sid(viewer._id)}`]: 0 } });
@@ -686,6 +698,7 @@ export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, item
   const key = participantKey(viewer._id, seller._id);
   let convo = await Conversation.findOne({ participantKey: key }).lean<IConversation>();
   if (convo && (await blockedEitherWay(viewer._id, seller._id))) throw forbidden("You can't message this person.");
+  if (!convo && (await cacheGet<number>(requestDeletedKey(viewer._id, seller._id)).catch(() => null))) throw new ApiError(429, "You can't message this seller right now.", { code: "dm_cooldown" });
   if (!convo) {
     const e = await messagingEligibility(viewer, seller);
     // their "friends only" setting doesn't stop a question about something they're selling: it starts as a request
@@ -703,7 +716,13 @@ export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, item
   const conversationId = sid(convo._id);
   // asked about this item already: just the chat
   if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: itemId })) return { conversationId, sent: false };
-  rateLimit(`shop-ask:${sid(viewer._id)}`, 30, 60 * 60_000);
+  // not spam (Dec 2026): while the seller hasn't accepted the chat, one question waits there (the rest can follow once
+  // they reply); and at most 5 products asked about a day, to the same seller
+  const waiting = !!convo.request && sid(convo.request.fromId) === sid(viewer._id);
+  if (waiting && (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: { $ne: null } }))) return { conversationId, sent: false };
+  const today = await Message.countDocuments({ conversationId: convo._id, senderId: viewer._id, shopItemId: { $ne: null }, createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60_000) } });
+  if (today >= 5) return { conversationId, sent: false };
+  await limitShared(`shop-ask:${sid(viewer._id)}`, 30, 60 * 60_000, "You've asked a lot of sellers in the last hour. Try again later.");
   // a request the seller sent you: asking answers it (the same as replying)
   if (convo.request && sid(convo.request.fromId) !== sid(viewer._id)) await Conversation.updateOne({ _id: convo._id }, { $set: { request: null } });
   const pending = !!convo.request && sid(convo.request.fromId) === sid(viewer._id);

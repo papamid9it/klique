@@ -1,6 +1,7 @@
 import { MAX_AD_INTERESTS } from "@/lib/ads";
 import { CHAT_IMAGES_MAX } from "@/lib/media-size";
 import { z } from "zod";
+import { PAID_GROUP_MAX_HYPE } from "@/lib/shop";
 import { DATE_FILTERS } from "@/lib/dates";
 import { DM_POLICIES, LIMITS, MEDIA_FIT_IDS, MIN_AGE, PRESENCES, PROFILE_VISIBILITY, REPORT_REASONS, SLOW_MODE_STEPS } from "@/lib/constants";
 import { FRAME_IDS, NAME_EFFECT_IDS } from "@/lib/cosmetics";
@@ -207,14 +208,19 @@ export const communityListQuery = pageQuery.extend({
   sort: z.enum(["popular", "new"]).default("popular"),
 });
 
+/** a paid group's price in Hype (0: not paid); only the community's owner sets it */
+const groupPrice = z.number().int("Whole Hype only").min(0).max(PAID_GROUP_MAX_HYPE, `Up to ${PAID_GROUP_MAX_HYPE.toLocaleString("en-NG")} Hype`);
+
 export const subCreateSchema = z.object({
   name: text(LIMITS.communityName, 3),
   description: text(LIMITS.communityDescription).default(""),
+  price: groupPrice.optional(),
 });
 
 export const subUpdateSchema = z.object({
   name: text(LIMITS.communityName, 3).optional(),
   description: optText(LIMITS.communityDescription),
+  price: groupPrice.optional(),
 });
 
 export const groupAddSchema = z.object({ userIds: z.array(objectId).min(1, "Pick at least one person").max(50) });
@@ -399,6 +405,8 @@ export const topicCreateSchema = z.object({
   tags: postTags.optional(),
   /** one of the community's tags (lib/postTags) */
   tagId: z.preprocess(blankToUndef, objectId.optional()),
+  /** a random id per "New post" form: the same send twice makes one */
+  clientKey: clientKey.optional(),
 }).refine((v) => v.body.length > 0 || (v.media?.length ?? 0) > 0, { path: ["body"], message: "Write something, or add a picture or video" });
 export const topicUpdateSchema = z.object({
   title: text(LIMITS.topicTitle, 3).optional(),
@@ -414,6 +422,8 @@ export const topicUpdateSchema = z.object({
 export const commentCreateSchema = z.object({
   body: text(LIMITS.topicComment, 1),
   parentId: z.preprocess(blankToUndef, objectId.optional()),
+  /** a random id per reply: the same send twice makes one */
+  clientKey: clientKey.optional(),
 });
 export const commentUpdateSchema = z.object({ body: text(LIMITS.topicComment, 1) });
 
@@ -931,6 +941,8 @@ export const crewMessageSchema = z
     images: z.array(mediaUrl).max(CHAT_IMAGES_MAX, `Up to ${CHAT_IMAGES_MAX} pictures per message`).default([]),
     replyToId: z.string().regex(/^[a-f0-9]{24}$/).nullish(),
     poll: pollInput.optional(),
+    /** the app's id for this message, so a resend on a slow connection isn't saved twice (as in DMs and chat rooms) */
+    clientKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
   })
   .refine((v) => v.body.length > 0 || !!v.sticker || !!v.stickerUrl || v.images.length > 0 || !!v.poll, { message: "Write a message, add a picture or pick a sticker.", path: ["body"] });
 export const crewEditSchema = z.object({ body: text(1000, 1) });

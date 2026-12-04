@@ -1,0 +1,60 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { errorMessage } from "@/app/ApiCore";
+import { SubcommunityService } from "@/app/services/SubcommunityService";
+import { useToast } from "@/components/providers/ToastProvider";
+import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
+import type { SubcommunityDTO } from "@/lib/types";
+
+/**
+ * A paid group seen from outside (Dec 2026): what it is, how many are in, and Join for its price in Hype. Once paid,
+ * it's yours for as long as the group exists (leaving and coming back is free).
+ */
+export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: SubcommunityDTO; onJoined: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [short, setShort] = useState(false);
+  const join = async () => {
+    setBusy(true);
+    setShort(false);
+    try {
+      await SubcommunityService.buy(slug, group.slug, group.price);
+      toast(`You're in ${group.name}`, "success");
+      onJoined();
+    } catch (e) {
+      if ((e as { code?: string }).code === "not_enough_hype") setShort(true);
+      else {
+        toast(errorMessage(e), "error");
+        // the price changed: show the new one before they pay it
+        if ((e as { code?: string }).code === "price_changed") onJoined();
+      }
+    }
+    setBusy(false);
+  };
+  return (
+    <section className="mx-auto max-w-md rounded-card bg-surface p-6 text-center">
+      <span className="mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-full bg-raised text-accent-text">
+        <Icon name="coin" size={24} />
+      </span>
+      <p className="eyebrow">Paid group · {group.parent.name}</p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{group.name}</h1>
+      {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted">{group.description}</p>}
+      {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{group.memberCount.toLocaleString("en-NG")} {group.memberCount === 1 ? "member" : "members"}</p>}
+      <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void join()}>
+        {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype`}
+      </Button>
+      {short && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          You need {group.price.toLocaleString("en-NG")} Hype.{" "}
+          <Link href="/settings?tab=hype" className="font-semibold underline">
+            Get Hype
+          </Link>
+        </p>
+      )}
+      <p className="mt-4 text-xs text-ink-muted">Pay once: it&apos;s yours for as long as the group exists. Leaving and coming back is free. No refunds if you&apos;re removed.</p>
+    </section>
+  );
+}

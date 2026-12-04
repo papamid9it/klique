@@ -34,7 +34,8 @@ async function resolve(viewer: IUser, t: TypingTarget): Promise<{ where: string;
   if (t.kind === "channel") {
     const { space, access } = await resolveSpaceFor(viewer, t.slug, t.sub ?? undefined);
     const channel = await typingChannel(viewer, space, access, t.channel);
-    return { where: `ch:${sid(channel._id)}`, channels: [rtChannel.community(space.community._id)] };
+    // a group's room: only the group hears who's typing (the whole community would learn who's in a private group)
+    return { where: `ch:${sid(channel._id)}`, channels: [space.sub ? rtChannel.group(space.sub._id) : rtChannel.community(space.community._id)] };
   }
   if (t.kind === "dm") {
     if (!Types.ObjectId.isValid(t.id)) throw notFound("We couldn't find that conversation.");

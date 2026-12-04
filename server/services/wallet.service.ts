@@ -10,7 +10,7 @@ import type { StyleKind } from "@/lib/wallet";
 import { appUrl, paystackConfig } from "../env";
 import { webPaymentsOn } from "./payments-setting";
 import { badRequest, conflict, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { AppSetting } from "../models/AppSetting";
 import { HypePurchase, HypeTxn, StyleUnlock, type HypeTxnKind, type IHypePurchase, type IHypeTxn, type IStyleUnlock } from "../models/Wallet";
 import { ProfileEffect } from "../models/ProfileEffect";
@@ -153,7 +153,7 @@ export async function unlockStyle(viewer: IUser, key: StyleKey, autoRenew?: bool
   const c = await getWalletConfig();
   const price = stylePrice(c, key);
   if (price === 0) throw badRequest("That design is free. Just pick it.");
-  rateLimit(`points-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`points-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const label = `${styleName(key)}, ${c.unlockDays} days`;
   const balance = await move(viewer._id, -price, "unlock", label, key);
   if (balance === null) {
@@ -185,7 +185,7 @@ export async function buyPack(viewer: IUser, packId: string): Promise<{ authoriz
   if (!HYPE_ON_SALE) throw badRequest("Hype isn't sold any more: Lite and Pro plans replaced it. See Settings, Plan.");
   if (!pack) throw badRequest("That pack isn't on sale any more.");
   if (!(await webPaymentsOn())) throw badRequest("Buy Hype in the Klique app for now.");
-  rateLimit(`points-buy:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await rateLimitShared(`points-buy:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   const reference = `kpt_${randomBytes(9).toString("hex")}`;
   await HypePurchase.create({ userId: viewer._id, packId: pack.id, hype: pack.hype, amount: pack.price, currency: "NGN", reference });
   const back = `${appUrl()}/settings?tab=hype`;

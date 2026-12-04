@@ -136,7 +136,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     },
     // Klique itself has no causes (and explicit communities no money); causes are given in Hype, paid out to the bank
     // (Klique HQ has causes too, for Klique itself: no payouts there)
-    ...(c.explicit || !admin ? [] : [{ title: "Money", items: [{ id: "shop", label: "Shop", icon: "bag" as const, hint: "Sell things to your members" }, { id: "donations", label: "Causes", icon: "heart" as const, hint: "What members can give Hype to" }, ...(c.official ? [] : [{ id: "payouts", label: "Payouts", icon: "coin" as const, hint: "Where the money goes" }])] }]),
+    ...(c.explicit || !admin ? [] : [{ title: "Money", items: [{ id: "shop", label: "Shop", icon: "bag" as const, hint: "Sell things to your members" }, { id: "donations", label: "Causes", icon: "heart" as const, hint: "What members can give Hype to" }, ...(c.official || !isOwner ? [] : [{ id: "payouts", label: "Payouts", icon: "coin" as const, hint: "Where the money goes" }])] }]),
     {
       title: "Extras",
       items: [
@@ -269,7 +269,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
 
       {active === "shop" && <ShopSettings c={c} />}
       {active === "donations" && <CausesSettings c={c} />}
-      {active === "payouts" && !c.official && <PayoutsSettings slug={c.slug} />}
+      {active === "payouts" && !c.official && isOwner && <PayoutsSettings slug={c.slug} />}
 
       {active === "members" && isOwner && (
         <SettingsBlock title="Who's online" intro="While the community is new, few people may be online at once. You can hide the online count until it grows.">
@@ -338,13 +338,14 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
             onChange={(v) => void setPrivacy(v)}
             status={privacySave.status}
             label="Private community"
-            disabled={!!audienceLabel(c.audience)}
-            hint={audienceLabel(c.audience) ? `This is a ${audienceLabel(c.audience)!.toLowerCase()} community, so it stays private. Who it's for can't be changed.` : "When on, only members can see posts, events and members, and new people need approval or an invite."}
+            // only the owner can switch it (the server says so too); an admin on an old link sees why
+            disabled={!!audienceLabel(c.audience) || !isOwner}
+            hint={audienceLabel(c.audience) ? `This is a ${audienceLabel(c.audience)!.toLowerCase()} community, so it stays private. Who it's for can't be changed.` : !isOwner ? "Only the owner can change this." : "When on, only members can see posts, events and members, and new people need approval or an invite."}
           />
         </SettingsBlock>
       )}
 
-      {active === "delete" && (
+      {active === "delete" && isOwner && !c.official && (
         <SettingsBlock danger>
           <p className="text-sm font-medium">Delete this community</p>
           <p className="mt-1 mb-4 text-sm text-ink-muted">Removes the community, its channels, posts and groups for everyone. This can&apos;t be undone.</p>

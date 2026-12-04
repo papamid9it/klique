@@ -4,7 +4,7 @@ import type { Types } from "mongoose";
 import type { z } from "zod";
 import { PLAN_NAMES, planFromStoreSubscription, type PaidPlan } from "@/lib/plans";
 import { ApiError, badRequest } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Subscription, type ISubscription } from "../models/Subscription";
 import { User, type IUser } from "../models/User";
 import type { storeSubscriptionSchema } from "../validators/schemas";
@@ -188,7 +188,7 @@ async function applyStoreSub(userId: Types.ObjectId, sub: StoreSub, first = fals
 
 /** The phone reports a subscription it bought or restored: look it up, check it's this person's, and apply it. */
 export async function verifyStoreSubscription(viewer: IUser, input: z.infer<typeof storeSubscriptionSchema>): Promise<void> {
-  rateLimit(`plan-sub:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`plan-sub:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const sub = input.platform === "apple" ? await appleSubscription(input.transactionId) : await googleSubscription(input.purchaseToken);
   if (!sub) throw new ApiError(402, `${input.platform === "apple" ? "Apple" : "Google"} doesn't know that subscription.`, { code: "store_unknown" });
   if (sub.test && !allowTest()) throw new ApiError(402, "That was a test purchase, so it can't pay for a plan.", { code: "store_test" });

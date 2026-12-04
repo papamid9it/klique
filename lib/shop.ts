@@ -126,6 +126,10 @@ export const SHOP_FILE_BYTES = 500 * 1024 * 1024;
 export const SHOP_FILES_PER_ITEM = 5;
 /** Klique's share of a digital sale; the community gets the rest (paid out through Payouts) */
 export const SHOP_FEE_PERCENT = 10;
+/** Paid groups (Dec 2026): Klique keeps the same share as on a shop's digital items; the community gets the rest. */
+export const PAID_GROUP_FEE_PERCENT = SHOP_FEE_PERCENT;
+/** the most a paid group can cost to join, in Hype */
+export const PAID_GROUP_MAX_HYPE = 1_000_000;
 /** naira per Hype (lib/gifts HYPE_NAIRA): a digital item's Hype price comes from its naira price */
 const NAIRA_PER_HYPE = 10;
 /** what unlocking a digital item costs in Hype right now (its sale price while on sale); 0 is free */

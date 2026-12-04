@@ -4,7 +4,7 @@ import { z } from "zod";
 import { EMOJI_NAME, EMOJI_TOKEN } from "@/lib/emoji-tokens";
 import { PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { CommunityEmoji, type ICommunityEmoji } from "../models/CommunityEmoji";
 import { Membership } from "../models/Membership";
@@ -54,7 +54,7 @@ export async function createEmoji(viewer: IUser, slug: string, input: z.infer<ty
   if (space.sub) throw badRequest("Emoji belong to the community.");
   if (!access.perms?.includes("manageEmoji")) throw forbidden("You don't have permission to manage emoji.");
   if (!keyFromUrl(input.url) || !/\/klique\/emoji\//.test(input.url)) throw badRequest("Upload the emoji here.");
-  rateLimit(`emoji:${sid(viewer._id)}`, 60, 60 * 60_000);
+  await rateLimitShared(`emoji:${sid(viewer._id)}`, 60, 60 * 60_000);
   const cid = space.community._id;
   const { cap, plan } = await capFor(space.community);
   if ((await CommunityEmoji.countDocuments({ communityId: cid })) >= cap) {

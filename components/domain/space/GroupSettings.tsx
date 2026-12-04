@@ -14,6 +14,7 @@ import type { SubcommunityDTO } from "@/lib/types";
 import { InvitesPanel } from "./InvitesPanel";
 import { MembersPanel } from "./MembersPanel";
 import { ConfirmModal } from "./parts";
+import { GroupPrice } from "./GroupPrice";
 
 export type GroupTab = "overview" | "members" | "invites" | "delete";
 const TITLES: Record<GroupTab, string> = { overview: "Name, picture and description", members: "Members", invites: "Invite links", delete: "Delete group" };
@@ -26,15 +27,17 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
   const canDelete = g.viewer.role === "owner" || !!g.viewer.canModerate;
   const [name, setName] = useState(g.name);
   const [description, setDescription] = useState(g.description);
+  // its price (the community's owner only)
+  const [price, setPrice] = useState(g.price ?? 0);
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const dirty = name !== g.name || description !== g.description;
+  const dirty = name !== g.name || description !== g.description || (!!g.canPrice && price !== (g.price ?? 0));
   const active = ((Object.keys(TITLES) as GroupTab[]).includes(tab as GroupTab) ? tab : "overview") as GroupTab;
 
   async function save() {
     setBusy(true);
     try {
-      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim() });
+      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim(), ...(g.canPrice ? { price } : {}) });
       toast("Group updated", "success");
       if (res.data.slug !== g.slug) router.replace(`/communities/${parent}?g=${res.data.slug}&settings=overview`);
       else await onChanged();
@@ -67,6 +70,12 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
             <p className="flex items-center gap-2 text-xs text-ink-muted">
               <Icon name="lock" size={12} /> Private group: only people you add from {g.parent.name} or send a link can see it, up to {LIMITS.groupMembers}.
             </p>
+            {g.canPrice && <GroupPrice value={price} onChange={setPrice} />}
+            {g.canPrice && g.earnings && (
+              <p className="text-sm text-ink-muted">
+                {g.earnings.sales.toLocaleString("en-NG")} {g.earnings.sales === 1 ? "person has" : "people have"} paid · {g.earnings.hype.toLocaleString("en-NG")} Hype so far
+              </p>
+            )}
           </div>
           <SaveBar
             dirty={dirty}
@@ -75,6 +84,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
             onReset={() => {
               setName(g.name);
               setDescription(g.description);
+              setPrice(g.price ?? 0);
             }}
             onSave={() => void save()}
           />

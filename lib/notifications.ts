@@ -9,7 +9,7 @@ export const NOTIFY_CATEGORIES = [
   { id: "mentions", label: "Mentions and replies in chat", hint: "Someone @mentions you, or replies to one of your messages, in a channel or your klique's chat." },
   { id: "likes", label: "Likes and reactions", hint: "Someone loves your post, likes your board post or comment, or reacts to your comment. Several on one arrive as one notification." },
   { id: "replies", label: "Topic comments", hint: "New comments on your topics, and replies to your comments. Several on one topic arrive as one notification." },
-  { id: "crews", label: "Kliques", hint: "New messages in your klique chats (one line per klique, and no buzz while you're reading), requests to join your klique, being let in or not, changes to the meetup, and a reminder an hour before you meet." },
+  { id: "crews", label: "Kliques", hint: "Requests to join your klique, being let in or not, changes to the meetup, and a reminder an hour before you meet. New messages in your klique chats buzz your phone once (they show in the klique's chat, not here)." },
   { id: "admin", label: "Communities you run", hint: "People asking to join your private communities (one notification per community, however many ask). Site admins: ads waiting for review." },
   { id: "community", label: "Your communities", hint: "Your request to join was approved, you were added to a group, or made (or no longer) an admin." },
   { id: "events", label: "Events", hint: "New events in your communities and groups, events you're going to changing time or place, being cancelled or removed, and \"starting soon\"." },

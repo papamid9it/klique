@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { LIMITS } from "@/lib/constants";
 import type { ChatGroupDTO, ChatPinDTO, ConversationDetailDTO } from "@/lib/types";
 import { badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Conversation, type IConversation } from "../models/Conversation";
 import { Message } from "../models/Message";
 import type { IUser } from "../models/User";
@@ -39,7 +39,7 @@ async function assertAllFriends(viewer: IUser, ids: string[]) {
 }
 
 export async function createChatGroup(viewer: IUser, input: { name: string; memberIds: string[] }): Promise<ConversationDetailDTO> {
-  rateLimit(`chat-group:${sid(viewer._id)}`, 10, 60 * 60_000);
+  await rateLimitShared(`chat-group:${sid(viewer._id)}`, 10, 60 * 60_000);
   const ids = [...new Set(input.memberIds)].filter((x) => x !== sid(viewer._id));
   if (ids.length < 2) throw badRequest("Pick at least two friends. For one friend, just message them.");
   if (ids.length + 1 > LIMITS.chatGroupMembers) throw conflict(`A group can have ${LIMITS.chatGroupMembers} people.`);
@@ -90,7 +90,7 @@ export async function renameChatGroup(viewer: IUser, id: string, name: string): 
  */
 export async function editChatGroup(viewer: IUser, id: string, input: z.infer<typeof chatGroupEditSchema>): Promise<ChatGroupDTO> {
   const c = await loadGroup(viewer, id);
-  rateLimit(`chat-group-edit:${sid(viewer._id)}`, 60, 60 * 60_000);
+  await rateLimitShared(`chat-group-edit:${sid(viewer._id)}`, 60, 60 * 60_000);
   if (input.membersCanEdit !== undefined && !isOwner(c, viewer)) throw forbidden("Only the person who started this group can change who edits it.");
   const changesInfo = input.name !== undefined || input.image !== undefined || input.description !== undefined;
   if (changesInfo && !mayEdit(c, viewer)) throw forbidden("Only the person who started this group can change it.");

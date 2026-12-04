@@ -8,6 +8,7 @@ import { publish, rtChannel } from "./realtime";
 import { loadBriefs } from "../serializers";
 import { Crew, CrewMember } from "../models/Crew";
 import { Event } from "../models/Event";
+import { FeedPost } from "../models/FeedPost";
 import { Community } from "../models/Community";
 import { Membership } from "../models/Membership";
 import { MembershipRequest } from "../models/MembershipRequest";
@@ -20,7 +21,8 @@ import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED } from "@/lib/gifts";
  * Kept out of the inbox and its counts: "… is live" alerts (push only now; older ones were saved under the group key
  * `live:<community>`), and award notifications while awards and their earnings are off (lib/gifts).
  */
-const HIDDEN = { groupKey: { $not: /^live:/ }, ...(GIFTS_ANY_ENABLED || GIFT_EARNINGS_ENABLED ? {} : { category: { $ne: "gifts" as const } }) };
+// (and klique chat lines, saved before Dec 2026: klique chat is a phone alert only now, like DMs)
+const HIDDEN = { groupKey: { $not: /^(live|crew-chat):/ }, ...(GIFTS_ANY_ENABLED || GIFT_EARNINGS_ENABLED ? {} : { category: { $ne: "gifts" as const } }) };
 
 /** The bell: your notification inbox, its unread count, and what you want to hear about. */
 
@@ -65,16 +67,24 @@ export async function listNotifications(viewer: IUser, q: { before?: string; cat
     .sort({ updatedAt: -1 })
     .limit(PAGE + 1)
     .lean<INotification[]>();
-  // lines about a klique that's gone (deleted, or ended and cleared) point nowhere: drop them for good
-  const kliqueIds = [...new Set(rows.flatMap((r) => /^\/kliques\/([a-f0-9]{24})/.exec(r.href ?? "")?.[1] ?? []))];
-  if (kliqueIds.length) {
-    const alive = new Set((await Crew.find({ _id: { $in: kliqueIds } }).distinct("_id")).map(String));
-    const gone = rows.filter((r) => { const id = /^\/kliques\/([a-f0-9]{24})/.exec(r.href ?? "")?.[1]; return !!id && !alive.has(id); });
-    if (gone.length) {
-      await Notification.deleteMany({ _id: { $in: gone.map((r) => r._id) } });
-      const goneIds = new Set(gone.map((r) => String(r._id)));
-      rows.splice(0, rows.length, ...rows.filter((r) => !goneIds.has(String(r._id))));
-    }
+  // lines about a klique, post or event that's gone (deleted, or a klique ended and cleared) point nowhere: drop them
+  // for good (Instagram and Reddit do the same: a deleted post's likes vanish from the activity list)
+  const kinds = [
+    { re: /^\/kliques\/([a-f0-9]{24})/, model: Crew },
+    { re: /^\/p\/([a-f0-9]{24})/, model: FeedPost },
+    { re: /^\/events\/([a-f0-9]{24})/, model: Event },
+  ] as const;
+  const gone: INotification[] = [];
+  for (const k of kinds) {
+    const ids = [...new Set(rows.flatMap((r) => k.re.exec(r.href ?? "")?.[1] ?? []))];
+    if (!ids.length) continue;
+    const alive = new Set(((await (k.model as typeof Crew).find({ _id: { $in: ids } }).distinct("_id")) as unknown[]).map(String));
+    gone.push(...rows.filter((r) => { const id = k.re.exec(r.href ?? "")?.[1]; return !!id && !alive.has(id); }));
+  }
+  if (gone.length) {
+    await Notification.deleteMany({ _id: { $in: gone.map((r) => r._id) } });
+    const goneIds = new Set(gone.map((r) => String(r._id)));
+    rows.splice(0, rows.length, ...rows.filter((r) => !goneIds.has(String(r._id))));
   }
   const by = await Notification.aggregate<{ _id: string; n: number }>([{ $match: { userId: viewer._id, read: false, ...HIDDEN } }, { $group: { _id: "$category", n: { $sum: 1 } } }]);
   const unreadBy = Object.fromEntries(by.map((b) => [b._id, b.n]));

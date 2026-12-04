@@ -282,10 +282,10 @@ export function toSubcommunity(
   s: ISubcommunity,
   parent: ICommunity,
   access: SpaceAccess,
-  opts: { redact?: boolean } = {},
+  opts: { redact?: boolean; preview?: boolean; paid?: boolean; owner?: boolean } = {},
 ): SubcommunityDTO {
-  // A parent moderator who is not a member sees only that the group exists.
-  const redact = opts.redact ?? (!access.canView && access.canModerate);
+  // A parent moderator who is not a member sees only that the group exists (a paid group's preview shows what it is).
+  const redact = !opts.preview && (opts.redact ?? (!access.canView && access.canModerate));
   return {
     id: sid(s._id),
     slug: s.slug,
@@ -296,7 +296,12 @@ export function toSubcommunity(
     // a group has no points rules of its own: its community's apply
     minPointsJoin: parent.official ? 0 : (parent.minPointsJoin ?? 0),
     minPointsPost: parent.official ? 0 : (parent.minPointsPost ?? 0),
-    locked: redact,
+    locked: redact || !!opts.preview,
+    price: s.price ?? 0,
+    ...(opts.preview ? { preview: true } : {}),
+    ...(opts.paid ? { paid: true } : {}),
+    ...(opts.owner && (s.price ?? 0) > 0 ? { earnings: { hype: s.hypeEarned ?? 0, sales: s.sales ?? 0 } } : {}),
+    ...(opts.owner ? { canPrice: true } : {}),
     createdAt: s.createdAt.toISOString(),
     parent: {
       id: sid(parent._id),
@@ -387,10 +392,13 @@ export async function toEvents(events: IEvent[], viewer: IUser | null): Promise<
     viewer ? SavedEvent.find({ userId: viewer._id, eventId: { $in: eventIds } }).select("eventId").lean<{ eventId: Types.ObjectId }[]>() : [],
     Crew.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { eventId: { $in: eventIds } } }, { $group: { _id: "$eventId", n: { $sum: 1 } } }]),
     viewer && communityIds.length
-      ? Membership.find({ userId: viewer._id, communityId: { $in: communityIds }, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>()
+      ? Membership.find({ userId: viewer._id, communityId: { $in: communityIds }, subcommunityId: null, status: "active" }).select("communityId role").lean<{ communityId: Types.ObjectId; role?: string }[]>()
       : [],
   ]);
   const memberSet = new Set(memberOf.map((m) => sid(m.communityId)));
+  // the communities this viewer runs (owner or admin): they may delete its events (a role with "Manage events" is
+  // worked out on the event's own page, getEvent)
+  const runSet = new Set(memberOf.filter((m) => m.role === "owner" || m.role === "admin").map((m) => sid(m.communityId)));
   const crewMap = new Map(crewCounts.map((c) => [sid(c._id), c.n]));
 
   const communityMap = new Map(communities.map((c) => [sid(c._id), c]));
@@ -489,6 +497,7 @@ export async function toEvents(events: IEvent[], viewer: IUser | null): Promise<
         saved: savedSet.has(sid(e._id)),
         isHost,
         canEdit: isHost,
+        ...(isHost || (viewer && isSiteAdmin(viewer)) || (c && !e.subcommunityId && runSet.has(sid(c._id))) ? { canDelete: true } : {}),
         ...(c && viewer && (String(c.ownerId) === sid(viewer._id) || isSiteAdmin(viewer)) ? { canPin: true } : {}),
         // a community's event (not Klique's): going or saving it means joining the community first
         mustJoin: !isHost && !!c && !isKlique(c) && !memberSet.has(sid(c._id)),

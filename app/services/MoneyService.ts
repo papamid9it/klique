@@ -13,7 +13,7 @@ export const MoneyService = {
   verify: (reference: string) => api.post<Envelope<{ paid: boolean; kind: "donation" | "contribution"; amount: number }>>("/api/payments/verify", { reference }),
   money: (slug: string) => api.get<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/money`),
   banks: () => api.get<Envelope<{ code: string; name: string }[]>>("/api/banks"),
-  requestPayout: (slug: string, input: { useSaved?: boolean; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string }) => api.post<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/payouts`, input),
+  requestPayout: (slug: string, input: { useSaved?: boolean; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string; network?: string; address?: string }) => api.post<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/payouts`, input),
 
   adminPayouts: (status: "requested" | "paid" | "rejected" | "all") => api.get<Envelope<PayoutDTO[]>>("/api/admin/payouts", { status }),
   decidePayout: (id: string, decision: "paid" | "rejected", input: { reference?: string; note?: string }) => api.post<Envelope<PayoutDTO>>(`/api/admin/payouts/${id}`, { decision, ...input }),

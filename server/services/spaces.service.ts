@@ -44,7 +44,7 @@ import {
 } from "../policies/access";
 import { loadBriefs, ONLINE_WINDOW_MS, toPosts } from "../serializers";
 import { escapeRegex, newInviteCode, recountMembers, sid } from "./helpers";
-import { rateLimit } from "../http/rate-limit";
+import { limitShared, rateLimitShared } from "../http/rate-limit";
 import { notify } from "./push.service";
 import { leaveSpaceCrews } from "./crews.service";
 import { assertCanJoinCommunity } from "./space-limits";
@@ -161,7 +161,9 @@ export async function joinSpace(
     if (answers.length) await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null }, { $set: { answers } });
   };
 
-  // 1) Invite link — the one way into a private space without approval.
+  // 1) Invite link — the one way into a private space without approval (never into a paid group: a link made before it
+  //    had a price doesn't get round paying)
+  if (input.inviteCode && (space.sub?.price ?? 0) > 0) throw forbidden(`${space.sub!.name} is a paid group. Open it in ${space.community.name} to join.`);
   if (input.inviteCode) {
     if (space.sub) {
       // a link gets you past asking, not past the community's points rule, which its groups use too
@@ -199,7 +201,7 @@ export async function joinSpace(
     if (access.pendingRequest) {
       return { status: "already_requested", message: "Your request is waiting for an admin." };
     }
-    rateLimit(`join-request:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
+    await limitShared(`join-request:${sid(viewer._id)}`, 10, 60 * 60 * 1000, "You've asked to join a lot of communities in the last hour. Try again later.");
     const request = await MembershipRequest.create({
       userId: viewer._id,
       ...spaceFilter(space),
@@ -211,7 +213,7 @@ export async function joinSpace(
     notify(
       staff.map((m) => m.userId),
       { title: `${viewer.displayName} wants to join ${space.community.name}`, body: input.message ? `"${input.message}"` : "Tap to review the request.", data: { href: `/communities/${space.community.slug}?settings=requests` } },
-      { actorId: viewer._id, action: { kind: "communityRequest", slug: space.community.slug, requestId: sid(request._id) }, category: "admin", groupKey: `join-req:${sid(space.community._id)}`, many: (n) => `${n} people want to join ${space.community.name}`, ref: `requests:${sid(space.community._id)}` },
+      { actorId: viewer._id, action: { kind: "communityRequest", slug: space.community.slug, requestId: sid(request._id) }, category: "admin", pushOnce: true, groupKey: `join-req:${sid(space.community._id)}`, many: (n) => `${n} people want to join ${space.community.name}`, ref: `requests:${sid(space.community._id)}` },
     );
     return { status: "requested", message: "Request sent. An admin will take a look." };
   }
@@ -656,6 +658,8 @@ export async function createInvite(
   if (!isInviteOnly(space)) {
     throw badRequest("Invite links are for private spaces. Open ones can just share their normal link.");
   }
+  // a paid group: a link would let anyone in for free; people join by paying (its admins can still add people)
+  if ((space.sub?.price ?? 0) > 0) throw badRequest("Paid groups don't have invite links: people join by paying. You can still add people yourself.");
   const doc = await Invitation.create({
     code: newInviteCode(),
     ...spaceFilter(space),
@@ -766,7 +770,7 @@ function canDeletePost(viewer: IUser | null, access: SpaceAccess, post: IPost, s
 
 export async function createPost(viewer: IUser, space: Space, access: SpaceAccess, input: { body: string; imageUrl?: string | null }) {
   assertCanPost(access);
-  rateLimit(`post:${sid(viewer._id)}`, 20, 10 * 60 * 1000);
+  await rateLimitShared(`post:${sid(viewer._id)}`, 20, 10 * 60 * 1000);
   const doc = await Post.create({
     ...spaceFilter(space),
     authorId: viewer._id,

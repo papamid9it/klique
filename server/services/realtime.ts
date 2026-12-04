@@ -18,6 +18,8 @@ const client = () => (rest !== undefined ? rest : (rest = ablyKey() ? new Ably.R
 export const rtChannel = {
   user: (id: Types.ObjectId | string) => `user:${String(id)}`,
   community: (id: Types.ObjectId | string) => `community:${String(id)}`,
+  /** a private group's own channel: only its members may listen (typing in its rooms, which names who's there) */
+  group: (id: Types.ObjectId | string) => `group:${String(id)}`,
 };
 
 /** Fire-and-forget: never slows or fails the request that caused it. */
@@ -72,8 +74,11 @@ const MAX_COMMUNITIES = 250;
 export async function realtimeToken(viewer: IUser): Promise<RealtimeTokenDTO> {
   const c = client();
   if (!c) throw new ApiError(503, "Realtime isn't set up on this server (ABLY_API_KEY).", { code: "realtime_not_configured" });
-  const mine = await Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").limit(MAX_COMMUNITIES).lean<{ communityId: Types.ObjectId }[]>();
-  const channels = [rtChannel.user(viewer._id), ...mine.map((m) => rtChannel.community(m.communityId))];
+  const [mine, groups] = await Promise.all([
+    Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").limit(MAX_COMMUNITIES).lean<{ communityId: Types.ObjectId }[]>(),
+    Membership.find({ userId: viewer._id, subcommunityId: { $ne: null }, status: "active" }).select("subcommunityId").limit(MAX_COMMUNITIES).lean<{ subcommunityId: Types.ObjectId }[]>(),
+  ]);
+  const channels = [rtChannel.user(viewer._id), ...mine.map((m) => rtChannel.community(m.communityId)), ...groups.map((g) => rtChannel.group(g.subcommunityId))];
   const capability: Record<string, string[]> = {};
   for (const name of channels) capability[name] = ["subscribe"];
   const tokenRequest = await c.auth.createTokenRequest({ clientId: String(viewer._id), capability: JSON.stringify(capability), ttl: 60 * 60 * 1000 });

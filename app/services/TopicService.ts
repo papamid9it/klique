@@ -5,6 +5,8 @@ const api = new ApiClient();
 const base = (slug: string) => `/api/communities/${slug}/topics`;
 
 export interface TopicInput {
+  /** a random id per "New post" form: the same send twice makes one */
+  clientKey?: string;
   /** board slug; the first board when left out */
   board?: string;
   title: string;

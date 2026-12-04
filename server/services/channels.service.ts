@@ -29,7 +29,7 @@ import type {
   ThreadDTO,
 } from "@/lib/types";
 import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import {
   Channel,
   ChannelCategory,
@@ -63,7 +63,8 @@ import { hiddenUserIds } from "./blocks";
 import { escapeRegex, sid, slugify } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { notify } from "./push.service";
-import { emitChannel, emitTopic } from "./realtime";
+import { emitChannel, emitTopic, publish, rtChannel } from "./realtime";
+import { Notification } from "../models/Notification";
 import { Board, Topic, TopicComment, TopicFollow, type ITopic, type ITopicComment } from "../models/Topic";
 import { mentionBriefs, resolveMentions } from "./mentions";
 import { extractMassMention } from "@/lib/mentions";
@@ -288,8 +289,19 @@ export async function listChannels(viewer: IUser | null, space: Space, access: S
           name: sub.name,
           visibility: sub.visibility,
           role: gAccess.role,
+          ...((sub.price ?? 0) > 0 ? { price: sub.price } : {}),
           channels: rows.map((c) => toChannel(c, { access: gAccess, readBy, invited, mentionCounts: gMentions, unreadCounts: gUnread, memberCounts: gCounts, siteAdmin, membersMass, audience: sub.memberCount })),
         });
+      }
+    }
+    // paid groups you're not in (and not banned from): listed with their price for every member of the community
+    if (access.isMember) {
+      const shown = new Set(groups.map((g) => g.id));
+      const banned = new Set((await Membership.find({ userId: viewer._id, communityId, subcommunityId: { $ne: null }, status: "banned" }).select("subcommunityId").lean<{ subcommunityId: Types.ObjectId }[]>()).map((m) => sid(m.subcommunityId)));
+      const paid = await Subcommunity.find({ communityId, price: { $gt: 0 } }).sort({ createdAt: 1 }).select("slug name visibility price").lean<ISubcommunity[]>();
+      for (const sub of paid) {
+        if (shown.has(sid(sub._id)) || banned.has(sid(sub._id))) continue;
+        groups.push({ id: sid(sub._id), slug: sub.slug, name: sub.name, visibility: sub.visibility, role: null, channels: [], price: sub.price, preview: true });
       }
     }
   }
@@ -373,7 +385,7 @@ export async function createChannel(viewer: IUser, space: Space, access: SpaceAc
   assertPerm(access, "manageChannels", "manage channels");
   if (input.type === "voice" && !VOICE_ENABLED) throw badRequest("Voice channels are coming soon.");
   await ensureChannelIndexes();
-  rateLimit(`channel-create:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await rateLimitShared(`channel-create:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   const scope = scopeOf(space);
   if ((await Channel.countDocuments(scope)) >= MAX_CHANNELS) throw badRequest(`This space can have up to ${MAX_CHANNELS} channels.`);
 
@@ -740,7 +752,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     const again = await ChannelMessage.findOne({ channelId: channel._id, authorId: viewer._id, _id: { $gt: Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - CLIENT_KEY_WINDOW_S) }, clientKey: input.clientKey }).lean<IChannelMessage>();
     if (again) return (await toMessages([again], viewer, access, space))[0];
   }
-  rateLimit(`chat:${sid(viewer._id)}`, 20, 15_000);
+  await rateLimitShared(`chat:${sid(viewer._id)}`, 20, 15_000);
   // AutoMod: the community's rules (blocks throw with the reason)
   await checkAutoMod(space, viewer, access, { text: input.poll ? `${input.poll.question} ${input.poll.answers.map((a) => a.text).join(" ")}` : [body, cardWords(input.cards)].filter(Boolean).join("\n"), channelId: channel._id, where: `#${channel.name}` });
   await assertSlowMode(viewer, access, channel);
@@ -753,7 +765,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   let massMention: "everyone" | "here" | null = null;
   let massIds: Types.ObjectId[] = [];
   if (massWanted && mayMass) {
-    rateLimit(`mass-mention:${sid(viewer._id)}`, 6, 60 * 60 * 1000);
+    await rateLimitShared(`mass-mention:${sid(viewer._id)}`, 6, 60 * 60 * 1000);
     massIds = await massAudience(channel, massWanted);
     massMention = massWanted;
     // @here lists exactly who it pinged (so it only counts for them); @everyone counts for every reader
@@ -788,7 +800,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     body: said,
     // tapping it opens this very message
     data: href ? { href } : channel.parentChannelId ? { href: `/communities/${space.community.slug}?th=${channel.slug}&m=${sid(doc._id)}` } : { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(doc._id), ...(space.sub ? { subSlug: space.sub.slug } : {}) },
-  }, { actorId: viewer._id, category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions and replies in ${where}`, ref: `channel:${sid(channel._id)}` });
+  }, { actorId: viewer._id, category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions and replies in ${where}`, ref: `channel:${sid(channel._id)}`, pushOnce: true });
   if (post && href) await onPostReply(viewer, post, href, said, targets);
   const out = (await toMessages([doc.toObject()], viewer, access, space))[0];
   // bots in the community hear about it (not the bot that sent it)
@@ -808,7 +820,7 @@ export async function postWebhookMessage(hook: { _id: Types.ObjectId; name: stri
   let massMention: "everyone" | "here" | null = null;
   let massIds: Types.ObjectId[] = [];
   if (massWanted) {
-    rateLimit(`mass-mention:webhook:${sid(hook._id)}`, 6, 60 * 60 * 1000);
+    await rateLimitShared(`mass-mention:webhook:${sid(hook._id)}`, 6, 60 * 60 * 1000);
     massIds = await massAudience(channel, massWanted);
     massMention = massWanted;
     if (massWanted === "here") for (const id of massIds) if (!mentions.some((m) => sid(m) === sid(id))) mentions.push(id);
@@ -822,7 +834,7 @@ export async function postWebhookMessage(hook: { _id: Types.ObjectId; name: stri
   if (targets.length) {
     const community = await Community.findById(channel.communityId).select("slug").lean<{ slug: string }>();
     const sub = channel.subcommunityId ? await Subcommunity.findById(channel.subcommunityId).select("slug").lean<{ slug: string }>() : null;
-    notify(targets, { title: `${shown.name} in #${channel.name}`, body: previewOf({ body, sticker: null, stickerUrl: null, images: [], cards }), data: { type: "channel", communitySlug: community?.slug ?? "", channelSlug: channel.slug, ...(sub ? { subSlug: sub.slug } : {}) } }, { category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions in #${channel.name}`, ref: `channel:${sid(channel._id)}` });
+    notify(targets, { title: `${shown.name} in #${channel.name}`, body: previewOf({ body, sticker: null, stickerUrl: null, images: [], cards }), data: { type: "channel", communitySlug: community?.slug ?? "", channelSlug: channel.slug, ...(sub ? { subSlug: sub.slug } : {}) } }, { category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions in #${channel.name}`, ref: `channel:${sid(channel._id)}`, pushOnce: true });
   }
   return { id: sid(doc._id) };
 }
@@ -853,7 +865,7 @@ export async function startThread(viewer: IUser, space: Space, access: SpaceAcce
   let thread = msg.thread ? await Channel.findById(msg.thread.channelId).lean<IChannel>() : null;
   let made = false;
   if (!thread) {
-    rateLimit(`thread:${sid(viewer._id)}`, 20, 60 * 60_000);
+    await rateLimitShared(`thread:${sid(viewer._id)}`, 20, 60 * 60_000);
     const title = (name?.trim() || msg.body.replace(EMOJI_TOKEN, ":$1:").replace(/\s+/g, " ").trim() || "Thread").slice(0, 40);
     try {
       thread = (await Channel.create({ communityId: channel.communityId, subcommunityId: channel.subcommunityId ?? null, categoryId: channel.categoryId ?? null, slug, name: title, type: "text", visibility: channel.visibility, position: 0, createdById: viewer._id, parentChannelId: channel._id, threadOf: msg._id })).toObject() as IChannel;
@@ -1077,7 +1089,7 @@ export async function deleteMessage(viewer: IUser, space: Space, access: SpaceAc
 export async function pinMessage(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, messageId: string, pinned: boolean): Promise<ChannelMessageDTO> {
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
   if (!access.canManage) throw forbidden("Only owners and admins can pin messages.");
-  rateLimit(`pin:${sid(viewer._id)}`, 30, 60_000);
+  await rateLimitShared(`pin:${sid(viewer._id)}`, 30, 60_000);
   const msg = await ChannelMessage.findOne({ _id: messageId, channelId: channel._id, deletedAt: null }).lean<IChannelMessage>();
   if (!msg) throw notFound("We couldn't find that message.");
   if (pinned && !msg.pinnedAt && (await ChannelMessage.countDocuments({ channelId: channel._id, pinnedAt: { $ne: null } })) >= MAX_PINS) {
@@ -1103,7 +1115,7 @@ export async function joinVoice(viewer: IUser, space: Space, access: SpaceAccess
   if (!canSeeChannel(channel, access, invited)) throw forbidden("You can't join this channel.");
   const cfg = livekitConfig();
   if (!cfg) throw new ApiError(503, "Voice isn't set up on this server yet. An admin needs to add the LiveKit keys (see .env.example).", { code: "voice_not_configured" });
-  rateLimit(`voice:${sid(viewer._id)}`, 30, 10 * 60_000);
+  await rateLimitShared(`voice:${sid(viewer._id)}`, 30, 10 * 60_000);
 
   const room = `ch_${sid(channel._id)}`;
   const validMinutes = 60;
@@ -1161,7 +1173,15 @@ export async function markRead(viewer: IUser, space: Space, access: SpaceAccess,
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
   if (!access.isMember) return { read: false };
   await ChannelRead.updateOne({ userId: viewer._id, channelId: channel._id }, { $set: { lastReadMessageId: channel.lastMessageId, communityId: channel.communityId } }, { upsert: true });
+  await clearMentionLines(viewer, [sid(channel._id)]);
   return { read: true };
+}
+
+/** Read a chat room: its "mentioned you" lines are read too, and the bell catches up in every open tab and the app. */
+async function clearMentionLines(viewer: IUser, channelIds: string[]) {
+  if (!channelIds.length) return;
+  const cleared = await Notification.updateMany({ userId: viewer._id, groupKey: { $in: channelIds.map((id) => `chat:${id}`) }, read: false }, { $set: { read: true } });
+  if (cleared.modifiedCount) publish([rtChannel.user(sid(viewer._id))], { type: "notify", category: "mentions", ref: null, inbox: true });
 }
 
 /** Everything you can see in the community and its groups: read up to the newest message. */
@@ -1172,6 +1192,7 @@ export async function markCommunityRead(viewer: IUser, space: Space, access: Spa
   if (!ids.length) return { read: true };
   const rows = await Channel.find({ _id: { $in: ids } }).select("_id communityId lastMessageId").lean<Pick<IChannel, "_id" | "communityId" | "lastMessageId">[]>();
   await ChannelRead.bulkWrite(rows.map((c) => ({ updateOne: { filter: { userId: viewer._id, channelId: c._id }, update: { $set: { lastReadMessageId: c.lastMessageId, communityId: c.communityId } }, upsert: true } })));
+  await clearMentionLines(viewer, rows.map((c) => sid(c._id)));
   return { read: true };
 }
 

@@ -5,7 +5,7 @@ import type { z } from "zod";
 import type { FeedCommentDTO, FeedPostDTO, FeedSidebarDTO, HomeFeedItem, Paginated, PostTargetDTO, ReactionDTO, WhoReactedDTO } from "@/lib/types";
 import type { ReactionKind } from "@/lib/reactions";
 import { badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import { after } from "next/server";
 import { AppSetting } from "../models/AppSetting";
 import { FeedSeen } from "../models/FeedSeen";
@@ -17,12 +17,13 @@ import type { IUser } from "../models/User";
 import { assertNotPostBanned, assertCanView, outranks, spaceAccess, type Space, type SpaceAccess } from "../policies/access";
 import { loadBriefs } from "../serializers";
 import { standings } from "./roles.service";
+import { listedFilter } from "../policies/standing";
 import type { feedCommentSchema, feedPostSchema } from "../validators/schemas";
 import { hiddenUserIds } from "./blocks";
 import { sid } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { deleteUploads } from "./media.service";
-import { notify } from "./push.service";
+import { notify, firstTime } from "./push.service";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { previewOf } from "./replies";
 import { TEXT_CARD_MAX, textStyleOf } from "@/lib/feedText";
@@ -214,7 +215,7 @@ export async function createPost(viewer: IUser, space: Space, access: SpaceAcces
   // the same send again (a double click, a retry): the post it already made, not a second one
   const again = input.clientKey ? await FeedPost.findOne({ authorId: viewer._id, clientKey: input.clientKey }).lean<IFeedPost>() : null;
   if (again) return (await toPosts([again], viewer))[0];
-  rateLimit(`feed-post:${sid(viewer._id)}`, 15, 60 * 60_000);
+  await rateLimitShared(`feed-post:${sid(viewer._id)}`, 15, 60 * 60_000);
   // posts are pictures and videos (Dec 2026): no words-only posts
   if (!input.media?.length) throw badRequest("Add a photo or video. Posts are pictures and videos.");
   await checkAutoMod(space, viewer, access, { text: `${input.title ?? ""} ${input.caption}`.trim(), where: "Posts" });
@@ -395,7 +396,7 @@ export async function vote(viewer: IUser, space: Space, access: SpaceAccess, pos
     // the author (and anyone with it open) sees the new love at once
     emitPost(p.communityId, p._id);
     // and hears about it (bundled: "Amara and 12 others loved your post"), never for your own
-    if (value === 1 && was !== 1 && sid(p.authorId) !== sid(viewer._id)) {
+    if (value === 1 && was !== 1 && sid(p.authorId) !== sid(viewer._id) && (await firstTime(`love:${sid(p._id)}:${sid(viewer._id)}`))) {
       notify([p.authorId], { title: `${viewer.displayName} loved your post`, body: (p.title || p.caption).slice(0, 120), data: { href: `/p/${sid(p._id)}` } }, { actorId: viewer._id, category: "likes", groupKey: `love:${sid(p._id)}`, many: (n) => `${n} people loved your post`, ref: `love:${sid(p._id)}` });
     }
   }
@@ -441,7 +442,7 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   if (!access.isMember || access.banned) throw forbidden("Join this community to comment.");
   const again = input.clientKey ? await FeedComment.findOne({ authorId: viewer._id, clientKey: input.clientKey }).lean<IFeedComment>() : null;
   if (again) return (await toComments([again], viewer, access.role ?? null))[0];
-  rateLimit(`feed-comment:${sid(viewer._id)}`, 30, 5 * 60_000);
+  await rateLimitShared(`feed-comment:${sid(viewer._id)}`, 30, 5 * 60_000);
   await checkAutoMod(space, viewer, access, { text: input.body ?? "", where: "a post's comments" });
   const sticker = input.sticker ?? null;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
@@ -534,7 +535,7 @@ export async function reactToComment(viewer: IUser, space: Space, access: SpaceA
   const out = await toggleReaction("feedComment", c._id, viewer._id, kind);
   emitPost(p.communityId, p._id);
   // a reaction added (not taken off) to someone else's comment: they hear about it, bundled per comment
-  if (out.some((r) => r.mine && r.kind === kind) && sid(c.authorId) !== sid(viewer._id)) {
+  if (out.some((r) => r.mine && r.kind === kind) && sid(c.authorId) !== sid(viewer._id) && (await firstTime(`react:${sid(c._id)}:${sid(viewer._id)}`))) {
     const emoji = REACTIONS.find((r) => r.id === kind)?.emoji ?? "";
     notify([c.authorId], { title: `${viewer.displayName} reacted ${emoji} to your comment`, body: (c.body || "").slice(0, 120), data: { href: `/p/${sid(p._id)}?c=${sid(c._id)}` } }, { actorId: viewer._id, category: "likes", groupKey: `react:${sid(c._id)}`, many: (n) => `${n} people reacted to your comment`, ref: `react:${sid(c._id)}` });
   }
@@ -657,7 +658,8 @@ const SUGGEST_EVERY = 5;
  * tapped comes first.
  */
 /** What reels may show: not 18+ or explicit, with Posts on, public or your own. */
-const reelCommunities = (mineIds: Types.ObjectId[]): QueryFilter<ICommunity> => ({ adult: { $ne: true }, explicit: { $ne: true }, feedPolicy: { $in: ["admins", "members"] }, $or: [{ _id: { $in: mineIds } }, { privacy: "public" }] });
+// (public ones you're not in: never one Klique has restricted or suspended, as in Discover; yours still show)
+const reelCommunities = (mineIds: Types.ObjectId[]): QueryFilter<ICommunity> => ({ adult: { $ne: true }, explicit: { $ne: true }, feedPolicy: { $in: ["admins", "members"] }, $or: [{ _id: { $in: mineIds } }, { privacy: "public", ...listedFilter() }] });
 
 const REELS_SETTING = "reelsEnabled";
 const recentVideos = () => ({ "media.kind": "video" as const, explicit: { $ne: true }, spoiler: { $ne: true }, hiddenAt: null, createdAt: { $gte: new Date(Date.now() - 30 * 24 * HOUR) } });
@@ -723,7 +725,8 @@ export async function homeFeed(viewer: IUser, page: number, at?: number): Promis
     Community.find({ _id: { $in: mineIds }, feedPolicy: { $in: ["admins", "members"] }, adult: { $ne: true } }).select("_id verified official interest").lean<RankedCommunity[]>(),
     hiddenUserIds(viewer._id),
     // verified ones first, so a long list never leaves them out
-    Community.find({ _id: { $nin: mineIds }, privacy: "public", feedPolicy: { $in: ["admins", "members"] }, $or: [{ minPointsJoin: { $exists: false } }, { minPointsJoin: { $lte: viewer.points ?? 0 } }] }).sort({ verified: -1, official: -1 }).select("_id verified official interest").limit(500).lean<RankedCommunity[]>(),
+    // (never one Klique has restricted or suspended: they're kept out of browsing, as in Discover)
+    Community.find({ _id: { $nin: mineIds }, privacy: "public", ...listedFilter(), feedPolicy: { $in: ["admins", "members"] }, $or: [{ minPointsJoin: { $exists: false } }, { minPointsJoin: { $lte: viewer.points ?? 0 } }] }).sort({ verified: -1, official: -1 }).select("_id verified official interest").limit(500).lean<RankedCommunity[]>(),
   ]);
   const lifted = verifiedSet([...open, ...elsewhere]);
   const liked = interestsOf([...open, ...elsewhere], viewer);
@@ -778,7 +781,7 @@ export async function popularFeed(viewer: IUser, page: number, range: "auto" | "
   const [open, hidden, elsewhere] = await Promise.all([
     Community.find({ _id: { $in: mineIds }, feedPolicy: { $in: ["admins", "members"] }, adult: { $ne: true }, explicit: { $ne: true } }).select("_id").lean<{ _id: Types.ObjectId }[]>(),
     hiddenUserIds(viewer._id),
-    Community.find({ _id: { $nin: mineIds }, privacy: "public", adult: { $ne: true }, explicit: { $ne: true }, feedPolicy: { $in: ["admins", "members"] } }).select("_id").limit(1000).lean<{ _id: Types.ObjectId }[]>(),
+    Community.find({ _id: { $nin: mineIds }, privacy: "public", ...listedFilter(), adult: { $ne: true }, explicit: { $ne: true }, feedPolicy: { $in: ["admins", "members"] } }).select("_id").limit(1000).lean<{ _id: Types.ObjectId }[]>(),
   ]);
   const now = at && at <= Date.now() && at > Date.now() - 24 * HOUR ? at : Date.now();
   const since = new Date(now - (range === "today" ? 24 : 7 * 24) * HOUR);

@@ -387,6 +387,16 @@ export interface SubcommunityDTO {
   viewer: ViewerAccess;
   /** parent owner/admin moderating a private sub they are not a member of */
   moderationOnly?: boolean;
+  /** a paid group (Dec 2026): Hype to join (0: not paid; its admins add people as usual) */
+  price: number;
+  /** a paid group seen from outside by a community member: what it is, and Join for its price */
+  preview?: boolean;
+  /** you paid for it before (leaving and coming back is free) */
+  paid?: boolean;
+  /** for the community's owner: Hype taken for it so far, and how many paid */
+  earnings?: { hype: number; sales: number };
+  /** you're the community's owner: you can set its price */
+  canPrice?: boolean;
 }
 
 /* ------------------------- community posts ------------------------- */
@@ -668,7 +678,9 @@ export interface EventDTO {
   /** `mustJoin`: a community's event the viewer isn't a member of: going or saving it means joining first */
   viewer: { rsvp: RsvpStatus | null; saved: boolean; isHost: boolean; /** the community's owner (or a site admin): may pin it */
     canPin?: boolean;
-    canEdit: boolean; mustJoin?: boolean; canReview?: boolean; canManageMoney?: boolean };
+    canEdit: boolean; mustJoin?: boolean; canReview?: boolean; canManageMoney?: boolean;
+    /** may delete it: its host, the community's owners and admins (and roles with "Manage events"), site admins */
+    canDelete?: boolean };
   /** a member's event not approved yet: waiting for the space's owner or an admin, or turned down (with why) */
   review: { status: "pending" | "rejected"; reason: string } | null;
   /** chipping in toward it (lib/money): so much a unit; what's been raised; the viewer's units; paid out yet */
@@ -1180,6 +1192,10 @@ export interface ChannelGroupDTO {
   visibility: SubVisibility;
   role: Role | null;
   channels: ChannelDTO[];
+  /** a paid group (Dec 2026): its price in Hype */
+  price?: number;
+  /** a paid group you're not in: shown with its price, nothing inside; tapping it offers Join */
+  preview?: boolean;
 }
 
 /** A payment company the website can take payments with (Admin → System). */
@@ -1499,7 +1515,7 @@ export interface DonationButtonDTO {
 
 export interface PaymentDTO {
   id: Id;
-  kind: "donation" | "contribution" | "shop";
+  kind: "donation" | "contribution" | "shop" | "group";
   user: UserBrief;
   amount: number;
   fee: number;
@@ -1544,7 +1560,8 @@ export interface CommunityMoneyDTO {
   /** waiting in a payout request */
   requested: number;
   paidOut: number;
-  totals: { donations: number; contributions: number; last30: number };
+  /** shop: digital items sold for Hype; groups: paid groups joined (both after Klique's share) */
+  totals: { donations: number; contributions: number; last30: number; shop?: number; groups?: number };
   buttons: DonationButtonDTO[];
   recent: PaymentDTO[];
   payouts: PayoutDTO[];
@@ -1555,6 +1572,10 @@ export interface CommunityMoneyDTO {
   canRequestPayout: boolean;
   /** Admin → System has payouts to communities switched off: what was raised is kept, but none can be asked for */
   payoutsPaused: boolean;
+  /** where payouts go: a Nigerian bank (an owner in Nigeria) or a USDT wallet (anyone else) */
+  payoutTo?: "bank" | "crypto";
+  /** what each paid group has made (its owner sees this) */
+  paidGroups?: { slug: string; name: string; price: number; hype: number; sales: number }[];
 }
 
 /** A community's owner dashboard (owners and admins). */
@@ -2363,7 +2384,7 @@ export interface HypeEntryDTO {
   id: Id;
   amount: number;
   balanceAfter: number;
-  kind: "topup" | "gift" | "grant" | "revoke" | "refund" | "cause" | "shop";
+  kind: "topup" | "gift" | "grant" | "revoke" | "refund" | "cause" | "shop" | "group";
   note: string;
   createdAt: ISODate;
 }
@@ -2693,10 +2714,37 @@ export interface ShopDecorShopDTO {
 
 /** The seller's dashboard numbers: the last 7 and 30 days, day by day, and the best items. */
 export interface ShopStatsDTO {
-  days: { day: string; views: number; leads: number }[];
+  /** the last 30 days; `orders`: digital items unlocked (and free ones taken) that day */
+  days: { day: string; views: number; leads: number; orders?: number }[];
   last7: { views: number; leads: number };
   last30: { views: number; leads: number };
-  top: { id: Id; name: string; imageUrl: string | null; views: number; leads: number }[];
+  /** the period before each, for "+12% vs the 7 days before" */
+  prev7?: { views: number; leads: number };
+  prev30?: { views: number; leads: number };
+  top: { id: Id; name: string; imageUrl: string | null; views: number; leads: number; sold?: number }[];
+  /**
+   * The money (the community's owner only, Dec 2026): orders (digital items, paid or free) and what they made in naira
+   * after Klique's share, for each period and the one before.
+   */
+  sales?: { last7: ShopSalesSum; prev7: ShopSalesSum; last30: ShopSalesSum; prev30: ShopSalesSum };
+  /** the latest orders, newest first (the owner only) */
+  orders?: ShopOrderDTO[];
+}
+export interface ShopSalesSum {
+  orders: number;
+  /** naira after Klique's share */
+  earned: number;
+}
+/** One order: a digital item someone unlocked (paid with Hype, or free). */
+export interface ShopOrderDTO {
+  id: Id;
+  at: ISODate;
+  buyer: UserBrief;
+  item: { id: Id; name: string; imageUrl: string | null };
+  /** Hype paid (0: free) */
+  hype: number;
+  /** naira to the community after Klique's share */
+  earned: number;
 }
 
 /** Admin → Plans → Shop */

@@ -43,6 +43,8 @@ BoardSchema.index({ communityId: 1, position: 1 });
 export const Board: Model<IBoard> = defineModel<IBoard>("Board", BoardSchema);
 
 export interface ITopic {
+  /** the sender's id for it: the same send twice (a double tap, a retry) makes one */
+  clientKey?: string;
   _id: Types.ObjectId;
   communityId: Types.ObjectId;
   /** the board it lives in (null on topics made before boards existed: they move to the first board) */
@@ -77,6 +79,7 @@ const TopicSchema = new Schema<ITopic>(
     title: { type: String, required: true, trim: true, maxlength: 160 },
     body: { type: String, default: "", trim: true, maxlength: 6000 },
     imageUrl: { type: String, default: null },
+    clientKey: { type: String, default: undefined, maxlength: 64 },
     media: { type: [new Schema({ kind: { type: String, enum: ["image", "video"], required: true }, url: { type: String, required: true }, poster: { type: String, default: null } }, { _id: false })], default: [] },
     pinned: { type: Boolean, default: false },
     locked: { type: Boolean, default: false },
@@ -126,6 +129,8 @@ FollowSchema.index({ userId: 1 });
 export const TopicFollow: Model<ITopicFollow> = defineModel<ITopicFollow>("TopicFollow", FollowSchema);
 
 export interface ITopicComment {
+  /** the sender's id for it: the same send twice makes one */
+  clientKey?: string;
   _id: Types.ObjectId;
   topicId: Types.ObjectId;
   communityId: Types.ObjectId;
@@ -146,6 +151,7 @@ const CommentSchema = new Schema<ITopicComment>(
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
     authorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     parentId: { type: Schema.Types.ObjectId, ref: "TopicComment", default: null },
+    clientKey: { type: String, default: undefined, maxlength: 64 },
     body: { type: String, default: "", maxlength: 3000 },
     likeCount: { type: Number, default: 0 },
     editedAt: { type: Date, default: null },

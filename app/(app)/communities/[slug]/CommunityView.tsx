@@ -35,6 +35,7 @@ import { CommunityRail } from "@/components/layout/CommunityRail";
 import { ShopPage } from "@/components/domain/money/Shop";
 import { noteCommunityOpened } from "@/components/layout/prefetchCommunity";
 import { JoinButton } from "@/components/domain/JoinButton";
+import { PaidGroupJoin } from "@/components/domain/space/PaidGroupJoin";
 import { ReportDialog } from "@/components/domain/ReportDialog";
 import { SectionHeader } from "@/components/domain/SectionHeader";
 import { DashboardNav, DashboardView } from "@/components/domain/space/DashboardView";
@@ -457,6 +458,14 @@ function CommunityWorkspace({ slug }: { slug: string }) {
       return (
         <Scroll inner>
           <SpaceError status={group.status} message={group.error} onRetry={group.reload} backHref={`/communities/${slug}`} backLabel="Back to community" />
+        </Scroll>
+      );
+    }
+    // a paid group you're not in: what it is, and Join for its price
+    if (g.preview) {
+      return (
+        <Scroll inner>
+          <PaidGroupJoin slug={slug} group={g} onJoined={() => { void group.reload(); void channels.reload(); }} />
         </Scroll>
       );
     }

@@ -4,7 +4,7 @@ import type { Types } from "mongoose";
 import type { z } from "zod";
 import type { BlockedUserDTO } from "@/lib/types";
 import { badRequest, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { limitShared, rateLimitShared } from "../http/rate-limit";
 import { Channel, ChannelMember, ChannelMessage, type IChannel, type IChannelMessage } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import { Conversation } from "../models/Conversation";
@@ -62,7 +62,9 @@ export async function listBlocked(viewer: IUser, limit = 200, before?: string): 
  * endpoint being used to probe whether a private thing exists.
  */
 export async function createReport(viewer: IUser, input: z.infer<typeof reportSchema>) {
-  rateLimit(`report:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
+  await limitShared(`report:${sid(viewer._id)}`, 10, 60 * 60 * 1000, "You've sent a lot of reports in the last hour. Try again later.");
+  // and 30 a day: reporting is for real problems, not for flooding the team's queue
+  await limitShared(`report-day:${sid(viewer._id)}`, 30, 24 * 60 * 60 * 1000, "You've sent a lot of reports today. Try again tomorrow.");
   let communityId: Types.ObjectId | null = null;
 
   switch (input.targetType) {
@@ -161,7 +163,9 @@ export async function createReport(viewer: IUser, input: z.infer<typeof reportSc
   // a minor or something shared without consent: hidden at once until an admin decides, top of their queue;
   // anything from an 18+ community comes next
   const urgent = input.reason === "minor";
-  if (urgent) await hidePendingReview(input.targetType, input.targetId);
+  // hidden at once only for the first few a day from one person: a false "minor" report can't be used to make anyone's
+  // posts vanish (past that the report still goes to the top of the queue, it just doesn't hide anything by itself)
+  if (urgent && (await underHideLimit(viewer._id))) await hidePendingReview(input.targetType, input.targetId);
   const priority = urgent ? 2 : communityId && (await Community.exists({ _id: communityId, adult: true })) ? 1 : 0;
   try {
     await Report.create({
@@ -178,6 +182,16 @@ export async function createReport(viewer: IUser, input: z.infer<typeof reportSc
     if ((err as { code?: number }).code !== 11000) throw err;
   }
   return { reported: true };
+}
+
+/** At most 3 instant hides a day from one person (a counter in the cache; no cache: the same limit kept in memory). */
+async function underHideLimit(userId: Types.ObjectId): Promise<boolean> {
+  try {
+    await rateLimitShared(`report-hide:${sid(userId)}`, 3, 24 * 60 * 60 * 1000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Hide a reported post or message until an admin decides (dismissing the report shows it again). */

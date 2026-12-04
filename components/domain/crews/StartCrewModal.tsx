@@ -23,8 +23,6 @@ import { useAuth } from "@/components/providers/AuthProvider";
 
 type EventBits = Pick<EventDTO, "id" | "title" | "startsAt" | "neighborhood" | "interest" | "coverImage"> & { timeZone?: string };
 type CommunityBits = { slug: string; name: string; interest: string };
-/** the "All communities" choice: no community, open to anyone in a place */
-const ALL = "__all";
 
 /**
  * Start a klique: for an event (going together), or for a community (anything its members want to do; pick
@@ -64,15 +62,10 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
 
   const choices = info.data?.communities ?? [];
   const blocked = info.data?.blockedReason ?? null;
-  // All communities is a Lite and Pro perk: on Free, picking it shows the plans (and the choice stays as it was)
-  const everywhere = info.data?.allCommunities !== false;
   const limit = usePlanLimit();
   const [askPlan, setAskPlan] = useState<string | null>(null);
+  // every klique is in a community you're in (or for an event): no more "All communities" (Dec 2026)
   const pickCommunity = (slug: string) => {
-    if (slug === ALL && !everywhere) {
-      setAskPlan("Kliques for All communities come with Lite and Pro. You can start one in a community you're in, or join anyone's.");
-      return;
-    }
     setCommunitySlug(slug);
     const c = choices.find((x) => x.slug === slug);
     if (c && !interest) setInterest(c.interest);
@@ -81,7 +74,7 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
-    if (!event && !communitySlug) next.community = "Pick a community, or All communities.";
+    if (!event && !communitySlug) next.community = "Pick a community you're in.";
     if (!event && place.reach === "city" && !place.city.trim()) next.city = "Which city is it in?";
     if (title.trim().length < 8) next.title = "Say what you're doing, e.g. “Who wants to watch Dune at Filmhouse Lekki on Saturday?”";
     if (!coverImage) next.coverImage = "Add a cover picture. Kliques with a picture get far more people.";
@@ -101,7 +94,7 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
     const input = { title: title.trim(), interest, coverImage, area: area.trim(), meetupPoint: meetupPoint.trim(), meetupAt: fromWall(date, time, zone), timeZone: zone, note: note.trim(), joinMode, ...audienceInput(who) };
     try {
       const where = { country: place.country, region: place.region, city: place.city, continent: place.continent };
-      const res = event ? await CrewService.create(event.id, input) : await CrewService.createInCommunity(communitySlug === ALL ? null : communitySlug, { ...input, ...where });
+      const res = event ? await CrewService.create(event.id, input) : await CrewService.createInCommunity(communitySlug, { ...input, ...where });
       onCreated(res.data);
     } catch (err) {
       if (limit.handled(err)) return setBusy(false);
@@ -136,9 +129,8 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
           {limit.prompt}
           <UpgradePrompt message={askPlan} onClose={() => setAskPlan(null)} />
           {!event && !community && (
-            <SelectField label="Community" value={communitySlug} onChange={(e) => pickCommunity(e.target.value)} error={errors.community} hint={communitySlug === ALL ? "Anyone can see and join it. It's recommended to people into what it's about." : "Only its members can see and join it. Going to an event? Start one from the event's page instead."}>
+            <SelectField label="Community" value={communitySlug} onChange={(e) => pickCommunity(e.target.value)} error={errors.community} hint="Only its members can see and join it. Going to an event? Start one from the event's page instead.">
               <option value="">Pick one…</option>
-              <option value={ALL}>{everywhere ? "All communities" : "All communities · Lite or Pro"}</option>
               {choices.map((c) => (
                 <option key={c.slug} value={c.slug}>
                   {c.name}

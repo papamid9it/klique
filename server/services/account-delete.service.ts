@@ -32,6 +32,15 @@ import { cancelSubscription } from "./subscriptions.service";
  * Communities they own must be handed over or deleted first, so members are never left without an owner.
  * Groups they own inside someone else's community go to that community's owner.
  */
+/**
+ * A Lite or Pro plan bought in the App Store or Google Play that still renews: Klique can't stop it (only the person
+ * can, in their store), so the delete screen says so first (Apple's rule for apps with subscriptions).
+ */
+export async function renewingStorePlan(userId: Types.ObjectId): Promise<"apple" | "google" | null> {
+  const sub = await Subscription.findOne({ userId, source: "store", status: { $in: ["active", "attention"] } }).select("store").lean<Pick<ISubscription, "store">>();
+  return sub?.store?.autoRenew ? sub.store.platform : null;
+}
+
 export async function ownedCommunities(userId: Types.ObjectId) {
   return Community.find({ ownerId: userId }).select("slug name").lean<Pick<ICommunity, "slug" | "name">[]>();
 }
@@ -87,6 +96,8 @@ export async function deleteAccount(viewer: IUser, input: { password?: string; c
 
   await Promise.all([
     Membership.deleteMany({ userId: user._id }),
+    // paid groups they paid for (the payments stay in each community's money, as sales)
+    import("../models/Subcommunity").then((m) => m.GroupPass.deleteMany({ userId: user._id })),
     MembershipRequest.deleteMany({ userId: user._id }),
     ChannelMember.deleteMany({ userId: user._id }),
     ChannelRead.deleteMany({ userId: user._id }),

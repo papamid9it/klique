@@ -8,7 +8,7 @@ import { appUrl } from "../env";
 import { pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { AppSetting } from "../models/AppSetting";
 import { CrewMember } from "../models/Crew";
 import { KliqueStart, PlanStorePurchase, Subscription, SubscriptionCheckout, type ISubscription, type ISubscriptionCheckout } from "../models/Subscription";
@@ -165,7 +165,7 @@ export async function startCheckout(viewer: IUser, plan: PaidPlan, asked?: PayPr
   if (current === plan && row?.source === "paystack" && row.status === "active") throw badRequest(`You're already on ${PLAN_NAMES[plan]}.`);
   // subscribed in the app's store: change or cancel it there, so nobody pays twice
   if (row?.source === "store" && row.store && (row.status === "active" || row.status === "attention")) throw badRequest(`You subscribe in the Klique app through ${row.store.platform === "apple" ? "the App Store" : "Google Play"}. Change or cancel it there.`);
-  rateLimit(`sub-checkout:${sid(viewer._id)}`, 15, 60 * 60_000);
+  await rateLimitShared(`sub-checkout:${sid(viewer._id)}`, 15, 60 * 60_000);
   const config = await getPlanConfig();
   const amount = config.prices[plan];
   if (provider !== "paystack") {
@@ -266,7 +266,7 @@ export async function applyPlanPurchase(userId: Types.ObjectId, ref: string, bou
 
 /** A Lite or Pro purchase from the phone: ask the store what it really was, then give it to the person who bought it. */
 export async function verifyPlanStorePurchase(viewer: IUser, input: z.infer<typeof adStoreVerifySchema>): Promise<SubscriptionDTO> {
-  rateLimit(`plan-store:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`plan-store:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const sale = input.platform === "apple" ? await appleSale(input.transactionId) : await googleSale(input.productId, input.purchaseToken);
   if (sale.test && !testSalesAllowed()) throw new ApiError(402, "That was a test purchase, so it can't pay for a plan.", { code: "store_test" });
   if (sale.refunded) throw new ApiError(402, "That purchase was refunded.", { code: "store_refunded" });

@@ -12,7 +12,7 @@ import type { AttendeesDTO, EventDTO, Paginated, UserBrief } from "@/lib/types";
 import { LIMITS } from "@/lib/constants";
 import { ApiError, badRequest, conflict, forbidden, notFound, unauthorized } from "../http/errors";
 import { kliqueId } from "./klique-id";
-import { rateLimit } from "../http/rate-limit";
+import { limitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
 import { Rsvp, SavedEvent } from "../models/Rsvp";
@@ -46,6 +46,7 @@ import { Membership } from "../models/Membership";
 import { CommunityRole } from "../models/CommunityRole";
 import { logModDelete } from "./admin-audit";
 import { emitRemoved } from "./realtime";
+import { CrewMember } from "../models/Crew";
 
 /** Events stay "upcoming" until 3 hours after they start (when no end time is set). */
 /** events stay listed until they're over: up to this long after they start when there's no end time */
@@ -238,6 +239,8 @@ export async function getEvent(viewer: IUser | null, id: string): Promise<EventD
   if (event.review === "pending" && (await canReviewEvent(event, viewer))) dto.viewer.canReview = true;
   // who chipped in, and refunds: the host and the community's owners and admins
   if (event.contribution && (dto.viewer.isHost || (await canReviewEvent(event, viewer)))) dto.viewer.canManageMoney = true;
+  // may delete it: also a community role with "Manage events" (lists only know owners and admins)
+  if (!dto.viewer.canDelete && (await canReviewEvent(event, viewer))) dto.viewer.canDelete = true;
   return dto;
 }
 
@@ -270,7 +273,7 @@ function assertStreamable(space: { community: ICommunity; sub: unknown } | null)
  */
 export async function createEvent(viewer: IUser, input: z.infer<typeof eventCreateSchema>, opts: { reviewedImport?: boolean; trustedBot?: boolean } = {}): Promise<EventDTO> {
   assertVerified(viewer);
-  if (!(opts.reviewedImport && isSiteAdmin(viewer))) rateLimit(`event-create:${sid(viewer._id)}`, 20, 24 * 60 * 60 * 1000);
+  if (!(opts.reviewedImport && isSiteAdmin(viewer))) await limitShared(`event-create:${sid(viewer._id)}`, 20, 24 * 60 * 60 * 1000, "You can post up to 20 events a day. Try again tomorrow.");
   assertPlace(input, true);
   validateTimes(input.startsAt, input.endsAt, true);
 
@@ -287,7 +290,7 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
     } else if (!isSiteAdmin(viewer) && !opts.trustedBot && !canHostInSpace(resolved.access)) {
       if (!resolved.access.isMember || resolved.space.community.memberEvents === false) assertCanHostInSpace(viewer, resolved.access);
       assertCanPost(resolved.access);
-      rateLimit(`event-submit:${sid(viewer._id)}:${sid(resolved.space.community._id)}`, 5, 24 * 60 * 60 * 1000);
+      await limitShared(`event-submit:${sid(viewer._id)}:${sid(resolved.space.community._id)}`, 5, 24 * 60 * 60 * 1000, "You can suggest up to 5 events a day here. Try again tomorrow.");
       submitted = true;
     }
     // the owner switched Events off (Community tabs)
@@ -348,7 +351,8 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
   if (submitted && space) await askReviewers(doc, space, viewer);
   else if (space) {
     await announceEvent(doc, space, viewer._id);
-    void import("./bots.service").then((b) => b.emitBotEvent(space.community._id, "event.create", { event: { id: sid(doc._id), title: doc.title, startsAt: doc.startsAt, venue: doc.venue } }));
+    // bots belong to the community: a private group's events stay with the group
+    if (!space.sub) void import("./bots.service").then((b) => b.emitBotEvent(space.community._id, "event.create", { event: { id: sid(doc._id), title: doc.title, startsAt: doc.startsAt, venue: doc.venue } }));
   }
   return getEvent(viewer, sid(doc._id));
 }
@@ -367,7 +371,8 @@ async function announceEvent(doc: IEvent, space: Space, hostId: Types.ObjectId) 
     members.map((m) => m.userId),
     { title: `New event in ${space.sub?.name ?? space.community.name}`, body: `${doc.title} · ${when(doc.startsAt, doc.timeZone)}`, data: { type: "event", id: sid(doc._id) } },
     // several new events from one place bundle into one line
-    { image: doc.coverImage ?? null, action: { kind: "event", eventId: sid(doc._id) }, category: "events", groupKey: `new-events:${sid(space.sub?._id ?? space.community._id)}`, many: (n) => `${n} new events in ${space.sub?.name ?? space.community.name}`, ref: `event:${sid(doc._id)}` },
+    // one buzz for a run of new events until they look (several posted in a row don't buzz everyone several times)
+    { pushOnce: true, image: doc.coverImage ?? null, action: { kind: "event", eventId: sid(doc._id) }, category: "events", groupKey: `new-events:${sid(space.sub?._id ?? space.community._id)}`, many: (n) => `${n} new events in ${space.sub?.name ?? space.community.name}`, ref: `event:${sid(doc._id)}` },
   );
 }
 
@@ -541,6 +546,11 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
   }
   if (cancelledNow || movedNow) {
     const going = await Rsvp.find({ eventId: event._id, status: "going", userId: { $ne: viewer._id } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+    // cancelled: people in its kliques who didn't say they're going hear it too (their klique is closed now)
+    if (cancelledNow) {
+      const inKliques = await kliquePeopleNotGoing(event._id, going.map((g) => g.userId), viewer._id);
+      if (inKliques.length) notify(inKliques, { title: "Event cancelled", body: `${set.title ?? event.title} has been cancelled, so your klique for it is closed.`, data: { type: "event", id } }, { category: "events", ref: `event:${id}` });
+    }
     notify(
       going.map((g) => g.userId),
       cancelledNow
@@ -562,6 +572,13 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
   return getEvent(viewer, id);
 }
 
+/** People in the event's kliques who didn't say they're going (those hear it as going): told their klique is off too. */
+async function kliquePeopleNotGoing(eventId: Types.ObjectId, going: Types.ObjectId[], viewerId: Types.ObjectId): Promise<Types.ObjectId[]> {
+  const told = new Set([...going.map(String), String(viewerId)]);
+  const rows = await CrewMember.find({ eventId, status: "active" }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+  return [...new Map(rows.filter((r) => !told.has(String(r.userId))).map((r) => [String(r.userId), r.userId])).values()];
+}
+
 export async function deleteEvent(viewer: IUser, id: string) {
   const event = await loadVisibleEvent(viewer, id);
   let allowed = sid(event.hostId) === sid(viewer._id);
@@ -581,7 +598,10 @@ export async function deleteEvent(viewer: IUser, id: string) {
 
   // people going hear that it's gone (unless it was already cancelled, and they were told then)
   const going = event.cancelled || +event.startsAt < Date.now() ? [] : await Rsvp.find({ eventId: event._id, status: "going", userId: { $ne: viewer._id } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+  // its kliques go with it: their people hear so too (before they're deleted, while we can still find them)
+  const inKliques = event.cancelled || +event.startsAt < Date.now() ? [] : await kliquePeopleNotGoing(event._id, going.map((g) => g.userId), viewer._id);
   await purgeEvent(event);
+  if (inKliques.length) notify(inKliques, { title: "Klique called off", body: `${event.title} was taken down, so your klique for it is off too.`, data: { href: "/kliques" } }, { category: "crews", ref: `event:${sid(event._id)}` });
   emitRemoved(event.communityId, "event", event._id);
   if (going.length) notify(going.map((g) => g.userId), { title: "Event removed", body: `${event.title} was taken down, so it's off.`, data: { href: "/events" } }, { category: "events", ref: `event:${sid(event._id)}` });
   if (sid(event.hostId) !== sid(viewer._id)) await logModDelete(viewer, { communityId: event.communityId, authorId: event.hostId }, "event", event._id, `Event: ${event.title}`);

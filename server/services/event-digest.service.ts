@@ -66,7 +66,8 @@ export async function runEventDigests(now = new Date()): Promise<number> {
       const [channel, owner, events] = await Promise.all([
         Channel.findOne({ _id: c.eventDigest!.channelId, communityId: c._id }).lean<IChannel>(),
         User.findById(c.ownerId).lean<IUser>(),
-        Event.find({ communityId: c._id, cancelled: false, review: null, startsAt: { $gte: now, $lt: new Date(+now + 7 * DAY) } }).sort({ startsAt: 1 }).limit(10).lean<IEvent[]>(),
+        // the community's own events only: a private group's are for its members, never posted in a room everyone reads
+        Event.find({ communityId: c._id, subcommunityId: null, cancelled: false, review: null, startsAt: { $gte: now, $lt: new Date(+now + 7 * DAY) } }).sort({ startsAt: 1 }).limit(10).lean<IEvent[]>(),
       ]);
       if (!channel || !owner || !events.length) continue;
       const lines = events.map((e) => `• ${when(e.startsAt, e.timeZone)} · ${e.title}${e.online ? " (online)" : e.venue ? `, ${e.venue}` : ""}\n  ${appUrl()}/events/${String(e._id)}`);

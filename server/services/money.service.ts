@@ -3,11 +3,12 @@ import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import type { z } from "zod";
 import { DEFAULT_MONEY_CONFIG, MAX_PAYMENT, MIN_PAYMENT, feeOf, moneyConfigOf, type MoneyConfig } from "@/lib/money";
+import { cryptoNetwork, nairaPerUsd } from "@/lib/gifts";
 import type { CommunityMoneyDTO, DonationButtonDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
 import { appUrl } from "../env";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { AppSetting } from "../models/AppSetting";
 import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
@@ -79,7 +80,7 @@ async function paymentDtos(rows: IPayment[]): Promise<PaymentDTO[]> {
     message: r.message,
     status: r.status,
     createdAt: r.createdAt.toISOString(),
-    forTitle: r.kind === "shop" ? `Shop: ${r.message || "an item"}` : r.eventId ? (events.get(sid(r.eventId)) ?? "An event") : r.buttonId ? (buttons.get(sid(r.buttonId)) ?? "Donation") : "Donation",
+    forTitle: r.kind === "shop" ? `Shop: ${r.message || "an item"}` : r.kind === "group" ? `Paid group: ${r.message || "a group"}` : r.eventId ? (events.get(sid(r.eventId)) ?? "An event") : r.buttonId ? (buttons.get(sid(r.buttonId)) ?? "Donation") : "Donation",
     eventId: r.eventId ? sid(r.eventId) : null,
     refundable: r.kind === "contribution" && r.status === "paid" && !r.payoutId,
   }));
@@ -114,7 +115,7 @@ async function checkout(viewer: IUser, p: Pick<IPayment, "kind" | "communityId" 
   // no money moves for a community with explicit content (our payment provider doesn't allow adult content)
   if (p.communityId && (await Community.exists({ _id: p.communityId, explicit: true }))) throw forbidden(NO_MONEY_EXPLICIT);
   if (p.amount < MIN_PAYMENT || p.amount > MAX_PAYMENT) throw badRequest(`Pick an amount between ${naira(MIN_PAYMENT)} and ${naira(MAX_PAYMENT)}.`);
-  rateLimit(`pay:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await rateLimitShared(`pay:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   const config = await getMoneyConfig();
   const feePercent = p.kind === "donation" ? config.donationFeePercent : config.contributionFeePercent;
   const fee = feeOf(p.amount, feePercent);
@@ -251,11 +252,32 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
   ]);
   const t = new Map(totals.map((x) => [x._id, x.n]));
   const bank = community.payoutBank;
+  // the money itself (what's in, payouts, the bank) is for the owner only; admins still manage the causes' buttons
+  const owner = access.role === "owner" || isSiteAdmin(viewer);
+  const { Subcommunity } = await import("../models/Subcommunity");
+  const paidGroups = owner ? await Subcommunity.find({ communityId: community._id, price: { $gt: 0 } }).select("slug name price hypeEarned sales").sort({ hypeEarned: -1 }).lean<{ slug: string; name: string; price: number; hypeEarned?: number; sales?: number }[]>() : [];
+  if (!owner) {
+    return {
+      fees: { donationPercent: config.donationFeePercent, contributionPercent: config.contributionFeePercent },
+      minPayout: config.minPayout,
+      available: 0,
+      requested: 0,
+      paidOut: 0,
+      totals: { donations: 0, contributions: 0, last30: 0 },
+      buttons: buttons.map(buttonDto),
+      recent: [],
+      payouts: [],
+      bank: null,
+      canTakePayments: await donationsOn(),
+      canRequestPayout: false,
+      payoutsPaused: !(await communityPayoutsOn()),
+    };
+  }
   return {
     fees: { donationPercent: config.donationFeePercent, contributionPercent: config.contributionFeePercent },
     minPayout: config.minPayout,
     ...balance,
-    totals: { donations: t.get("donation") ?? 0, contributions: t.get("contribution") ?? 0, last30: last30[0]?.n ?? 0 },
+    totals: { donations: t.get("donation") ?? 0, contributions: t.get("contribution") ?? 0, last30: last30[0]?.n ?? 0, shop: t.get("shop") ?? 0, groups: t.get("group") ?? 0 },
     buttons: buttons.map(buttonDto),
     recent: await paymentDtos(recent),
     payouts: await payoutDtos(payouts),
@@ -263,6 +285,8 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
     canTakePayments: await donationsOn(),
     canRequestPayout: access.role === "owner",
     payoutsPaused: !(await communityPayoutsOn()),
+    payoutTo: viewer.country && viewer.country.toUpperCase() !== "NG" ? "crypto" : "bank",
+    paidGroups: paidGroups.map((g) => ({ slug: g.slug, name: g.name, price: g.price, hype: g.hypeEarned ?? 0, sales: g.sales ?? 0 })),
   };
 }
 
@@ -285,14 +309,23 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   const { community, access } = await managedCommunity(viewer, slug);
   if (access.role !== "owner") throw forbidden("Only the community's owner can ask for a payout.");
   if (!(await communityPayoutsOn())) throw forbidden("Payouts to communities are paused for now. What your community raised is kept.");
-  rateLimit(`payout:${sid(community._id)}`, 5, 24 * 60 * 60 * 1000);
+  await rateLimitShared(`payout:${sid(community._id)}`, 5, 24 * 60 * 60 * 1000);
   if (await Payout.exists({ communityId: community._id, status: "requested" })) throw conflict("There's already a payout waiting. You can ask again once it's paid.");
   const config = await getMoneyConfig();
 
+  // an owner in Nigeria is paid to a Nigerian bank; anyone else in USDT to their crypto wallet (as award payouts)
+  const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
   let bank: PayoutBank;
   const saved = community.payoutBank;
-  if (input.useSaved && saved) bank = saved;
-  else {
+  if (input.useSaved && saved && abroad === saved.bankCode.startsWith("crypto:")) bank = saved;
+  else if (abroad) {
+    const net = cryptoNetwork(input.network);
+    if (!net) throw new ApiError(422, "Pick the network: USDT on TRON (TRC-20) or USDT on BNB Chain (BEP-20).", { errors: { network: "Required" } });
+    const address = (input.address ?? "").trim();
+    if (!net.pattern.test(address)) throw new ApiError(422, `That doesn't look like a ${net.name} address. Copy it again from your wallet (it starts with ${net.example}).`, { errors: { address: "Check it" } });
+    bank = { bankCode: `crypto:${net.id}`, bankName: net.name, accountNumber: address, accountName: "Crypto wallet" };
+    await Community.updateOne({ _id: community._id }, { $set: { payoutBank: bank } });
+  } else {
     if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
     if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
     let accountName = (input.accountName ?? "").trim();
@@ -312,7 +345,16 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   const eligible = await Payment.find({ communityId: community._id, status: "paid", $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }).select("_id net").lean<Pick<IPayment, "_id" | "net">[]>();
   const amount = eligible.reduce((t, p) => t + p.net, 0);
   if (amount < config.minPayout) throw badRequest(`The smallest payout is ${naira(config.minPayout)}. There's ${naira(amount)} so far.`);
-  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank });
+  // a crypto payout: its dollars at today's rate, locked now (the transfer is sent in USDT)
+  let usd: number | null = null;
+  let rate: number | null = null;
+  if (bank.bankCode.startsWith("crypto:")) {
+    const { getGiftConfig } = await import("./gifts.service");
+    rate = nairaPerUsd(await getGiftConfig());
+    if (!rate) throw badRequest("Dollar payouts aren't set up yet. Try again soon: what your community earned is kept.");
+    usd = Math.floor((amount / rate) * 100) / 100;
+  }
+  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank, ...(usd !== null ? { usd, rate } : {}) });
   await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) } }, { $set: { payoutId: payout._id } });
   return communityMoney(viewer, slug);
 }

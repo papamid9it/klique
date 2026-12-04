@@ -9,7 +9,7 @@ import { adminEmails, appUrl } from "../env";
 import { pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Ad, type IAd } from "../models/Ad";
 import { AdCampaign, type IAdCampaign } from "../models/AdCampaign";
 import { AppSetting } from "../models/AppSetting";
@@ -227,7 +227,7 @@ async function isOwnKliqueAd(viewer: IUser, fields: Partial<IAdCampaign>): Promi
 
 export async function submitCampaign(viewer: IUser, input: z.infer<typeof adCampaignSchema>): Promise<AdCampaignDTO> {
   assertVerified(viewer);
-  rateLimit(`ad-submit:${sid(viewer._id)}`, 10, DAY_MS);
+  await rateLimitShared(`ad-submit:${sid(viewer._id)}`, 10, DAY_MS);
   const pricing = await getAdPricing();
   const fields = await cleanInput(viewer, input, pricing);
   if (await isOwnKliqueAd(viewer, fields)) {
@@ -401,7 +401,7 @@ export async function settleCampaign(reference: string): Promise<void> {
  * purchase that's never finished is refunded by Google after 3 days. Safe to call again for the same purchase.
  */
 export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof adStoreVerifySchema>): Promise<AdCampaignDTO> {
-  rateLimit(`ad-store:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`ad-store:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const sale = input.platform === "apple" ? await appleSale(input.transactionId) : await googleSale(input.productId, input.purchaseToken);
   if (sale.test && !testSalesAllowed()) throw new ApiError(402, "That was a test purchase, so it can't pay for an ad.", { code: "store_test" });
   if (sale.refunded) throw new ApiError(402, "That purchase was refunded.", { code: "store_refunded" });

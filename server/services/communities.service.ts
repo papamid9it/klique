@@ -13,7 +13,7 @@ import { remember } from "../cache";
 import type { z } from "zod";
 import type { CommunityCardDTO, CommunityDTO, Paginated } from "@/lib/types";
 import { ApiError, forbidden, notFound, unauthorized } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Event } from "../models/Event";
 import { Crew } from "../models/Crew";
@@ -117,7 +117,8 @@ export async function listCommunities(viewer: IUser | null, q: ListQuery): Promi
   if (q.q) {
     Object.assign(filter, searchFilter(q.q, ["name", "description", "neighborhood", "city", "interest"]));
   }
-  if (q.verified) filter.$or = [{ verified: true }, { official: true }];
+  // added alongside, never in place of, the place's own $or (Newest with a place and Verified kept only Verified)
+  if (q.verified) filter.$and = [...((filter.$and as QueryFilter<ICommunity>[] | undefined) ?? []), { $or: [{ verified: true }, { official: true }] }];
 
   const rows = q.sort === "new" || q.scope === "joined"
     ? await Community.find({ $and: [allowed, filter, ...(q.scope === "joined" ? [] : [listedFilter()])] })
@@ -263,7 +264,7 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
   }
   await assertCanCreateCommunity(viewer);
   if (input.chatOn === false && input.eventsOn === false && input.kliquesOn === false && (input.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
-  rateLimit(`community-create:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
+  await rateLimitShared(`community-create:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   const slug = await uniqueCommunitySlug(input.name);
   const doc = await Community.create({
     slug,
@@ -378,6 +379,17 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
   if (set.boardsAt !== undefined || set.mainChannelId !== undefined) emitChannel(space.community._id, space.community._id); // open channel lists follow
   if (set.coverImage !== undefined && space.community.coverImage && !sameFile(space.community.coverImage, set.coverImage)) deleteUploads([space.community.coverImage]);
 
+  // now public: anyone waiting on a join request can simply join; their request goes, and they're told (it stayed on
+  // "Asked" with no way in otherwise)
+  if (patch.privacy === "public" && space.community.privacy !== "public") {
+    const { MembershipRequest } = await import("../models/MembershipRequest");
+    const waiting = await MembershipRequest.find({ communityId: space.community._id, subcommunityId: null, status: "pending" }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+    if (waiting.length) {
+      await MembershipRequest.deleteMany({ communityId: space.community._id, subcommunityId: null, status: "pending" });
+      const { notify } = await import("./push.service");
+      notify(waiting.map((w) => w.userId), { title: `${space.community.name} is open now`, body: "You asked to join: it's public now, so you can join straight away.", data: { href: `/communities/${space.community.slug}` } }, { category: "community", ref: `community:${sid(space.community._id)}` });
+    }
+  }
   // Events hosted directly in this community inherit its privacy — keep them in sync.
   if (patch.privacy && patch.privacy !== space.community.privacy) {
     await Event.updateMany(
@@ -433,6 +445,8 @@ export async function purgeCommunity(community: Pick<ICommunity, "_id" | "coverI
   await purgeSpaceData(community._id, null);
   for (const s of subs) await purgeSpaceData(community._id, s._id);
   await Subcommunity.deleteMany({ communityId: community._id });
+  // who paid for its paid groups: nothing left to come back to
+  await (await import("../models/Subcommunity")).GroupPass.deleteMany({ communityId: community._id });
   await Community.deleteOne({ _id: community._id });
   deleteUploads([community.coverImage]);
 }

@@ -11,6 +11,7 @@ import { notifyPrefsOf, type NotifyCategory } from "@/lib/notifications";
 import { publish, rtChannel } from "./realtime";
 import { hideSpoilers } from "@/lib/textFormat";
 import { sid } from "./helpers";
+import { cacheDel, cacheGet, cacheSet } from "../cache";
 
 /**
  * Notifications to phones (the mobile app, through Expo's push service: it talks to Apple and Google for us)
@@ -175,6 +176,13 @@ export interface NotifyMeta {
 }
 
 const INBOX_DAYS = 60;
+/** a push-only chat buzzes once, then stays quiet this long unless the chat is read in between */
+const BUZZ_ONCE_SEC = 15 * 60;
+
+/** Read the chat: its next message buzzes again (the push-only "once per bundle" above). */
+export function pushBundleRead(groupKey: string, userId: Types.ObjectId | string) {
+  return cacheDel(`buzzed:${groupKey}:${sid(userId)}`).catch(() => {});
+}
 
 async function toInbox(ids: string[], p: PushPayload, meta: NotifyMeta) {
   const href = urlFor(p.data);
@@ -228,6 +236,14 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
     const skip = new Set(open.map((o) => sid(o.userId)));
     push = push.filter((id) => !skip.has(id));
   }
+  if (meta.noInbox && meta.pushOnce && meta.groupKey && push.length) {
+    // chat that isn't saved (klique chat): one buzz per chat until they read it, as with a saved bundle. Remembered
+    // for a while in the cache; reading the chat forgets it (pushBundleRead)
+    const key = meta.groupKey;
+    const seen = await Promise.all(push.map((id) => cacheGet<number>(`buzzed:${key}:${id}`).catch(() => null)));
+    push = push.filter((_, i) => !seen[i]);
+    await Promise.all(push.map((id) => cacheSet(`buzzed:${key}:${id}`, 1, BUZZ_ONCE_SEC).catch(() => {})));
+  }
   if (meta.noInbox) {
     // the phone's own alert (it shows only while the app is closed); nothing saved, no banner in the app. The desktop
     // app has no browser push, so it gets the alert over the live connection (DesktopAlerts: only while it's not in front)
@@ -258,3 +274,15 @@ export function notify(userIds: (Types.ObjectId | string)[], payload: PushPayloa
 
 /** Await-able version for the reminder job (it already runs inside its own request). */
 export const notifyNow = fanOut;
+
+/**
+ * True the first time this happens (a love, a like, a reaction from one person on one thing), false after: taking it back
+ * and giving it again doesn't notify again (it buzzed their phone each time, and counted the same person twice in
+ * "Amara and 12 others"). Remembered 60 days; with no cache, every time counts as the first (the old way).
+ */
+export async function firstTime(key: string): Promise<boolean> {
+  const seen = await cacheGet<number>(`first:${key}`).catch(() => null);
+  if (seen) return false;
+  await cacheSet(`first:${key}`, 1, 60 * 24 * 60 * 60).catch(() => {});
+  return true;
+}

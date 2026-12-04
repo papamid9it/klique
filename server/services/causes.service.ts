@@ -4,7 +4,7 @@ import type { z } from "zod";
 import { MAX_CAUSES, feeOf, type MoneyConfig } from "@/lib/money";
 import type { CauseDTO, CausesDTO, CauseSupporterDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
 import { Membership } from "../models/Membership";
 import { DonationButton, Payment, type IDonationButton, type IPayment } from "../models/Money";
@@ -141,7 +141,7 @@ export async function giveToCause(viewer: IUser, slug: string, id: string, input
   const balanceNow = async () => (await User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>())?.giftHype ?? 0;
   const staff = access.canManage || isSiteAdmin(viewer);
   if (done?.status === "paid") return { balance: await balanceNow(), cause: causeDto((await DonationButton.findById(cause._id).lean<IDonationButton>()) ?? cause, staff) };
-  rateLimit(`cause-give:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  await rateLimitShared(`cause-give:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
 
   const cfg = await getMoneyConfig();
   const amount = Math.max(1, Math.round(input.hype * cfg.causeNairaPerHype));

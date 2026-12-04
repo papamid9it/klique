@@ -8,6 +8,7 @@ import { UploadService } from "@/app/services/UploadService";
 import { useUploadStatus } from "@/lib/hooks/useUploads";
 import { checkFile } from "@/lib/uploads";
 import { TopicService } from "@/app/services/TopicService";
+import { newClientKey } from "@/app/services/FeedService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { FormatButton } from "@/components/ui/FormatButton";
@@ -69,13 +70,15 @@ export function TopicFormModal({ slug, communityName, board, topic, postTags: gi
     }
   }
 
+  // one id for this form: sending it twice (a double click, a slow network) still makes one post
+  const [clientKey] = useState(newClientKey);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setErrs({});
     try {
       const input = { title: title.trim(), body: body.trim(), media: media.map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })) };
-      const res = topic ? await TopicService.update(slug, topic.id, { ...input, tagId }) : await TopicService.create(slug, { ...input, board, ...(tagId ? { tagId } : {}) });
+      const res = topic ? await TopicService.update(slug, topic.id, { ...input, tagId }) : await TopicService.create(slug, { ...input, board, clientKey, ...(tagId ? { tagId } : {}) });
       toast(topic ? "Post updated" : "Posted", "success");
       onSaved(res.data);
     } catch (err) {

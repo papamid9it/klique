@@ -424,7 +424,7 @@ export function ChannelList({
       <div className="flex items-center pr-1">
         <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
           <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", groupsFolded && "-rotate-90")} />
-          <span className="truncate">Your groups</span>
+          <span className="truncate">{data.groups.some((g) => g.preview) ? "Groups" : "Your groups"}</span>
         </button>
         {canAddGroup && (
           <button type="button" onClick={() => setNewGroup(true)} aria-label="New group" title="New group" className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
@@ -436,7 +436,7 @@ export function ChannelList({
         <ul className="space-y-0.5">
           {data.groups.map((g) => (
             <Fragment key={g.id}>
-              {navLink(`${base}?g=${g.slug}`, false, g.name, "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined)}
+              {navLink(`${base}?g=${g.slug}`, false, g.preview ? `${g.name} · ${(g.price ?? 0).toLocaleString("en-NG")} Hype` : g.name, g.preview ? "coin" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined)}
             </Fragment>
           ))}
         </ul>
@@ -497,7 +497,8 @@ export function ChannelList({
   );
 
   /* ---- Inside a group: everything on the left belongs to the group ---- */
-  if (activeGroup) {
+  // (a paid group you're not in shows its Join panel in the middle; the left stays the community's)
+  if (activeGroup && !data.groups.find((x) => x.slug === activeGroup)?.preview) {
     const g: ChannelGroupDTO = data.groups.find((x) => x.slug === activeGroup) ?? { id: activeGroup, slug: activeGroup, name: "Group", visibility: "private", role: null, channels: [] };
     const gBase = `${base}?g=${g.slug}`;
     const gManage = g.role === "owner" || g.role === "admin";

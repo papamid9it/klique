@@ -126,6 +126,8 @@ const ShopPurchaseSchema = new Schema<IShopPurchase>(
 );
 ShopPurchaseSchema.index({ itemId: 1, userId: 1 }, { unique: true });
 ShopPurchaseSchema.index({ userId: 1, createdAt: -1 });
+// the shop's dashboard: its latest orders, and orders a day
+ShopPurchaseSchema.index({ communityId: 1, createdAt: -1 });
 
 export const ShopPurchase = defineModel<IShopPurchase>("ShopPurchase", ShopPurchaseSchema);
 

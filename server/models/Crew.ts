@@ -165,6 +165,8 @@ export interface ICrewMessage {
   replyToId: Types.ObjectId | null;
   /** a poll posted with this message (models/Poll) */
   pollId?: Types.ObjectId | null;
+  /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
+  clientKey?: string;
   expiresAt: Date;
   createdAt: Date;
 }
@@ -182,6 +184,7 @@ const CrewMessageSchema = new Schema<ICrewMessage>(
     deletedAt: { type: Date, default: null },
     replyToId: { type: Schema.Types.ObjectId, ref: "CrewMessage", default: null },
     pollId: { type: Schema.Types.ObjectId, ref: "Poll", default: null },
+    clientKey: { type: String, default: undefined, maxlength: 64 },
     expiresAt: { type: Date, required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

@@ -24,6 +24,8 @@ export function DeleteAccount({ me }: { me: UserMe }) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const check = useApi(open ? () => ProfileService.deleteCheck() : null, [open]);
   const owned = check.data?.ownedCommunities ?? [];
+  // a Lite or Pro plan bought in the phone app's store: deleting the account can't stop it, only the store can
+  const storePlan = check.data?.storePlan ?? null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -72,6 +74,18 @@ export function DeleteAccount({ me }: { me: UserMe }) {
               <li>Events you host are deleted.</li>
               <li>Messages and posts you wrote stay in their conversations, shown as &ldquo;Deleted user&rdquo;.</li>
             </ul>
+            {storePlan && (
+              <div className="rounded-card bg-raised p-3 text-sm">
+                <p className="font-semibold">Cancel your subscription first</p>
+                <p className="mt-1 text-ink-muted">
+                  Your Lite or Pro plan renews through {storePlan === "apple" ? "the App Store" : "Google Play"}. Deleting your account doesn&apos;t stop it:{" "}
+                  <a className="font-semibold text-ink underline" href={storePlan === "apple" ? "https://apps.apple.com/account/subscriptions" : "https://play.google.com/store/account/subscriptions"} target="_blank" rel="noreferrer">
+                    cancel it there
+                  </a>{" "}
+                  so you aren&apos;t charged again.
+                </p>
+              </div>
+            )}
             {me.hasPassword && <TextField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={fieldErrors.password} required />}
             <TextField label={`Type your handle (${me.handle}) to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} error={fieldErrors.confirm} autoComplete="off" required />
             {error && !Object.keys(fieldErrors).length && (

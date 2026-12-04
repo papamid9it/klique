@@ -62,8 +62,9 @@ export const DonationButton: Model<IDonationButton> = defineModel<IDonationButto
  */
 export interface IPayment {
   _id: Types.ObjectId;
-  /** "shop": a digital item unlocked with Hype (Dec 2026; `message` is the item's name) */
-  kind: "donation" | "contribution" | "shop";
+  /** "shop": a digital item unlocked with Hype (Dec 2026; `message` is the item's name). "group": joining a paid group
+   *  (`message` is the group's name) */
+  kind: "donation" | "contribution" | "shop" | "group";
   communityId: Types.ObjectId;
   buttonId: Types.ObjectId | null;
   eventId: Types.ObjectId | null;
@@ -91,7 +92,7 @@ export interface IPayment {
 
 const PaymentSchema = new Schema<IPayment>(
   {
-    kind: { type: String, enum: ["donation", "contribution", "shop"], required: true },
+    kind: { type: String, enum: ["donation", "contribution", "shop", "group"], required: true },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
     buttonId: { type: Schema.Types.ObjectId, ref: "DonationButton", default: null },
     eventId: { type: Schema.Types.ObjectId, ref: "Event", default: null },

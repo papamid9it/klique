@@ -720,13 +720,9 @@ function EditCrewModal({ crew, onClose, onSaved }: { crew: CrewDTO; onClose: () 
   const [communitySlug, setCommunitySlug] = useState(crew.community?.slug ?? ALL_COMMUNITIES);
   const info = useApi(own && isHost ? () => CrewService.startInfo() : null, [own, isHost], { key: "klique-start" });
   const choices = info.data?.communities ?? [];
-  const everywhere = info.data?.allCommunities !== false;
   const [askPlan, setAskPlan] = useState<string | null>(null);
-  const pickCommunity = (slug: string) => {
-    // All communities is a Lite and Pro perk (one that's already there stays)
-    if (slug === ALL_COMMUNITIES && !everywhere && crew.community) return setAskPlan("Kliques for All communities come with Lite and Pro.");
-    setCommunitySlug(slug);
-  };
+  // no more "All communities" (Dec 2026): an older one there can move into a community, nothing can move into it
+  const pickCommunity = (slug: string) => setCommunitySlug(slug);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -767,8 +763,8 @@ function EditCrewModal({ crew, onClose, onSaved }: { crew: CrewDTO; onClose: () 
       <form onSubmit={save} className="space-y-4" noValidate>
         <UpgradePrompt message={askPlan} onClose={() => setAskPlan(null)} />
         {own && isHost && (
-          <SelectField label="Community" value={communitySlug} onChange={(e) => pickCommunity(e.target.value)} error={errors.community} hint={communitySlug === ALL_COMMUNITIES ? "Anyone can see and join it." : "Only its members can see and join it."}>
-            <option value={ALL_COMMUNITIES}>{everywhere || !crew.community ? "All communities" : "All communities · Lite or Pro"}</option>
+          <SelectField label="Community" value={communitySlug} onChange={(e) => pickCommunity(e.target.value)} error={errors.community} hint="Only its members can see and join it.">
+            {!crew.community ? <option value={ALL_COMMUNITIES}>All communities (pick a community to move it)</option> : null}
             {crew.community && !choices.some((c) => c.slug === crew.community!.slug) && <option value={crew.community.slug}>{crew.community.name}</option>}
             {choices.map((c) => (
               <option key={c.slug} value={c.slug}>

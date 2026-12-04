@@ -36,3 +36,13 @@ export async function rateLimitShared(key: string, limit: number, windowMs: numb
   if (!shared) return rateLimit(key, limit, windowMs);
   if (shared.count > limit) throw tooMany(Math.ceil(shared.resetMs / 1000));
 }
+
+/** A shared limit (every server instance counts together) with its own words when it's reached ("50 a day"). */
+export async function limitShared(key: string, limit: number, windowMs: number, message: string) {
+  try {
+    await rateLimitShared(key, limit, windowMs);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "rate_limited") throw new ApiError(429, message, { code: "rate_limited" });
+    throw e;
+  }
+}

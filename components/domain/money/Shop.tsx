@@ -232,13 +232,18 @@ function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleE
 
 /* --------------------------- the seller's side --------------------------- */
 
-type DashTab = "overview" | "products" | "reports" | "settings";
+type DashTab = "overview" | "products" | "sales" | "reports" | "settings";
+const ngn = (n: number) => `₦${n.toLocaleString("en-NG")}`;
+/** "+12%", "−5%", "New" (nothing the period before), or "—" (nothing either time) */
+const change = (now: number, before: number) => (before ? `${now >= before ? "+" : "−"}${Math.abs(Math.round(((now - before) / before) * 100))}%` : now ? "New" : "—");
+const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /** Community settings → Shop: the seller's dashboard (owner and admins; only the owner opens, closes or decorates it). */
 export function ShopSettings({ c }: { c: CommunityDTO }) {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => CommunityService.shop(c.slug), [c.slug], { key: `shop:${c.slug}` });
-  const [tab, setTab] = useState<DashTab>("products");
+  // the dashboard first, as stores do (Shopify, Etsy); the sections as tabs, always in sight
+  const [tab, setTab] = useState<DashTab>("overview");
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [decorating, setDecorating] = useState(false);
@@ -261,36 +266,24 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop comes with Pro." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
   return (
     <div className="space-y-5">
-      {/* the part showing, and a round ⋯ at the right with the menu: Overview, Products, Reports, Shop settings */}
+      {/* the sections as tabs (Shopify's and Etsy's way): Overview, Products, Sales (the owner), Reports, Settings */}
       {(() => {
         const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
-        const entries: { id: DashTab; label: string; icon: "eye" | "bag" | "flag" | "sliders"; count?: number }[] = [
-          { id: "overview", label: "Overview", icon: "eye" },
-          { id: "products", label: "Products", icon: "bag", count: data.items.length },
-          { id: "reports", label: "Reports", icon: "flag", count: reports },
-          { id: "settings", label: "Shop settings", icon: "sliders" },
+        const entries: { id: DashTab; label: string; count?: number; hidden?: boolean }[] = [
+          { id: "overview", label: "Overview" },
+          { id: "products", label: "Products", count: data.items.length },
+          { id: "sales", label: "Sales", hidden: !data.canToggle },
+          { id: "reports", label: "Reports", count: reports },
+          { id: "settings", label: "Settings" },
         ];
         return (
-          <div className="relative flex items-center gap-2">
-            <h3 className="flex-1 text-[20px] font-extrabold">{entries.find((e) => e.id === tab)?.label}</h3>
-            {reports && tab !== "reports" ? <button type="button" onClick={() => setTab("reports")} className="h-8 rounded-full bg-danger/10 px-3 text-[12px] font-extrabold text-danger">{reports} {reports === 1 ? "report" : "reports"}</button> : null}
-            <button type="button" aria-label="Shop menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)} className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="more" size={18} /></button>
-            {menuOpen ? (
-              <>
-                <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenuOpen(false)} />
-                <ul className="absolute right-0 top-12 z-40 w-60 overflow-hidden rounded-[20px] bg-surface p-1.5 shadow-lg ring-1 ring-line">
-                  {entries.map((e) => (
-                    <li key={e.id}>
-                      <button type="button" onClick={() => (setTab(e.id), setMenuOpen(false))} className={cx("flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-raised", tab === e.id && "bg-raised")}>
-                        <span className={cx("grid size-8 place-items-center rounded-full", e.id === "reports" && e.count ? "bg-danger/10 text-danger" : "bg-raised")}><Icon name={e.icon} size={15} /></span>
-                        <span className="flex-1">{e.label}</span>
-                        {e.count ? <span className={cx("text-[12px]", e.id === "reports" ? "font-extrabold text-danger" : "text-ink-muted")}>{e.count}</span> : null}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            ) : null}
+          <div role="tablist" aria-label="Shop" className="flex gap-1 overflow-x-auto border-b border-line">
+            {entries.filter((e) => !e.hidden).map((e) => (
+              <button key={e.id} type="button" role="tab" aria-selected={tab === e.id} onClick={() => setTab(e.id)} className={cx("-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition", tab === e.id ? "border-ink text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
+                {e.label}
+                {e.count ? <span className={cx("rounded-full px-1.5 text-[11px] font-bold", e.id === "reports" ? "bg-danger/10 text-danger" : "bg-raised text-ink-muted")}>{e.count}</span> : null}
+              </button>
+            ))}
           </div>
         );
       })()}
@@ -315,7 +308,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           </div>
         </>
       ) : null}
-      {tab === "overview" ? <Overview slug={c.slug} shop={data} onProducts={() => setTab("products")} /> : null}
+      {tab === "overview" ? <Overview slug={c.slug} shop={data} owner={data.canToggle} go={setTab} /> : null}
+      {tab === "sales" && data.canToggle ? <Sales slug={c.slug} /> : null}
       {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} /> : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
@@ -335,87 +329,165 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   );
 }
 
-function Overview({ slug, shop, onProducts }: { slug: string; shop: ShopDTO; onProducts: () => void }) {
+/**
+ * The dashboard (Dec 2026, the standard store layout): the period, the key numbers against the period before (sales and
+ * orders for the owner, then visitors, leads and conversion), the day-by-day chart, what needs attention, the best
+ * products and the latest orders.
+ */
+function Overview({ slug, shop, owner, go }: { slug: string; shop: ShopDTO; owner: boolean; go: (t: DashTab) => void }) {
   const stats = useApi(() => CommunityService.shopStats(slug), [slug], { key: `shop-stats:${slug}` });
   const [range, setRange] = useState<7 | 30>(7);
+  // the time once, when it opens (sales "ending within 3 days")
+  const [openedAt] = useState(() => Date.now());
   const s = stats.data;
-  const totals = s ? (range === 7 ? s.last7 : s.last30) : null;
-  const days = s ? s.days.slice(-range) : [];
+  if (!s) return stats.error ? <ErrorState message={stats.error} onRetry={stats.reload} /> : <RowSkeleton rows={4} />;
+  const now = range === 7 ? s.last7 : s.last30;
+  const before = (range === 7 ? s.prev7 : s.prev30) ?? { views: 0, leads: 0 };
+  const money = s.sales ? (range === 7 ? [s.sales.last7, s.sales.prev7] : [s.sales.last30, s.sales.prev30]) : null;
+  const orders = money ? money[0].orders : 0;
+  const ordersBefore = money ? money[1].orders : 0;
+  const rate = (v: number, n: number) => (v ? Math.round((n / v) * 1000) / 10 : 0);
+  const cards = [
+    ...(money
+      ? [
+          { label: "Sales", value: ngn(money[0].earned), delta: change(money[0].earned, money[1].earned), hint: "After Klique's share" },
+          { label: "Orders", value: orders.toLocaleString("en-NG"), delta: change(orders, ordersBefore), hint: "Digital items" },
+        ]
+      : []),
+    { label: "Visitors", value: now.views.toLocaleString("en-NG"), delta: change(now.views, before.views), hint: "Product views" },
+    { label: "Leads", value: now.leads.toLocaleString("en-NG"), delta: change(now.leads, before.leads), hint: "Message, WhatsApp, Call" },
+    { label: "Conversion", value: `${rate(now.views, now.leads + orders)}%`, delta: change(rate(now.views, now.leads + orders), rate(before.views, before.leads + ordersBefore)), hint: "Leads and orders per view" },
+  ];
+  const days = s.days.slice(-range);
   const peak = Math.max(1, ...days.map((d) => d.views));
-  const live = shop.items.filter((x) => !x.hidden && !x.soldOut).length;
-  const onSaleN = shop.items.filter((x) => onSale(x)).length;
+  const reports = shop.items.reduce((n, x) => n + (x.reports ?? 0), 0);
+  const soonEnding = shop.items.filter((x) => onSale(x) && x.saleEndsAt && +new Date(x.saleEndsAt) - openedAt < 3 * 86_400_000).length;
+  const count = (f: (x: ShopItemDTO) => boolean) => shop.items.filter(f).length;
+  const attention = [
+    reports ? { label: `${reports} ${reports === 1 ? "report" : "reports"} to look at`, danger: true, go: "reports" as DashTab } : null,
+    count((x) => x.soldOut) ? { label: `${count((x) => x.soldOut)} sold out`, go: "products" as DashTab } : null,
+    soonEnding ? { label: `${soonEnding} ${soonEnding === 1 ? "sale ends" : "sales end"} within 3 days`, go: "products" as DashTab } : null,
+    count((x) => !x.images.length && !x.imageUrl) ? { label: `${count((x) => !x.images.length && !x.imageUrl)} without a photo`, go: "products" as DashTab } : null,
+    count((x) => x.hidden) ? { label: `${count((x) => x.hidden)} hidden from buyers`, go: "products" as DashTab } : null,
+  ].filter((x): x is NonNullable<typeof x> => !!x);
   return (
     <div className="space-y-4">
       <div className="flex gap-2">
         <Chip on={range === 7} onClick={() => setRange(7)}>Last 7 days</Chip>
         <Chip on={range === 30} onClick={() => setRange(30)}>Last 30 days</Chip>
       </div>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {[
-          { n: totals?.views ?? 0, l: "Views" },
-          { n: totals?.leads ?? 0, l: "Leads" },
-          { n: totals && totals.views ? Math.round((totals.leads / totals.views) * 100) : 0, l: "Lead rate", pct: true },
-          { n: live, l: "Live items" },
-          ...(shop.items.some((x) => x.kind === "digital") ? [{ n: shop.items.reduce((a, x) => a + (x.sales ?? 0), 0), l: "Digital sales" }, { n: shop.items.reduce((a, x) => a + (x.hypeEarned ?? 0), 0), l: "Hype earned" }] : []),
-        ].map((x: { n: number; l: string; pct?: boolean }) => (
-          <div key={x.l} className="rounded-[20px] bg-surface p-4">
-            <p className="text-[24px] font-extrabold">{x.n.toLocaleString("en-NG")}{x.pct ? "%" : ""}</p>
-            <p className="text-[13px] text-ink-muted">{x.l}</p>
-          </div>
-        ))}
+      {/* the key numbers, each against the period before */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        {cards.map((x) => {
+          const up = x.delta.startsWith("+") || x.delta === "New";
+          const down = x.delta.startsWith("−");
+          return (
+            <div key={x.label} className="rounded-[20px] bg-surface p-4" title={x.hint}>
+              <p className="text-[13px] font-medium text-ink-muted">{x.label}</p>
+              <p className="mt-1 text-[22px] font-bold">{x.value}</p>
+              <p className={cx("text-[12px] font-semibold", up ? "text-[#2FB36B]" : down ? "text-danger" : "text-ink-muted")}>{x.delta} vs previous {range} days</p>
+            </div>
+          );
+        })}
       </div>
-      {/* views a day (bars) and leads (lime) */}
-      <div className="rounded-[20px] bg-surface p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-[15px] font-extrabold">Views and leads</p>
-          <p className="flex items-center gap-3 text-[12px] text-ink-muted">
-            <span className="flex items-center gap-1"><span className="size-2.5 rounded-full bg-line" /> Views</span>
-            <span className="flex items-center gap-1"><span className="size-2.5 rounded-full bg-accent" /> Leads</span>
-          </p>
+      <Panel title="Visitors">
+        <div className="p-4">
+          <div className="mb-2 flex items-center justify-end gap-3 text-[12px] text-ink-muted">
+            <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-full bg-line" /> Views</span>
+            <span className="inline-flex items-center gap-1"><span className="size-2.5 rounded-full bg-[#C8F560]" /> Leads and orders</span>
+          </div>
+          <div className="flex gap-2">
+            <div className="flex h-32 flex-col justify-between text-[10px] text-ink-muted"><span>{peak}</span><span>0</span></div>
+            <div className={cx("flex h-32 flex-1 items-end", range === 7 ? "gap-2" : "gap-0.5")}>
+              {days.map((d) => {
+                const acts = d.leads + (d.orders ?? 0);
+                return (
+                  <div key={d.day} title={`${dayLabel(d.day)}: ${d.views} views, ${d.leads} leads${d.orders ? `, ${d.orders} orders` : ""}`} className="relative flex h-full flex-1 items-end justify-center">
+                    <div className="w-full rounded-t-full bg-line" style={{ height: `${Math.max(d.views ? 3 : 1.5, (d.views / peak) * 100)}%` }} />
+                    {acts ? <div className="absolute bottom-0 w-1/2 rounded-t-full bg-[#C8F560]" style={{ height: `${Math.max(3, (Math.min(acts, peak) / peak) * 100)}%` }} /> : null}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="mt-1 flex justify-between pl-6 text-[10px] text-ink-muted"><span>{days[0] ? dayLabel(days[0].day) : ""}</span><span>Today</span></div>
         </div>
-        {stats.loading && !s ? (
-          <RowSkeleton rows={2} />
-        ) : (
-          <div className="flex h-32 items-end gap-1">
-            {days.map((d) => (
-              <div key={d.day} className="relative flex h-full flex-1 items-end" title={`${shortDate(d.day)}: ${d.views} views, ${d.leads} leads`}>
-                <div className="w-full rounded-t-full bg-line" style={{ height: `${(d.views / peak) * 100}%`, minHeight: d.views ? 4 : 2 }} />
-                {d.leads ? <div className="absolute bottom-0 left-1/2 w-1/2 -translate-x-1/2 rounded-t-full bg-accent" style={{ height: `${(d.leads / peak) * 100}%`, minHeight: 4 }} /> : null}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-[20px] bg-surface p-4">
-          <p className="mb-2 text-[15px] font-extrabold">Top items</p>
-          {s?.top.length ? (
-            <ul className="space-y-2">
-              {s.top.map((x, i) => (
-                <li key={x.id} className="flex items-center gap-3">
-                  <span className="w-4 text-[13px] font-bold text-ink-muted">{i + 1}</span>
-                  <div className="size-10 shrink-0 overflow-hidden rounded-full bg-raised">{x.imageUrl ? <img src={img(x.imageUrl, 80)} alt="" className="size-full object-cover" /> : null}</div>
-                  <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{x.name}</p>
-                  <p className="text-[12px] text-ink-muted">{x.views} views · {x.leads} {x.leads === 1 ? "lead" : "leads"}</p>
+      </Panel>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {attention.length ? (
+          <Panel title="Needs attention">
+            <ul className="divide-y divide-line">
+              {attention.map((a) => (
+                <li key={a.label}>
+                  <button type="button" onClick={() => go(a.go)} className={cx("flex w-full items-center justify-between px-4 py-3 text-left text-[14px] font-semibold hover:bg-raised/50", a.danger ? "text-danger" : "")}>
+                    {a.label} <Icon name="chevron-right" size={15} className="text-ink-muted" />
+                  </button>
                 </li>
               ))}
             </ul>
+          </Panel>
+        ) : null}
+        <Panel title="Top products" action={<button type="button" onClick={() => go("products")} className="text-[13px] font-semibold text-ink-muted hover:text-ink">All products</button>}>
+          {s.top.length ? (
+            <ol className="divide-y divide-line">
+              {s.top.map((x, i) => (
+                <li key={x.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="w-4 text-[13px] font-bold text-ink-muted">{i + 1}</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <span className="size-10 shrink-0 overflow-hidden rounded-[10px] bg-raised">{x.imageUrl ? <img src={cdn(x.imageUrl, { w: 80 })} alt="" className="size-full object-cover" /> : null}</span>
+                  <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{x.name}</span>
+                  <span className="text-[12px] text-ink-muted">{[`${x.views} views`, `${x.leads} leads`, ...(x.sold ? [`${x.sold} sold`] : [])].join(" · ")}</span>
+                </li>
+              ))}
+            </ol>
           ) : (
-            <p className="text-[13px] text-ink-muted">Once people look at your items, the best ones show here.</p>
+            <p className="p-4 text-sm text-ink-muted">Once people look at your products, the best ones show here.</p>
           )}
-        </div>
-        <div className="rounded-[20px] bg-surface p-4">
-          <p className="mb-2 text-[15px] font-extrabold">Your items</p>
-          <ul className="space-y-1.5 text-[14px]">
-            <li className="flex justify-between"><span className="text-ink-muted">All</span><b>{shop.items.length}</b></li>
-            <li className="flex justify-between"><span className="text-ink-muted">Live</span><b>{live}</b></li>
-            <li className="flex justify-between"><span className="text-ink-muted">On sale</span><b>{onSaleN}</b></li>
-            <li className="flex justify-between"><span className="text-ink-muted">Sold out</span><b>{shop.items.filter((x) => x.soldOut).length}</b></li>
-            <li className="flex justify-between"><span className="text-ink-muted">Hidden</span><b>{shop.items.filter((x) => x.hidden).length}</b></li>
-          </ul>
-          <Button size="sm" className="mt-3" onClick={onProducts}>Manage products</Button>
-        </div>
+        </Panel>
+        {owner && s.orders ? (
+          <Panel title="Recent orders" action={s.orders.length ? <button type="button" onClick={() => go("sales")} className="text-[13px] font-semibold text-ink-muted hover:text-ink">See all</button> : undefined}>
+            {s.orders.length ? <OrderList orders={s.orders.slice(0, 5)} /> : <p className="p-4 text-sm text-ink-muted">Digital items people unlock show here. Physical ones are sold to you directly.</p>}
+          </Panel>
+        ) : null}
       </div>
+    </div>
+  );
+}
+
+function OrderList({ orders }: { orders: NonNullable<import("@/lib/types").ShopStatsDTO["orders"]> }) {
+  return (
+    <ul className="divide-y divide-line">
+      {orders.map((o) => (
+        <li key={o.id} className="flex items-center gap-3 px-4 py-2.5">
+          <Avatar name={o.buyer.displayName} src={o.buyer.avatarUrl} size={36} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[14px] font-semibold">{o.item.name}</span>
+            <span className="block truncate text-[12px] text-ink-muted">{o.buyer.displayName} · {new Date(o.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
+          </span>
+          <span className="text-[14px] font-bold">{o.hype ? ngn(o.earned) : "Free"}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Sales: every order lately (the owner), newest first, with the totals for the last 30 days. */
+function Sales({ slug }: { slug: string }) {
+  const stats = useApi(() => CommunityService.shopStats(slug), [slug], { key: `shop-stats:${slug}` });
+  const s = stats.data;
+  if (!s) return stats.error ? <ErrorState message={stats.error} onRetry={stats.reload} /> : <RowSkeleton rows={4} />;
+  return (
+    <div className="space-y-4">
+      {s.sales ? (
+        <div className="grid grid-cols-2 gap-3">
+          <div className="rounded-[20px] bg-surface p-4"><p className="text-[13px] text-ink-muted">Sales, 30 days</p><p className="mt-1 text-[22px] font-bold">{ngn(s.sales.last30.earned)}</p></div>
+          <div className="rounded-[20px] bg-surface p-4"><p className="text-[13px] text-ink-muted">Orders, 30 days</p><p className="mt-1 text-[22px] font-bold">{s.sales.last30.orders.toLocaleString("en-NG")}</p></div>
+        </div>
+      ) : null}
+      <Panel title="Orders">
+        {s.orders?.length ? <OrderList orders={s.orders} /> : <p className="p-4 text-sm text-ink-muted">No orders yet. Digital items people unlock show here; physical ones are sold to you directly (Message, WhatsApp or Call).</p>}
+      </Panel>
+      <p className="text-xs text-ink-muted">Sales are after Klique&apos;s 10% share and are paid out with your community&apos;s other money in Payouts.</p>
     </div>
   );
 }
@@ -1124,7 +1196,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       )}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="md">
-          <ItemView shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+          <ItemView key={open.id} onOpen={setOpenId} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
       {/* owner and admins: a round lime + to add a product, right here */}
@@ -1200,7 +1272,7 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
 }
 
 /** One item: its photos (arrows and thumbnails), price, words, and Message / WhatsApp / Call. */
-function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void }) {
+function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void }) {
   const toast = useToast();
   const [i, setI] = useState(0);
   const [reporting, setReporting] = useState(false);
@@ -1272,6 +1344,13 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: {
           </div>
         </div>
       ) : null}
+      {/* a physical item is paid to the seller directly: pay safely, with an escrow (Dec 2026). Buyers only: never the
+          shop's owner or admins */}
+      {x.kind !== "digital" && !shop.canManage ? (
+        <p className="flex items-center gap-2 rounded-[18px] bg-raised/60 px-3 py-2.5 text-[14px] font-semibold">
+          <Icon name="shield" size={16} className="shrink-0" /> Pay safely with an escrow
+        </p>
+      ) : null}
       {x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : null}
       <div className="flex flex-wrap gap-2">
         {canMessage ? <button type="button" onClick={onMessage} className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-accent px-5 text-[15px] font-extrabold text-black">Message seller</button> : null}
@@ -1302,6 +1381,26 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead }: {
         {x.kind === "digital" ? null : "Physical items are sold directly by the seller. Klique doesn't handle these payments or deliveries."}
         {canReport && !reporting ? <> <button type="button" onClick={() => setReporting(true)} className="font-bold text-ink underline">Report</button></> : null}
       </p>
+      {/* more from this shop (as every store does): the rest, live ones first */}
+      {onOpen && shop.items.some((y) => y.id !== x.id && !y.hidden) ? (
+        <div className="space-y-2 border-t border-line pt-4">
+          <p className="text-[15px] font-bold">More from {shop.name}</p>
+          <ul className="flex gap-3 overflow-x-auto pb-1">
+            {shop.items.filter((y) => y.id !== x.id && !y.hidden).sort((a2, b2) => Number(a2.soldOut) - Number(b2.soldOut)).slice(0, 10).map((y) => (
+              <li key={y.id} className="w-32 shrink-0">
+                <button type="button" onClick={() => onOpen(y.id)} className="block w-full text-left">
+                  <span className="block aspect-square overflow-hidden rounded-[16px] bg-raised">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {y.imageUrl || y.images[0] ? <img src={cdn(y.imageUrl ?? y.images[0], { w: 260 })} alt="" className={cx("size-full object-cover", y.soldOut && "opacity-50")} /> : null}
+                  </span>
+                  <span className="mt-1 block truncate text-[13px] font-semibold">{y.name}</span>
+                  <Price x={y} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </div>
   );
 }

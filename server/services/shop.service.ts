@@ -2,9 +2,9 @@ import "server-only";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
 import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_BYTES, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, naira, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
-import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopStatsDTO } from "@/lib/types";
+import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
 import { Community } from "../models/Community";
 import { Membership } from "../models/Membership";
@@ -241,7 +241,7 @@ function checkSale(price: number, sale: number | null | undefined) {
 export async function addItem(viewer: IUser, slug: string, input: ShopItemInput): Promise<ShopItemDTO> {
   const { community: c, canManage } = await load(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
-  rateLimit(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if ((await ShopItem.countDocuments({ communityId: c._id })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
   const clean = cleanItem(input);
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
@@ -336,23 +336,54 @@ export async function countItem(viewer: IUser | null, slug: string, id: string, 
 
 /** The seller's dashboard: views and leads for each of the last 30 days, the 7- and 30-day totals, and the best items. */
 export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDTO> {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage, canToggle } = await load(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can see its shop's numbers.");
   const now = Date.now();
-  const days = Array.from({ length: 30 }, (_, i) => dayOf(now - (29 - i) * DAY_MS));
-  const [rows, items] = await Promise.all([
+  // 60 days: the last 30 shown, and the 30 before them to compare with
+  const days = Array.from({ length: 60 }, (_, i) => dayOf(now - (59 - i) * DAY_MS));
+  const since = new Date(now - 60 * DAY_MS);
+  const [rows, items, bought] = await Promise.all([
     ShopStat.aggregate<{ _id: string; views: number; leads: number }>([{ $match: { communityId: c._id, day: { $gte: days[0] } } }, { $group: { _id: "$day", views: { $sum: "$views" }, leads: { $sum: "$leads" } } }]),
-    ShopItem.find({ communityId: c._id }).select("name imageUrl images views taps").sort({ taps: -1, views: -1 }).limit(5).lean<IShopItem[]>(),
+    ShopItem.find({ communityId: c._id }).select("name imageUrl images views taps sales").sort({ taps: -1, sales: -1, views: -1 }).limit(5).lean<IShopItem[]>(),
+    ShopPurchase.find({ communityId: c._id, createdAt: { $gte: since } }).select("createdAt hype paymentId itemId userId").sort({ createdAt: -1 }).limit(5000).lean<IShopPurchase[]>(),
   ]);
   const by = new Map(rows.map((r) => [r._id, r]));
-  const series = days.map((day) => ({ day, views: by.get(day)?.views ?? 0, leads: by.get(day)?.leads ?? 0 }));
+  const ordersBy = new Map<string, number>();
+  for (const b of bought) ordersBy.set(dayOf(+b.createdAt), (ordersBy.get(dayOf(+b.createdAt)) ?? 0) + 1);
+  const series = days.map((day) => ({ day, views: by.get(day)?.views ?? 0, leads: by.get(day)?.leads ?? 0, orders: ordersBy.get(day) ?? 0 }));
   const sum = (list: typeof series) => list.reduce((a, d) => ({ views: a.views + d.views, leads: a.leads + d.leads }), { views: 0, leads: 0 });
-  return {
-    days: series,
+  const out: ShopStatsDTO = {
+    days: series.slice(-30),
     last7: sum(series.slice(-7)),
-    last30: sum(series),
-    top: items.filter((x) => x.views || x.taps).map((x) => ({ id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null, views: x.views, leads: x.taps })),
+    last30: sum(series.slice(-30)),
+    prev7: sum(series.slice(-14, -7)),
+    prev30: sum(series.slice(0, 30)),
+    top: items.filter((x) => x.views || x.taps || x.sales).map((x) => ({ id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null, views: x.views, leads: x.taps, sold: x.sales ?? 0 })),
   };
+  // the money: the owner only (as Payouts)
+  if (canToggle) {
+    const { Payment } = await import("../models/Money");
+    const pays = await Payment.find({ _id: { $in: bought.flatMap((b) => (b.paymentId ? [b.paymentId] : [])) }, status: "paid" }).select("net").lean<{ _id: Types.ObjectId; net: number }[]>();
+    const netOf = new Map(pays.map((p) => [sid(p._id), p.net]));
+    const earnedOf = (b: IShopPurchase) => (b.paymentId ? (netOf.get(sid(b.paymentId)) ?? 0) : 0);
+    const window = (from: number, to: number): ShopSalesSum => {
+      const inIt = bought.filter((b) => +b.createdAt > now - from * DAY_MS && +b.createdAt <= now - to * DAY_MS);
+      return { orders: inIt.length, earned: inIt.reduce((n, b) => n + earnedOf(b), 0) };
+    };
+    out.sales = { last7: window(7, 0), prev7: window(14, 7), last30: window(30, 0), prev30: window(60, 30) };
+    const latest = bought.slice(0, 20);
+    const [buyers, things] = await Promise.all([
+      loadBriefs(latest.map((b) => b.userId)),
+      ShopItem.find({ _id: { $in: latest.map((b) => b.itemId) } }).select("name imageUrl images").lean<IShopItem[]>(),
+    ]);
+    const itemOf = new Map(things.map((x) => [sid(x._id), x]));
+    out.orders = latest.flatMap((b) => {
+      const buyer = buyers.get(sid(b.userId));
+      const x = itemOf.get(sid(b.itemId));
+      return buyer ? [{ id: sid(b._id), at: b.createdAt.toISOString(), buyer, item: { id: sid(b.itemId), name: x?.name ?? "A removed item", imageUrl: x?.images?.[0] ?? x?.imageUrl ?? null }, hype: b.hype ?? 0, earned: earnedOf(b) }] : [];
+    });
+  }
+  return out;
 }
 
 /* ------------------------------ decorations ------------------------------ */
@@ -384,7 +415,7 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
   if (!offer?.on && !free) throw badRequest("That decoration isn't available right now.");
   // paid ones need Hype switched on; free ones (price 0) don't
   if (!HYPE_ENABLED && !free && (offer?.price ?? 0) > 0) throw badRequest("Shop decorations are coming soon.");
-  rateLimit(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await rateLimitShared(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   const onPage = offer?.place === "page" || shopDecor(key)?.place === "page";
   const current = onPage ? pageDecorOf(c) : decorOf(c);
   const from = current?.key === key ? +new Date(current.until) : Date.now();
@@ -418,7 +449,9 @@ export async function reportItem(viewer: IUser, slug: string, id: string, input:
   const { community: c, canManage } = await load(viewer, slug);
   if (canManage) throw badRequest("You look after this shop: edit or remove the item instead.");
   if (!SHOP_REPORT_REASONS.some((r) => r.id === input.reason)) throw badRequest("Pick a reason.");
-  rateLimit(`shop-report:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await limitShared(`shop-report:${sid(viewer._id)}`, 20, 60 * 60 * 1000, "You've sent a lot of reports in the last hour. Try again later.");
+  // not a way to flood one shop: at most 10 of its items a day from one person
+  await limitShared(`shop-report:${sid(viewer._id)}:${sid(c._id)}`, 10, 24 * 60 * 60 * 1000, "You've reported a lot in this shop today. The owner has been told.");
   const item = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).select("name images imageUrl").lean<IShopItem>() : null;
   if (!item) throw notFound("We couldn't find that item.");
   const details = (input.details ?? "").trim().slice(0, 500);
@@ -428,7 +461,8 @@ export async function reportItem(viewer: IUser, slug: string, id: string, input:
     notify(
       (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
       { title: `An item in ${c.name}'s ${shopName} was reported`, body: `${item.name}: ${shopReportLabel(input.reason)}`, data: { href: `/communities/${c.slug}?settings=shop` } },
-      { category: "admin", groupKey: `shop-reports:${sid(c._id)}`, many: (n) => `${n} reports on items in ${c.name}'s ${shopName}`, image: item.images?.[0] ?? item.imageUrl ?? null, ref: `shop:${sid(c._id)}` },
+      // one buzz for a run of reports until they look (the inbox line counts them)
+      { category: "admin", groupKey: `shop-reports:${sid(c._id)}`, many: (n) => `${n} reports on items in ${c.name}'s ${shopName}`, image: item.images?.[0] ?? item.imageUrl ?? null, ref: `shop:${sid(c._id)}`, pushOnce: true },
     );
   }
   return { reported: true };
@@ -488,7 +522,7 @@ export async function signShopFile(viewer: IUser, slug: string, id: string, inpu
   if (!Number.isInteger(input.size) || input.size <= 0) throw badRequest("That file is empty.");
   if (input.size > SHOP_FILE_BYTES) throw new ApiError(413, "Files can be up to 500 MB.");
   if ((await usedBytes(c._id)) + input.size > SHOP_STORAGE_BYTES) throw new ApiError(413, "That's over your shop's 2 GB for files. Remove some first.");
-  rateLimit(`shop-file:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`shop-file:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const { r2Config } = await import("../env");
   const { presignPut, privateBucket } = await import("./r2");
   if (!r2Config()) throw new ApiError(503, "File uploads aren't set up yet.");
@@ -529,7 +563,7 @@ export async function downloadShopFile(viewer: IUser, slug: string, id: string, 
   const file = row?.files?.find((f) => f.key === key);
   if (!row || !file) throw notFound("We couldn't find that file.");
   if (!canManage && !(await ShopPurchase.exists({ itemId: row._id, userId: viewer._id }))) throw forbidden("Unlock this item to download it.");
-  rateLimit(`shop-download:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  await rateLimitShared(`shop-download:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   const { presignGet, privateBucket } = await import("./r2");
   return { url: await presignGet(file.key, file.name, privateBucket()!), name: file.name };
 }
@@ -553,7 +587,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   if (row.soldOut) throw badRequest("This item is sold out.");
   const hype = hypeFor({ price: row.price, salePrice: row.salePrice, saleEndsAt: iso(row.saleEndsAt) });
   if (hype > 0 && !HYPE_ENABLED) throw badRequest("Unlocking with Hype is coming soon.");
-  rateLimit(`shop-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  await rateLimitShared(`shop-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   let paymentId: Types.ObjectId | null = null;
   if (hype > 0) {
     const { Payment } = await import("../models/Money");

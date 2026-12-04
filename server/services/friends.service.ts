@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import type { UserBrief, FriendDTO, FriendRequestDTO, FriendStatusDTO, FriendSuggestionDTO, FriendsSummaryDTO } from "@/lib/types";
 import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { limitShared } from "../http/rate-limit";
 import { Friendship, pairKeyOf, type IFriendship } from "../models/Friendship";
 import { Membership } from "../models/Membership";
 import { User, type IUser } from "../models/User";
@@ -9,6 +9,22 @@ import { loadBriefs } from "../serializers";
 import { blockedEitherWay, hiddenUserIds } from "./blocks";
 import { sid } from "./helpers";
 import { notify } from "./push.service";
+import { cacheDel, cacheGet, cacheSet } from "../cache";
+import { assertVerified } from "./account.service";
+
+/*
+ * Friend requests can't be used to spam (Dec 2026):
+ *  - at most 20 an hour and 50 a day, and 100 waiting unanswered at once;
+ *  - declined: no asking that person again for 30 days;
+ *  - withdrawn and sent again within a day: it goes, but they aren't notified again;
+ *  - one phone buzz for a run of requests until they look (the inbox line counts them);
+ *  - only from an account with a confirmed email.
+ */
+const DAY_LIMIT = 50;
+const WAITING_LIMIT = 100;
+const DECLINED_DAYS = 30;
+const declinedKey = (from: Id, to: Id) => `friend-declined:${sid(from)}:${sid(to)}`;
+const withdrawnKey = (from: Id, to: Id) => `friend-withdrawn:${sid(from)}:${sid(to)}`;
 
 type Id = Types.ObjectId | string;
 const otherOf = (f: IFriendship, me: Id) => (sid(f.requesterId) === sid(me) ? f.recipientId : f.requesterId);
@@ -91,7 +107,8 @@ export async function friendsSummary(viewer: IUser): Promise<FriendsSummaryDTO> 
 }
 
 export async function sendRequest(viewer: IUser, handle: string): Promise<FriendStatusDTO> {
-  rateLimit(`friend-req:${sid(viewer._id)}`, 20, 60 * 60_000);
+  assertVerified(viewer);
+  await limitShared(`friend-req:${sid(viewer._id)}`, 20, 60 * 60_000, "You've sent a lot of friend requests in the last hour. Try again later.");
   const target = await User.findOne({ handle: handle.toLowerCase() }).select("_id handle bot").lean<{ _id: Types.ObjectId; handle: string; bot?: unknown }>();
   if (target?.bot || viewer.bot) throw badRequest("Bots can't be added as friends.");
   // Same answer whether the person doesn't exist or has blocked you.
@@ -103,14 +120,24 @@ export async function sendRequest(viewer: IUser, handle: string): Promise<Friend
   if (existing) {
     if (existing.status === "accepted") return { state: "friends", requestId: sid(existing._id) };
     if (sid(existing.requesterId) === sid(viewer._id)) return { state: "outgoing", requestId: sid(existing._id) };
-    // They already asked you: asking back is a yes.
+    // They already asked you: asking back is a yes (and any "they declined" pause no longer matters)
+    void cacheDel(declinedKey(viewer._id, target._id)).catch(() => {});
     await Friendship.updateOne({ _id: existing._id }, { status: "accepted", acceptedAt: new Date() });
     notify([existing.requesterId], { title: `${viewer.displayName} accepted your friend request`, body: "You can message each other now.", data: { href: `/?profile=${viewer.handle}` } }, { actorId: viewer._id, category: "friends", ref: "friends" });
     return { state: "friends", requestId: sid(existing._id) };
   }
+  // they said no lately: not again for a while (the same words whatever the reason, so a no isn't announced)
+  if (await cacheGet<number>(declinedKey(viewer._id, target._id)).catch(() => null)) throw new ApiError(429, `You can't send @${target.handle} another request yet.`, { code: "friend_cooldown" });
+  // a new request (not an answer to theirs): a daily cap, and a cap on how many wait unanswered
+  await limitShared(`friend-req-day:${sid(viewer._id)}`, DAY_LIMIT, 24 * 60 * 60_000, `You can send up to ${DAY_LIMIT} friend requests a day. Try again tomorrow.`);
+  if ((await Friendship.countDocuments({ requesterId: viewer._id, status: "pending" })) >= WAITING_LIMIT) {
+    throw new ApiError(429, `You have ${WAITING_LIMIT} requests waiting for an answer. Withdraw some before sending more.`, { code: "friend_waiting_limit" });
+  }
   try {
     const f = await Friendship.create({ pairKey: key, requesterId: viewer._id, recipientId: target._id });
-    notify([target._id], { title: `${viewer.displayName} sent you a friend request`, body: `@${viewer.handle}`, data: { href: "/messages/friends" } }, { actorId: viewer._id, category: "friends", groupKey: "friend-req", many: (n) => `${n} new friend requests`, ref: "friends" });
+    // withdrawn and sent again within a day: it's there, but they aren't buzzed again for it
+    const again = await cacheGet<number>(withdrawnKey(viewer._id, target._id)).catch(() => null);
+    if (!again) notify([target._id], { title: `${viewer.displayName} sent you a friend request`, body: `@${viewer.handle}`, data: { href: "/messages/friends" } }, { actorId: viewer._id, category: "friends", groupKey: "friend-req", many: (n) => `${n} new friend requests`, ref: "friends", pushOnce: true });
     return { state: "outgoing", requestId: sid(f._id) };
   } catch (e) {
     if ((e as { code?: number }).code === 11000) return friendStatus(viewer._id, target._id); // both asked at once
@@ -135,6 +162,8 @@ export async function respondToRequest(viewer: IUser, id: string, action: "accep
     notify([f.requesterId], { title: `${viewer.displayName} accepted your friend request`, body: "You can message each other now.", data: { href: `/?profile=${viewer.handle}` } }, { actorId: viewer._id, category: "friends", ref: "friends" });
   } else {
     await Friendship.deleteOne({ _id: f._id });
+    // declined: they can't ask again for a while
+    await cacheSet(declinedKey(f.requesterId, f.recipientId), 1, DECLINED_DAYS * 24 * 60 * 60).catch(() => {});
   }
   return { action };
 }
@@ -144,6 +173,8 @@ export async function cancelRequest(viewer: IUser, id: string) {
   const f = await loadMine(viewer, id);
   if (f.status !== "pending" || sid(f.requesterId) !== sid(viewer._id)) throw forbidden("You can only withdraw a request you sent.");
   await Friendship.deleteOne({ _id: f._id });
+  // sent again within a day (a change of mind, or send-withdraw-send): no second notification
+  await cacheSet(withdrawnKey(f.requesterId, f.recipientId), 1, 24 * 60 * 60).catch(() => {});
   return { cancelled: true };
 }
 

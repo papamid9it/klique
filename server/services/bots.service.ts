@@ -105,7 +105,7 @@ async function freeHandle(name: string): Promise<string> {
 export async function createBot(viewer: IUser, input: z.infer<typeof botCreateSchema>): Promise<{ bot: BotDTO; token: string }> {
   const { canCreate, reason } = await myBots(viewer);
   if (!canCreate) throw forbidden(reason ?? "You can't make a bot.");
-  rateLimit(`bot-create:${sid(viewer._id)}`, 10, 60 * 60_000);
+  await rateLimitShared(`bot-create:${sid(viewer._id)}`, 10, 60 * 60_000);
   if (/\bklique\b|\badmin\b|\bofficial\b|\bmoderator\b/i.test(input.name)) throw badRequest("Pick a name that doesn't look like Klique or its staff.");
   const appId = new Types.ObjectId();
   const token = newToken(appId);

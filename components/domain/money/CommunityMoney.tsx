@@ -15,6 +15,7 @@ import { ErrorState } from "@/components/ui/States";
 import { relativeStamp } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { CommunityMoneyDTO } from "@/lib/types";
+import { CRYPTO_NETWORKS } from "@/lib/gifts";
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const useMoney = (slug: string) => useApi(() => MoneyService.money(slug), [slug], { key: `money:${slug}` });
@@ -43,11 +44,16 @@ function GoalBar({ raised, goal, className }: { raised: number; goal: number; cl
 function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoneyDTO; onDone: (d: CommunityMoneyDTO) => void }) {
   const toast = useToast();
   const banks = useApi(() => MoneyService.banks(), [], { key: "banks" });
-  const [useSaved, setUseSaved] = useState(!!data.bank);
+  const [useSaved, setUseSaved] = useState(!!data.bank && (data.payoutTo === "crypto") === data.bank.bankCode.startsWith("crypto:"));
   const [bankCode, setBankCode] = useState("");
   const [bankName, setBankName] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
   const [accountName, setAccountName] = useState("");
+  // an owner outside Nigeria: USDT to their wallet (the server decides by where they live, as award payouts do)
+  const crypto = data.payoutTo === "crypto";
+  const savedFits = !!data.bank && crypto === data.bank.bankCode.startsWith("crypto:");
+  const [network, setNetwork] = useState<string>(CRYPTO_NETWORKS[0].id);
+  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const list = banks.data ?? [];
@@ -57,7 +63,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
     setBusy(true);
     setErrors({});
     try {
-      const res = await MoneyService.requestPayout(slug, useSaved ? { useSaved: true } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
+      const res = await MoneyService.requestPayout(slug, useSaved ? { useSaved: true } : crypto ? { network, address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
       toast(`Payout of ${naira(data.available)} requested. We'll tell you when it's sent.`, "success");
       onDone(res.data);
     } catch (err) {
@@ -70,7 +76,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
 
   return (
     <form onSubmit={submit} className="space-y-3">
-      {data.bank && (
+      {savedFits && data.bank && (
         <label className="flex items-center gap-2.5 text-sm">
           <input type="checkbox" checked={useSaved} onChange={(e) => setUseSaved(e.target.checked)} className="size-4 accent-[var(--accent-text)]" />
           <span>
@@ -78,7 +84,20 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
           </span>
         </label>
       )}
-      {!useSaved && (
+      {!useSaved && crypto && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SelectField label="Network" value={network} onChange={(e) => setNetwork(e.target.value)} error={errors.network}>
+            {CRYPTO_NETWORKS.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.name}
+              </option>
+            ))}
+          </SelectField>
+          <TextField label="Wallet address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={64} placeholder={CRYPTO_NETWORKS.find((n) => n.id === network)?.example} error={errors.address} />
+          <p className="text-xs text-ink-muted sm:col-span-2">Outside Nigeria, payouts are sent in USDT at today&apos;s rate. Check the network: a wrong one loses the money.</p>
+        </div>
+      )}
+      {!useSaved && !crypto && (
         <div className="grid gap-3 sm:grid-cols-2">
           {list.length ? (
             <SelectField
@@ -104,7 +123,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
           {!list.length && <TextField label="Name on the account" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />}
         </div>
       )}
-      {!useSaved && list.length > 0 && <p className="text-xs text-ink-muted">We check the account name with your bank before anything is sent.</p>}
+      {!useSaved && !crypto && list.length > 0 && <p className="text-xs text-ink-muted">We check the account name with your bank before anything is sent.</p>}
       <Button type="submit" variant="primary" loading={busy} disabled={data.available < data.minPayout}>
         Ask for {naira(data.available)}
       </Button>
@@ -129,6 +148,21 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         <StatCard label="Requested" value={naira(data.requested)} hint="Waiting to be sent" icon="clock" />
         <StatCard label="Paid out" value={naira(data.paidOut)} hint="So far" icon="check" />
       </div>
+      {(data.paidGroups ?? []).length > 0 && (
+        <Panel title="Paid groups">
+          <ul className="divide-y divide-line">
+            {data.paidGroups!.map((g) => (
+              <li key={g.slug} className="flex items-center gap-3 px-4 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{g.name}</span>
+                  <span className="block text-[12px] text-ink-muted">{g.price.toLocaleString("en-NG")} Hype to join · {g.sales.toLocaleString("en-NG")} paid</span>
+                </span>
+                <span className="font-mono text-[14px] font-semibold">{g.hype.toLocaleString("en-NG")} Hype</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
       <Panel title="Ask for a payout">
         <div className="p-4">
           {!data.canRequestPayout ? (
@@ -164,7 +198,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         )}
       </Panel>
       <p className="text-xs text-ink-muted">
-        Klique keeps {data.fees.donationPercent}% of donations and {data.fees.contributionPercent}% of contributions.{" "}
+        Klique keeps {data.fees.donationPercent}% of donations, {data.fees.contributionPercent}% of contributions, and 10% of shop sales and paid groups.{" "}
         <Link href="/terms/payments" className="font-semibold text-ink underline">
           Payment terms
         </Link>
@@ -178,7 +212,8 @@ export function MoneySummary({ slug }: { slug: string }) {
   const { data, loading } = useMoney(slug);
   const now = useNow();
   if (loading && !data) return <Skeleton className="h-40 w-full rounded-card" />;
-  if (!data) return null;
+  // the money is the owner's to see (admins get no figures: paidGroups only comes with them)
+  if (!data || !data.paidGroups) return null;
   return (
     <Panel
       title="Money"

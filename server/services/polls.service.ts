@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 import type { z } from "zod";
 import type { PollDTO, UserBrief } from "@/lib/types";
 import { badRequest, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import { Channel, ChannelMember, type IChannel } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import { Conversation } from "../models/Conversation";
@@ -25,7 +25,7 @@ const HOUR = 3_600_000;
 
 /** Make a poll for a message about to be posted (the caller has already checked you may post there). */
 export async function createPoll(viewer: IUser, where: { scope: PollScope; targetId: Types.ObjectId; communityId?: Types.ObjectId | null }, input: z.infer<typeof pollInput>): Promise<IPoll> {
-  rateLimit(`poll:${sid(viewer._id)}`, 10, 60 * 60_000);
+  await rateLimitShared(`poll:${sid(viewer._id)}`, 10, 60 * 60_000);
   const seen = new Set<string>();
   const answers = input.answers
     .map((a) => ({ id: randomBytes(4).toString("hex"), text: a.text.trim(), emoji: a.emoji?.trim() || null }))

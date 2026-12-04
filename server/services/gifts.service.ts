@@ -9,7 +9,7 @@ import { adminEmails, appUrl, paystackConfig } from "../env";
 import { earningsOn, pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { AppSetting } from "../models/AppSetting";
 import { Community, type ICommunity } from "../models/Community";
 import { FeedComment, FeedPost, type IFeedComment, type IFeedPost } from "../models/FeedPost";
@@ -217,7 +217,7 @@ export async function getGiftWallet(viewer: IUser, before?: string): Promise<Gif
 /** A website top-up: a pack or any amount up to ₦500,000. Paystack checkout; the Hype lands once it's paid. */
 export async function startTopup(viewer: IUser, input: z.infer<typeof giftTopupSchema>): Promise<{ authorizationUrl: string; reference: string }> {
   assertHypeOn();
-  rateLimit(`hype-topup:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
+  await rateLimitShared(`hype-topup:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
   if (!(await webPaymentsOn())) throw badRequest("Buy Hype in the Klique app for now.");
   const config = await getGiftConfig();
   const amount = Math.round(input.amount);
@@ -409,7 +409,7 @@ export const setSaleCheckForTests = (fn: SaleCheck | null) => {
  */
 export async function storeTopup(viewer: IUser, input: z.infer<typeof giftStoreTopupSchema>): Promise<{ balance: number; hype: number }> {
   assertHypeOn();
-  rateLimit(`hype-store:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  await rateLimitShared(`hype-store:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   const sale = await checkSale(input);
   if (sale.test && !testSalesAllowed()) throw new ApiError(402, "That was a test purchase, so it can't add Hype.", { code: "store_test" });
   if (sale.refunded) throw new ApiError(402, "That purchase was refunded.", { code: "store_refunded" });
@@ -499,8 +499,8 @@ export async function sendGift(viewer: IUser, input: z.infer<typeof giftSendSche
     await GiftSend.deleteOne({ _id: again._id, status: "pending" });
   }
   // a live stream takes fast taps (combos): up to 60 a minute there; elsewhere 120 an hour
-  if (input.target.type === "live") rateLimit(`gift-live:${sid(viewer._id)}`, 60, 60 * 1000);
-  else rateLimit(`gift:${sid(viewer._id)}`, 120, 60 * 60 * 1000);
+  if (input.target.type === "live") await rateLimitShared(`gift-live:${sid(viewer._id)}`, 60, 60 * 1000);
+  else await rateLimitShared(`gift:${sid(viewer._id)}`, 120, 60 * 60 * 1000);
   const gift = oid(input.giftId) ? await Gift.findOne({ _id: oid(input.giftId), active: true }).lean<IGift>() : null;
   if (!gift) throw notFound("That award isn't available any more.");
   const t = await resolveTarget(input.target.type, input.target.id);
@@ -735,7 +735,7 @@ export async function giftsSent(viewer: IUser, before?: string): Promise<{ items
  */
 export async function requestGiftPayout(viewer: IUser, input: z.infer<typeof payoutRequestSchema>): Promise<GiftEarningsDTO> {
   assertEarningsOn();
-  rateLimit(`gift-payout:${sid(viewer._id)}`, 5, DAY_MS);
+  await rateLimitShared(`gift-payout:${sid(viewer._id)}`, 5, DAY_MS);
   if (!(await earningsOn())) throw forbidden("Payouts from awards are paused for now. What you've earned is kept.");
   if (await Payout.exists({ kind: "gifts", requestedById: viewer._id, status: "requested" })) throw conflict("There's already a payout waiting. You can ask again once it's paid.");
   const config = await getGiftConfig();

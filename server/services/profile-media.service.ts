@@ -4,7 +4,7 @@ import { unreadNotificationCount } from "./notifications.service";
 import type { TopicMediaDTO, UserMe } from "@/lib/types";
 import { PLAN_NAMES } from "@/lib/plans";
 import { ApiError, badRequest } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import { User, type IUser } from "../models/User";
 import { toMe } from "../serializers";
 import { sid } from "./helpers";
@@ -30,7 +30,7 @@ export async function shownMedia(user: Pick<IUser, "media">): Promise<TopicMedia
 
 /** Replace your profile media with this list (add, reorder, replace, remove all go through here). */
 export async function setProfileMedia(viewer: IUser, items: Item[]): Promise<UserMe> {
-  rateLimit(`profile-media:${sid(viewer._id)}`, 40, 60 * 60_000);
+  await rateLimitShared(`profile-media:${sid(viewer._id)}`, 40, 60 * 60_000);
   const c = await getPlanConfig();
   const plan = planOf(viewer);
   const slots = c.mediaSlots[plan];

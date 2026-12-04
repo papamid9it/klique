@@ -4,7 +4,7 @@ import { youtubeFinish, youtubeOwnsBroadcast } from "./youtube.service";
 import { Types } from "mongoose";
 import type { LiveDTO, LiveNowDTO, LiveSummaryDTO } from "@/lib/types";
 import { badRequest, conflict, forbidden, notFound } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
 import { Event } from "../models/Event";
 import { LiveStream, type ILiveStream } from "../models/Live";
@@ -363,7 +363,7 @@ export async function startLive(viewer: IUser, slug: string, input: { provider: 
       : null;
   if (!ownEvent && !(await canGoLive(viewer, community, access))) throw forbidden("Only the owner, admins and people they let can go live here.");
   if (standingOf(community)) throw forbidden("This community can't go live right now.");
-  rateLimit(`go-live:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
+  await rateLimitShared(`go-live:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
   if (event && !input.title.trim()) input = { ...input, title: event.title };
 
   // one at a time: someone else's stream stays; your own waiting one is replaced

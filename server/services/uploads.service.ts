@@ -4,7 +4,7 @@ import { CHAT_FILE_TYPES } from "@/lib/uploads";
 import { randomBytes } from "node:crypto";
 import { r2Config, type UploadKind } from "../env";
 import { ApiError } from "../http/errors";
-import { rateLimit } from "../http/rate-limit";
+import { rateLimitShared } from "../http/rate-limit";
 import type { IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import type { UploadSignatureDTO, UploadStatusDTO } from "@/lib/types";
@@ -32,7 +32,7 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
   if (kind === "effect" && !isSiteAdmin(viewer)) throw new ApiError(403, "Only the Klique team uploads profile effects.");
   // effect files go through the server, which checks (and minifies) them: see /api/admin/effect-files
   if (kind === "effect") throw new ApiError(422, "Upload profile effects in Admin → Profile effects.", { code: "invalid_file" });
-  rateLimit(`upload:${sid(viewer._id)}`, 40, 10 * 60_000);
+  await rateLimitShared(`upload:${sid(viewer._id)}`, 40, 10 * 60_000);
 
   const spec = UPLOAD_SPECS[kind];
   if (!files.some((f) => f.variant === "main")) throw new ApiError(422, "Nothing to upload.");
