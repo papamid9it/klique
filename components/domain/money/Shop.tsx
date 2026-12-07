@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/Button";
 import { Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
@@ -277,7 +277,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const [decorating, setDecorating] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [setupClosed, setSetupClosed] = useState(false);
-  if (loading && !data) return <RowSkeleton rows={3} />;
+  if (loading && !data) return <ShopManageSkeleton />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   // first time (the owner hasn't agreed to the Seller Terms yet): the setup slides, then this dashboard
   const setup = data.canToggle && !data.termsAgreed && !setupClosed ? <ShopSetup slug={c.slug} shop={data} communityName={c.name} onClose={() => setSetupClosed(true)} onDone={(d) => (setData(d), setSetupClosed(true))} /> : null;
@@ -1209,7 +1209,8 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
   const shown = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, min, max]);
-  if (loading && !data) return <div className="p-4"><RowSkeleton rows={4} /></div>;
+  // loading: the shop's own shape (header, search, chips, cards), not list rows
+  if (loading && !data) return <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
   const shop: ShopDTO = data;
   const open = shop.items.find((x) => x.id === openId) ?? null;

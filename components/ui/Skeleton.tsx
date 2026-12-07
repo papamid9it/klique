@@ -250,3 +250,60 @@ export function CommunitySkeleton() {
     </div>
   );
 }
+
+/** A community's shop while it loads (Dec 2026), shaped like it: the header, search and chips, then product cards. */
+export function ShopSkeleton() {
+  return (
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 lg:px-6" role="status" aria-label="Loading the shop">
+      <div className="flex items-center gap-3">
+        <Skeleton className="size-12 shrink-0 rounded-full" />
+        <div className="space-y-2">
+          <Line className="w-40" />
+          <Line className="h-2.5 w-28 opacity-70" />
+        </div>
+      </div>
+      <Skeleton className="h-11 w-full rounded-full" />
+      <div className="flex gap-2">
+        {[16, 24, 20, 16].map((w, i) => <Skeleton key={i} className="h-9 rounded-full" style={{ width: w * 4 }} />)}
+      </div>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        {Array.from({ length: 10 }, (_, i) => (
+          <li key={i} className={cx("overflow-hidden rounded-[20px] bg-surface", i >= 4 && "hidden sm:block", i >= 6 && "sm:hidden lg:block", i >= 8 && "lg:hidden xl:block")}>
+            <Skeleton className="aspect-[4/5] w-full rounded-none" />
+            <div className="space-y-2 p-3">
+              <Line className="w-4/5" />
+              <Line className="h-2.5 w-1/2 opacity-70" />
+              <Line className="w-2/5" />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** A shop's dashboard while it loads: its tabs, the shop card, and a few product rows. */
+export function ShopManageSkeleton() {
+  return (
+    <div className="space-y-5" role="status" aria-label="Loading">
+      <div className="flex gap-3 border-b border-line pb-2.5">
+        {[80, 80, 56, 64, 64].map((w, i) => <Skeleton key={i} className="h-4 rounded-[5px]" style={{ width: w }} />)}
+      </div>
+      <div className="space-y-3 rounded-[24px] bg-surface p-5">
+        <Line className="h-4 w-1/3" />
+        <Line className="h-2.5 w-1/2 opacity-70" />
+      </div>
+      <div className="divide-y divide-line overflow-hidden rounded-[20px] bg-surface">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-3 px-4 py-3">
+            <Skeleton className="size-14 shrink-0 rounded-[16px]" />
+            <div className="flex-1 space-y-2">
+              <Line className="w-2/3" />
+              <Line className="w-1/4" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
