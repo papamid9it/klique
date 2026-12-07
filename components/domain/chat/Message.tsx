@@ -28,6 +28,15 @@ import { EmojiText } from "@/components/ui/CustomEmoji";
 import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { Formatted } from "@/components/ui/Formatted";
 
+/** a person's colour for the board's reply lines: picked from their name, so it's always the same (and a quote, which
+ *  only carries the name, matches); readable on light and dark */
+const RAIL = ["#E5484D", "#D97706", "#16A34A", "#0EA5E9", "#9333EA", "#DB2777"];
+export function railColor(key: string) {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return RAIL[Math.abs(h) % RAIL.length];
+}
+
 const TOKEN_RX = /(https?:\/\/[^\s<]+)|(?<![\w@])@([a-zA-Z0-9_]{3,20})(?![\w])/g;
 
 /** Plain text with clickable links and @mention chips. Never injects HTML. */
@@ -128,7 +137,17 @@ export const Message = memo(function Message({
   onPick,
   onSelectStart,
   canStartThread = true,
+  look = "rows",
+  tail = true,
+  faces = true,
 }: {
+  /** how it's drawn (Dec 2026): Discord-style rows, Bubbles (rooms, threads; others grey on the left, yours lime on the
+   *  right), or a coloured line down each person's run (board post replies) */
+  look?: "rows" | "bubbles" | "rail";
+  /** the last of a run from one person: their face and the time go there (bubbles) */
+  tail?: boolean;
+  /** bubbles: others' names and faces */
+  faces?: boolean;
   /** may start a thread here (can post in the channel); opening an existing one is for everyone */
   canStartThread?: boolean;
   /** Select mode (like WhatsApp): a tap ticks or unticks a message you may delete */
@@ -180,6 +199,181 @@ export const Message = memo(function Message({
   ];
   // Reply has its own button in the hover bar; its ⋯ menu only shows when something else is left
   const rest = items.filter((it) => it.label !== "Reply");
+
+  // the hover toolbar: your quick reactions, any reaction, Reply, Thread, then ⋯ for the rest
+  const threadable = !!onThread && !m.deleted && !m.pending && (!!m.thread || canStartThread);
+  const hoverBar = (items.length > 0 || (canReact && onReact)) && !m.pending && !m.deleted && !editing ? (
+    <div data-hover-bar data-pill="" className={cx("absolute -top-3 z-10 flex items-center rounded-full border border-line bg-surface pointer-events-none opacity-0 shadow-sm transition group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:hidden", look === "bubbles" && mine ? "left-4 sm:left-6" : "right-4 sm:right-6")}>
+      {canReact && onReact && <QuickReactions onPick={(k) => onReact(m, k)} />}
+      {canReact && onReact && <ReactButton onPick={(k) => onReact(m, k)} />}
+      {onReply && (
+        <button type="button" onClick={() => onReply(m)} aria-label="Reply" title="Reply" className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+          <Icon name="reply" size={16} />
+        </button>
+      )}
+      {look !== "rows" && threadable && (
+        <button type="button" onClick={() => onThread?.(m)} aria-label={m.thread ? "Open thread" : "Start thread"} title={m.thread ? "Open thread" : "Start thread"} className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+          <Icon name="message" size={15} />
+        </button>
+      )}
+      {(look === "rows" ? rest : rest.filter((it) => it.label !== "Open thread" && it.label !== "Start thread")).length > 0 && <OverflowMenu items={look === "rows" ? rest : rest.filter((it) => it.label !== "Open thread" && it.label !== "Start thread")} label="Message actions" compact />}
+    </div>
+  ) : null;
+  const liProps = {
+    id: `msg-${m.id}`,
+    tabIndex: -1,
+    ...(!selecting && !m.pending && !m.deleted && !editing ? sheet.press : {}),
+    onClickCapture: selecting ? (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); if (m.canDelete && !m.deleted && !m.pending) onPick?.(m); } : undefined,
+  };
+  const pickClass = cx(selecting && "cursor-pointer", picked && "!bg-accent/10", selecting && !(m.canDelete && !m.deleted && !m.pending) && "opacity-50", m.pending && "opacity-60");
+  // what it says: a sticker, the editor or its words, a poll and pictures (the same in every look)
+  const words = m.deleted ? null : editing && onEdit ? (
+    <MessageEditor
+      initial={m.body}
+      onCancel={() => setEditing(false)}
+      onSave={async (body) => {
+        const err = await onEdit(m, body);
+        if (!err) setEditing(false);
+        return err;
+      }}
+    />
+  ) : (
+    <>
+      {m.pollId && <div className="w-[min(24rem,70vw)]"><PollCard id={m.pollId} /></div>}
+      {!m.body && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId && !m.cards?.length ? (
+        <p className="text-sm text-ink-muted italic">Sticker unavailable</p>
+      ) : (
+        m.body && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+          {look === "bubbles" ? <ChatBody text={m.body} mentions={m.mentions} meId={meId} onAccent={mine} /> : <Body text={m.body} mentions={m.mentions} meId={meId} mass={m.massMention} />}
+          <EditedTag at={m.editedAt} />
+        </p>
+      )}
+      <ChatImages images={m.images} mine={mine} className={m.body ? "mt-1.5" : ""} />
+    </>
+  );
+  const sticker = !m.deleted && (m.sticker || m.stickerUrl) ? (
+    <div className={cx("py-1 transition-opacity", m.pending && "opacity-45")}>
+      <StickerView id={m.sticker} url={m.stickerUrl} />
+    </div>
+  ) : null;
+  const reactions = !m.pending && !m.deleted ? <ReactionBar reactions={m.reactions} canReact={!!canReact && !!onReact} onToggle={(k) => onReact?.(m, k)} mine={look === "bubbles" && mine} /> : null;
+  const extras = !m.deleted && !editing ? (
+    <>
+      {!!m.cards?.length && <Cards cards={m.cards} onPress={onCardPress ? (id) => onCardPress(m, id) : undefined} />}
+      {!m.pending && <Embeds body={m.body} embeds={m.embeds} pending={m.embedsPending} />}
+    </>
+  ) : null;
+  const pinnedTag = m.pinned ? (
+    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-accent-text" title="Pinned">
+      <Icon name="pushpin" size={11} /> Pinned
+    </span>
+  ) : null;
+  const sending = m.pending ? (
+    <span className="text-ink-muted" title="Sending">
+      <Icon name="clock" size={12} />
+      <span className="sr-only">Sending</span>
+    </span>
+  ) : null;
+  const sheetNode = sheet.open && <MessageSheet open onClose={sheet.close} onReact={canReact && onReact ? (k) => onReact(m, k) : undefined} items={items} copyText={m.body || undefined} />;
+
+  if (look === "bubbles") {
+    // design C "Bubbles" (Dec 2026, the same as the app): others grey on the left, their face at the bottom of a run
+    // and their name over its first; yours lime on the right; a run from one person stacks under one name
+    const bare = !m.deleted && !editing && !m.body && !m.pollId && ((!!m.sticker || !!m.stickerUrl) || m.images.length > 0);
+    const name = !m.bot ? (
+      <ProfileTrigger handle={m.author.handle} className="truncate text-[13px] font-semibold text-ink-muted hover:underline" style={m.color ? { color: m.color } : undefined}>
+        <UserName name={m.author.displayName} effect={m.author.nameEffect} />
+      </ProfileTrigger>
+    ) : <span className="truncate text-[13px] font-semibold text-ink-muted">{m.author.displayName}</span>;
+    return (
+      <li {...liProps} className={cx("group relative flex items-end gap-2 px-4 outline-none sm:px-6", mine ? "justify-end" : "justify-start", showHead ? "mt-3" : "mt-0.5", pickClass)}>
+        {selecting && <SelectTick on={!!picked} className={cx("mb-2", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
+        {!mine && faces ? (
+          <div className="w-[30px] shrink-0">
+            {tail ? (m.bot ? <Avatar name={m.author.displayName} src={m.author.avatarUrl} size={30} /> : (
+              <ProfileTrigger handle={m.author.handle} aria-label={`${m.author.displayName}'s profile`}>
+                <Avatar name={m.author.displayName} src={m.author.avatarUrl} frame={m.author.avatarFrame} size={30} badge={m.roleBadge ? { icon: m.roleBadge.icon, label: m.roleBadge.name } : null} />
+              </ProfileTrigger>
+            )) : null}
+          </div>
+        ) : null}
+        <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", mine ? "items-end" : "items-start")}>
+          {showHead && !mine && faces ? (
+            <p className="mb-1 flex max-w-full items-baseline gap-1.5 px-1">
+              {name}
+              {(m.bot || m.author.bot) && <BotTag />}
+              {!m.bot && <PlanBadge plan={m.author.badge} size={12} className="self-center" />}
+              <time dateTime={m.createdAt} className="shrink-0 font-mono text-[11px] text-ink-muted">{formatClock(m.createdAt)}</time>
+            </p>
+          ) : null}
+          {m.pinned ? <p className="mb-1 px-1">{pinnedTag}</p> : null}
+          {m.deleted ? (
+            <div className="rounded-[20px] border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">Message deleted</div>
+          ) : (
+            <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-black" : m.mentionsMe ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
+              {m.replyTo && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
+              {sticker}
+              {words}
+            </div>
+          )}
+          {extras ? <div className="w-full max-w-md">{extras}</div> : null}
+          {reactions}
+          {m.thread && !m.deleted && (
+            <button type="button" onClick={() => onOpenThread?.(m.thread!.slug)} className="mt-1 inline-flex max-w-full items-center gap-1.5 px-1 text-[13px] hover:underline">
+              <Icon name="message" size={13} className="text-accent-text" />
+              <span className="font-bold text-accent-text">{m.thread.count} {m.thread.count === 1 ? "reply" : "replies"}</span>
+              {m.thread.lastBy ? <span className="truncate text-ink-muted">· {m.thread.lastBy.split(" ")[0]}</span> : null}
+            </button>
+          )}
+          {tail || m.pending ? (
+            <span className="mt-0.5 flex items-center gap-1 px-1 font-mono text-[11px] text-ink-muted">
+              {mine || !faces || !showHead ? formatClock(m.createdAt) : null}
+              {sending}
+            </span>
+          ) : null}
+        </div>
+        {hoverBar}
+        {sheetNode}
+      </li>
+    );
+  }
+
+  if (look === "rail") {
+    // board post replies (Dec 2026, the same as the app): no faces, the full width for the words; a coloured line down
+    // each person's run, their name in their colour and the time over the first
+    const color = mine ? "var(--color-accent-text)" : railColor(m.author.displayName);
+    return (
+      <li {...liProps} className={cx("group relative px-4 outline-none hover:bg-raised/40 sm:px-6", showHead ? "mt-3" : "", pickClass, m.mentionsMe && "bg-accent/10")}>
+        {selecting && <SelectTick on={!!picked} className={cx("absolute left-1 top-2", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
+        <div className="border-l-[3px] py-1 pl-3" style={{ borderLeftColor: mine ? "var(--color-accent)" : color }}>
+          {showHead && (
+            <p className="flex items-baseline gap-2">
+              {m.bot ? <span className="truncate text-[14px] font-extrabold" style={{ color }}>{m.author.displayName}</span> : (
+                <ProfileTrigger handle={m.author.handle} className="truncate text-[14px] font-extrabold hover:underline" style={{ color }}>
+                  {mine ? "You" : <UserName name={m.author.displayName} effect={m.author.nameEffect} />}
+                </ProfileTrigger>
+              )}
+              {(m.bot || m.author.bot) && <BotTag />}
+              <time dateTime={m.createdAt} className="font-mono text-[12px] text-ink-muted">{formatClock(m.createdAt)}</time>
+              {sending}
+              {pinnedTag}
+            </p>
+          )}
+          {m.replyTo && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} color={railColor(m.replyTo.authorName)} />}
+          {m.deleted ? <p className="text-sm text-ink-muted italic">Message deleted</p> : (
+            <div className="text-ink">
+              {sticker}
+              {words}
+              {extras}
+            </div>
+          )}
+          {reactions}
+        </div>
+        {hoverBar}
+        {sheetNode}
+      </li>
+    );
+  }
 
   return (
     // on a touch screen, press and hold for the actions sheet (the hover toolbar is for mice)

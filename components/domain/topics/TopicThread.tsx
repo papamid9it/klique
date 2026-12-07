@@ -195,13 +195,14 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
       ) : (
         <ChatPane focus={focus}
           fromTop
+          look="rail"
           key={data.thread.id}
           space={{ slug }}
           channel={data.thread}
           isMember={t.canLike}
           gate={<p className="text-sm text-ink-muted">Join the community to reply.</p>}
           onRead={() => undefined}
-          placeholder="Reply…"
+          placeholder="Reply"
           closedNote={t.locked ? "This post is locked. Only owners and admins can reply." : undefined}
           intro={(empty, count) => <PostIntro t={t} empty={empty} count={count} full={full} />}
         />

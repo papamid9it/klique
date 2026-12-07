@@ -4,12 +4,23 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import type { ReplyRefDTO } from "@/lib/types";
 
-/** The small quote above a reply: who, and the first words of what they said. Click to jump back to it. */
-export function ReplyQuote({ reply, onJump, className }: { reply: ReplyRefDTO; onJump?: (id: string) => void; className?: string }) {
+/**
+ * The small quote above a reply: who, and the first words of what they said. Click to jump back to it.
+ * `boxed` (the Bubbles chats, Dec 2026): a rounded box inside the bubble with a coloured left edge (a darker box with
+ * a black edge in your lime bubble). `color`: the quoted person's colour on their name (board replies).
+ */
+export function ReplyQuote({ reply, onJump, className, boxed, onAccent, color }: { reply: ReplyRefDTO; onJump?: (id: string) => void; className?: string; boxed?: boolean; onAccent?: boolean; color?: string }) {
+  if (boxed)
+    return (
+      <button type="button" onClick={() => onJump?.(reply.id)} aria-label={`In reply to ${reply.authorName}: ${reply.snippet}`} className={cx("mb-1.5 block w-full max-w-full rounded-[10px] border-l-[3px] px-2.5 py-1 text-left text-[13px] whitespace-normal", onAccent ? "border-black bg-black/10 text-black" : "border-accent-text bg-ink/[.07] text-ink", className)}>
+        <span className={cx("block truncate font-extrabold", onAccent ? "text-black" : "text-accent-text")}>{reply.authorName}</span>
+        <span className={cx("block truncate", onAccent ? "text-black/75" : "text-ink-muted", reply.deleted && "italic")}>{reply.deleted ? "Message deleted" : reply.snippet}</span>
+      </button>
+    );
   return (
     <button type="button" onClick={() => onJump?.(reply.id)} className={cx("mb-0.5 flex max-w-full items-center gap-1.5 text-left text-[13px] text-ink-muted hover:text-ink", className)} aria-label={`In reply to ${reply.authorName}: ${reply.snippet}`}>
       <Icon name="reply" size={13} className="shrink-0 scale-x-[-1]" />
-      <span className="shrink-0 font-semibold text-ink">{reply.authorName}</span>
+      <span className="shrink-0 font-semibold text-ink" style={color ? { color } : undefined}>{reply.authorName}</span>
       <span className={cx("truncate", reply.deleted && "italic")}>{reply.snippet}</span>
     </button>
   );

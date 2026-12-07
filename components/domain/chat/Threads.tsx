@@ -13,6 +13,8 @@ import { relativeStamp } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { ChannelDTO, Envelope, ThreadDTO } from "@/lib/types";
 import { ChatPane } from "./ChatPane";
+import { ChatBody } from "./Message";
+import { Avatar } from "@/components/ui/Avatar";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { useState } from "react";
 import { ChannelService } from "@/app/services/ChannelService";
@@ -43,10 +45,10 @@ export function ThreadSide({ slug, threadSlug, isMember, gate, onClose }: { slug
       <header className="flex shrink-0 items-center gap-2 border-b border-line px-4 py-3">
         <Icon name="message" size={17} className="shrink-0 text-ink-muted" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[15px] font-semibold">{thread?.name ?? (draft ? "New thread" : "Thread")}</p>
+          <p className="truncate text-[15px] font-semibold">{draft && !thread ? "New thread" : "Thread"}</p>
           {thread?.thread ? (
             <p className="truncate text-xs text-ink-muted">
-              in #{thread.thread.parentName}
+              # {thread.thread.parentName}
               {thread.thread.archived ? " · archived (a reply opens it again)" : ""}
             </p>
           ) : draft ? (
@@ -59,7 +61,7 @@ export function ThreadSide({ slug, threadSlug, isMember, gate, onClose }: { slug
       </header>
       <div className="flex min-h-0 flex-1 flex-col">
         {thread ? (
-          <ChatPane focus={focus} key={thread.slug} space={{ slug }} channel={thread} isMember={isMember} gate={gate} onRead={() => undefined} placeholder="Reply in the thread" />
+          <ChatPane focus={focus} key={thread.slug} space={{ slug }} channel={thread} isMember={isMember} gate={gate} onRead={() => undefined} placeholder="Reply" look="bubbles" intro={thread.thread ? () => <ThreadStart slug={slug} room={thread.thread!.parentSlug} id={thread.thread!.startMessageId} /> : undefined} />
         ) : draft ? (
           <DraftThread
             draft={draft}
@@ -180,3 +182,35 @@ export function ThreadsModal({ slug, channel, onOpen, onClose }: { slug: string;
     </Modal>
   );
 }
+
+/** the id just after this one: asking a room for what's "before" it brings that very message */
+const idAfter = (id: string) => (/^[0-9a-f]{24}$/.test(id) ? (BigInt(`0x${id}`) + BigInt(1)).toString(16).padStart(24, "0") : id);
+
+/**
+ * A thread's first message (the room message it started from) on top, then a "3 REPLIES" line, then the replies as
+ * bubbles (design C, Dec 2026).
+ */
+function ThreadStart({ slug, room, id }: { slug: string; room: string; id: string }) {
+  const { data } = useApi(() => ChannelService.messages({ slug }, room, { before: idAfter(id) }), [slug, room, id], { key: `thread-start:${slug}:${id}` });
+  const m = data?.items.find((x) => x.id === id);
+  if (!m) return <div className="h-4" />;
+  const n = m.thread?.count ?? 0;
+  return (
+    <div className="pt-4">
+      <div className="flex items-end gap-2 px-4 sm:px-6">
+        <Avatar name={m.author.displayName} src={m.author.avatarUrl} size={30} />
+        <div className="flex min-w-0 max-w-[min(460px,78%)] flex-col items-start">
+          <p className="mb-1 px-1 text-[13px] font-semibold text-ink-muted">{m.author.displayName}</p>
+          <div className="rounded-[20px] rounded-bl-md bg-raised px-3.5 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+            {m.deleted ? <span className="italic text-ink-muted">Message deleted</span> : m.body ? <ChatBody text={m.body} mentions={m.mentions} meId={null} /> : m.images.length ? "Photo" : "Sticker"}
+          </div>
+        </div>
+      </div>
+      <p className="mx-4 mt-4 flex items-center gap-3 font-mono text-[11px] font-semibold tracking-wider text-ink-muted uppercase sm:mx-6">
+        {n} {n === 1 ? "reply" : "replies"}
+        <span className="h-px flex-1 bg-line" />
+      </p>
+    </div>
+  );
+}
+

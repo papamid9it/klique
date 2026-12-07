@@ -1,5 +1,6 @@
 "use client";
 
+import { cdn } from "@/lib/cdn";
 import { LiveBar } from "@/components/domain/live/Live";
 import { mainRoom } from "@/components/domain/chat/order";
 import { HeaderIcons } from "@/components/layout/HeaderIcons";
@@ -522,14 +523,30 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           <button type="button" onClick={() => setLeftOpen(true)} aria-label="Open channels" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised lg:hidden">
             <Icon name="menu" size={20} />
           </button>
-          <Icon name={headerIcon} size={18} className="hidden shrink-0 text-ink-muted sm:block" />
-          <div className="min-w-0 flex-1">
-            <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em]">
-              <span className="text-ink-muted lg:hidden">{headerPrefix}</span>
-              {headerTitle}
-            </h2>
-            {!view && activeChannel?.topic && <p className="hidden truncate text-xs text-ink-muted sm:block">{activeChannel.topic}</p>}
-          </div>
+          {!view && activeChannel && !crewOpen ? (
+            // a chat room (design C, Dec 2026, as in the app): the room's picture, "# room", who's online
+            <>
+              {c.coverImage ? <img src={cdn(c.coverImage, { w: 96 })} alt="" className="size-9 shrink-0 rounded-[12px] object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-raised text-ink-muted"><Icon name={headerIcon} size={17} /></span>}
+              <div className="min-w-0 flex-1" title={activeChannel.topic || undefined}>
+                <h2 className="truncate text-[15px] font-bold tracking-[-0.01em]">{activeChannel.type === "announcement" ? "" : "# "}{headerTitle}</h2>
+                <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                  {c.onlineCount ? <span className="size-[7px] shrink-0 rounded-full bg-[#22C55E]" aria-hidden /> : null}
+                  <span className="truncate">{c.onlineCount ? `${c.onlineCount} online · ` : ""}{g ? `${g.name} · ${c.name}` : c.name}</span>
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <Icon name={headerIcon} size={18} className="hidden shrink-0 text-ink-muted sm:block" />
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-[15px] font-semibold tracking-[-0.01em]">
+                  <span className="text-ink-muted lg:hidden">{headerPrefix}</span>
+                  {headerTitle}
+                </h2>
+                {!view && activeChannel?.topic && <p className="hidden truncate text-xs text-ink-muted sm:block">{activeChannel.topic}</p>}
+              </div>
+            </>
+          )}
           {!view && !!activeChannel?.slowModeSec && (
             <span title={`Slow mode: one message every ${slowModeLabel(activeChannel.slowModeSec)}`} className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 font-mono text-[12px] font-semibold text-ink-muted">
               <Icon name="timer" size={14} />
@@ -644,6 +661,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             // ?m=<message id>: jump to it (from search)
             focus={sp.get("m")}
             onOpenThread={g ? undefined : (s) => openThread(s)}
+            look="bubbles"
           />
         ) : (
           <Scroll inner>

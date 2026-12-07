@@ -78,7 +78,10 @@ export function ChatPane({
   closedNote,
   focus,
   onOpenThread,
+  look = "rows",
 }: {
+  /** how messages are drawn (Dec 2026): Bubbles for rooms and threads, a coloured line for board post replies */
+  look?: "rows" | "bubbles" | "rail";
   /** open a thread (by slug) in the side panel; with it, messages offer "Start thread" */
   onOpenThread?: (slug: string) => void;
   /** a message to jump to (from search): older pages load until it's found, then it scrolls into view and flashes */
@@ -299,6 +302,9 @@ export function ChatPane({
                   const prev = items[i - 1];
                   const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
                   const showHead = newDay || prev.author.id !== m.author.id || +new Date(m.createdAt) - +new Date(prev.createdAt) > GROUP_GAP_MS;
+                  // the last of a run (bubbles: the face and the time go there)
+                  const next = items[i + 1];
+                  const tail = !next || dayKey(next.createdAt) !== dayKey(m.createdAt) || next.author.id !== m.author.id || +new Date(next.createdAt) - +new Date(m.createdAt) > GROUP_GAP_MS;
                   return (
                     <div key={m.id} role="presentation">
                       {newDay && (
@@ -308,7 +314,7 @@ export function ChatPane({
                           <span className="h-px flex-1 bg-line" />
                         </li>
                       )}
-                      <Message m={m} canStartThread={channel.canPost} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} showHead={showHead} mine={!!user && m.author.id === user.id} meId={user?.id ?? null} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onPin={(msg, pinned) => void chat.pin(msg.id, pinned).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onOpenThread={onOpenThread} onCardPress={src.pressButton && isMember ? pressCard : undefined} onThread={onOpenThread && space && !space.sub && isMember && !channel.thread ? (msg) => onOpenThread(msg.thread ? msg.thread.slug : draftThread({ space, channelSlug: channel.slug, messageId: msg.id, author: msg.author.displayName, body: msg.body })) : undefined} />
+                      <Message look={look} tail={tail} m={m} canStartThread={channel.canPost} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} showHead={showHead} mine={!!user && m.author.id === user.id} meId={user?.id ?? null} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onPin={(msg, pinned) => void chat.pin(msg.id, pinned).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onOpenThread={onOpenThread} onCardPress={src.pressButton && isMember ? pressCard : undefined} onThread={onOpenThread && space && !space.sub && isMember && !channel.thread ? (msg) => onOpenThread(msg.thread ? msg.thread.slug : draftThread({ space, channelSlug: channel.slug, messageId: msg.id, author: msg.author.displayName, body: msg.body })) : undefined} />
                     </div>
                   );
                 })}
@@ -812,7 +818,7 @@ function Composer({
           aria-activedescendant={open ? `mention-${options[active]?.id}` : undefined}
           value={text}
           maxLength={LIMITS.messageBody}
-          placeholder={placeholder ?? `Message #${channel.name}`}
+          placeholder={placeholder ?? "Message"}
           onChange={(e) => {
             setText(e.target.value);
             if (e.target.value.trim()) typing.typed();

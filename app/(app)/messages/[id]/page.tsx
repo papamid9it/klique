@@ -513,10 +513,15 @@ export default function ConversationPage() {
           </div>
         )}
         {messages.length === 0 && <p className="py-10 text-center text-sm text-ink-muted">No messages yet. Say hi to {other.displayName}.</p>}
-        {messages.map((m) => {
+        {messages.map((m, i) => {
           const day = formatDayLocal(m.createdAt);
           const showDay = day !== lastDay;
           lastDay = day;
+          // a run from one person (design C "Bubbles", Dec 2026): their name over the first, their face by the last (groups)
+          const who = (x?: (typeof messages)[number]) => (x ? (x.mine ? "me" : (x.sender?.id ?? "them")) : null);
+          const near = (a?: (typeof messages)[number], b?: (typeof messages)[number]) => !!a && !!b && who(a) === who(b) && formatDayLocal(a.createdAt) === formatDayLocal(b.createdAt) && Math.abs(+new Date(a.createdAt) - +new Date(b.createdAt)) < 5 * 60_000;
+          const first = !near(messages[i - 1], m);
+          const tail = !near(m, messages[i + 1]);
           return (
             <div key={m.id} className="kq-live">
               {showDay && <p className="eyebrow my-4 text-center">{day}</p>}
@@ -524,11 +529,13 @@ export default function ConversationPage() {
                 onLong={() => !picked && !m.pending && !m.failed && !m.deleted && editingId !== m.id && setSheetFor(m)}
                 // selecting: a tap ticks or unticks your message (and nothing else happens)
                 onClickCapture={picked ? (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); if (m.mine && !m.deleted && !m.pending) togglePick(m.id); } : undefined}
-                className={cx("group flex items-end gap-1.5", m.mine ? "flex-row-reverse" : "flex-row", picked && "cursor-pointer rounded-xl px-1", picked?.has(m.id) && "bg-accent/10", picked && (!m.mine || m.deleted) && "opacity-50")}
+                className={cx("group flex items-end gap-1.5", m.mine ? "flex-row-reverse" : "flex-row", first ? "mt-2.5" : "mt-0.5", picked && "cursor-pointer rounded-xl px-1", picked?.has(m.id) && "bg-accent/10", picked && (!m.mine || m.deleted) && "opacity-50")}
               >
                 {picked && m.mine && !m.deleted && !m.pending && <SelectTick on={picked.has(m.id)} className="mb-2" />}
-                <div className={cx("flex max-w-[80%] flex-col", m.mine ? "items-end" : "items-start")}>
-                  {chatGroup && !m.mine && m.sender && <ProfileTrigger handle={m.sender.handle} className="mb-0.5 px-1 text-left text-xs font-semibold text-accent-text hover:underline">{m.sender.displayName}</ProfileTrigger>}
+                {/* a group: the person's face at the bottom of their run (a one-to-one needs no faces) */}
+                {chatGroup && !m.mine ? <div className="w-[30px] shrink-0">{tail && m.sender ? <ProfileTrigger handle={m.sender.handle} aria-label={`${m.sender.displayName}'s profile`}><Avatar name={m.sender.displayName} src={m.sender.avatarUrl} size={30} /></ProfileTrigger> : null}</div> : null}
+                <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", m.mine ? "items-end" : "items-start")}>
+                  {chatGroup && !m.mine && m.sender && first && <ProfileTrigger handle={m.sender.handle} className="mb-1 px-1 text-left text-[13px] font-semibold text-ink-muted hover:underline">{m.sender.displayName}</ProfileTrigger>}
                   {m.deleted ? (
                     <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">{m.deletedByAdmin ? "Deleted by an admin" : m.mine ? "You deleted this message" : "This message was deleted"}</div>
                   ) : m.pollId ? (
@@ -550,8 +557,8 @@ export default function ConversationPage() {
                         <span className={cx("transition-opacity", m.pending && "opacity-45")}><StickerView id={m.sticker} url={m.stickerUrl} size={84} /></span>
                       </div>
                     )}
-                    <div id={`msg-${m.id}`} className={cx("rounded-2xl px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "rounded-br-md bg-accent text-accent-ink" : "rounded-bl-md border border-line bg-surface text-ink")}>
-                      {m.replyTo && <ReplyQuote reply={m.replyTo} onJump={jump} className={cx("whitespace-normal", m.mine ? "!text-accent-ink/80 [&_span]:!text-accent-ink/80" : "")} />}
+                    <div id={`msg-${m.id}`} className={cx("rounded-[20px] px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "bg-accent text-black" : m.mentions?.some((x) => x.id === user?.id) ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (m.mine ? "rounded-br-md" : "rounded-bl-md"))}>
+                      {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
                       {m.mentions?.length ? <ChatBody text={m.body} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={m.body} plain={(words) => <EmojiText text={words} />} />}
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}
                       <ChatImages images={m.images ?? []} mine={m.mine} className={m.body ? "mt-1.5" : ""} />
@@ -690,7 +697,7 @@ export default function ConversationPage() {
               }}
               rows={1}
               maxLength={LIMITS.messageBody}
-              placeholder={`Message ${other.displayName}`}
+              placeholder="Message"
               aria-label="Message"
               className="max-h-40 min-h-11 flex-1 resize-none rounded-control border border-line bg-raised px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text"
               style={{ fieldSizing: "content" } as React.CSSProperties}
