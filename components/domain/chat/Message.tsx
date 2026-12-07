@@ -286,11 +286,13 @@ export const Message = memo(function Message({
       </ProfileTrigger>
     ) : <span className="truncate text-[13px] font-semibold text-ink-muted">{m.author.displayName}</span>;
     return (
-      <li {...liProps} className={cx("group relative flex items-end gap-2 px-4 outline-none sm:px-6", mine ? "justify-end" : "justify-start", showHead ? "mt-3" : "mt-0.5", pickClass)}>
+      // the website puts the face at the top, beside the name, on the first of a run (Jonah, Dec 2026; the app keeps it
+      // at the bottom of the run)
+      <li {...liProps} className={cx("group relative flex items-start gap-2 px-4 outline-none sm:px-6", mine ? "justify-end" : "justify-start", showHead ? "mt-3" : "mt-0.5", pickClass)}>
         {selecting && <SelectTick on={!!picked} className={cx("mb-2", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
         {!mine && faces ? (
           <div className="w-[30px] shrink-0">
-            {tail ? (m.bot ? <Avatar name={m.author.displayName} src={m.author.avatarUrl} size={30} /> : (
+            {showHead ? (m.bot ? <Avatar name={m.author.displayName} src={m.author.avatarUrl} size={30} /> : (
               <ProfileTrigger handle={m.author.handle} aria-label={`${m.author.displayName}'s profile`}>
                 <Avatar name={m.author.displayName} src={m.author.avatarUrl} frame={m.author.avatarFrame} size={30} badge={m.roleBadge ? { icon: m.roleBadge.icon, label: m.roleBadge.name } : null} />
               </ProfileTrigger>

@@ -215,12 +215,14 @@ export const subCreateSchema = z.object({
   name: text(LIMITS.communityName, 3),
   description: text(LIMITS.communityDescription).default(""),
   price: groupPrice.optional(),
+  billing: z.enum(["once", "monthly"]).optional(),
 });
 
 export const subUpdateSchema = z.object({
   name: text(LIMITS.communityName, 3).optional(),
   description: optText(LIMITS.communityDescription),
   price: groupPrice.optional(),
+  billing: z.enum(["once", "monthly"]).optional(),
 });
 
 export const groupAddSchema = z.object({ userIds: z.array(objectId).min(1, "Pick at least one person").max(50) });

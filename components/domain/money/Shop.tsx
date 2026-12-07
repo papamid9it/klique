@@ -14,6 +14,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReportDialog } from "@/components/domain/ReportDialog";
+import { OverflowMenu, type OverflowItem } from "@/components/domain/OverflowMenu";
 import { ProductReviews, RatingLine } from "@/components/domain/money/ShopReviews";
 import { ShopSetup } from "@/components/domain/money/ShopSetup";
 import { Button } from "@/components/ui/Button";
@@ -25,7 +26,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useApi } from "@/lib/hooks/useApi";
-import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, naira, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX } from "@/lib/shop";
+import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_CURRENCIES, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
@@ -61,6 +62,8 @@ async function downloadFile(slug: string, itemId: string, key: string, toast: (m
   }
 }
 
+/** the grace is over (a date in the past), worked out outside render's purity rules */
+const storagePastGrace = (hideOn: string) => +new Date(hideOn) <= Date.now();
 const shortDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /* ------------------------------ shared bits ------------------------------ */
@@ -237,14 +240,17 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 /** "₦8,000 ₦10,000 −20%": the price now, the old price struck through, and a lime badge while on sale. */
-function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleEndsAt">; big?: boolean }) {
+function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleEndsAt"> & Partial<Pick<ShopItemDTO, "kind" | "currency">>; big?: boolean }) {
   const sale = onSale(x);
+  // a digital item is sold in Hype (with a small lime coin); a physical one in the seller's currency
+  const digital = x.kind === "digital";
+  const show = (n: number) => (digital ? (n ? `${Math.ceil(n / 10).toLocaleString("en-NG")} Hype` : "Free") : money(n, x.currency));
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className={cx("font-extrabold", big ? "text-[22px]" : "text-[14px]")}>{naira(priceNow(x))}</span>
+      <span className={cx("inline-flex items-center gap-1 font-extrabold", big ? "text-[22px]" : "text-[14px]")}>{digital && priceNow(x) ? <span aria-hidden className={cx("inline-block rounded-full bg-accent", big ? "size-4" : "size-2.5")} /> : null}{show(priceNow(x))}</span>
       {sale ? (
         <>
-          <span className={cx("text-ink-muted line-through", big ? "text-[15px]" : "text-[12px]")}>{naira(x.price)}</span>
+          <span className={cx("text-ink-muted line-through", big ? "text-[15px]" : "text-[12px]")}>{show(x.price)}</span>
           <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-black">−{discountPct(x.price, x.salePrice!)}%</span>
         </>
       ) : null}
@@ -304,14 +310,22 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           { id: "reports", label: "Reports", count: reports },
           { id: "settings", label: "Settings" },
         ];
+        // the shop's ⋯ (view it, decorate) sits at the top right, opposite the tabs, not in their scrolling row
+        const extras: OverflowItem[] = [
+          ...(data.on ? [{ label: "View the shop", icon: "arrow-up-right" as const, onSelect: () => window.location.assign(shopHref(c.slug)) }] : []),
+          ...(data.canToggle && SHOP_DECORATIONS.length ? [{ label: "Decorate your shop", icon: "gift" as const, onSelect: () => setDecorating(true) }] : []),
+        ];
         return (
-          <div role="tablist" aria-label="Shop" className="flex gap-1 overflow-x-auto border-b border-line">
-            {entries.filter((e) => !e.hidden).map((e) => (
-              <button key={e.id} type="button" role="tab" aria-selected={tab === e.id} onClick={() => setTab(e.id)} className={cx("-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition", tab === e.id ? "border-ink text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
-                {e.label}
-                {e.count ? <span className={cx("rounded-full px-1.5 text-[11px] font-bold", e.id === "reports" ? "bg-danger/10 text-danger" : "bg-raised text-ink-muted")}>{e.count}</span> : null}
-              </button>
-            ))}
+          <div className="flex items-center gap-2 border-b border-line">
+            <div role="tablist" aria-label="Shop" className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+              {entries.filter((e) => !e.hidden).map((e) => (
+                <button key={e.id} type="button" role="tab" aria-selected={tab === e.id} onClick={() => setTab(e.id)} className={cx("-mb-px inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition", tab === e.id ? "border-ink text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
+                  {e.label}
+                  {e.count ? <span className={cx("rounded-full px-1.5 text-[11px] font-bold", e.id === "reports" ? "bg-danger/10 text-danger" : "bg-raised text-ink-muted")}>{e.count}</span> : null}
+                </button>
+              ))}
+            </div>
+            {extras.length ? <OverflowMenu items={extras} label="Shop menu" /> : null}
           </div>
         );
       })()}
@@ -338,7 +352,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       ) : null}
       {tab === "overview" ? <Overview slug={c.slug} shop={data} owner={data.canToggle} go={setTab} /> : null}
       {tab === "sales" && data.canToggle ? <Sales slug={c.slug} /> : null}
-      {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} /> : null}
+      {/* the first 6; "See all" opens them on their own page, with search, filters and sort */}
+      {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} limit={6} seeAllHref={`/communities/${c.slug}/shop/products`} /> : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
       {upgrade ? (
@@ -520,12 +535,29 @@ function Sales({ slug }: { slug: string }) {
   );
 }
 
-function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload: () => Promise<unknown> | void }) {
+/**
+ * The seller's products. In the dashboard: the first few and "See all"; on their own page (`full`): search, a status
+ * filter and a sort, with more showing as you scroll down.
+ */
+export function Products({ slug, shop, reload, limit, seeAllHref, full }: { slug: string; shop: ShopDTO; reload: () => Promise<unknown> | void; limit?: number; seeAllHref?: string; full?: boolean }) {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ShopStatus>("all");
+  const [sort, setSort] = useState<ShopSort>("new");
   const [editing, setEditing] = useState<ShopItemDTO | "new" | null>(null);
-  const shown = useMemo(() => searchShop(shop.items, { text: q }).filter((x) => statusMatch(x, status)), [shop.items, q, status]);
+  const [more, setMore] = useState(20);
+  const end = useRef<HTMLDivElement>(null);
+  const all = useMemo(() => searchShop(shop.items, { text: q, ...(full ? { sort } : {}) }).filter((x) => statusMatch(x, status)), [shop.items, q, status, sort, full]);
+  const cap = full ? more : limit;
+  const shown = cap ? all.slice(0, cap) : all;
+  // the full page: the next ones as the bottom comes into view
+  useEffect(() => {
+    const el = end.current;
+    if (!full || !el || shown.length >= all.length) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setMore((n) => n + 20));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [full, shown.length, all.length]);
   const patch = async (x: ShopItemDTO, p: Partial<ShopItemInput>) => {
     try {
       await CommunityService.updateShopItem(slug, x.id, p);
@@ -546,23 +578,38 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="relative min-w-[200px] flex-1">
-          <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your products" className="h-10 w-full rounded-full bg-raised pl-10 pr-4 text-[14px] outline-none" />
-        </div>
+        {full ? (
+          <div className="relative min-w-[200px] flex-1">
+            <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your products" className="h-10 w-full rounded-full bg-raised pl-10 pr-4 text-[14px] outline-none" />
+          </div>
+        ) : <div className="flex-1" />}
         <Button variant="primary" onClick={() => setEditing("new")}><Icon name="plus" size={15} /> Add product</Button>
       </div>
-      {shop.storage && shop.items.some((x) => x.kind === "digital") ? (
+      {!full && shop.storage ? (
         <div className="rounded-[16px] bg-surface p-3">
-          <div className="mb-1.5 flex justify-between text-[12px]"><span className="font-bold">Files for digital items</span><span className="text-ink-muted">{fileSize(shop.storage.used)} of {fileSize(shop.storage.cap)}</span></div>
-          <div className="h-2 overflow-hidden rounded-full bg-raised"><div className="h-full rounded-full bg-accent" style={{ width: `${Math.min(100, (shop.storage.used / shop.storage.cap) * 100)}%` }} /></div>
+          <div className="mb-1.5 flex justify-between gap-2 text-[12px]"><span className="font-bold">Room for digital files</span><span className="text-ink-muted">{fileSize(shop.storage.used)} of {fileSize(shop.storage.cap)}{shop.storage.plan ? ` · ${shop.storage.plan === "free" ? "Free" : shop.storage.plan === "lite" ? "Lite" : "Pro"} plan` : ""}</span></div>
+          <div className="h-2 overflow-hidden rounded-full bg-raised"><div className={cx("h-full rounded-full", shop.storage.used > shop.storage.cap ? "bg-danger" : "bg-accent")} style={{ width: `${Math.min(100, (shop.storage.used / Math.max(1, shop.storage.cap)) * 100)}%` }} /></div>
+          {/* over the room (a plan that ended): what happens, and when */}
+          {shop.storage.used > shop.storage.cap ? (
+            <p className="mt-2 text-[12px] text-danger">Over the room, so new uploads are paused. {shop.storage.hideOn && shop.storage.overSince && shop.storage.used > shop.storage.cap && new Date(shop.storage.hideOn).toISOString() > new Date(shop.storage.overSince).toISOString() && !storagePastGrace(shop.storage.hideOn) ? `Remove files or renew by ${shortDate(shop.storage.hideOn)}, or the newest digital products get hidden.` : "The newest digital products past it are hidden until you remove files or renew."}</p>
+          ) : null}
         </div>
       ) : null}
-      <div className="flex gap-2 overflow-x-auto">
-        {SHOP_STATUSES.map((s) => (
-          <Chip key={s.id} on={status === s.id} onClick={() => setStatus(s.id)}>{s.label}</Chip>
-        ))}
-      </div>
+      {full ? (
+        <>
+          <div className="flex gap-2 overflow-x-auto">
+            {SHOP_STATUSES.map((s) => (
+              <Chip key={s.id} on={status === s.id} onClick={() => setStatus(s.id)}>{s.label}</Chip>
+            ))}
+          </div>
+          <div className="flex gap-2 overflow-x-auto">
+            {SHOP_SORTS.map((s) => (
+              <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>{s.label}</Chip>
+            ))}
+          </div>
+        </>
+      ) : null}
       {shown.length === 0 ? (
         <EmptyState icon="bag" title={shop.items.length ? "Nothing matches" : "No products yet"}>{shop.items.length ? "Try another search or filter." : "Add what you sell. Buyers message, WhatsApp or call you to buy."}</EmptyState>
       ) : (
@@ -579,6 +626,7 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
                     <span className="truncate">{x.name}</span>
                     {x.kind === "digital" ? <span className="rounded-full bg-raised px-2 text-[11px] font-bold text-ink-muted">Digital</span> : null}
                     {x.hidden ? <span className="rounded-full bg-raised px-2 text-[11px] font-bold text-ink-muted">Hidden</span> : null}
+                    {x.storageHidden ? <span className="rounded-full bg-danger/10 px-2 text-[11px] font-bold text-danger">Hidden: over file room</span> : null}
                     {x.soldOut ? <span className="rounded-full bg-raised px-2 text-[11px] font-bold text-ink-muted">Sold out</span> : null}
                   </p>
                   <Price x={x} />
@@ -594,6 +642,8 @@ function Products({ slug, shop, reload }: { slug: string; shop: ShopDTO; reload:
           ))}
         </ul>
       )}
+      {full ? <div ref={end} className="h-4" /> : null}
+      {seeAllHref && limit && all.length > limit ? <Link href={seeAllHref} className="flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See all {all.length} products</Link> : null}
       {editing ? <ProductForm slug={slug} item={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), void reload())} /> : null}
     </div>
   );
@@ -769,16 +819,22 @@ const LAST = STEPS.length - 1;
 /** Add or edit a product in 3 steps (Dec 2026): photos → details (and, for a digital one, what buyers get) → price and publish. */
 export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: ShopItemDTO | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
+  // the seller's currency (their country) and the naira rates, for the price and its "= N Hype"
+  const { data: shop } = useApi(() => CommunityService.shop(slug), [slug], { key: `shop:${slug}` });
+  const currency = item?.currency ?? shop?.sellerCurrency ?? "NGN";
+  const rate = shop?.rates?.[currency] ?? SHOP_CURRENCIES.find((c) => c.id === currency)?.naira ?? 1;
+  const cur = SHOP_CURRENCIES.find((c) => c.id === currency) ?? SHOP_CURRENCIES[0];
   const [step, setStep] = useState(0);
   const [images, setImages] = useState<string[]>(item?.images ?? []);
   const [name, setName] = useState(item?.name ?? "");
   const [kind, setKind] = useState<"physical" | "digital">(item?.kind ?? "physical");
   const [category, setCategory] = useState(item?.category ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
-  const [price, setPrice] = useState(item ? String(item.price) : "");
+  // what the seller typed: a digital item in another currency keeps it apart (its price is naira)
+  const [price, setPrice] = useState(item ? String(item.localPrice ?? item.price) : "");
   const [discount, setDiscount] = useState(item?.salePrice != null);
   const [mode, setMode] = useState<"price" | "pct">("price");
-  const [sale, setSale] = useState(item?.salePrice != null ? String(item.salePrice) : "");
+  const [sale, setSale] = useState(item?.salePrice != null ? String(item.localSale ?? item.salePrice) : "");
   const [pct, setPct] = useState(item?.salePrice != null && item.price ? String(discountPct(item.price, item.salePrice)) : "");
   const [ends, setEnds] = useState(item?.saleEndsAt ? item.saleEndsAt.slice(0, 10) : "");
   const [hidden, setHidden] = useState(item?.hidden ?? false);
@@ -792,8 +848,14 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [files, setFiles] = useState<ShopFileDTO[]>(item?.files ?? []);
   const [pending, setPending] = useState<File[]>([]);
   const [progress, setProgress] = useState<string | null>(null);
-  const p = Math.floor(Number(price) || 0);
-  const salePrice = !discount ? null : mode === "price" ? Math.floor(Number(sale) || 0) : Math.round(p * (1 - Math.min(99, Math.max(1, Number(pct) || 0)) / 100));
+  // whole units in a small currency (₦, KSh); cents in a big one ($, £, GH₵)
+  const cents = cur.naira >= 100;
+  const amount = (v: string) => (cents ? Math.round((Number(v) || 0) * 100) / 100 : Math.floor(Number(v) || 0));
+  const p = amount(price);
+  const salePrice = !discount ? null : mode === "price" ? amount(sale) : cents ? Math.round(p * (1 - Math.min(99, Math.max(1, Number(pct) || 0)) / 100) * 100) / 100 : Math.round(p * (1 - Math.min(99, Math.max(1, Number(pct) || 0)) / 100));
+  // how buyers see it: a digital one in Hype (worked out from naira), a physical one in the seller's currency
+  const preview = kind === "digital" ? { price: Math.ceil(p * rate), salePrice: salePrice == null ? null : Math.ceil(salePrice * rate), saleEndsAt: null, kind } : { price: p, salePrice, saleEndsAt: null, kind, currency };
+  const priceTyping = (v: string) => (cents ? v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12) : v.replace(/[^\d]/g, "").slice(0, 9));
   // a digital product is unlocked in Klique only: it needs something to unlock (a file or a link)
   const nothingToUnlock = kind === "digital" && !pending.length && !files.length && !unlockLink.trim();
   const problem = step === 1 && name.trim().length < 2 ? "Give it a name." : step === 1 && nothingToUnlock ? "Add a file or a link buyers get when they unlock it." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
@@ -805,6 +867,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       description: description.trim(),
       price: p,
       salePrice,
+      currency,
       saleEndsAt: discount && ends ? new Date(`${ends}T23:59:00`).toISOString() : null,
       images,
       hidden,
@@ -831,29 +894,35 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       setBusy(false);
     }
   };
+  // full screen (Dec 2026, the approved design): ✕, the step and a lime bar on top, Back / Next / Publish at the bottom
   return (
-    <Modal open onClose={onClose} title={item ? "Edit product" : "Add a product"} size="md">
-      <div className="space-y-5">
-        {/* the steps: any one can be opened when editing */}
-        <div className="flex gap-1.5">
-          {STEPS.map((s, i) => (
-            <button key={s} type="button" disabled={!item && i > step} onClick={() => setStep(i)} className={cx("h-8 flex-1 rounded-full text-[12px] font-bold", i === step ? "bg-ink text-canvas" : i < step || item ? "bg-raised text-ink" : "bg-raised text-ink-muted opacity-60")}>
-              {i + 1}. {s}
-            </button>
-          ))}
+    <div role="dialog" aria-modal="true" aria-label={item ? "Edit product" : "Add a product"} className="fixed inset-0 z-[70] flex flex-col bg-canvas">
+      <header className="shrink-0 border-b border-line">
+        <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-3 px-4">
+          <button type="button" onClick={onClose} aria-label="Close" className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="x" size={18} /></button>
+          <h2 className="flex-1 text-[17px] font-extrabold">{item ? "Edit product" : "Add a product"}</h2>
+          <span className="font-mono text-[12px] font-semibold text-ink-muted">{step + 1} of {STEPS.length}</span>
         </div>
-        {step === 0 ? <PhotosField value={images} onChange={setImages} /> : null}
+        <div className="h-1 bg-raised"><div className="h-full bg-accent transition-all" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} /></div>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto w-full max-w-xl space-y-5 px-4 py-5">
+        <p className="text-[22px] font-extrabold">{STEPS[step]}</p>
+        {step === 0 ? (
+          <>
+            {/* physical or digital, first: it changes what comes next */}
+            <div role="radiogroup" aria-label="What are you selling" className="grid grid-cols-2 gap-2 rounded-full bg-raised p-1">
+              {(["physical", "digital"] as const).map((k) => (
+                <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)} className={cx("h-10 rounded-full text-[14px] font-extrabold", kind === k ? "bg-ink text-canvas" : "text-ink-muted")}>{k === "physical" ? "Physical" : "Digital"}</button>
+              ))}
+            </div>
+            <p className="text-[13px] text-ink-muted">{kind === "physical" ? "Something you hand over or deliver. Buyers message you to buy it." : "Files or a link: an ebook, presets, a course. Buyers unlock it with Hype and get it at once; there's no messaging or calling for these."}</p>
+            <PhotosField value={images} onChange={setImages} />
+          </>
+        ) : null}
         {step === 1 ? (
           <div className="space-y-4">
             <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Club jersey 2026" />
-            <div>
-              <p className="mb-1.5 text-sm font-medium">Kind</p>
-              <div className="flex gap-2">
-                <Chip on={kind === "physical"} onClick={() => setKind("physical")}>📦 Physical</Chip>
-                <Chip on={kind === "digital"} onClick={() => setKind("digital")}>💾 Digital</Chip>
-              </div>
-              <p className="mt-1.5 text-[12px] text-ink-muted">{kind === "physical" ? "Something you hand over or deliver. Buyers message you to buy it." : "Files or a link: an ebook, presets, a course. Buyers unlock it with Hype and get it at once; there's no messaging or calling for these."}</p>
-            </div>
             <TextField label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={24} placeholder="Jerseys" />
             <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder={kind === "digital" ? "What's inside, who it's for…" : "Sizes, colours, how you deliver…"} />
             {kind === "digital" ? <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} /> : <LinksEditor links={links} onChange={setLinks} />}
@@ -861,7 +930,11 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
         ) : null}
         {step === 2 ? (
           <div className="space-y-4">
-            <TextField label="Price in naira (0 for free)" value={price} inputMode="numeric" onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, "").slice(0, 9))} placeholder="15000" />
+            <TextField label={`Price in ${cur.name.toLowerCase()} (${cur.symbol}, 0 for free)`} value={price} inputMode={cents ? "decimal" : "numeric"} onChange={(e) => setPrice(priceTyping(e.target.value))} placeholder={cents ? "15" : "15000"} />
+            {/* a digital item is sold in Hype: what this comes to, as they type */}
+            {kind === "digital" ? (
+              <p className="-mt-2 inline-flex items-center gap-1.5 text-[14px] font-bold"><span aria-hidden className="inline-block size-3 rounded-full bg-accent" /> = {p ? hypeFromLocal(p, rate).toLocaleString("en-NG") : 0} Hype{currency !== "NGN" ? <span className="font-normal text-ink-muted"> · at ₦{rate.toLocaleString("en-NG")} per {cur.symbol}1</span> : null}</p>
+            ) : null}
             <Switch checked={discount} onChange={setDiscount} label="Discount" hint="Shows the old price struck through and a −% badge. Members hear about it (at most once a day)." />
             {discount ? (
               <div className="space-y-3 rounded-[16px] bg-raised p-4">
@@ -870,12 +943,12 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
                   <Chip on={mode === "pct"} onClick={() => setMode("pct")}>Percent off</Chip>
                 </div>
                 {mode === "price" ? (
-                  <TextField label="Sale price in naira" value={sale} inputMode="numeric" onChange={(e) => setSale(e.target.value.replace(/[^\d]/g, "").slice(0, 9))} placeholder="12000" />
+                  <TextField label={`Sale price (${cur.symbol})`} value={sale} inputMode={cents ? "decimal" : "numeric"} onChange={(e) => setSale(priceTyping(e.target.value))} placeholder={cents ? "12" : "12000"} />
                 ) : (
                   <TextField label="Percent off" value={pct} inputMode="numeric" onChange={(e) => setPct(e.target.value.replace(/[^\d]/g, "").slice(0, 2))} placeholder="20" />
                 )}
                 <TextField label="Ends on (optional)" type="date" value={ends} min={new Date().toISOString().slice(0, 10)} onChange={(e) => setEnds(e.target.value)} />
-                {salePrice != null && p > 0 && salePrice < p ? <p className="text-[13px]">Buyers see <Price x={{ price: p, salePrice, saleEndsAt: null }} /></p> : null}
+                {salePrice != null && p > 0 && salePrice < p ? <p className="text-[13px]">Buyers see <Price x={preview} /></p> : null}
               </div>
             ) : null}
           </div>
@@ -886,7 +959,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
               <div className="size-20 shrink-0 overflow-hidden rounded-[14px] bg-surface">{images[0] ? <img src={img(images[0], 160)} alt="" className="size-full object-cover" /> : null}</div>
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-bold">{name || "No name yet"}</p>
-                <Price x={{ price: p, salePrice, saleEndsAt: null }} />
+                <Price x={preview} />
                 <p className="text-[12px] text-ink-muted">{kind === "digital" ? "Digital" : "Physical"}{category ? ` · ${category}` : ""} · {images.length} {images.length === 1 ? "photo" : "photos"}</p>
               </div>
             </div>
@@ -896,7 +969,10 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
           </div>
         ) : null}
         {problem ? <p className="text-[13px] text-danger">{problem}</p> : null}
-        <div className="flex gap-2">
+      </div>
+      </div>
+      <footer className="shrink-0 border-t border-line">
+        <div className="mx-auto flex w-full max-w-xl gap-2 px-4 py-3">
           {step > 0 ? <Button onClick={() => setStep(step - 1)}>Back</Button> : null}
           <div className="flex-1" />
           {item && step < LAST ? <Button variant="ghost" disabled={busy || name.trim().length < 2} onClick={() => void save()}>Save now</Button> : null}
@@ -906,8 +982,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
             <Button variant="primary" disabled={busy || name.trim().length < 2 || (discount && (salePrice == null || salePrice >= p))} onClick={() => void save()}>{item ? "Save product" : hidden ? "Save" : "Publish"}</Button>
           )}
         </div>
-      </div>
-    </Modal>
+      </footer>
+    </div>
   );
 }
 
@@ -1207,18 +1283,25 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
           {shown.map((x) => (
             <li key={x.id}>
               {/* Etsy's card (the approved design): a tall rounded photo, then the name, stars and price under it */}
-              <button type="button" onClick={() => show(x)} className="block w-full text-left">
-                <div className={cx("relative aspect-[4/5] overflow-hidden rounded-[20px] bg-raised", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
+              {/* the photo, then a soft panel under it with the name, stars · category and the price (Dec 2026 design) */}
+              <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[20px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
+                <div className="relative aspect-[4/5] overflow-hidden bg-raised">
                   {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
                   {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-black">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : pageDecorCards(shop.pageDecor?.key) === "sale" && onSale(x) ? <span className="absolute right-2 top-2 rounded-full bg-[#E23B3B] px-2 py-0.5 text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
                   {x.kind === "digital" ? <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white"><Icon name="lock" size={11} className="text-accent" /> Digital</span> : null}
                 </div>
-                <div className="space-y-0.5 px-0.5 pt-2">
-                  <p className="line-clamp-2 text-[14px] font-medium leading-snug">{x.name}</p>
-                  <RatingLine r={x.rating} />
-                  {x.kind === "digital" && x.hype != null ? <p className="text-[15px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} />}
+                <div className="space-y-1 p-3">
+                  <p className="truncate text-[14px] font-semibold leading-snug">{x.name}</p>
+                  {x.rating?.count || x.category ? (
+                    <p className="flex items-center gap-1 truncate text-[12px] text-ink-muted">
+                      {x.rating?.count ? <><span className="text-ink">★</span><b className="text-ink">{x.rating.avg.toFixed(1)}</b></> : null}
+                      {x.rating?.count && x.category ? <span>·</span> : null}
+                      {x.category ? <span className="truncate">{x.category}</span> : null}
+                    </p>
+                  ) : null}
+                  <Price x={x} />
                 </div>
               </button>
             </li>
@@ -1438,13 +1521,6 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           </div>
         </div>
       ) : null}
-      {/* a physical item is paid to the seller directly: pay safely, with an escrow (Dec 2026). Buyers only: never the
-          shop's owner or admins */}
-      {x.kind !== "digital" && !shop.canManage ? (
-        <p className="flex items-center gap-2 rounded-[18px] bg-raised/60 px-3 py-2.5 text-[14px] font-semibold">
-          <Icon name="shield" size={16} className="shrink-0" /> Pay safely with an escrow
-        </p>
-      ) : null}
       {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
       {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
       {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
@@ -1518,7 +1594,8 @@ export function ShopNeedsPro() {
   const { data, setData } = useApi(() => AdminService.shop(), [], { key: "admin:shop" });
   const [busy, setBusy] = useState(false);
   const [prices, setPrices] = useState<Record<string, string>>({});
-  const [trial, setTrial] = useState<string | null>(null);
+  const [sizes, setSizes] = useState<Record<string, string>>({});
+  const [rates, setRates] = useState<Record<string, string>>({});
   const set = async (patch: Parameters<typeof AdminService.setShop>[0]) => {
     setBusy(true);
     try {
@@ -1532,18 +1609,52 @@ export function ShopNeedsPro() {
   return (
     <Panel title="Shop">
       <div className="space-y-4 p-4">
-        <Switch checked={!!data?.needsPro} disabled={!data || busy} onChange={(v) => void set({ needsPro: v })} label="Shop needs Pro" hint="On: a community's owner needs Pro for its shop, after a free trial. Off: every community's shop is free." />
-        <div className="flex flex-wrap items-center gap-3">
-          <label htmlFor="shop-trial" className="text-sm font-medium">Free trial</label>
-          <input
-            id="shop-trial"
-            value={trial ?? String(data?.trialDays ?? "")}
-            inputMode="numeric"
-            onChange={(e) => setTrial(e.target.value.replace(/[^\d]/g, "").slice(0, 3))}
-            onBlur={() => trial !== null && trial !== "" && Number(trial) !== data?.trialDays && void set({ trialDays: Math.min(365, Number(trial)) })}
-            className="h-9 w-20 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
-          />
-          <span className="text-[13px] text-ink-muted">days, from when a community first opens its shop (0: no trial)</span>
+        {/* the Shop is free for every community (Dec 2026): plans only change its room for digital files */}
+        <div>
+          <p className="text-sm font-medium">Room for digital files</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Every community&apos;s shop is free. Its owner&apos;s plan sets how much room its digital products&apos; files get. Over it (a plan that ended): uploads pause, then after {SHOP_STORAGE_GRACE_DAYS} days the newest digital products past the room are hidden (never deleted).</p>
+          <div className="flex flex-wrap gap-3">
+            {(["free", "lite", "pro"] as const).map((k) => (
+              <label key={k} className="flex items-center gap-2 text-[13px]">
+                <span className="w-10 font-semibold capitalize">{k}</span>
+                <input
+                  aria-label={`${k} room in MB`}
+                  value={sizes[k] ?? (data?.storage ? String(Math.round(data.storage[k] / 1024 / 1024)) : "")}
+                  inputMode="numeric"
+                  onChange={(e) => setSizes((x) => ({ ...x, [k]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
+                  onBlur={() => {
+                    const mb = Number(sizes[k]);
+                    if (sizes[k] && mb >= 50 && data?.storage && mb * 1024 * 1024 !== data.storage[k]) void set({ storage: { [k]: mb * 1024 * 1024 } });
+                  }}
+                  className="h-9 w-24 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
+                />
+                <span className="text-ink-muted">MB</span>
+              </label>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="text-sm font-medium">Currencies</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Sellers price in their own currency. Digital products are sold in Hype (₦10 each), worked out at these rates: naira for one of each. Update them now and then; there are no live rates.</p>
+          <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {SHOP_CURRENCIES.filter((c) => c.id !== "NGN").map((c) => (
+              <li key={c.id} className="flex items-center gap-2 text-[13px]">
+                <span className="w-44 truncate"><b>{c.symbol}</b> {c.name}</span>
+                <span className="text-ink-muted">₦</span>
+                <input
+                  aria-label={`Naira for one ${c.name}`}
+                  value={rates[c.id] ?? (data?.rates ? String(data.rates[c.id] ?? c.naira) : "")}
+                  inputMode="decimal"
+                  onChange={(e) => setRates((x) => ({ ...x, [c.id]: e.target.value.replace(/[^\d.]/g, "").slice(0, 10) }))}
+                  onBlur={() => {
+                    const v = Number(rates[c.id]);
+                    if (rates[c.id] && v > 0 && v !== data?.rates?.[c.id]) void set({ rates: { [c.id]: v } });
+                  }}
+                  className="h-9 w-28 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
+                />
+              </li>
+            ))}
+          </ul>
         </div>
         {SHOP_DECORATIONS.length ? <div>
           <p className="text-sm font-medium">Shop decorations (button and page)</p>

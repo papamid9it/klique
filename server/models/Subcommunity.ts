@@ -17,6 +17,8 @@ export interface ISubcommunity {
   memberCount: number;
   /** a paid group (Dec 2026): Hype to join, set by the community's owner; 0 or none: added by its admins as usual */
   price?: number;
+  /** a paid group's price is for good ("once", the default) or every month ("monthly", auto-renewed: Dec 2026) */
+  billing?: "once" | "monthly";
   /** Hype taken for it so far, and how many have paid */
   hypeEarned?: number;
   sales?: number;
@@ -37,6 +39,7 @@ const SubcommunitySchema = new Schema<ISubcommunity>(
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     memberCount: { type: Number, default: 0 },
     price: { type: Number, default: 0, min: 0 },
+    billing: { type: String, enum: ["once", "monthly"], default: "once" },
     hypeEarned: { type: Number, default: 0 },
     sales: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
@@ -50,8 +53,10 @@ SubcommunitySchema.index({ communityId: 1, slug: 1 }, { unique: true });
 export const Subcommunity: Model<ISubcommunity> = defineModel<ISubcommunity>("Subcommunity", SubcommunitySchema);
 
 /**
- * Someone paid to join a paid group: once, for as long as the group exists. Leaving and coming back is free; being
- * removed or banned isn't refunded.
+ * Someone paid to join a paid group. A one-off price: for as long as the group exists (leaving and coming back is
+ * free; being removed or banned isn't refunded). A monthly one (Dec 2026): paid until `until`, renewed from their Hype
+ * on that day while `autoRenew` is on (server/services/group-renewals.service); short of Hype, they have 3 more days,
+ * then they're out of the group until they pay again.
  */
 export interface IGroupPass {
   _id: Types.ObjectId;
@@ -60,6 +65,12 @@ export interface IGroupPass {
   userId: Types.ObjectId;
   hype: number;
   paymentId: Types.ObjectId | null;
+  /** monthly groups: paid up to here (null or none: a one-off price, for good) */
+  until?: Date | null;
+  /** monthly groups: take the next month's Hype on `until` (on when they join; turning it off keeps it to `until`) */
+  autoRenew?: boolean;
+  /** told they're short of Hype for the coming renewal (once a period) */
+  warnedAt?: Date | null;
   createdAt: Date;
 }
 const GroupPassSchema = new Schema<IGroupPass>(
@@ -69,8 +80,13 @@ const GroupPassSchema = new Schema<IGroupPass>(
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     hype: { type: Number, required: true, min: 0 },
     paymentId: { type: Schema.Types.ObjectId, ref: "Payment", default: null },
+    until: { type: Date, default: null },
+    autoRenew: { type: Boolean, default: false },
+    warnedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 GroupPassSchema.index({ subcommunityId: 1, userId: 1 }, { unique: true });
+// the daily renewal run: the monthly passes coming due, by date
+GroupPassSchema.index({ until: 1 }, { partialFilterExpression: { until: { $type: "date" } } });
 export const GroupPass: Model<IGroupPass> = defineModel<IGroupPass>("GroupPass", GroupPassSchema);

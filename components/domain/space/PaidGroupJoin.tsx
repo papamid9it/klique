@@ -44,7 +44,7 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
       {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted">{group.description}</p>}
       {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{group.memberCount.toLocaleString("en-NG")} {group.memberCount === 1 ? "member" : "members"}</p>}
       <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void join()}>
-        {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype`}
+        {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype${group.billing === "monthly" ? " a month" : ""}`}
       </Button>
       {short && (
         <p role="alert" className="mt-3 text-sm text-danger">
@@ -54,7 +54,7 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
           </Link>
         </p>
       )}
-      <p className="mt-4 text-xs text-ink-muted">Pay once: it&apos;s yours for as long as the group exists. Leaving and coming back is free. No refunds if you&apos;re removed.</p>
+      <p className="mt-4 text-xs text-ink-muted">{group.billing === "monthly" ? "Paid monthly from your Hype. It renews by itself; turn that off any time in the group's info and keep it to the end of the month. No refunds." : "Pay once: it's yours for as long as the group exists. Leaving and coming back is free. No refunds if you're removed."}</p>
     </section>
   );
 }

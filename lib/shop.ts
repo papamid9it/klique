@@ -137,8 +137,58 @@ export const shopReportLabel = (id: string) => SHOP_REPORT_REASONS.find((r) => r
 
 /* Digital items (Dec 2026): files the seller uploads (kept private), unlocked with Hype */
 
-/** each shop's room for digital files, all its items together */
+/** each shop's room for digital files, all its items together: the old single limit (kept for older code) */
 export const SHOP_STORAGE_BYTES = 2 * 1024 * 1024 * 1024;
+
+const MB = 1024 * 1024;
+/**
+ * A shop's room for digital files by its community owner's plan (Dec 2026; Admin → Plans → Shop can change them):
+ * 500 MB free, 2 GB on Lite, 10 GB on Pro. Over it (a plan that ended): no new uploads, 30 days' notice, then the
+ * newest digital items over the limit are hidden from buyers (never deleted) until files are removed or the plan's back.
+ */
+export const SHOP_STORAGE_DEFAULTS: Record<"free" | "lite" | "pro", number> = { free: 500 * MB, lite: 2048 * MB, pro: 10240 * MB };
+export const SHOP_STORAGE_GRACE_DAYS = 30;
+
+/**
+ * Sellers type prices in their own currency (Dec 2026, from their country in Settings). Physical items show in it;
+ * digital ones are sold in Hype, worked out at these naira-per-unit rates (Admin → Plans → Shop can change them; no
+ * live exchange rates), rounded up to a whole Hype.
+ */
+export type ShopCurrency = "NGN" | "GHS" | "KES" | "ZAR" | "UGX" | "TZS" | "RWF" | "XOF" | "XAF" | "EGP" | "USD" | "GBP" | "EUR" | "CAD";
+export const SHOP_CURRENCIES: { id: ShopCurrency; symbol: string; name: string; naira: number }[] = [
+  { id: "NGN", symbol: "₦", name: "Naira", naira: 1 },
+  { id: "GHS", symbol: "GH₵", name: "Ghana cedi", naira: 110 },
+  { id: "KES", symbol: "KSh", name: "Kenyan shilling", naira: 12 },
+  { id: "ZAR", symbol: "R", name: "South African rand", naira: 85 },
+  { id: "UGX", symbol: "USh", name: "Ugandan shilling", naira: 0.42 },
+  { id: "TZS", symbol: "TSh", name: "Tanzanian shilling", naira: 0.6 },
+  { id: "RWF", symbol: "FRw", name: "Rwandan franc", naira: 1.1 },
+  { id: "XOF", symbol: "CFA", name: "West African CFA franc", naira: 2.6 },
+  { id: "XAF", symbol: "FCFA", name: "Central African CFA franc", naira: 2.6 },
+  { id: "EGP", symbol: "E£", name: "Egyptian pound", naira: 31 },
+  { id: "USD", symbol: "$", name: "US dollar", naira: 1550 },
+  { id: "GBP", symbol: "£", name: "British pound", naira: 1950 },
+  { id: "EUR", symbol: "€", name: "Euro", naira: 1700 },
+  { id: "CAD", symbol: "CA$", name: "Canadian dollar", naira: 1120 },
+];
+const COUNTRY_CURRENCY: Record<string, ShopCurrency> = {
+  NG: "NGN", GH: "GHS", KE: "KES", ZA: "ZAR", UG: "UGX", TZ: "TZS", RW: "RWF", EG: "EGP", US: "USD", GB: "GBP", CA: "CAD",
+  SN: "XOF", CI: "XOF", BJ: "XOF", TG: "XOF", BF: "XOF", ML: "XOF", NE: "XOF", GW: "XOF",
+  CM: "XAF", GA: "XAF", CG: "XAF", TD: "XAF", CF: "XAF", GQ: "XAF",
+  IE: "EUR", FR: "EUR", DE: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR",
+};
+/** the currency someone sells in, from their country (naira when there's none for it) */
+export const currencyOf = (country?: string | null): ShopCurrency => COUNTRY_CURRENCY[(country ?? "").toUpperCase()] ?? "NGN";
+export const isShopCurrency = (c: string): c is ShopCurrency => SHOP_CURRENCIES.some((x) => x.id === c);
+/** "GH₵1,200", "$15", "₦8,000" (0 is "Free") */
+export function money(n: number, currency: string | null | undefined = "NGN"): string {
+  if (!n) return "Free";
+  const c = SHOP_CURRENCIES.find((x) => x.id === currency) ?? SHOP_CURRENCIES[0];
+  const big = c.naira >= 100;
+  return `${c.symbol}${n.toLocaleString("en-NG", big ? { maximumFractionDigits: 2 } : { maximumFractionDigits: 0 })}`;
+}
+/** a price in some currency as Hype, at naira-per-unit `rate` (from the admin's table, else the default), rounded up */
+export const hypeFromLocal = (amount: number, rate: number) => Math.ceil((amount * rate) / 10);
 /** one file at most */
 export const SHOP_FILE_BYTES = 500 * 1024 * 1024;
 /** files on one item at most */

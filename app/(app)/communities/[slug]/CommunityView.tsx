@@ -28,6 +28,7 @@ import { ChannelList, orderChannels, type GroupView, type WorkspaceView } from "
 import { ChatPane } from "@/components/domain/chat/ChatPane";
 import { CommunityInfo } from "@/components/domain/chat/CommunityInfo";
 import { GroupInfo } from "@/components/domain/chat/GroupInfo";
+import { GroupRenewal } from "@/components/domain/space/GroupRenewal";
 import { GroupSettings } from "@/components/domain/space/GroupSettings";
 import { PostsPanel } from "@/components/domain/space/PostsPanel";
 import { FeedPanel } from "@/components/domain/feed/FeedPanel";
@@ -651,6 +652,9 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             onState={setVoice}
           />
         ) : activeChannel ? (
+          <>
+          {/* a monthly group that couldn't renew: what's needed, with Top up (it opens once by itself) */}
+          {g?.pass?.short && g.pass.autoRenew ? <GroupRenewal g={g} prompt className="m-3 sm:mx-5" onChanged={() => void group.reload()} /> : null}
           <ChatPane
             key={`${gSlug ?? ""}/${activeChannel.slug}`}
             space={{ slug, sub: gSlug }}
@@ -663,6 +667,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             onOpenThread={g ? undefined : (s) => openThread(s)}
             look="bubbles"
           />
+          </>
         ) : (
           <Scroll inner>
             <EmptyState

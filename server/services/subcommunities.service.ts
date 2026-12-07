@@ -1,7 +1,7 @@
 import type { z } from "zod";
 import type { SubcommunityDTO, UserBrief } from "@/lib/types";
 import { LIMITS } from "@/lib/constants";
-import { ApiError, badRequest, conflict, forbidden } from "../http/errors";
+import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
@@ -62,10 +62,20 @@ export async function listSubcommunities(viewer: IUser | null, slug: string): Pr
   return rows.map(({ sub, access, preview, paid, owner }) => toSubcommunity(sub, space.community, access, { preview, paid, owner }));
 }
 
+/** a monthly group: what the viewer's pass says (paid up to, auto-renew, and whether the last renewal fell short) */
+async function passOf(viewer: IUser | null, sub: ISubcommunity): Promise<SubcommunityDTO["pass"]> {
+  if (!viewer || sub.billing !== "monthly" || !(sub.price ?? 0)) return null;
+  const p = await GroupPass.findOne({ subcommunityId: sub._id, userId: viewer._id }).select("until autoRenew").lean<{ until?: Date | null; autoRenew?: boolean }>();
+  if (!p?.until) return null;
+  const short = +p.until <= Date.now();
+  return { until: p.until.toISOString(), autoRenew: !!p.autoRenew, short, graceUntil: short && p.autoRenew ? new Date(+p.until + GRACE_DAYS * DAY_MS).toISOString() : null };
+}
+
 export async function getSubcommunity(viewer: IUser | null, slug: string, subSlug: string): Promise<SubcommunityDTO> {
   const space = await resolveSpace(slug, subSlug);
   const access = await spaceAccess(space, viewer);
   const owner = !!viewer && (String(space.community.ownerId) === sid(viewer._id) || isSiteAdmin(viewer));
+  const pass = await passOf(viewer, space.sub!);
   // a paid group from outside: its members-of-the-community see what it is and its price, nothing inside
   if (!access.canView && viewer && (space.sub!.price ?? 0) > 0) {
     const [parent, own, pass] = await Promise.all([
@@ -73,10 +83,12 @@ export async function getSubcommunity(viewer: IUser | null, slug: string, subSlu
       Membership.findOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub!._id }).select("status").lean<Pick<IMembership, "status">>(),
       GroupPass.exists({ subcommunityId: space.sub!._id, userId: viewer._id }),
     ]);
-    if (parent?.status === "active" && own?.status !== "banned") return toSubcommunity(space.sub!, space.community, access, { preview: true, paid: !!pass, owner });
+    // a monthly group's pass only counts while it's paid up
+    const paid = !!pass && (space.sub!.billing !== "monthly" || !!(await passOf(viewer, space.sub!).then((x) => x && !x.short)));
+    if (parent?.status === "active" && own?.status !== "banned") return toSubcommunity(space.sub!, space.community, access, { preview: true, paid, owner });
   }
   const checked = await resolveSpaceFor(viewer, slug, subSlug);
-  return toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner });
+  return toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner, pass });
 }
 
 /** Only the community's owner (or a site admin) sets a group's price: it's the community's money. */
@@ -101,6 +113,7 @@ export async function createSubcommunity(
   const subSlug = await uniqueSubSlug(space.community._id, input.name);
   const doc = await Subcommunity.create({
     price: input.price ?? 0,
+    billing: input.price && input.billing === "monthly" ? "monthly" : "once",
     communityId: space.community._id,
     slug: subSlug,
     name: input.name,
@@ -130,6 +143,12 @@ export async function updateSubcommunity(
   if (patch.price !== undefined && patch.price !== (space.sub!.price ?? 0)) {
     await assertCanPrice(viewer, space.community);
     set.price = patch.price;
+  }
+  // once or monthly (the community's owner only): people already in keep what they paid for; a group switched to
+  // monthly asks its one-off payers nothing more, and new people pay monthly from now
+  if (patch.billing !== undefined && patch.billing !== (space.sub!.billing ?? "once")) {
+    await assertCanPrice(viewer, space.community);
+    set.billing = patch.billing;
   }
   await Subcommunity.updateOne({ _id: space.sub!._id }, set);
   return getSubcommunity(viewer, slug, subSlug);
@@ -243,27 +262,61 @@ export async function joinPaidGroup(viewer: IUser, slug: string, subSlug: string
   if (inGroup >= LIMITS.groupMembers) throw conflict(`This group is full (${LIMITS.groupMembers} people).`);
   await rateLimitShared(`group-buy:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
 
-  // paid before (they left, or were added and left): back in for free
-  if (!(await GroupPass.exists({ subcommunityId: sub._id, userId: viewer._id }))) await chargeForGroup(viewer, space.community, sub, price);
+  if (sub.billing === "monthly") {
+    // monthly: back in for free while it's paid up; else this month is paid now
+    const p = await GroupPass.findOne({ subcommunityId: sub._id, userId: viewer._id }).select("until").lean<{ until?: Date | null }>();
+    // a pass from when it was a one-off price (no `until`) stays good for good
+    if (!p || (p.until && +p.until <= Date.now())) await chargeForGroup(viewer, space.community, sub, price, periodKey(new Date()));
+  } else if (!(await GroupPass.exists({ subcommunityId: sub._id, userId: viewer._id }))) {
+    // paid before (they left, or were added and left): back in for free
+    await chargeForGroup(viewer, space.community, sub, price);
+  }
   await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: sub._id }, { $setOnInsert: { role: "member" }, $set: { status: "active" } }, { upsert: true });
   await recountMembers(space.community._id, sub._id);
   return getSubcommunity(viewer, slug, subSlug);
 }
 
-async function chargeForGroup(viewer: IUser, community: ICommunity, sub: ISubcommunity, hype: number) {
+/** a monthly period's key: the day it starts ("20261207"), so each month is charged once at most */
+export const periodKey = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
+/** one month on from a day (the 31st of January → the 3rd of March, as Date does; close enough for a month's access) */
+export const addMonth = (d: Date) => {
+  const x = new Date(d);
+  x.setUTCMonth(x.getUTCMonth() + 1);
+  return x;
+};
+export const GRACE_DAYS = 3;
+const DAY_MS = 86_400_000;
+
+/**
+ * Take a group's Hype from someone (once, or one monthly `period`: its reference makes a second try for the same
+ * period a no-op). A monthly payment pays up to a month from the period's start; `renewing` is the renewal run.
+ */
+export async function chargeForGroup(viewer: Pick<IUser, "_id" | "displayName">, community: ICommunity, sub: ISubcommunity, hype: number, period?: string, from?: Date) {
   const { Payment } = await import("../models/Money");
   const amount = hype * 10;
   const fee = Math.min(amount, Math.round((amount * PAID_GROUP_FEE_PERCENT) / 100));
-  // one per person per group: a second tap can't charge twice
-  const reference = `kgp_${sid(sub._id)}_${sid(viewer._id)}`;
+  // one per person per group (and per month, for a monthly one): a second tap can't charge twice
+  const reference = `kgp_${sid(sub._id)}_${sid(viewer._id)}${period ? `_${period}` : ""}`;
   // `paid`: what was actually taken (a payment finished later keeps its own amount, even if the price changed since)
   const finish = async (paymentId: Types.ObjectId, paid = hype) => {
-    const made = await GroupPass.create({ communityId: community._id, subcommunityId: sub._id, userId: viewer._id, hype: paid, paymentId }).then(() => true, (e: { code?: number }) => (e?.code === 11000 ? false : Promise.reject(e)));
+    let made: boolean;
+    if (period) {
+      // monthly: paid up to a month from this period's start (setting it, not adding, so a second finish can't add more)
+      const until = addMonth(from ?? new Date());
+      const before = await GroupPass.findOneAndUpdate(
+        { subcommunityId: sub._id, userId: viewer._id },
+        { $set: { until, warnedAt: null, paymentId }, $max: { hype: paid }, $setOnInsert: { communityId: community._id, autoRenew: true } },
+        { upsert: true, returnDocument: "before" },
+      ).lean<{ until?: Date | null }>();
+      made = !before || !before.until || +before.until < +until;
+    } else {
+      made = await GroupPass.create({ communityId: community._id, subcommunityId: sub._id, userId: viewer._id, hype: paid, paymentId }).then(() => true, (e: { code?: number }) => (e?.code === 11000 ? false : Promise.reject(e)));
+    }
     if (!made) return;
     await Subcommunity.updateOne({ _id: sub._id }, { $inc: { sales: 1, hypeEarned: paid } });
     notify(
       [community.ownerId],
-      { title: `${viewer.displayName} joined ${sub.name}`, body: `${paid.toLocaleString("en-NG")} Hype, in ${community.name}.`, data: { href: `/communities/${community.slug}?settings=payouts` } },
+      { title: from ? `${viewer.displayName} renewed ${sub.name}` : `${viewer.displayName} joined ${sub.name}`, body: `${paid.toLocaleString("en-NG")} Hype${period ? " for a month" : ""}, in ${community.name}.`, data: { href: `/communities/${community.slug}?settings=payouts` } },
       { actorId: viewer._id, category: "admin", groupKey: `group-sales:${sid(sub._id)}`, many: (n) => `${n} people joined ${sub.name}`, ref: `money:${sid(community._id)}` },
     );
   };
@@ -281,7 +334,7 @@ async function chargeForGroup(viewer: IUser, community: ICommunity, sub: ISubcom
   }
   let payId: Types.ObjectId;
   try {
-    payId = (await Payment.create({ kind: "group", communityId: community._id, userId: viewer._id, amount, feePercent: PAID_GROUP_FEE_PERCENT, fee, net: amount - fee, hype, message: sub.name.slice(0, 200), reference, status: "pending" }))._id;
+    payId = (await Payment.create({ kind: "group", communityId: community._id, userId: viewer._id, amount, feePercent: PAID_GROUP_FEE_PERCENT, fee, net: amount - fee, hype, message: `${sub.name.slice(0, 180)}${period ? " (monthly)" : ""}`, reference, status: "pending" }))._id;
   } catch (e) {
     if ((e as { code?: number })?.code === 11000) throw conflict("That's already on its way. Try again in a moment.");
     throw e;
@@ -290,12 +343,28 @@ async function chargeForGroup(viewer: IUser, community: ICommunity, sub: ISubcom
   const balance = await gifts.moveHype(viewer._id, -hype, "group", `${sub.name} in ${community.name}`, `group:${sid(payId)}`);
   if (balance === null) {
     await Payment.deleteOne({ _id: payId, status: "pending" });
-    throw new ApiError(402, `You need ${hype.toLocaleString("en-NG")} Hype to join.`, { code: "not_enough_hype" });
+    throw new ApiError(402, `You need ${hype.toLocaleString("en-NG")} Hype ${period ? "for this month" : "to join"}.`, { code: "not_enough_hype" });
   }
   // paid partly or wholly with free Hype (a test purchase, Hype Klique gave): only the paid part is the community's
   const free = await gifts.spendFree(viewer._id, hype);
   const net = free > 0 ? Math.floor(((amount - fee) * (hype - free)) / hype) : amount - fee;
   await Payment.updateOne({ _id: payId }, { $set: { status: "paid", paidAt: new Date(), net } });
   await finish(payId);
+}
+
+/**
+ * A monthly group: turn auto-renew on or off. Off keeps access until the paid month ends; on again before then, it
+ * renews as usual. Turned on while it's lapsed (in the 3 days' grace), this month is paid right away.
+ */
+export async function setGroupAutoRenew(viewer: IUser, slug: string, subSlug: string, on: boolean): Promise<SubcommunityDTO> {
+  const space = await resolveSpace(slug, subSlug);
+  const sub = space.sub!;
+  if (sub.billing !== "monthly") throw badRequest("This group isn't paid monthly.");
+  const p = await GroupPass.findOne({ subcommunityId: sub._id, userId: viewer._id }).lean<{ until?: Date | null }>();
+  if (!p?.until) throw notFound("You're not paying for this group.");
+  await GroupPass.updateOne({ subcommunityId: sub._id, userId: viewer._id }, { $set: { autoRenew: on } });
+  // lapsed but still in the grace days: pay now (it may say there isn't enough Hype: a 402 the app turns into a top-up)
+  if (on && +p.until <= Date.now()) await chargeForGroup(viewer, space.community, sub, sub.price ?? 0, periodKey(p.until), new Date());
+  return getSubcommunity(viewer, slug, subSlug);
 }
 

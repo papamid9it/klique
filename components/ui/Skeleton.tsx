@@ -1,7 +1,7 @@
 import { cx } from "./cx";
 
-export function Skeleton({ className }: { className?: string }) {
-  return <div aria-hidden="true" className={cx("skeleton", className)} />;
+export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  return <div aria-hidden="true" className={cx("skeleton", className)} style={style} />;
 }
 
 export function EventCardSkeleton() {
@@ -50,6 +50,16 @@ const Line = ({ className }: { className?: string }) => <Skeleton className={cx(
 const widths = ["w-3/5", "w-2/5", "w-4/5", "w-1/2", "w-2/3", "w-1/3"];
 
 /** A chat: a header (who or which channel), messages (picture, name, a line or two) and the message box. */
+const BUBBLES = [
+  { mine: false, w: 210, h: 40 },
+  { mine: false, w: 280, h: 62 },
+  { mine: true, w: 170, h: 40 },
+  { mine: false, w: 140, h: 40 },
+  { mine: true, w: 250, h: 62 },
+  { mine: true, w: 130, h: 40 },
+  { mine: false, w: 230, h: 40 },
+];
+
 export function ChatSkeleton({ header = true, rows = 6 }: { header?: boolean; rows?: number }) {
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col" role="status" aria-label="Loading chat">
@@ -62,17 +72,25 @@ export function ChatSkeleton({ header = true, rows = 6 }: { header?: boolean; ro
           </div>
         </div>
       )}
-      <div className="flex min-h-0 flex-1 flex-col justify-end gap-5 overflow-hidden px-4 py-5 sm:px-6">
-        {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex gap-3">
-            <Skeleton className="size-9 shrink-0 rounded-full" />
-            <div className="min-w-0 flex-1 space-y-2 pt-0.5">
-              <Line className="w-28" />
-              <Line className={widths[i % widths.length]} />
-              {i % 3 === 1 && <Line className={widths[(i + 2) % widths.length]} />}
+      {/* the Bubbles chats (Dec 2026): others grey on the left (a face and name on the first of a run), yours lime on the right */}
+      <div className="flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-4 py-5 sm:px-6">
+        {BUBBLES.slice(0, Math.max(rows, 4)).map((b, i, all) => {
+          const first = i === 0 || all[i - 1].mine !== b.mine;
+          const last = i === all.length - 1 || all[i + 1].mine !== b.mine;
+          return (
+            <div key={i} className={`flex items-start gap-2 ${b.mine ? "justify-end" : "justify-start"} ${first && i ? "mt-3" : ""}`}>
+              {!b.mine && <div className="w-[30px] shrink-0">{first && <Skeleton className="size-[30px] rounded-full" />}</div>}
+              <div className={`flex flex-col gap-1 ${b.mine ? "items-end" : "items-start"}`}>
+                {!b.mine && first && <Line className="w-24" />}
+                {b.mine ? (
+                  <div className={`rounded-[20px] bg-accent/25 ${last ? "rounded-br-md" : ""}`} style={{ width: b.w, height: b.h }} />
+                ) : (
+                  <Skeleton className={`rounded-[20px] ${last ? "rounded-bl-md" : ""}`} style={{ width: b.w, height: b.h }} />
+                )}
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="shrink-0 border-t border-line px-4 py-3 sm:px-6">
         <Skeleton className="h-12 w-full rounded-card" />

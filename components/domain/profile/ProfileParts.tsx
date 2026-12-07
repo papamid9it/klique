@@ -90,7 +90,7 @@ export function PresenceDot({ presence, className, self }: { presence: Presence;
   if (!tone) return null;
   const label = PRESENCES.find((p) => p.id === presence)?.label;
   return (
-    <span role="img" aria-label={label} title={label} className={cx("absolute overflow-hidden rounded-full ring-[3px] ring-surface", className)} style={{ background: tone }}>
+    <span role="img" aria-label={label} title={label} className={cx("absolute overflow-hidden rounded-full ring-[3px] ring-canvas", className)} style={{ background: tone }}>
       {presence === "idle" && <span aria-hidden="true" className="absolute -top-[12%] -left-[12%] size-[62%] rounded-full bg-surface" />}
       {presence === "dnd" && <span aria-hidden="true" className="absolute inset-x-[22%] top-1/2 h-[18%] -translate-y-1/2 rounded-full bg-surface" />}
       {presence === "invisible" && <span aria-hidden="true" className="absolute inset-[28%] rounded-full bg-surface" />}

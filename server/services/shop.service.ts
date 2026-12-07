@@ -1,7 +1,7 @@
 import "server-only";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_BYTES, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, naira, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
+import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
 import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
@@ -15,7 +15,7 @@ import { loadBriefs } from "../serializers";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
-import { SHOP_TRIAL_DAYS, decorOffers, shopSetting } from "./shop-setting";
+import { SHOP_TRIAL_DAYS, currencyRates, decorOffers, shopSetting, storageCaps } from "./shop-setting";
 import { resolveSpaceFor } from "./spaces.service";
 import { planOf } from "./subscriptions.service";
 
@@ -66,6 +66,10 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rati
     files: staff || bought ? files.map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })) : null,
     // the link itself only for the seller and buyers; everyone else just learns there is one
     hasUnlockLink: !!x.unlockUrl,
+    currency: x.currency ?? "NGN",
+    localPrice: x.localPrice ?? null,
+    localSale: x.localSale ?? null,
+    ...(staff && x.storageHidden ? { storageHidden: true } : {}),
     unlockUrl: staff || bought ? (x.unlockUrl ?? null) : null,
     // a digital item is unlocked in Klique only (Dec 2026): no buttons out to other sites
     links: x.kind === "digital" ? [] : (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
@@ -77,8 +81,13 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rati
   };
 };
 
-/** May this community's shop be open now: always when Pro isn't needed; else its owner on Pro, or the free month. */
+/**
+ * May this community's shop be open now. Since Dec 2026 the Shop is free for every community (plans only change its
+ * room for digital files: shop-storage.service), so it always may; the old "Shop needs Pro" rules below stay unused.
+ */
 async function access(c: ICommunity): Promise<{ allowed: boolean; trialEndsAt: Date | null; needsPro: boolean }> {
+  const FREE_FOR_ALL = true;
+  if (FREE_FOR_ALL) return { allowed: true, trialEndsAt: null, needsPro: false };
   const { needsPro, since, trialDays = SHOP_TRIAL_DAYS } = await shopSetting();
   if (!needsPro) return { allowed: true, trialEndsAt: null, needsPro };
   const owner = await User.findById(c.ownerId).select("plan planUntil email").lean<IUser>();
@@ -126,7 +135,8 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
   const on = !!c.shop?.on && gate.allowed;
   if (!on && !canManage) throw notFound("This community doesn't have a shop.");
   const [rows, briefs, reported, mine] = await Promise.all([
-    ShopItem.find({ communityId: c._id, ...(canManage ? {} : { hidden: false }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
+    // buyers: not hidden by the seller, nor by the shop being over its file storage
+    ShopItem.find({ communityId: c._id, ...(canManage ? {} : { hidden: false, storageHidden: { $ne: true } }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
     loadBriefs([c.ownerId]),
     canManage ? ShopReport.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { communityId: c._id } }, { $group: { _id: "$itemId", n: { $sum: 1 } } }]) : Promise.resolve([]),
     viewer ? ShopPurchase.find({ communityId: c._id, userId: viewer._id }).select("itemId").lean<{ itemId: Types.ObjectId }[]>() : Promise.resolve([]),
@@ -152,12 +162,27 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     needsPro: gate.needsPro,
     trialDays: setting.trialDays ?? SHOP_TRIAL_DAYS,
     proPrice: await proPrice(),
-    storage: canManage ? { used: rows.reduce((n, x) => n + (x.files ?? []).reduce((m, f) => m + (f.size ?? 0), 0), 0), cap: SHOP_STORAGE_BYTES } : null,
+    storage: canManage ? await storageOf(c, rows) : null,
+    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: currencyRates(setting) } : {}),
     hypeOn: HYPE_ENABLED,
     // a shop already open before the terms existed counts as agreed (it isn't sent back through setup)
     termsAgreed: !!c.shop?.termsAt || !!c.shop?.on,
     rating: shopRating(ratings),
   };
+}
+
+/** A shop's room for digital files: from its community owner's plan (500 MB free, 2 GB Lite, 10 GB Pro by default). */
+export async function storageCap(c: Pick<ICommunity, "ownerId">): Promise<{ cap: number; plan: "free" | "lite" | "pro" }> {
+  const [owner, s] = await Promise.all([User.findById(c.ownerId).select("plan planUntil email").lean<IUser>(), shopSetting()]);
+  const plan = owner ? planOf(owner) : "free";
+  return { cap: storageCaps(s)[plan], plan };
+}
+
+async function storageOf(c: ICommunity, rows: Pick<IShopItem, "files">[]): Promise<NonNullable<ShopDTO["storage"]>> {
+  const { cap, plan } = await storageCap(c);
+  const used = rows.reduce((n, x) => n + (x.files ?? []).reduce((m, f) => m + (f.size ?? 0), 0), 0);
+  const since = c.shop?.storageOverSince ?? null;
+  return { used, cap, plan, overSince: since ? new Date(since).toISOString() : null, hideOn: since ? new Date(+new Date(since) + SHOP_STORAGE_GRACE_DAYS * DAY_MS).toISOString() : null };
 }
 
 /** The Shop's settings: on/off (the owner only), its name, tagline and number (owner and admins). */
@@ -205,8 +230,17 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
 
 /* ------------------------------- items ------------------------------- */
 
-function cleanItem(input: Partial<ShopItemInput>) {
+/**
+ * A product as it's saved. `price` and `salePrice` come in the seller's currency (`currency`): a physical item keeps
+ * them so; a digital one in another currency keeps what was typed (localPrice, localSale) and is priced in naira at
+ * `rate` naira per unit (it's sold in Hype: ₦10 each, rounded up).
+ */
+function cleanItem(input: Partial<ShopItemInput>, opts: { kind: "physical" | "digital"; currency: string; rate: number }) {
   const out: Record<string, unknown> = {};
+  if (input.currency !== undefined) {
+    if (!isShopCurrency(input.currency)) throw badRequest("That currency isn't supported yet.");
+    out.currency = input.currency;
+  }
   if (input.name !== undefined) {
     const n = input.name.trim();
     if (n.length < 2) throw badRequest("Give the item a name.");
@@ -221,13 +255,18 @@ function cleanItem(input: Partial<ShopItemInput>) {
   }
   if (input.description !== undefined) out.description = (input.description ?? "").trim().slice(0, 600);
   if (input.category !== undefined) out.category = (input.category ?? "").trim().slice(0, 24);
+  // digital, priced in another currency: kept as typed, and in naira for its Hype price
+  const convert = opts.kind === "digital" && opts.currency !== "NGN";
+  const round = (n: number) => (opts.kind === "physical" && opts.currency !== "NGN" ? Math.round(n * 100) / 100 : Math.round(n));
   if (input.price !== undefined) {
     if (!Number.isFinite(input.price) || input.price < 0) throw badRequest("Add a price (0 for free).");
-    out.price = Math.round(input.price);
+    out.price = convert ? Math.ceil(input.price * opts.rate) : round(input.price);
+    out.localPrice = convert ? input.price : null;
   }
   if (input.salePrice !== undefined) {
     if (input.salePrice !== null && (!Number.isFinite(input.salePrice) || input.salePrice < 0)) throw badRequest("The sale price doesn't look right.");
-    out.salePrice = input.salePrice === null ? null : Math.round(input.salePrice);
+    out.salePrice = input.salePrice === null ? null : convert ? Math.ceil(input.salePrice * opts.rate) : round(input.salePrice);
+    out.localSale = convert && input.salePrice !== null ? input.salePrice : null;
   }
   if (input.saleEndsAt !== undefined) {
     const at = input.saleEndsAt ? new Date(input.saleEndsAt) : null;
@@ -258,7 +297,9 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
   await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if ((await ShopItem.countDocuments({ communityId: c._id })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
-  const clean = cleanItem(input);
+  const rates = currencyRates(await shopSetting());
+  const currency = input.currency && isShopCurrency(input.currency) ? input.currency : currencyOf(viewer.country);
+  const clean = cleanItem({ ...input, currency }, { kind: input.kind === "digital" ? "digital" : "physical", currency, rate: rates[currency] });
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
   // a digital item has no buttons to other sites (it's unlocked in Klique)
   if (clean.kind === "digital") clean.links = [];
@@ -280,7 +321,11 @@ const saleOf = (x: Pick<IShopItem, "price" | "salePrice" | "saleEndsAt">) => onS
 
 export async function updateItem(viewer: IUser, slug: string, id: string, input: Partial<ShopItemInput>): Promise<ShopItemDTO> {
   const { row, community: c } = await ownItem(viewer, slug, id);
-  const clean = cleanItem(input);
+  const rates = currencyRates(await shopSetting());
+  const currency = input.currency && isShopCurrency(input.currency) ? input.currency : (row.currency ?? "NGN");
+  const kind = input.kind ?? row.kind;
+  // the currency or kind changing re-prices it from what was typed (sent again with the change)
+  const clean = cleanItem(input, { kind, currency, rate: rates[currency as keyof typeof rates] ?? 1 });
   const price = (clean.price as number | undefined) ?? row.price;
   const sale = clean.salePrice !== undefined ? (clean.salePrice as number | null) : row.salePrice;
   checkSale(price, sale);
@@ -318,12 +363,12 @@ async function tellMembers(c: ICommunity, actor: IUser, what: "new" | "sale", it
     if (!claimed.modifiedCount) return;
     const members = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", userId: { $ne: actor._id } }).select("userId").limit(5000).lean<{ userId: Types.ObjectId }[]>();
     const shopName = fresh.shop.name || "Shop";
-    const sale = what === "sale" && item.salePrice != null ? `${naira(item.salePrice)} (−${discountPct(item.price, item.salePrice)}%)` : "";
+    const sale = what === "sale" && item.salePrice != null ? `${item.kind === "digital" ? `${Math.ceil(item.salePrice / 10).toLocaleString("en-NG")} Hype` : money(item.salePrice, item.currency)} (−${discountPct(item.price, item.salePrice)}%)` : "";
     notify(
       members.map((m) => m.userId),
       {
         title: what === "new" ? `New in ${c.name}'s ${shopName}` : `Sale in ${c.name}'s ${shopName}`,
-        body: what === "new" ? `${item.name} · ${naira(item.salePrice != null && item.salePrice < item.price ? item.salePrice : item.price)}` : `${item.name} is now ${sale}`,
+        body: what === "new" ? `${item.name} · ${item.kind === "digital" ? `${hypeFor({ price: item.price, salePrice: item.salePrice, saleEndsAt: iso(item.saleEndsAt) }).toLocaleString("en-NG")} Hype` : money(item.salePrice != null && item.salePrice < item.price ? item.salePrice : item.price, item.currency)}` : `${item.name} is now ${sale}`,
         data: { href: `/communities/${c.slug}/shop?item=${sid(item._id)}` },
       },
       { category: "shop", groupKey: `shop:${sid(c._id)}`, image: item.images?.[0] ?? item.imageUrl ?? null, ref: `shop:${sid(c._id)}` },
@@ -543,7 +588,12 @@ export async function signShopFile(viewer: IUser, slug: string, id: string, inpu
   if ((row.files ?? []).length >= SHOP_FILES_PER_ITEM) throw badRequest(`An item can have up to ${SHOP_FILES_PER_ITEM} files.`);
   if (!Number.isInteger(input.size) || input.size <= 0) throw badRequest("That file is empty.");
   if (input.size > SHOP_FILE_BYTES) throw new ApiError(413, "Files can be up to 500 MB.");
-  if ((await usedBytes(c._id)) + input.size > SHOP_STORAGE_BYTES) throw new ApiError(413, "That's over your shop's 2 GB for files. Remove some first.");
+  const { cap, plan } = await storageCap(c);
+  const used = await usedBytes(c._id);
+  if (used + input.size > cap) {
+    const more = plan === "pro" ? "Remove some first." : plan === "lite" ? "Remove some, or move to Pro for more room." : "Remove some, or move to Lite or Pro for more room.";
+    throw new ApiError(413, used >= cap ? `Your shop is over its ${fileSize(cap)} for files, so new uploads are paused. ${more}` : `That's over your shop's ${fileSize(cap)} for files. ${more}`, { code: "storage_full" });
+  }
   await rateLimitShared(`shop-file:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   const { r2Config } = await import("../env");
   const { presignPut, privateBucket } = await import("./r2");
@@ -601,7 +651,8 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   const { community: c, canManage } = await loadShop(viewer, slug);
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).lean<IShopItem>() : null;
+  // not hidden by the seller, nor by the shop being over its file storage (those who unlocked it before keep it)
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, storageHidden: { $ne: true } }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
   if (row.kind !== "digital" || (!(row.files ?? []).length && !row.unlockUrl)) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
   if (canManage) throw badRequest("It's your shop's item: you can already download it.");

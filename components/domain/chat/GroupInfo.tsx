@@ -14,6 +14,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { LIMITS } from "@/lib/constants";
 import type { SubcommunityDTO } from "@/lib/types";
 import { UserName } from "@/components/ui/UserName";
+import { GroupRenewal } from "@/components/domain/space/GroupRenewal";
 
 /** A group's About (opened from its name menu): what it is, whose it is, who runs it, share. Leave is in that menu. */
 export function GroupInfo({ group: g, onNavigate }: { group: SubcommunityDTO; onNavigate?: () => void }) {
@@ -36,6 +37,8 @@ export function GroupInfo({ group: g, onNavigate }: { group: SubcommunityDTO; on
           {v.role && <RoleBadge role={v.role} />}
         </div>
         <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] break-words">{g.name}</h2>
+        {/* a monthly group you pay for: when it renews, and auto-renew */}
+        <GroupRenewal g={g} className="mt-3" />
         <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] text-ink-muted">
           <Icon name="users" size={13} /> {g.memberCount ?? 0}/{LIMITS.groupMembers} members
         </p>

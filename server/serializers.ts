@@ -282,7 +282,7 @@ export function toSubcommunity(
   s: ISubcommunity,
   parent: ICommunity,
   access: SpaceAccess,
-  opts: { redact?: boolean; preview?: boolean; paid?: boolean; owner?: boolean } = {},
+  opts: { redact?: boolean; preview?: boolean; paid?: boolean; owner?: boolean; pass?: SubcommunityDTO["pass"] } = {},
 ): SubcommunityDTO {
   // A parent moderator who is not a member sees only that the group exists (a paid group's preview shows what it is).
   const redact = !opts.preview && (opts.redact ?? (!access.canView && access.canModerate));
@@ -298,6 +298,8 @@ export function toSubcommunity(
     minPointsPost: parent.official ? 0 : (parent.minPointsPost ?? 0),
     locked: redact || !!opts.preview,
     price: s.price ?? 0,
+    billing: s.billing ?? "once",
+    ...(opts.pass ? { pass: opts.pass } : {}),
     ...(opts.preview ? { preview: true } : {}),
     ...(opts.paid ? { paid: true } : {}),
     ...(opts.owner && (s.price ?? 0) > 0 ? { earnings: { hype: s.hypeEarned ?? 0, sales: s.sales ?? 0 } } : {}),

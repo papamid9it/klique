@@ -29,15 +29,16 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
   const [description, setDescription] = useState(g.description);
   // its price (the community's owner only)
   const [price, setPrice] = useState(g.price ?? 0);
+  const [billing, setBilling] = useState<"once" | "monthly">(g.billing ?? "once");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const dirty = name !== g.name || description !== g.description || (!!g.canPrice && price !== (g.price ?? 0));
+  const dirty = name !== g.name || description !== g.description || (!!g.canPrice && (price !== (g.price ?? 0) || billing !== (g.billing ?? "once")));
   const active = ((Object.keys(TITLES) as GroupTab[]).includes(tab as GroupTab) ? tab : "overview") as GroupTab;
 
   async function save() {
     setBusy(true);
     try {
-      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim(), ...(g.canPrice ? { price } : {}) });
+      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim(), ...(g.canPrice ? { price, billing } : {}) });
       toast("Group updated", "success");
       if (res.data.slug !== g.slug) router.replace(`/communities/${parent}?g=${res.data.slug}&settings=overview`);
       else await onChanged();
@@ -70,7 +71,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
             <p className="flex items-center gap-2 text-xs text-ink-muted">
               <Icon name="lock" size={12} /> Private group: only people you add from {g.parent.name} or send a link can see it, up to {LIMITS.groupMembers}.
             </p>
-            {g.canPrice && <GroupPrice value={price} onChange={setPrice} />}
+            {g.canPrice && <GroupPrice value={price} onChange={setPrice} billing={billing} onBilling={setBilling} />}
             {g.canPrice && g.earnings && (
               <p className="text-sm text-ink-muted">
                 {g.earnings.sales.toLocaleString("en-NG")} {g.earnings.sales === 1 ? "person has" : "people have"} paid · {g.earnings.hype.toLocaleString("en-NG")} Hype so far
@@ -85,6 +86,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
               setName(g.name);
               setDescription(g.description);
               setPrice(g.price ?? 0);
+              setBilling(g.billing ?? "once");
             }}
             onSave={() => void save()}
           />

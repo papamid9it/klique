@@ -151,11 +151,11 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
         <ProfileEffect id={p.profileEffect} />
         <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="h-32" />
         <div className="relative px-5 pb-5">
-          <span className="relative -mt-14 inline-block rounded-full bg-surface p-1.5">
+          <span className="relative -mt-14 inline-block rounded-full">
             <ZoomAvatar url={p.avatarUrl} name={p.displayName}>
               <Avatar name={p.displayName} src={p.avatarUrl} frame={p.avatarFrame} size={104} />
             </ZoomAvatar>
-            <PresenceDot presence={p.presence} self={view.isSelf} className="right-2 bottom-2 size-[22px]" />
+            <PresenceDot presence={p.presence} self={view.isSelf} className="right-0.5 bottom-0.5 size-[22px]" />
           </span>
           <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] break-words"><UserName name={p.displayName} effect={p.nameEffect} /> <PlanBadge plan={p.badge} size={20} className="ml-1" /></h2>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-muted">

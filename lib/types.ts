@@ -391,8 +391,13 @@ export interface SubcommunityDTO {
   price: number;
   /** a paid group seen from outside by a community member: what it is, and Join for its price */
   preview?: boolean;
-  /** you paid for it before (leaving and coming back is free) */
+  /** you paid for it before (leaving and coming back is free; a monthly one, while it's paid up) */
   paid?: boolean;
+  /** its price is for good ("once") or every month ("monthly", renewed from your Hype) */
+  billing?: "once" | "monthly";
+  /** a monthly group you're paying for: paid up to `until`, renewing on that day while `autoRenew` is on; `short`:
+   *  the last renewal failed for lack of Hype, and access ends on `graceUntil` unless they top up and pay */
+  pass?: { until: ISODate; autoRenew: boolean; short: boolean; graceUntil: ISODate | null } | null;
   /** for the community's owner: Hype taken for it so far, and how many paid */
   earnings?: { hype: number; sales: number };
   /** you're the community's owner: you can set its price */
@@ -2615,6 +2620,13 @@ export interface ShopItemDTO {
   unlockUrl?: string | null;
   /** its reviews: the average stars (one decimal) and how many (Dec 2026) */
   rating?: { avg: number; count: number } | null;
+  /** the currency it's priced in (Dec 2026): a physical item's price and sale price are in it; a digital item's price is
+   *  naira (sold in Hype) and `localPrice` / `localSale` are what the seller typed in this currency */
+  currency?: string;
+  localPrice?: number | null;
+  localSale?: number | null;
+  /** hidden from buyers because the shop is over its file storage (seller only; never deleted) */
+  storageHidden?: boolean;
 }
 
 /** One review of a shop item (Dec 2026): stars, words, and the seller's one reply. */
@@ -2713,13 +2725,25 @@ export interface ShopDTO {
   /** Pro's monthly price in naira, for the upgrade sheet */
   proPrice: number;
   /** digital files: how much of the shop's room is used (owner and admins only; null for buyers) */
-  storage: { used: number; cap: number } | null;
+  storage: {
+    used: number;
+    cap: number;
+    /** the community owner's plan the room comes from */
+    plan?: "free" | "lite" | "pro";
+    /** over the room (a plan that ended): since when, and when the newest digital items over it get hidden (null: not over) */
+    overSince?: string | null;
+    hideOn?: string | null;
+  } | null;
   /** Hype is on (lib/gifts HYPE_ENABLED): digital items can be unlocked */
   hypeOn: boolean;
   /** the Seller Terms have been agreed to (needed to open it; owner and admins see the setup slides until then) */
   termsAgreed: boolean;
   /** the whole shop's reviews: the average stars and how many */
   rating: { avg: number; count: number } | null;
+  /** owner and admins: the currency they price in (from their country) and naira per unit of each currency, to show
+   *  "= N Hype" as they type a digital item's price */
+  sellerCurrency?: string;
+  rates?: Record<string, number>;
 }
 
 export interface ShopDecorDTO {
@@ -2792,10 +2816,17 @@ export interface AdminShopDTO {
   needsPro: boolean;
   trialDays: number;
   decor: ShopDecorOfferDTO[];
+  /** each plan's room for a shop's digital files, in bytes */
+  storage?: { free: number; lite: number; pro: number };
+  /** naira per unit of each currency sellers price in */
+  rates?: Record<string, number>;
 }
 
 export interface ShopItemInput {
   kind?: "physical" | "digital";
+  /** the currency `price` and `salePrice` are typed in (lib/shop SHOP_CURRENCIES; the seller's own, from their
+   *  country). Physical items keep it; digital ones are turned into naira (and so Hype) when saved */
+  currency?: string;
   /** digital: the private link buyers get once they unlock it ("" or null clears it) */
   unlockUrl?: string | null;
   name: string;

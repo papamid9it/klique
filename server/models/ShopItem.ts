@@ -13,8 +13,15 @@ export interface IShopItem {
   kind: "physical" | "digital";
   name: string;
   description: string;
-  /** naira (digital items too, for now: bought from the seller like physical ones) */
+  /** physical: in `currency`; digital: naira (sold in Hype at ₦10 each), `localPrice` being what the seller typed */
   price: number;
+  /** the currency the seller priced it in (Dec 2026; "NGN" before) */
+  currency?: string;
+  /** digital priced in another currency: what the seller typed (price and sale price), shown again when editing */
+  localPrice?: number | null;
+  localSale?: number | null;
+  /** hidden from buyers because the shop went over its file storage (shop-storage.service); not the seller's `hidden` */
+  storageHidden?: boolean;
   /** a discount: the sale price in naira, until `saleEndsAt` (null: until it's taken off) */
   salePrice: number | null;
   saleEndsAt: Date | null;
@@ -51,6 +58,10 @@ const ShopItemSchema = new Schema<IShopItem>(
     name: { type: String, required: true, trim: true, maxlength: 60 },
     description: { type: String, default: "", maxlength: 600 },
     price: { type: Number, required: true, min: 0, max: 100_000_000 },
+    currency: { type: String, default: "NGN", maxlength: 3 },
+    localPrice: { type: Number, default: null },
+    localSale: { type: Number, default: null },
+    storageHidden: { type: Boolean, default: false },
     salePrice: { type: Number, default: null, min: 0 },
     saleEndsAt: { type: Date, default: null },
     imageUrl: { type: String, default: null },

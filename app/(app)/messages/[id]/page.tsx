@@ -20,6 +20,7 @@ import { ReportDialog } from "@/components/domain/ReportDialog";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
@@ -529,11 +530,11 @@ export default function ConversationPage() {
                 onLong={() => !picked && !m.pending && !m.failed && !m.deleted && editingId !== m.id && setSheetFor(m)}
                 // selecting: a tap ticks or unticks your message (and nothing else happens)
                 onClickCapture={picked ? (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); if (m.mine && !m.deleted && !m.pending) togglePick(m.id); } : undefined}
-                className={cx("group flex items-end gap-1.5", m.mine ? "flex-row-reverse" : "flex-row", first ? "mt-2.5" : "mt-0.5", picked && "cursor-pointer rounded-xl px-1", picked?.has(m.id) && "bg-accent/10", picked && (!m.mine || m.deleted) && "opacity-50")}
+                className={cx("group flex gap-1.5", chatGroup && !m.mine ? "items-start" : "items-end", m.mine ? "flex-row-reverse" : "flex-row", first ? "mt-2.5" : "mt-0.5", picked && "cursor-pointer rounded-xl px-1", picked?.has(m.id) && "bg-accent/10", picked && (!m.mine || m.deleted) && "opacity-50")}
               >
                 {picked && m.mine && !m.deleted && !m.pending && <SelectTick on={picked.has(m.id)} className="mb-2" />}
-                {/* a group: the person's face at the bottom of their run (a one-to-one needs no faces) */}
-                {chatGroup && !m.mine ? <div className="w-[30px] shrink-0">{tail && m.sender ? <ProfileTrigger handle={m.sender.handle} aria-label={`${m.sender.displayName}'s profile`}><Avatar name={m.sender.displayName} src={m.sender.avatarUrl} size={30} /></ProfileTrigger> : null}</div> : null}
+                {/* a group: the person's face at the top of their run, beside their name (a one-to-one needs no faces) */}
+                {chatGroup && !m.mine ? <div className="w-[30px] shrink-0">{first && m.sender ? <ProfileTrigger handle={m.sender.handle} aria-label={`${m.sender.displayName}'s profile`}><Avatar name={m.sender.displayName} src={m.sender.avatarUrl} size={30} /></ProfileTrigger> : null}</div> : null}
                 <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", m.mine ? "items-end" : "items-start")}>
                   {chatGroup && !m.mine && m.sender && first && <ProfileTrigger handle={m.sender.handle} className="mb-1 px-1 text-left text-[13px] font-semibold text-ink-muted hover:underline">{m.sender.displayName}</ProfileTrigger>}
                   {m.deleted ? (
@@ -626,28 +627,34 @@ export default function ConversationPage() {
             {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
             <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
             <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
-            <div className="flex items-end gap-2">
+            {/* the same box as a community chat's (Dec 2026): + for pictures, a video, a file or a poll; the words; stickers; lime send */}
+            <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
             {attach.enabled && (
               <>
                 <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />
-                <button type="button" onClick={() => fileInput.current?.click()} disabled={attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVideo(u))} aria-label="Add pictures" title="Add pictures" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
-                  <Icon name="image" size={21} />
-                </button>
                 <input ref={videoInput} type="file" hidden accept="video/*" onChange={(e) => (void attach.addVideo(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a video" />
-                <button type="button" onClick={() => videoInput.current?.click()} disabled={attach.urls.length > 0 || attach.uploading} aria-label="Send a video" title="Send a video" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
-                  <Icon name="video" size={21} />
-                </button>
                 <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />
-                <button type="button" onClick={() => docInput.current?.click()} disabled={attach.urls.length > 0 || attach.uploading} aria-label="Send a file" title="Send a file (PDF, document, zip, audio)" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
-                  <Icon name="file" size={21} />
-                </button>
               </>
             )}
-            {chatGroup && (
-              <button type="button" onClick={() => setPolling(true)} aria-label="Make a poll" title="Poll" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
-                <Icon name="poll" size={21} />
-              </button>
-            )}
+            {attach.enabled || chatGroup ? (
+              <Dropdown
+                label="Add to your message"
+                width={200}
+                items={[
+                  ...(attach.enabled ? [
+                    { label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVideo(u)), onSelect: () => fileInput.current?.click() },
+                    { label: "Upload a video", icon: "video" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => videoInput.current?.click() },
+                    { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() },
+                  ] : []),
+                  ...(chatGroup ? [{ label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) }] : []),
+                ]}
+                trigger={({ props }) => (
+                  <button {...props} aria-label="Add pictures, a video, a file or a poll" title="Add" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+                    <Icon name="plus" size={20} />
+                  </button>
+                )}
+              />
+            ) : null}
             <FormatButton area={draftArea} value={draft} onChange={setDraft} />
             <textarea
               ref={draftArea}
@@ -699,18 +706,18 @@ export default function ConversationPage() {
               maxLength={LIMITS.messageBody}
               placeholder="Message"
               aria-label="Message"
-              className="max-h-40 min-h-11 flex-1 resize-none rounded-control border border-line bg-raised px-3.5 py-2.5 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text"
+              className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
               style={{ fieldSizing: "content" } as React.CSSProperties}
             />
             <span className="relative">
-              <button type="button" onClick={() => setStickerOpen((o) => !o)} aria-label="Stickers" aria-expanded={stickerOpen} title="Stickers" className="inline-flex size-11 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+              <button type="button" onClick={() => setStickerOpen((o) => !o)} aria-label="Stickers" aria-expanded={stickerOpen} title="Stickers" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
                 <Icon name="sticker" size={21} />
               </button>
               {stickerOpen && <StickerPicker onPick={setSticker} onClose={() => setStickerOpen(false)} className="absolute right-0 bottom-full mb-2" />}
             </span>
-            <Button type="submit" variant="primary" disabled={(!draft.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send" className="size-11 px-0">
-              <Icon name="send" size={18} />
-            </Button>
+            <button type="submit" disabled={(!draft.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
+              <Icon name="send" size={17} />
+            </button>
             </div>
           </form>
         ) : detail.waiting ? (

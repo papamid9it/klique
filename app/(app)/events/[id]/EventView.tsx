@@ -589,7 +589,7 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
             <section id="about" aria-label="About this event" className="scroll-mt-6">
               <h2 className="mb-2 text-base font-semibold">About</h2>
               {/* the first 6 lines, then Show more (up to 4,000 characters in all) */}
-              <MoreText text={event.description} lines={6} className="leading-relaxed text-ink" />
+              <MoreText text={event.description} lines={4} className="text-[15px] leading-relaxed text-ink" />
             </section>
           )}
 

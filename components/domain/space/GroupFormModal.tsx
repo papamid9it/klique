@@ -20,6 +20,7 @@ export function GroupFormModal({ slug, communityName, onClose, onCreated }: { sl
   const [description, setDescription] = useState("");
   // a paid group: only the community's owner starts groups, so only they see this
   const [price, setPrice] = useState(0);
+  const [billing, setBilling] = useState<"once" | "monthly">("once");
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
 
@@ -28,7 +29,7 @@ export function GroupFormModal({ slug, communityName, onClose, onCreated }: { sl
     setBusy(true);
     setErrs({});
     try {
-      const res = await SubcommunityService.create(slug, { name: name.trim(), description: description.trim(), ...(price > 0 ? { price } : {}) });
+      const res = await SubcommunityService.create(slug, { name: name.trim(), description: description.trim(), ...(price > 0 ? { price, billing } : {}) });
       toast("Group created", "success");
       onCreated(res.data.slug);
     } catch (err) {
@@ -46,7 +47,7 @@ export function GroupFormModal({ slug, communityName, onClose, onCreated }: { sl
       <form onSubmit={create} className="space-y-4">
         <TextField label="Group name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.communityName} required autoFocus error={errs.name} />
         <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={LIMITS.communityDescription} error={errs.description} />
-        <GroupPrice value={price} onChange={setPrice} error={errs.price} />
+        <GroupPrice value={price} onChange={setPrice} error={errs.price} billing={billing} onBilling={setBilling} />
         <p className="flex items-start gap-2 rounded-control border border-line bg-raised/60 px-3 py-2.5 text-[13px] text-ink-muted">
           <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
           <span>Groups are private. Only people you add can see it, and you can add up to {LIMITS.groupMembers} people from {communityName}.</span>

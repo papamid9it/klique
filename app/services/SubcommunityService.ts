@@ -12,6 +12,8 @@ export interface SubcommunityInput {
   minPointsPost?: number;
   /** a paid group's price in Hype (0: not paid); the community's owner only */
   price?: number;
+  /** for good, or every month (auto-renewed from members' Hype) */
+  billing?: "once" | "monthly";
 }
 
 export const SubcommunityService = {
@@ -20,6 +22,8 @@ export const SubcommunityService = {
   create: (slug: string, input: SubcommunityInput) => api.post<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups`, input),
   update: (slug: string, subSlug: string, patch: Partial<SubcommunityInput>) =>
     api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}`, patch),
+  /** a monthly paid group: your auto-renew on or off */
+  autoRenew: (slug: string, subSlug: string, on: boolean) => api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/renew`, { autoRenew: on }),
   /** join a paid group by paying its price in Hype (once: leaving and coming back is free) */
   buy: (slug: string, subSlug: string, price: number) => api.post<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/buy`, { price }),
   remove: (slug: string, subSlug: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/communities/${slug}/groups/${subSlug}`),

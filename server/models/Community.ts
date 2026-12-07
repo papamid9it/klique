@@ -126,6 +126,9 @@ export interface ICommunity {
     /** the Seller Terms (lib/shop SHOP_SELLER_TERMS): when, and by whom, they were agreed to (needed to open it) */
     termsAt?: Date | null;
     termsBy?: Types.ObjectId | null;
+    /** over its file storage (shop-storage.service): since when, and the last notice sent */
+    storageOverSince?: Date | null;
+    storageNoticeAt?: Date | null;
   } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -145,7 +148,7 @@ const CommunitySchema = new Schema<ICommunity>(
     privacy: { type: String, enum: ["public", "private"], default: "public" },
     coverImage: { type: String, default: null },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },
