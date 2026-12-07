@@ -161,3 +161,43 @@ ShopReportSchema.index({ communityId: 1, createdAt: -1 });
 export const ShopReport = defineModel<IShopReport>("ShopReport", ShopReportSchema);
 
 export const ShopItem = defineModel<IShopItem>("ShopItem", ShopItemSchema);
+
+/**
+ * A buyer's review of a shop item (Dec 2026): 1–5 stars and a few words, one per person per item (writing again
+ * changes it). Only someone who unlocked a digital item, or messaged the seller about a physical one, can review it
+ * (server/services/shop-reviews.service). The seller may reply once; they can report a review (to Klique) but not
+ * delete it.
+ */
+export interface IShopReview {
+  _id: Types.ObjectId;
+  communityId: Types.ObjectId;
+  itemId: Types.ObjectId;
+  userId: Types.ObjectId;
+  stars: number;
+  body: string;
+  reply: string | null;
+  repliedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const ShopReviewSchema = new Schema<IShopReview>(
+  {
+    communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
+    itemId: { type: Schema.Types.ObjectId, ref: "ShopItem", required: true },
+    userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    stars: { type: Number, required: true, min: 1, max: 5 },
+    body: { type: String, default: "", maxlength: 600 },
+    reply: { type: String, default: null, maxlength: 400 },
+    repliedAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+ShopReviewSchema.index({ itemId: 1, userId: 1 }, { unique: true });
+// an item's reviews, newest first (and by stars, for the filters)
+ShopReviewSchema.index({ itemId: 1, createdAt: -1 });
+ShopReviewSchema.index({ itemId: 1, stars: 1, createdAt: -1 });
+// a shop's reviews (its rating, and its owner's list)
+ShopReviewSchema.index({ communityId: 1, createdAt: -1 });
+
+export const ShopReview = defineModel<IShopReview>("ShopReview", ShopReviewSchema);

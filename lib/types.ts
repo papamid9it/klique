@@ -342,7 +342,7 @@ export interface CommunityDTO extends CommunityCardDTO {
   inviteCode?: string;
   /** "To review" (events waiting for approval, join requests): only for people who approve things here */
   review?: ReviewCountDTO;
-  /** for someone not in it yet (the invite card, like Discord's): how many of its members are online now */
+  /** how many of its members are online now: the invite card (like Discord's) and a chat room's header (hidden by its owner: none) */
   onlineCount?: number;
   /** set by Klique for breaking the rules: everyone sees a suspension; only its owner and admins see a restriction */
   standing?: { state: "restricted" | "suspended"; until: ISODate | null; reason: string } | null;
@@ -1094,7 +1094,7 @@ export interface ConversationDetailDTO {
 
 /* ------------------------------ safety ------------------------------ */
 
-export type ReportTargetType = "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem";
+export type ReportTargetType = "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview";
 
 export interface ReportInput {
   targetType: ReportTargetType;
@@ -2613,6 +2613,42 @@ export interface ShopItemDTO {
   /** digital: there's a link buyers get once they unlock it (everyone), and the link itself (the seller, and buyers) */
   hasUnlockLink?: boolean;
   unlockUrl?: string | null;
+  /** its reviews: the average stars (one decimal) and how many (Dec 2026) */
+  rating?: { avg: number; count: number } | null;
+}
+
+/** One review of a shop item (Dec 2026): stars, words, and the seller's one reply. */
+export interface ShopReviewDTO {
+  id: Id;
+  stars: number;
+  body: string;
+  by: UserBrief | null;
+  /** how they got it: "unlocked" (a digital item) or "asked" (messaged the seller about a physical one) */
+  via: "unlocked" | "asked";
+  reply: string | null;
+  repliedAt: ISODate | null;
+  createdAt: ISODate;
+  editedAt: ISODate | null;
+  /** the viewer wrote it */
+  mine: boolean;
+}
+
+/** An item's reviews: the summary, a page of them, and what the viewer may do (lib/shop review rules). */
+export interface ShopReviewsDTO {
+  avg: number;
+  count: number;
+  /** how many of each: [1★, 2★, 3★, 4★, 5★] */
+  bars: [number, number, number, number, number];
+  items: ShopReviewDTO[];
+  /** the next page's cursor, or null at the end */
+  next: string | null;
+  /** the viewer's own review of it, if any */
+  mine: ShopReviewDTO | null;
+  /** may write (or change) one: bought or asked about it, and not the seller; else why not */
+  canReview: boolean;
+  whyNot: string | null;
+  /** the owner and admins: reply once, and report */
+  canReply: boolean;
 }
 
 export interface ShopFileDTO {
@@ -2680,6 +2716,10 @@ export interface ShopDTO {
   storage: { used: number; cap: number } | null;
   /** Hype is on (lib/gifts HYPE_ENABLED): digital items can be unlocked */
   hypeOn: boolean;
+  /** the Seller Terms have been agreed to (needed to open it; owner and admins see the setup slides until then) */
+  termsAgreed: boolean;
+  /** the whole shop's reviews: the average stars and how many */
+  rating: { avg: number; count: number } | null;
 }
 
 export interface ShopDecorDTO {

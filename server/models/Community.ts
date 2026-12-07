@@ -123,6 +123,9 @@ export interface ICommunity {
     pageDecor?: { key: string; until: Date } | null;
     /** when members were last told about new items or a sale (at most one a day) */
     notifiedAt?: Date | null;
+    /** the Seller Terms (lib/shop SHOP_SELLER_TERMS): when, and by whom, they were agreed to (needed to open it) */
+    termsAt?: Date | null;
+    termsBy?: Types.ObjectId | null;
   } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -142,7 +145,7 @@ const CommunitySchema = new Schema<ICommunity>(
     privacy: { type: String, enum: ["public", "private"], default: "public" },
     coverImage: { type: String, default: null },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },

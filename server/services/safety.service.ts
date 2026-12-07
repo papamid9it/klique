@@ -92,6 +92,17 @@ export async function createReport(viewer: IUser, input: z.infer<typeof reportSc
       communityId = x.communityId;
       break;
     }
+    case "shopReview": {
+      // a review of a shop item (Dec 2026), to Klique: anyone who can see the shop (its seller can't delete reviews)
+      const { ShopReview } = await import("../models/ShopItem");
+      const r = await ShopReview.findById(input.targetId).select("communityId userId").lean<{ communityId: Types.ObjectId; userId: Types.ObjectId }>();
+      if (!r) throw notFound();
+      if (sid(r.userId) === sid(viewer._id)) throw badRequest("You can't report your own review.");
+      const space = await loadSpace(r.communityId, null);
+      if (!(await spaceAccess(space, viewer)).canView) throw notFound();
+      communityId = r.communityId;
+      break;
+    }
     case "ad": {
       if (!(await Ad.exists({ _id: input.targetId }))) throw notFound();
       break;

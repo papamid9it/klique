@@ -135,6 +135,14 @@ async function describeTarget(r: IReport, briefs: Map<string, UserBrief>): Promi
       const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
       return { title: `Shop product: ${x.name} in ${c?.name ?? "a community"}${x.hidden ? " · hidden" : ""}`, body: [`₦${x.price.toLocaleString("en-NG")}`, x.description].filter(Boolean).join(" · "), images: x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : [], author, href: c ? `/communities/${c.slug}?view=shop&item=${sid(x._id)}` : null, gone: false, removable: true };
     }
+    case "shopReview": {
+      const { ShopReview } = await import("../models/ShopItem");
+      const v = await ShopReview.findById(r.targetId).lean<import("../models/ShopItem").IShopReview>();
+      if (!v) return none;
+      const [x, c] = await Promise.all([ShopItem.findById(v.itemId).select("name").lean<Pick<IShopItem, "name">>(), Community.findById(v.communityId).select("slug name").lean<Pick<ICommunity, "slug" | "name">>()]);
+      const author = (await loadBriefs([v.userId])).get(sid(v.userId)) ?? null;
+      return { title: `Shop review (${v.stars}★) of ${x?.name ?? "a product"} in ${c?.name ?? "a community"}`, body: v.body || "(no words)", images: [], author, href: c ? `/communities/${c.slug}?view=shop&item=${sid(v.itemId)}` : null, gone: false, removable: true };
+    }
     case "ad": {
       const a = await Ad.findById(r.targetId).lean<IAd>();
       if (!a) return none;
@@ -247,6 +255,12 @@ async function removeTarget(r: IReport, admin: IUser) {
       // a reported product is hidden from buyers (its owner sees it, marked hidden, and can fix or remove it)
       await ShopItem.updateOne({ _id: r.targetId }, { $set: { hidden: true } });
       return;
+    case "shopReview": {
+      // a review that breaks the rules is deleted (the item's rating follows: it's worked out from what's left)
+      const { ShopReview } = await import("../models/ShopItem");
+      await ShopReview.deleteOne({ _id: r.targetId });
+      return;
+    }
     case "ad":
       // reported ads are paused, not deleted, so the advertiser's record and numbers survive
       await Ad.updateOne({ _id: r.targetId }, { status: "paused" });
@@ -286,6 +300,10 @@ async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
       // the shop is the community's: its owner answers for it
       const x = await ShopItem.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
       return x ? ((await Community.findById(x.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>())?.ownerId ?? null) : null;
+    }
+    case "shopReview": {
+      const { ShopReview } = await import("../models/ShopItem");
+      return (await ShopReview.findById(r.targetId).select("userId").lean<{ userId: Types.ObjectId }>())?.userId ?? null;
     }
     case "ad":
       return null;

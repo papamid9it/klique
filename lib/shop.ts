@@ -114,6 +114,25 @@ export const SHOP_REPORT_REASONS: { id: string; label: string }[] = [
   { id: "offensive", label: "Offensive or not allowed" },
   { id: "other", label: "Something else" },
 ];
+/**
+ * The Seller Terms (Dec 2026), the short version shown when a shop is set up (a box must be ticked to open it; the
+ * full terms are at /terms#shops). Kept here so the website and the app say the same.
+ */
+export const SHOP_SELLER_TERMS: string[] = [
+  "You sell only things you own or are allowed to sell. Nothing illegal, fake or 18+.",
+  "Physical items: payment and delivery are between you and the buyer. Klique doesn’t hold money or handle refunds.",
+  "Digital items: what you upload must be yours to share. Buyers get it the moment they unlock it.",
+  "Be honest in photos, prices and descriptions. Reviews are public and you can’t delete them.",
+  "Klique can hide items or close a shop that breaks these rules or gets repeated reports.",
+];
+
+/** Reviews (Dec 2026): 1–5 stars, words up to this long, a seller's reply up to this long, a page this big. */
+export const SHOP_REVIEW_MAX = 600;
+export const SHOP_REPLY_MAX = 400;
+export const SHOP_REVIEWS_PAGE = 20;
+/** "4.8" (one decimal), or "New" with no reviews */
+export const ratingLabel = (r: { avg: number; count: number } | null | undefined) => (r && r.count ? r.avg.toFixed(1) : "New");
+
 export const shopReportLabel = (id: string) => SHOP_REPORT_REASONS.find((r) => r.id === id)?.label ?? "Something else";
 
 /* Digital items (Dec 2026): files the seller uploads (kept private), unlocked with Hype */

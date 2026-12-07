@@ -574,7 +574,7 @@ export const messageListQuery = z.object({
 /* -------------------------------- safety ---------------------------- */
 
 export const reportSchema = z.object({
-  targetType: z.enum(["user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem"]),
+  targetType: z.enum(["user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem", "shopReview"]),
   targetId: objectId,
   reason: z.enum(REPORT_REASONS.map((r) => r.id) as [string, ...string[]]),
   details: optText(LIMITS.reportDetails),

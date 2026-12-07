@@ -40,7 +40,7 @@ const STAT_KEEP_DAYS = 400;
 const iso = (d: Date | null | undefined) => (d ? new Date(d).toISOString() : null);
 const dayOf = (t: number) => new Date(t).toISOString().slice(0, 10);
 
-const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): ShopItemDTO => {
+const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rating: { avg: number; count: number } | null = null): ShopItemDTO => {
   const images = x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : [];
   const files = x.files ?? [];
   // something to unlock: files, a link buyers get, or both
@@ -67,7 +67,9 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false): Sho
     // the link itself only for the seller and buyers; everyone else just learns there is one
     hasUnlockLink: !!x.unlockUrl,
     unlockUrl: staff || bought ? (x.unlockUrl ?? null) : null,
-    links: (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
+    // a digital item is unlocked in Klique only (Dec 2026): no buttons out to other sites
+    links: x.kind === "digital" ? [] : (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
+    rating,
     hype: digital ? hypeFor({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) }) : null,
     bought,
     sales: staff ? (x.sales ?? 0) : null,
@@ -109,7 +111,7 @@ export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: s
   return { name: c.shop.name || "Shop", decor: decorOf(c)?.key ?? null };
 }
 
-async function load(viewer: IUser | null, slug: string) {
+export async function loadShop(viewer: IUser | null, slug: string) {
   const { space, access: a } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
   if (!a.canView) throw forbidden("Join this community to see its shop.");
@@ -119,7 +121,7 @@ async function load(viewer: IUser | null, slug: string) {
 
 /** The Shop: buyers see the items that aren't hidden (and nothing while it's off); the owner and admins see it all. */
 export async function getShop(viewer: IUser | null, slug: string): Promise<ShopDTO> {
-  const { community: c, canManage, canToggle } = await load(viewer, slug);
+  const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   const [gate, setting] = await Promise.all([access(c), shopSetting()]);
   const on = !!c.shop?.on && gate.allowed;
   if (!on && !canManage) throw notFound("This community doesn't have a shop.");
@@ -131,6 +133,8 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
   ]);
   const boughtIds = new Set(mine.map((p) => sid(p.itemId)));
   const reportsOf = new Map(reported.map((r) => [sid(r._id), r.n]));
+  const { ratingsFor, shopRating } = await import("./shop-reviews.service");
+  const ratings = await ratingsFor(c._id);
   return {
     community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null },
     on,
@@ -138,7 +142,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     tagline: c.shop?.tagline ?? "",
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
-    items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)))),
+    items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
     decor: decorOf(c),
     pageDecor: pageDecorOf(c),
     canManage,
@@ -150,18 +154,29 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     proPrice: await proPrice(),
     storage: canManage ? { used: rows.reduce((n, x) => n + (x.files ?? []).reduce((m, f) => m + (f.size ?? 0), 0), 0), cap: SHOP_STORAGE_BYTES } : null,
     hypeOn: HYPE_ENABLED,
+    // a shop already open before the terms existed counts as agreed (it isn't sent back through setup)
+    termsAgreed: !!c.shop?.termsAt || !!c.shop?.on,
+    rating: shopRating(ratings),
   };
 }
 
 /** The Shop's settings: on/off (the owner only), its name, tagline and number (owner and admins). */
-export async function updateShop(viewer: IUser, slug: string, patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null }): Promise<ShopDTO> {
-  const { community: c, canManage, canToggle } = await load(viewer, slug);
+export async function updateShop(viewer: IUser, slug: string, patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null; agreeTerms?: boolean }): Promise<ShopDTO> {
+  const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can change its shop.");
   if (patch.on !== undefined && !canToggle) throw forbidden("Only the community's owner can open or close its shop.");
   if (c.explicit) throw forbidden("Communities with explicit content can't have a shop.");
   const set: Record<string, unknown> = {};
+  // the Seller Terms (the setup's ticked box): agreed by the owner, kept with when and who
+  if (patch.agreeTerms) {
+    if (!canToggle) throw forbidden("Only the community's owner can agree to the Seller Terms.");
+    set["shop.termsAt"] = new Date();
+    set["shop.termsBy"] = viewer._id;
+  }
   if (patch.on !== undefined) {
     if (patch.on) {
+      // a new shop opens only once its owner has agreed to the Seller Terms (one open before them is fine)
+      if (!c.shop?.on && !c.shop?.termsAt && !patch.agreeTerms) throw new ApiError(400, "Agree to the Seller Terms to open the shop.", { code: "terms_needed" });
       const gate = await access(c);
       if (!gate.allowed) throw new ApiError(403, "The Shop comes with Pro. Upgrade to Pro to open it.", { code: "needs_pro" });
       // the free month counts from the first time it opens
@@ -182,7 +197,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   }
   if (!c.shop) {
     // first time: the whole object, so the defaults are there
-    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, decor: null, pageDecor: null, notifiedAt: null } } });
+    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, decor: null, pageDecor: null, notifiedAt: null, termsAt: null, termsBy: null } } });
   }
   if (Object.keys(set).length) await Community.updateOne({ _id: c._id }, { $set: set });
   return getShop(viewer, slug);
@@ -239,12 +254,14 @@ function checkSale(price: number, sale: number | null | undefined) {
 }
 
 export async function addItem(viewer: IUser, slug: string, input: ShopItemInput): Promise<ShopItemDTO> {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
   await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if ((await ShopItem.countDocuments({ communityId: c._id })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
   const clean = cleanItem(input);
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
+  // a digital item has no buttons to other sites (it's unlocked in Klique)
+  if (clean.kind === "digital") clean.links = [];
   const row = await ShopItem.create({ ...clean, communityId: c._id, createdBy: viewer._id, position: -Date.now() });
   const item = row.toObject() as IShopItem;
   if (!item.hidden) void tellMembers(c, viewer, "new", item);
@@ -252,7 +269,7 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
 }
 
 async function ownItem(viewer: IUser, slug: string, id: string) {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can change items.");
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
@@ -267,6 +284,7 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
   const price = (clean.price as number | undefined) ?? row.price;
   const sale = clean.salePrice !== undefined ? (clean.salePrice as number | null) : row.salePrice;
   checkSale(price, sale);
+  if ((clean.kind ?? row.kind) === "digital") clean.links = [];
   const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $set: clean }, { returnDocument: "after" }).lean<IShopItem>();
   // a sale just started on an item people can see: tell the members
   if (next && !next.hidden && !next.soldOut && saleOf(next) && !saleOf(row)) void tellMembers(c, viewer, "sale", next);
@@ -279,7 +297,8 @@ export async function removeItem(viewer: IUser, slug: string, id: string) {
   if (await ShopPurchase.exists({ itemId: row._id })) throw conflict("People have unlocked this item, so it stays for them. Hide it instead.");
   for (const f of row.files ?? []) await deleteShopFile(row.communityId, f.key);
   await ShopItem.deleteOne({ _id: row._id });
-  await Promise.all([ShopStat.deleteMany({ itemId: row._id }), ShopReport.deleteMany({ itemId: row._id })]);
+  const { ShopReview } = await import("../models/ShopItem");
+  await Promise.all([ShopStat.deleteMany({ itemId: row._id }), ShopReport.deleteMany({ itemId: row._id }), ShopReview.deleteMany({ itemId: row._id })]);
   return { removed: true };
 }
 
@@ -318,7 +337,7 @@ async function tellMembers(c: ICommunity, actor: IUser, what: "new" | "sale", it
 
 /** Counted for the seller's dashboard: an item opened ("view"), or Message / WhatsApp / Call tapped ("tap" = a lead). */
 export async function countItem(viewer: IUser | null, slug: string, id: string, what: "view" | "tap") {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   // the seller looking at their own shop doesn't count
   if (canManage || !Types.ObjectId.isValid(id)) return { ok: true };
   rateLimit(`shop-count:${viewer ? sid(viewer._id) : "anon"}:${id}:${what}`, 20, 60 * 60 * 1000);
@@ -336,7 +355,7 @@ export async function countItem(viewer: IUser | null, slug: string, id: string, 
 
 /** The seller's dashboard: views and leads for each of the last 30 days, the 7- and 30-day totals, and the best items. */
 export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDTO> {
-  const { community: c, canManage, canToggle } = await load(viewer, slug);
+  const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can see its shop's numbers.");
   const now = Date.now();
   // 60 days: the last 30 shown, and the 30 before them to compare with
@@ -390,7 +409,7 @@ export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDT
 
 /** The decorations the owner can put on the Shop button, their prices, and their Hype. */
 export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDecorShopDTO> {
-  const { community: c, canToggle } = await load(viewer, slug);
+  const { community: c, canToggle } = await loadShop(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   const [s, me] = await Promise.all([shopSetting(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>()]);
   return { offers: decorOffers(s), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c), currentPage: pageDecorOf(c) };
@@ -401,7 +420,7 @@ export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDec
  * would end; another one replaces it). `key` null takes it off (nothing is refunded). Site admins pay nothing.
  */
 export async function setDecor(viewer: IUser, slug: string, key: string | null, place: "button" | "page" = "button"): Promise<ShopDecorShopDTO> {
-  const { community: c, canToggle } = await load(viewer, slug);
+  const { community: c, canToggle } = await loadShop(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   // one on the button and one on the page, each on its own
   if (key === null) {
@@ -436,6 +455,9 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
 /* ------------------------------- reports ------------------------------- */
 
 /** the community's owner and admins (the people who look after its shop) */
+/** The shop's owner and admins (who hear about reports, sales and reviews). */
+export const shopStaffOf = (c: ICommunity) => shopStaff(c);
+
 async function shopStaff(c: ICommunity): Promise<Types.ObjectId[]> {
   const rows = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
   return [...new Map([c.ownerId, ...rows.map((r) => r.userId)].map((id) => [sid(id), id])).values()];
@@ -446,7 +468,7 @@ async function shopStaff(c: ICommunity): Promise<Types.ObjectId[]> {
  * updates the reason). They hear about it in "Communities you run", bundled per shop.
  */
 export async function reportItem(viewer: IUser, slug: string, id: string, input: { reason: string; details?: string }) {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   if (canManage) throw badRequest("You look after this shop: edit or remove the item instead.");
   if (!SHOP_REPORT_REASONS.some((r) => r.id === input.reason)) throw badRequest("Pick a reason.");
   await limitShared(`shop-report:${sid(viewer._id)}`, 20, 60 * 60 * 1000, "You've sent a lot of reports in the last hour. Try again later.");
@@ -470,7 +492,7 @@ export async function reportItem(viewer: IUser, slug: string, id: string, input:
 
 /** The reports on this shop's items, newest first (owner and admins). */
 export async function listReports(viewer: IUser, slug: string): Promise<ShopReportDTO[]> {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can see reports.");
   const rows = await ShopReport.find({ communityId: c._id }).sort({ createdAt: -1 }).limit(200).lean<IShopReport[]>();
   const [items, briefs] = await Promise.all([ShopItem.find({ _id: { $in: rows.map((r) => r.itemId) } }).select("name images imageUrl").lean<IShopItem[]>(), loadBriefs(rows.map((r) => r.userId))]);
@@ -484,7 +506,7 @@ export async function listReports(viewer: IUser, slug: string): Promise<ShopRepo
 
 /** Dismiss a report (owner and admins): it's dealt with. */
 export async function dismissReport(viewer: IUser, slug: string, reportId: string) {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can dismiss reports.");
   if (Types.ObjectId.isValid(reportId)) await ShopReport.deleteOne({ _id: reportId, communityId: c._id });
   return { dismissed: true };
@@ -558,7 +580,7 @@ export async function removeShopFile(viewer: IUser, slug: string, id: string, ke
 
 /** A 5-minute link to download one file: for people who unlocked the item, and its owner and admins. */
 export async function downloadShopFile(viewer: IUser, slug: string, id: string, key: string): Promise<{ url: string; name: string }> {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
   const file = row?.files?.find((f) => f.key === key);
   if (!row || !file) throw notFound("We couldn't find that file.");
@@ -576,7 +598,7 @@ export async function downloadShopFile(viewer: IUser, slug: string, id: string, 
  * through Payouts like causes. No refunds. Hype must be on (lib/gifts HYPE_ENABLED).
  */
 export async function unlockItem(viewer: IUser, slug: string, id: string): Promise<ShopItemDTO> {
-  const { community: c, canManage } = await load(viewer, slug);
+  const { community: c, canManage } = await loadShop(viewer, slug);
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).lean<IShopItem>() : null;
@@ -677,10 +699,12 @@ export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
 
 /** A shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat). */
 export async function askSeller(viewer: IUser, slug: string, id: string) {
-  const { community: c } = await load(viewer, slug);
+  const { community: c } = await loadShop(viewer, slug);
   if (!Types.ObjectId.isValid(id)) throw notFound("That item is gone.");
-  const item = await ShopItem.findOne({ _id: id, communityId: c._id }).select("name").lean<{ _id: Types.ObjectId; name: string }>();
+  const item = await ShopItem.findOne({ _id: id, communityId: c._id }).select("name kind").lean<{ _id: Types.ObjectId; name: string; kind: string }>();
   if (!item) throw notFound("That item is gone.");
+  // digital items are unlocked in Klique, not bought from the seller (Dec 2026)
+  if (item.kind === "digital") throw badRequest("Digital items are unlocked right here: tap Unlock.");
   const { askAboutItem } = await import("./messaging.service");
   return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${c.shop?.name || "your shop"}.`);
 }

@@ -179,8 +179,8 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
   if (causes) Object.assign(dto, causes);
   dto.live = live;
   if (goLive) dto.canGoLive = true;
-  // not in it yet: the invite card says how many are online now, like Discord's (unless the owner hid it)
-  if (!access.isMember && access.canView && !space.community.onlineHidden && space.community.memberCount > 0) {
+  // how many are online now (unless the owner hid it): the invite card, like Discord's, and a chat room's header
+  if (access.canView && !space.community.onlineHidden && space.community.memberCount > 0) {
     // who's online on Klique, kept for a minute (shared by every invite card), then how many of them are in this one
     const online: string[] = await remember("online-users", "all", 60, async () => (await User.find({ lastSeenAt: { $gte: new Date(Date.now() - ONLINE_WINDOW_MS) }, presence: { $ne: "invisible" } }).select("_id").limit(5000).lean<{ _id: Types.ObjectId }[]>()).map((u) => String(u._id)));
     dto.onlineCount = online.length ? await Membership.countDocuments({ communityId: space.community._id, subcommunityId: null, status: "active", userId: { $in: online.map((id) => new Types.ObjectId(id)) } }) : 0;

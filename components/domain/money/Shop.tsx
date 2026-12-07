@@ -14,6 +14,8 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReportDialog } from "@/components/domain/ReportDialog";
+import { ProductReviews, RatingLine } from "@/components/domain/money/ShopReviews";
+import { ShopSetup } from "@/components/domain/money/ShopSetup";
 import { Button } from "@/components/ui/Button";
 import { Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
@@ -268,8 +270,11 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const [busy, setBusy] = useState(false);
   const [decorating, setDecorating] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
+  const [setupClosed, setSetupClosed] = useState(false);
   if (loading && !data) return <RowSkeleton rows={3} />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
+  // first time (the owner hasn't agreed to the Seller Terms yet): the setup slides, then this dashboard
+  const setup = data.canToggle && !data.termsAgreed && !setupClosed ? <ShopSetup slug={c.slug} shop={data} communityName={c.name} onClose={() => setSetupClosed(true)} onDone={(d) => (setData(d), setSetupClosed(true))} /> : null;
   const save = async (patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null }) => {
     setBusy(true);
     try {
@@ -279,6 +284,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
     } catch (e) {
       // the trial ran out in the meantime: the upgrade sheet instead of an error
       if ((e as { code?: string })?.code === "needs_pro") setUpgrade(true);
+      // opening it before agreeing to the Seller Terms: the setup slides, with the box to tick
+      else if ((e as { code?: string })?.code === "terms_needed") setSetupClosed(false);
       else toast(errorMessage(e), "error");
     }
     setBusy(false);
@@ -286,6 +293,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop comes with Pro." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
   return (
     <div className="space-y-5">
+      {setup}
       {/* the sections as tabs (Shopify's and Etsy's way): Overview, Products, Sales (the owner), Reports, Settings */}
       {(() => {
         const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
@@ -755,9 +763,10 @@ function DigitalFiles({ slug, itemId, files, setFiles, pending, setPending, link
   );
 }
 
-const STEPS = ["Photos", "Details", "Price", "Publish"] as const;
+const STEPS = ["Photos", "Details", "Price"] as const;
+const LAST = STEPS.length - 1;
 
-/** Add or edit a product, a step at a time: photos → details → price and discount → publish. */
+/** Add or edit a product in 3 steps (Dec 2026): photos → details (and, for a digital one, what buyers get) → price and publish. */
 export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; item: ShopItemDTO | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [step, setStep] = useState(0);
@@ -785,7 +794,9 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [progress, setProgress] = useState<string | null>(null);
   const p = Math.floor(Number(price) || 0);
   const salePrice = !discount ? null : mode === "price" ? Math.floor(Number(sale) || 0) : Math.round(p * (1 - Math.min(99, Math.max(1, Number(pct) || 0)) / 100));
-  const problem = step === 1 && name.trim().length < 2 ? "Give it a name." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
+  // a digital product is unlocked in Klique only: it needs something to unlock (a file or a link)
+  const nothingToUnlock = kind === "digital" && !pending.length && !files.length && !unlockLink.trim();
+  const problem = step === 1 && name.trim().length < 2 ? "Give it a name." : step === 1 && nothingToUnlock ? "Add a file or a link buyers get when they unlock it." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
   const save = async () => {
     const input: ShopItemInput = {
       name: name.trim(),
@@ -841,11 +852,11 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
                 <Chip on={kind === "physical"} onClick={() => setKind("physical")}>📦 Physical</Chip>
                 <Chip on={kind === "digital"} onClick={() => setKind("digital")}>💾 Digital</Chip>
               </div>
-              <p className="mt-1.5 text-[12px] text-ink-muted">{kind === "physical" ? "Something you hand over or deliver." : "A file, a link, a lesson. Buyers still contact you to buy it for now."}</p>
+              <p className="mt-1.5 text-[12px] text-ink-muted">{kind === "physical" ? "Something you hand over or deliver. Buyers message you to buy it." : "Files or a link: an ebook, presets, a course. Buyers unlock it with Hype and get it at once; there's no messaging or calling for these."}</p>
             </div>
             <TextField label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={24} placeholder="Jerseys" />
-            <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder="Sizes, colours, how you deliver…" />
-            <LinksEditor links={links} onChange={setLinks} />
+            <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder={kind === "digital" ? "What's inside, who it's for…" : "Sizes, colours, how you deliver…"} />
+            {kind === "digital" ? <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} /> : <LinksEditor links={links} onChange={setLinks} />}
           </div>
         ) : null}
         {step === 2 ? (
@@ -869,7 +880,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
             ) : null}
           </div>
         ) : null}
-        {step === 3 ? (
+        {step === LAST ? (
           <div className="space-y-4">
             <div className="flex gap-3 rounded-[16px] bg-raised p-3">
               <div className="size-20 shrink-0 overflow-hidden rounded-[14px] bg-surface">{images[0] ? <img src={img(images[0], 160)} alt="" className="size-full object-cover" /> : null}</div>
@@ -879,9 +890,6 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
                 <p className="text-[12px] text-ink-muted">{kind === "digital" ? "Digital" : "Physical"}{category ? ` · ${category}` : ""} · {images.length} {images.length === 1 ? "photo" : "photos"}</p>
               </div>
             </div>
-            {kind === "digital" ? (
-              <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} />
-            ) : null}
             {progress ? <p className="text-[13px] text-ink-muted">{progress}</p> : null}
             <Switch checked={!hidden} onChange={(v) => setHidden(!v)} label="Show in the shop" hint={item ? "Off hides it from buyers." : "Members hear about new products (at most once a day)."} />
             <Switch checked={soldOut} onChange={setSoldOut} label="Sold out" hint="Buyers still see it, marked Sold out." />
@@ -891,8 +899,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
         <div className="flex gap-2">
           {step > 0 ? <Button onClick={() => setStep(step - 1)}>Back</Button> : null}
           <div className="flex-1" />
-          {item && step < 3 ? <Button variant="ghost" disabled={busy || name.trim().length < 2} onClick={() => void save()}>Save now</Button> : null}
-          {step < 3 ? (
+          {item && step < LAST ? <Button variant="ghost" disabled={busy || name.trim().length < 2} onClick={() => void save()}>Save now</Button> : null}
+          {step < LAST ? (
             <Button variant="primary" disabled={!!problem} onClick={() => setStep(step + 1)}>Next</Button>
           ) : (
             <Button variant="primary" disabled={busy || name.trim().length < 2 || (discount && (salePrice == null || salePrice >= p))} onClick={() => void save()}>{item ? "Save product" : hidden ? "Save" : "Publish"}</Button>
@@ -1156,7 +1164,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         </span>
         <div className="relative min-w-0 flex-1">
           <h1 className={cx("truncate text-[22px] font-extrabold", pageDecorDark(shop.pageDecor?.key) && "text-white")}>{shop.name}</h1>
-          <p className={cx("truncate text-[13px]", pageDecorDark(shop.pageDecor?.key) ? "text-white/75" : "text-ink-muted")}>{shop.tagline || shop.community.name}</p>
+          <p className={cx("truncate text-[13px]", pageDecorDark(shop.pageDecor?.key) ? "text-white/75" : "text-ink-muted")}>{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
         </div>
         {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="relative inline-flex h-10 items-center rounded-full bg-raised px-4 text-[13px] font-bold">Manage</Link> : null}
       </div>
@@ -1198,16 +1206,19 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((x) => (
             <li key={x.id}>
-              <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[22px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
-                <div className="relative aspect-square bg-raised">
+              {/* Etsy's card (the approved design): a tall rounded photo, then the name, stars and price under it */}
+              <button type="button" onClick={() => show(x)} className="block w-full text-left">
+                <div className={cx("relative aspect-[4/5] overflow-hidden rounded-[20px] bg-raised", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
                   {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
                   {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-black">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : pageDecorCards(shop.pageDecor?.key) === "sale" && onSale(x) ? <span className="absolute right-2 top-2 rounded-full bg-[#E23B3B] px-2 py-0.5 text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span> : null}
                   {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
+                  {x.kind === "digital" ? <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white"><Icon name="lock" size={11} className="text-accent" /> Digital</span> : null}
                 </div>
-                <div className="space-y-0.5 p-3">
-                  <p className="truncate text-[15px] font-bold">{x.name}</p>
-                  <Price x={x} />
+                <div className="space-y-0.5 px-0.5 pt-2">
+                  <p className="line-clamp-2 text-[14px] font-medium leading-snug">{x.name}</p>
+                  <RatingLine r={x.rating} />
+                  {x.kind === "digital" && x.hype != null ? <p className="text-[15px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} />}
                 </div>
               </button>
             </li>
@@ -1401,8 +1412,9 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       ) : null}
       <div className="space-y-1">
         <p className="text-[12px] font-extrabold uppercase tracking-wide text-ink-muted">{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
-        <Price x={x} big />
+        {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} big />}
         {onSale(x) && x.saleEndsAt ? <p className="text-[12px] text-ink-muted">Sale ends {shortDate(x.saleEndsAt)}</p> : null}
+        <RatingLine r={x.rating} className="text-[13px]" />
         {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : null}
       </div>
       {x.description ? <p className="whitespace-pre-line text-[14px] leading-relaxed">{x.description}</p> : null}
@@ -1433,16 +1445,23 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           <Icon name="shield" size={16} className="shrink-0" /> Pay safely with an escrow
         </p>
       ) : null}
-      {x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : null}
-      <div className="flex flex-wrap gap-2">
-        {canMessage ? <button type="button" onClick={onMessage} className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-accent px-5 text-[15px] font-extrabold text-black">Message seller</button> : null}
+      {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
+      {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
+      {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
+        {canMessage ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
         {shop.phone ? (
           <>
             <a href={waLink(shop.phone, `Hi, I'm interested in “${x.name}” from ${shop.name} on Klique.`)} target="_blank" rel="noreferrer" onClick={onLead} className="inline-flex h-11 items-center rounded-full bg-raised px-5 text-[15px] font-bold">WhatsApp</a>
             <a href={`tel:${shop.phone}`} onClick={onLead} className="inline-flex h-11 items-center rounded-full bg-raised px-5 text-[15px] font-bold">Call</a>
           </>
         ) : null}
-      </div>
+      </div> : null}
+      {/* sold directly: said here, on the product */}
+      {x.kind !== "digital" ? (
+        <p className="flex gap-2 rounded-[18px] bg-raised p-3 text-[13px] leading-snug text-ink-muted">
+          <Icon name="info" size={16} className="mt-0.5 shrink-0" /> You pay the seller directly. Klique doesn&apos;t take the payment or handle delivery, so agree on both before you pay.
+        </p>
+      ) : null}
       {reporting ? (
         <div className="space-y-3 rounded-[20px] bg-raised p-4">
           <p className="text-[14px] font-bold">Report this item to the community&apos;s owner</p>
@@ -1458,11 +1477,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           </div>
         </div>
       ) : null}
-      <p className="text-[12px] text-ink-muted">
-        {/* physical items only, at the very bottom: digital ones are unlocked on Klique */}
-        {x.kind === "digital" ? null : "Physical items are sold directly by the seller. Klique doesn't handle these payments or deliveries."}
-        {canReport && !reporting ? <> <button type="button" onClick={() => setReporting(true)} className="font-bold text-ink underline">Report</button></> : null}
-      </p>
+      {canReport && !reporting ? <p className="text-[12px]"><button type="button" onClick={() => setReporting(true)} className="font-bold text-ink-muted underline">Report this product</button></p> : null}
+      <ProductReviews slug={slug} item={x} />
       {zoom && photo ? (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
           <span className="relative grid max-h-full max-w-full place-items-center"><ShopImg src={img(photo, 1800)} className="max-h-[92dvh] max-w-full object-contain" /></span>

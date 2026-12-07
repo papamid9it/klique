@@ -61,5 +61,7 @@ const MessageSchema = new Schema<IMessage>(
 );
 
 MessageSchema.index({ conversationId: 1, createdAt: -1 });
+// "asked about this shop item": who may review a physical item (only the shop questions are in it)
+MessageSchema.index({ shopItemId: 1, senderId: 1 }, { partialFilterExpression: { shopItemId: { $type: "objectId" } } });
 
 export const Message: Model<IMessage> = defineModel<IMessage>("Message", MessageSchema);

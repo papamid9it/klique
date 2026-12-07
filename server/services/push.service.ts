@@ -6,6 +6,7 @@ import { appUrl, expoAccessToken, webPushConfig } from "../env";
 import { PushToken } from "../models/PushToken";
 import { WebPushSubscription, type IWebPushSubscription } from "../models/WebPushSubscription";
 import { User, type IUser } from "../models/User";
+import { Community } from "../models/Community";
 import { Notification, type NotifyAction } from "../models/Notification";
 import { notifyPrefsOf, type NotifyCategory } from "@/lib/notifications";
 import { publish, rtChannel } from "./realtime";
@@ -27,14 +28,38 @@ export interface PushPayload {
   body: string;
   /** what the app opens when tapped: { type: "dm", conversationId } | { type: "channel", ... } | { type: "event", id } */
   data: Record<string, string>;
-  /** the picture on the phone alert (who did it, or the event or community); the Klique logo when there's none */
+  /** the picture on the phone alert (who did it, or the event or community); none when there isn't a real one */
   image?: string | null;
+  /** a message from a person with a profile photo: shown as a chat alert (their round face, Klique on its corner) */
+  chat?: ChatAlert | null;
 }
 
-export async function registerPushToken(viewer: IUser, token: string, platform: "ios" | "android") {
+/**
+ * What the phone needs to draw a chat alert itself: Android (Notifee's chat style, in the app) and iPhone (the app's
+ * notification extension: Apple's "communication" alerts, as iMessage and WhatsApp use). Sent inside `data.klq`.
+ */
+export interface ChatAlert {
+  kind: "chat";
+  /** one alert per chat: new messages stack in it */
+  thread: string;
+  sender: { id: string; name: string; avatar: string; face: string };
+  /** a group chat's or a channel's name; null for a one-to-one */
+  group: string | null;
+  /** the message itself, without "Name: " in front */
+  text: string;
+  title: string;
+  body: string;
+}
+
+/** what this app version can draw by itself ("chat-alerts": Android chat alerts from a data-only push) */
+const PUSH_FEATURES = ["chat-alerts"] as const;
+export type PushFeature = (typeof PUSH_FEATURES)[number];
+
+export async function registerPushToken(viewer: IUser, token: string, platform: "ios" | "android", features: string[] = []) {
   if (!TOKEN_RX.test(token)) return { registered: false };
-  // a phone belongs to whoever is signed in on it now
-  await PushToken.updateOne({ token }, { $set: { userId: viewer._id, platform } }, { upsert: true });
+  const can = features.filter((f): f is PushFeature => (PUSH_FEATURES as readonly string[]).includes(f));
+  // a phone belongs to whoever is signed in on it now (and an app update re-registers with what it can do now)
+  await PushToken.updateOne({ token }, { $set: { userId: viewer._id, platform, features: can } }, { upsert: true });
   return { registered: true };
 }
 
@@ -115,7 +140,7 @@ async function deliver(userIds: (Types.ObjectId | string)[], p: PushPayload) {
 }
 
 async function deliverPhones(ids: string[], p: PushPayload) {
-  const rows = await PushToken.find({ userId: { $in: ids } }).select("token").lean<{ token: string }[]>();
+  const rows = await PushToken.find({ userId: { $in: ids } }).select("token platform features").lean<{ token: string; platform: "ios" | "android"; features?: string[] }[]>();
   if (!rows.length) return;
   const headers: Record<string, string> = { "Content-Type": "application/json", Accept: "application/json" };
   const key = expoAccessToken();
@@ -123,9 +148,19 @@ async function deliverPhones(ids: string[], p: PushPayload) {
 
   for (let i = 0; i < rows.length; i += 100) {
     const chunk = rows.slice(i, i + 100);
-    const image = p.image ?? logo();
-    // richContent shows on Android as is; on iPhone it needs the app's notification extension (mutableContent lets it run)
-    const messages = chunk.map((r) => ({ to: r.token, title: clip(p.title, 60), body: clip(p.body), data: p.data, sound: "default", priority: "high", channelId: "default", richContent: { image }, mutableContent: true }));
+    // a picture only when there's a real one (no profile photo: no picture, not the logo again beside the app's own icon)
+    // richContent shows on Android as is; on iPhone the app's notification extension adds it (mutableContent lets it run)
+    const rich = p.image ? { richContent: { image: p.image } } : {};
+    // a chat alert rides in the data: iPhone's extension draws it from there; Android apps that can draw it themselves
+    // get the data only (the app shows it), older ones the normal alert
+    // (a push holds about 4KB in all: the message copy that opens the chat at once is left out when it won't fit)
+    let data: Record<string, string> = p.chat ? { ...p.data, klq: JSON.stringify(p.chat) } : p.data;
+    if (p.chat && JSON.stringify(data).length > 3300) data = { ...data, message: "" };
+    const messages = chunk.map((r) =>
+      p.chat && r.platform === "android" && r.features?.includes("chat-alerts")
+        ? { to: r.token, data, priority: "high" }
+        : { to: r.token, title: clip(p.title, 60), body: clip(p.body), data, sound: "default", priority: "high", channelId: "default", ...rich, mutableContent: true },
+    );
     try {
       const res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify(messages) });
       const json = (await res.json()) as { data?: { status: string; details?: { error?: string } }[] };
@@ -140,26 +175,56 @@ async function deliverPhones(ids: string[], p: PushPayload) {
   }
 }
 
-const logo = () => `${appUrl()}/notify-logo.png`;
 /** only a full https link works in a phone alert */
 const webPic = (u?: string | null) => (u && /^https:\/\//.test(u) ? u : null);
 
-/** The alert's picture: the one given (an event's cover), else the face of who did it, else the logo. */
-async function alertPicture(meta?: NotifyMeta): Promise<string> {
-  if (!meta) return logo();
-  if (meta.image !== undefined) return webPic(meta.image) ?? logo();
+/** the slug of the community an alert is about, if any */
+const slugOf = (data?: Record<string, string>) => data?.communitySlug || /^\/communities\/([^/?#]+)/.exec(data?.href ?? "")?.[1] || null;
+
+/** alerts that are a person talking to you: drawn as a chat (their face, Klique on its corner) */
+const CHAT_CATEGORIES: NotifyCategory[] = ["messages", "mentions", "friends"];
+
+/**
+ * The alert's picture: the one given (an event's cover), else the face of who did it, else the community's picture,
+ * else none at all (no profile photo: no picture, not a stand-in). A person with a face writing to you: a chat alert.
+ */
+async function alertPicture(p: PushPayload, meta?: NotifyMeta): Promise<{ image: string | null; chat: ChatAlert | null }> {
+  if (!meta) return { image: null, chat: null };
+  if (meta.image !== undefined) return { image: webPic(meta.image), chat: null };
   if (meta.actorId) {
-    const actor = await User.findById(meta.actorId).select("avatarUrl").lean<{ avatarUrl?: string | null }>().catch(() => null);
-    return webPic(actor?.avatarUrl) ?? logo();
+    const actor = await User.findById(meta.actorId).select("avatarUrl displayName").lean<{ _id: Types.ObjectId; avatarUrl?: string | null; displayName?: string }>().catch(() => null);
+    const avatar = webPic(actor?.avatarUrl);
+    if (!actor || !avatar) return { image: null, chat: null };
+    if (!CHAT_CATEGORIES.includes(meta.category)) return { image: avatar, chat: null };
+    const name = actor.displayName ?? "";
+    const group = p.data.type === "dm" ? (p.title !== name ? p.title : null) : p.data.type === "channel" || p.data.type === "group" || p.data.type === "crew" ? p.title : null;
+    const text = name && p.body.startsWith(`${name}: `) ? p.body.slice(name.length + 2) : p.body;
+    const thread = p.data.conversationId || p.data.channelId || p.data.crewId || meta.ref || `user:${sid(actor._id)}`;
+    // Android's round face with the Klique mark on its corner is drawn by the server (/api/push/face)
+    const face = `${appUrl()}/api/push/face/${sid(actor._id)}?v=${faceVersion(avatar)}`;
+    return { image: avatar, chat: { kind: "chat", thread, sender: { id: sid(actor._id), name, avatar, face }, group, text: clip(text, 400), title: clip(p.title, 60), body: clip(p.body) } };
   }
-  return logo();
+  const slug = slugOf(p.data);
+  if (slug) {
+    const c = await Community.findOne({ slug }).select("coverImage").lean<{ coverImage?: string | null }>().catch(() => null);
+    return { image: webPic(c?.coverImage), chat: null };
+  }
+  return { image: null, chat: null };
+}
+
+/** a short tag for the avatar, so a new profile photo gets a new face picture (not the cached one) */
+function faceVersion(url: string) {
+  let h = 0;
+  for (let i = 0; i < url.length; i++) h = (h * 31 + url.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
 }
 
 /* ------------------------- the inbox ----------------------------- */
 
 /** For a link into a community with explicit content: a notification that tells nothing about what happened there. */
 async function explicitScrub(p: PushPayload, meta?: NotifyMeta): Promise<{ payload: PushPayload; meta?: NotifyMeta }> {
-  const slug = /^\/communities\/([^/?#]+)/.exec(p.data?.href ?? "")?.[1];
+  // a link into it, or a chat in it (a channel mention carries the community's slug, not a link)
+  const slug = slugOf(p.data);
   if (!slug || !(await isExplicitSlug(slug))) return { payload: p, meta };
   return {
     payload: { title: "New activity in one of your communities", body: "", data: p.data },
@@ -236,8 +301,10 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
   const scrubbed = await explicitScrub({ ...payload, title: hideSpoilers(payload.title), body: hideSpoilers(payload.body) }, metaIn);
   const p = scrubbed.payload;
   const meta = scrubbed.meta;
-  // an explicit community's alert keeps only the logo (its scrub sets image: null, which wins over who did it)
-  p.image = await alertPicture(meta);
+  // an explicit community's alert has no picture (its scrub sets image: null, which wins over who did it)
+  const pic = await alertPicture(p, meta);
+  p.image = pic.image;
+  p.chat = pic.chat;
   const alert = { title: p.title, body: p.body, href: urlFor(p.data) };
   if (!meta) {
     publish(ids.map((id) => rtChannel.user(id)), { type: "notify", category: "system", ref: null, inbox: false, alert });
