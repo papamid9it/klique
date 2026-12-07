@@ -1201,6 +1201,8 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const sp = useSearchParams();
   const { data, loading, error, reload } = useApi(() => CommunityService.shop(slug), [slug], { key: `shop:${slug}` });
   const [adding, setAdding] = useState(false);
+  const [editingItem, setEditingItem] = useState<ShopItemDTO | null>(null);
+  const [reportingItem, setReportingItem] = useState<ShopItemDTO | null>(null);
   const [openId, setOpenId] = useState<string | null>(sp.get("item"));
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<ShopSort>("new");
@@ -1208,7 +1210,20 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
-  const shown = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, min, max]);
+  const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, min, max]);
+  // 20 at a time (photos are heavy): more as the bottom comes into view, from the top again when the search changes
+  const [n, setN] = useState(20);
+  useEffect(() => setN(20), [q, sort, kind, min, max]);
+  const shown = found.slice(0, n);
+  const moreLeft = found.length > n;
+  const bottom = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    const el = bottom.current;
+    if (!el || !moreLeft) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setN((x) => x + 20), { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [moreLeft, n]);
   // loading: the shop's own shape (header, search, chips, cards), not list rows
   if (loading && !data) return <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
@@ -1230,6 +1245,51 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
     void CommunityService.countShopItem(slug, x.id, "view").catch(() => {});
   };
   const filtered = !!(q || min || max || kind !== "all" || sort !== "new");
+  // a card's ⋯: Share and Report for buyers; Edit, Sold out, Hide and Delete for the shop's owner and staff
+  const patchItem = async (x: ShopItemDTO, patch: Partial<ShopItemInput>, done: string) => {
+    try {
+      await CommunityService.updateShopItem(slug, x.id, patch);
+      toast(done, "success");
+      void reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const removeItem = async (x: ShopItemDTO) => {
+    if (!window.confirm(`Delete ${x.name}? It leaves the shop for good.`)) return;
+    try {
+      await CommunityService.removeShopItem(slug, x.id);
+      toast("Deleted", "success");
+      void reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const share = async (x: ShopItemDTO) => {
+    const url = `${window.location.origin}${shopHref(slug, x.id)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: x.name, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast("Link copied", "success");
+      }
+    } catch {
+      // closed the share sheet: nothing to do
+    }
+  };
+  const cardMenu = (x: ShopItemDTO): OverflowItem[] => [
+    { label: "Share", icon: "share", onSelect: () => void share(x) },
+    ...(shop.canManage
+      ? [
+          { label: "Edit product", icon: "edit" as const, onSelect: () => setEditingItem(x) },
+          { label: x.soldOut ? "Back in stock" : "Mark sold out", icon: "bag" as const, onSelect: () => void patchItem(x, { soldOut: !x.soldOut }, x.soldOut ? "Back in stock" : "Marked sold out") },
+          { label: x.hidden ? "Show in the shop" : "Hide from the shop", icon: "eye" as const, onSelect: () => void patchItem(x, { hidden: !x.hidden }, x.hidden ? "Showing in the shop" : "Hidden from buyers") },
+          { label: "Delete", icon: "trash" as const, danger: true, onSelect: () => void removeItem(x) },
+        ]
+      : user
+        ? [{ label: "Report", icon: "flag" as const, danger: true, onSelect: () => setReportingItem(x) }]
+        : []),
+  ];
   return (
     <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col gap-4 p-4 lg:px-6">
       {/* the header: back, the shop's round picture (its community's), its name; under it, the page's decoration */}
@@ -1282,7 +1342,11 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((x) => (
-            <li key={x.id}>
+            <li key={x.id} className="relative">
+              {/* its ⋯ (bottom right of the panel): the product's options, without opening it */}
+              <div className="absolute right-1.5 bottom-1.5 z-10">
+                <OverflowMenu label={`${x.name} options`} compact items={cardMenu(x)} />
+              </div>
               {/* Etsy's card (the approved design): a tall rounded photo, then the name, stars and price under it */}
               {/* the photo, then a soft panel under it with the name, stars · category and the price (Dec 2026 design) */}
               <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[20px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
@@ -1302,11 +1366,18 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
                       {x.category ? <span className="truncate">{x.category}</span> : null}
                     </p>
                   ) : null}
-                  <Price x={x} />
+                  <span className="block pr-8"><Price x={x} /></span>
                 </div>
               </button>
             </li>
           ))}
+          {/* more to come as you scroll: card shapes while they load */}
+          {moreLeft ? [0, 1].map((i) => (
+            <li key={`more-${i}`} ref={i === 0 ? bottom : undefined} className="overflow-hidden rounded-[20px] bg-surface" aria-hidden>
+              <div className="skeleton aspect-[4/5] w-full" />
+              <div className="space-y-2 p-3"><div className="skeleton h-3 w-4/5 rounded-[5px]" /><div className="skeleton h-3 w-2/5 rounded-[5px]" /></div>
+            </li>
+          )) : null}
         </ul>
       )}
       {open ? (
@@ -1321,6 +1392,8 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         </button>
       ) : null}
       {adding ? <ProductForm slug={slug} item={null} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), void reload())} /> : null}
+      {editingItem ? <ProductForm slug={slug} item={editingItem} onClose={() => setEditingItem(null)} onSaved={() => (setEditingItem(null), void reload())} /> : null}
+      <ReportDialog open={!!reportingItem} onClose={() => setReportingItem(null)} targetType="shopItem" targetId={reportingItem?.id ?? ""} subject="this product" />
     </div>
   );
 }
@@ -1567,9 +1640,13 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {/* more from this shop (as every store does): the rest, live ones first */}
       {onOpen && shop.items.some((y) => y.id !== x.id && !y.hidden) ? (
         <div className="space-y-2 border-t border-line pt-4">
-          <p className="text-[15px] font-bold">More from {shop.name}</p>
+          <div className="flex items-center">
+            <p className="flex-1 text-[15px] font-bold">More from {shop.name}</p>
+            {/* the rest of the shop: closes this and shows them all */}
+            {shop.items.filter((y) => y.id !== x.id && !y.hidden).length > 6 ? <button type="button" onClick={() => onOpen("")} className="text-[14px] font-extrabold hover:underline">See all</button> : null}
+          </div>
           <ul className="flex gap-3 overflow-x-auto pb-1">
-            {shop.items.filter((y) => y.id !== x.id && !y.hidden).sort((a2, b2) => Number(a2.soldOut) - Number(b2.soldOut)).slice(0, 10).map((y) => (
+            {shop.items.filter((y) => y.id !== x.id && !y.hidden).sort((a2, b2) => Number(a2.soldOut) - Number(b2.soldOut)).slice(0, 6).map((y) => (
               <li key={y.id} className="w-32 shrink-0">
                 <button type="button" onClick={() => onOpen(y.id)} className="block w-full text-left">
                   <span className="relative block aspect-square overflow-hidden rounded-[16px] bg-raised">
