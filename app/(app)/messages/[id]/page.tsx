@@ -757,10 +757,10 @@ export default function ConversationPage() {
       </section>
 
       <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-line xl:block" aria-label="About this person">
-        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} conversationId={id} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
+        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
       </aside>
       <SlideOver open={infoOpen} onClose={() => setInfoOpen(false)} side="right" title={chatGroup ? "About this group" : "About this person"}>
-        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} conversationId={id} blockedByMe={blockedByMe} onBlock={() => { setInfoOpen(false); setBlockOpen(true); }} onReport={() => { setInfoOpen(false); setReportUser(true); }} onNavigate={() => setInfoOpen(false)} />}
+        {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => { setInfoOpen(false); setBlockOpen(true); }} onReport={() => { setInfoOpen(false); setReportUser(true); }} onNavigate={() => setInfoOpen(false)} />}
       </SlideOver>
 
       <Modal open={blockOpen} onClose={() => setBlockOpen(false)} size="sm" title={blockedByMe ? `Unblock @${other.handle}?` : `Block @${other.handle}?`} description={blockedByMe ? "You'll be able to message each other again." : "You won't be able to message each other. You can unblock them any time."}>

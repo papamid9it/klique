@@ -5,7 +5,6 @@ import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { FriendService } from "@/app/services/FriendService";
 import { MessageService } from "@/app/services/MessageService";
-import { ChatMedia } from "@/components/domain/chat/ChatMedia";
 import { ConfirmModal } from "@/components/domain/space/parts";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -194,8 +193,6 @@ export function ChatGroupInfo({ id, onChanged }: { id: string; onChanged: () => 
               {g.canEdit && quick("edit", "Edit", () => setDraft({ name: g.name, image: g.image ?? "", description: g.description }))}
             </div>
           ) : null}
-          {/* the group's shared pictures, videos, files and links, like the app */}
-          <ChatMedia load={(q) => MessageService.media(id, q)} cacheKey={`group:${id}`} className={`${box} p-3.5`} />
           {g.description ? (
             <div className={`${box} p-3.5`}>
               <p className="eyebrow mb-1">About</p>
