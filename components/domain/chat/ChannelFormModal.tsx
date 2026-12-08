@@ -184,13 +184,14 @@ export function ChannelSettings({
   const [visibility, setVisibility] = useState<ChannelVisibility>(channel.visibility);
   const [categoryId, setCategoryId] = useState<string>(channel.categoryId ?? "");
   const [slowModeSec, setSlowModeSec] = useState(channel.slowModeSec ?? 0);
+  const [voiceNotes, setVoiceNotes] = useState(!!channel.voiceNotes);
   const [guests, setGuests] = useState<UserBrief[]>([]);
   const [overrides, setOverrides] = useState<RoleOverrideDTO[]>(channel.overrides ?? []);
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
 
-  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
+  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
 
   useEffect(() => {
     if (channel.visibility !== "invite") return;
@@ -236,6 +237,7 @@ export function ChannelSettings({
     setVisibility(channel.visibility);
     setCategoryId(channel.categoryId ?? "");
     setSlowModeSec(channel.slowModeSec ?? 0);
+    setVoiceNotes(!!channel.voiceNotes);
     setOverrides(channel.overrides ?? []);
     setErrs({});
   }
@@ -244,7 +246,7 @@ export function ChannelSettings({
     setBusy(true);
     setErrs({});
     try {
-      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type, visibility, categoryId: inGroup ? null : categoryId || null, slowModeSec, ...(inGroup ? {} : { overrides }) });
+      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type, visibility, categoryId: inGroup ? null : categoryId || null, slowModeSec, voiceNotes, ...(inGroup ? {} : { overrides }) });
       // Switching a channel to private: add whoever was picked.
       if (visibility === "invite" && channel.visibility !== "invite") {
         for (const g of guests) await ChannelService.addGuest(space, res.data.slug, g.id);
@@ -302,6 +304,7 @@ export function ChannelSettings({
               ))}
             </SelectField>
           )}
+          {type !== "voice" && <Switch checked={voiceNotes} onChange={setVoiceNotes} label="Voice notes" hint="Let members send voice notes in this channel and its threads. Off by default." />}
         </div>
       )}
 

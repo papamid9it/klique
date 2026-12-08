@@ -1181,6 +1181,8 @@ export interface ChannelDTO {
   memberCount?: number;
   /** slow mode: seconds each person waits between messages (0 = off) */
   slowModeSec: number;
+  /** voice notes may be sent here (Dec 2026): off until the owner switches them on */
+  voiceNotes?: boolean;
   /** the viewer doesn't wait (owners, admins, site admins) */
   slowModeExempt: boolean;
   /** may use @everyone / @here here (Discord's "Mention @everyone, @here and all roles") */
@@ -1720,7 +1722,7 @@ export interface UploadStatusDTO {
 
 /** Short-lived permission to put one upload (and its small copy or still frame) straight into storage. */
 export interface UploadSignatureDTO {
-  kind: "avatar" | "photo" | "video" | "effect" | "emoji" | "file";
+  kind: "avatar" | "photo" | "video" | "effect" | "emoji" | "file" | "voice";
   resource: "image" | "video" | "file";
   items: { variant: "main" | "sm" | "poster"; uploadUrl: string; headers: Record<string, string>; url: string }[];
 }

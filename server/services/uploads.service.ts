@@ -1,6 +1,6 @@
 import "server-only";
 import { AD_VIDEO_MAX_MB, AD_VIDEO_MAX_SECONDS, AD_VIDEO_MIN_SECONDS } from "@/lib/ads";
-import { CHAT_FILE_TYPES } from "@/lib/uploads";
+import { CHAT_FILE_TYPES, VOICE_BYTES_PER_SECOND, VOICE_TYPES } from "@/lib/uploads";
 import { randomBytes } from "node:crypto";
 import { r2Config, type UploadKind } from "../env";
 import { ApiError } from "../http/errors";
@@ -13,7 +13,7 @@ import { presignPut, publicUrlFor } from "./r2";
 import { UploadLog } from "../models/UploadLog";
 
 const sid = (v: unknown) => String(v);
-const EXT: Record<string, string> = { ...CHAT_FILE_TYPES, "image/webp": "webp", "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "application/json": "json", "video/mp4": "mp4", "video/webm": "webm" };
+const EXT: Record<string, string> = { ...CHAT_FILE_TYPES, ...VOICE_TYPES, "image/webp": "webp", "image/jpeg": "jpg", "image/gif": "gif", "image/png": "png", "application/json": "json", "video/mp4": "mp4", "video/webm": "webm" };
 
 export function uploadStatus(): UploadStatusDTO {
   const on = !!r2Config();
@@ -49,6 +49,22 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
     const main = files.find((f) => f.variant === "main");
     const nudge = plan === "pro" ? "" : ` Lite gets ${cfg.chatFileMB.lite >= 1000 ? `${cfg.chatFileMB.lite / 1000} GB` : `${cfg.chatFileMB.lite} MB`}, Pro ${cfg.chatFileMB.pro >= 1000 ? `${cfg.chatFileMB.pro / 1000} GB` : `${cfg.chatFileMB.pro} MB`}.`;
     if (main && main.size > chatCap) throw new ApiError(413, `Files in chats can be up to ${mb >= 1000 ? `${mb / 1000} GB` : `${mb} MB`} on your plan.${nudge}`, { code: "plan_limit" });
+  }
+  // a voice note goes only in a chat, as long as the sender's plan allows (Free 5 min, Lite and Pro 15 by default),
+  // and no heavier than that length could be (VOICE_BYTES_PER_SECOND): the length is checked again from the file's size
+  if (kind === "voice") {
+    if (!chat?.chat) throw new ApiError(422, "Voice notes go in chats.", { code: "invalid_file" });
+    const { getPlanConfig, planOf } = await import("./subscriptions.service");
+    const cfg = await getPlanConfig();
+    const plan = planOf(viewer);
+    const mins = cfg.voiceMinutes[plan];
+    const seconds = chat.seconds ?? 0;
+    const nudge = plan === "pro" ? "" : ` Pro gets ${cfg.voiceMinutes.pro} min.`;
+    if (!seconds || seconds < 0.5) throw new ApiError(422, "That voice note is too short.", { code: "too_short" });
+    if (seconds > mins * 60 + 2) throw new ApiError(413, `Voice notes can be up to ${mins} min on your plan.${nudge}`, { code: "plan_limit" });
+    chatCap = Math.ceil((Math.min(seconds, mins * 60) + 2) * VOICE_BYTES_PER_SECOND) + 64 * 1024;
+    const main = files.find((f) => f.variant === "main");
+    if (main && main.size > chatCap) throw new ApiError(413, "That voice note is bigger than it should be for its length. Try again.", { code: "too_large" });
   }
   // a video ad: 3 seconds to a minute, up to 100 MB (lib/ads), whatever the plan
   if (chat?.ad) {

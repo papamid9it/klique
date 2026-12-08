@@ -2,7 +2,7 @@
  * What each kind of upload accepts. Shared by the server (signing) and every client (checking and compressing
  * before upload). Files are resized and compressed on the device, then go straight to Cloudflare R2.
  */
-export type UploadKind = "avatar" | "photo" | "video" | "effect" | "emoji" | "file";
+export type UploadKind = "avatar" | "photo" | "video" | "effect" | "emoji" | "file" | "voice";
 
 /**
  * Files in chats (Dec 2026): documents, sheets, slides, archives and audio, by type and extension. Programs and
@@ -35,6 +35,16 @@ export const CHAT_FILE_TYPES: Record<string, string> = {
   "audio/x-wav": "wav",
   "audio/ogg": "ogg",
 };
+/**
+ * Voice notes in chats (Dec 2026): recorded on the device (AAC in .m4a on phones and Safari, Opus in .webm on other
+ * browsers), about 32 kbps. How long one can be is the sender's plan (Admin → Plans); the server checks it when signing.
+ */
+export const VOICE_TYPES: Record<string, string> = { "audio/mp4": "m4a", "audio/webm": "webm", "audio/ogg": "ogg", "audio/aac": "aac" };
+/** the most a voice note's file may weigh per second (256 kbps: eight times what the apps record; some browsers ignore the bitrate asked for) */
+export const VOICE_BYTES_PER_SECOND = 32_000;
+/** shorter than this, a recording is thrown away (a tap on the mic, not a message) */
+export const VOICE_MIN_SECONDS = 1;
+
 /** the extensions that may go, for pickers that give a name but no type */
 export const CHAT_FILE_EXTS = [...new Set(Object.values(CHAT_FILE_TYPES))];
 /** a file's type from its name, when the picker didn't say (null: not one we take) */
@@ -95,6 +105,15 @@ export const UPLOAD_SPECS: Record<UploadKind, UploadSpec> = {
     formats: Object.values(CHAT_FILE_TYPES),
     maxPickBytes: 5 * 1024 * MB,
     variants: { main: { types: Object.keys(CHAT_FILE_TYPES), maxBytes: 5 * 1024 * MB } },
+  },
+  /** a voice note in a chat (Dec 2026): sent as recorded; its length and size are held to the sender's plan when it's signed */
+  voice: {
+    label: "Voice note",
+    resource: "file",
+    folder: "voice",
+    formats: Object.values(VOICE_TYPES),
+    maxPickBytes: 60 * MB,
+    variants: { main: { types: Object.keys(VOICE_TYPES), maxBytes: 60 * MB } },
   },
   /** a community's custom emoji: small, square-ish, transparent; GIFs stay animated (at most 256 KB) */
   emoji: {

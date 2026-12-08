@@ -15,6 +15,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { REPORT_REASONS } from "@/lib/constants";
+import { isChatVoice } from "@/lib/media-size";
+import { VoiceNotePlayer } from "@/components/domain/chat/VoiceNote";
 import { relativeStamp } from "@/lib/format";
 import { usePaged } from "@/lib/hooks/useApi";
 import type { ReportAction, ReportDTO, ReportStatus } from "@/lib/types";
@@ -82,7 +84,10 @@ function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void 
       {(r.target.body || r.target.images.length > 0) && (
         <div className="mt-3 rounded-control border border-line bg-raised p-3">
           {r.target.body && <p className="line-clamp-6 text-sm whitespace-pre-wrap break-words">{r.target.body}</p>}
-          {r.target.images.length > 0 && (
+          {/* a voice note: played right here */}
+          {r.target.images.length === 1 && isChatVoice(r.target.images[0]) ? (
+            <VoiceNotePlayer url={r.target.images[0]} />
+          ) : r.target.images.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-2">
               {r.target.images.slice(0, 4).map((src) => (
                 <a key={src} href={src} target="_blank" rel="noreferrer" className="block size-20 overflow-hidden rounded-control border border-line">

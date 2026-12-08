@@ -1,5 +1,6 @@
 "use client";
 
+import { isChatVoice } from "@/lib/media-size";
 import { useLinksOff } from "./linksOff";
 import { SelectTick } from "./SelectBar";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
@@ -248,7 +249,7 @@ export const Message = memo(function Message({
           <EditedTag at={m.editedAt} />
         </p>
       )}
-      <ChatImages images={m.images} mine={mine} className={m.body ? "mt-1.5" : ""} />
+      <ChatImages images={m.images} mine={mine} onAccent={look === "bubbles" && mine} className={m.body ? "mt-1.5" : ""} />
     </>
   );
   const sticker = !m.deleted && (m.sticker || m.stickerUrl) ? (
@@ -279,7 +280,8 @@ export const Message = memo(function Message({
   if (look === "bubbles") {
     // design C "Bubbles" (Dec 2026, the same as the app): others grey on the left, their face at the bottom of a run
     // and their name over its first; yours lime on the right; a run from one person stacks under one name
-    const bare = !m.deleted && !editing && !m.body && !m.pollId && ((!!m.sticker || !!m.stickerUrl) || m.images.length > 0);
+    // (a voice note sits in a bubble, like words)
+    const bare = !m.deleted && !editing && !m.body && !m.pollId && ((!!m.sticker || !!m.stickerUrl) || (m.images.length > 0 && !isChatVoice(m.images[0])));
     const name = !m.bot ? (
       <ProfileTrigger handle={m.author.handle} className="truncate text-[13px] font-semibold text-ink-muted hover:underline" style={m.color ? { color: m.color } : undefined}>
         <UserName name={m.author.displayName} effect={m.author.nameEffect} />

@@ -58,7 +58,47 @@ export function chatRows(n: number): number[] {
  * A video in a chat message (Dec 2026): it rides in the message's pictures, on its own, as one of our video uploads.
  * Its still (the poster) sits beside it in storage, named after it.
  */
-export const isChatVideo = (url: string | null | undefined) => !!url && (/\/videos\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url));
+export const isChatVideo = (url: string | null | undefined) => !!url && !isChatVoice(url) && (/\/videos\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url));
+
+/**
+ * A voice note in a chat message (Dec 2026): it rides in the message's pictures on its own, as one of our voice
+ * uploads, with its length and the shape of its sound after "#" (`…/voice/…/x.m4a#voice=12.4&w=…`), so the bubble
+ * draws its waveform and length before the sound loads.
+ */
+export const isChatVoice = (url: string | null | undefined) => !!url && /\/voice\//.test(url.split("#")[0]);
+/** how many bars a voice note's waveform has */
+export const VOICE_BARS = 40;
+const WAVE_CHARS = "0123456789abcdefghijklmnopqrstuv";
+/** levels (0 to 1, any number of them) squeezed into VOICE_BARS bars: the loudest in each stretch */
+export function voiceBars(levels: number[]): number[] {
+  if (!levels.length) return Array.from({ length: VOICE_BARS }, () => 0.15);
+  return Array.from({ length: VOICE_BARS }, (_, i) => {
+    const from = Math.floor((i * levels.length) / VOICE_BARS);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * levels.length) / VOICE_BARS));
+    let top = 0;
+    for (let j = from; j < to && j < levels.length; j++) top = Math.max(top, levels[j] ?? 0);
+    return Math.min(1, Math.max(0, Number.isFinite(top) ? top : 0));
+  });
+}
+/** The link with its length (seconds) and waveform added. */
+export function voiceUrl(url: string, seconds: number, levels: number[]): string {
+  const wave = voiceBars(levels).map((v) => WAVE_CHARS[Math.min(31, Math.round(v * 31))]).join("");
+  return `${url.split("#")[0]}#voice=${Math.max(0, Math.round(seconds * 10) / 10)}&w=${wave}`;
+}
+/** Its length and waveform (a link without them: a flat line and an unknown length until it loads). */
+export function voiceInfo(url: string): { url: string; seconds: number | null; bars: number[] } {
+  const [plain, frag = ""] = url.split("#");
+  const p = new URLSearchParams(frag);
+  const s = Number(p.get("voice"));
+  const w = (p.get("w") ?? "").slice(0, VOICE_BARS);
+  const bars = w.length === VOICE_BARS ? [...w].map((c) => Math.max(0, WAVE_CHARS.indexOf(c)) / 31) : voiceBars([]);
+  return { url: plain, seconds: Number.isFinite(s) && s > 0 ? s : null, bars };
+}
+/** "0:07", "2:15", "15:00" */
+export const voiceClock = (seconds: number | null | undefined) => {
+  const s = Math.max(0, Math.floor(seconds ?? 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 /**
  * A file in a chat message (Dec 2026): it rides in the message's pictures like a video, as one of our file uploads,
  * with its name and size after "#" (as pictures carry their size).

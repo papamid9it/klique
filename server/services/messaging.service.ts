@@ -29,6 +29,7 @@ import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions"
 import { type ReactionKind } from "@/lib/reactions";
 import { notify } from "./push.service";
 import { previewOf, toReplyRef } from "./replies";
+import { assertVoiceNote } from "./voice-notes";
 import type { ReactionDTO, ReplyRefDTO } from "@/lib/types";
 import { emitDm } from "./realtime";
 import { normalizeEmoji } from "./emoji.service";
@@ -374,6 +375,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   // custom emoji in DMs: Pro members' (from communities they're in)
   const body = await normalizeEmoji(viewer, null, raw);
   const stickerUrl = typeof input !== "string" && input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
+  assertVoiceNote(images, true);
   await rateLimitShared(`dm:${sid(viewer._id)}`, 40, 60_000);
   const convo = await loadMyConversation(viewer, id);
   // sent before but the answer never came back (a slow connection): the same message, not a second copy

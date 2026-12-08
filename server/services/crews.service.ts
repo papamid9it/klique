@@ -41,6 +41,7 @@ import { notify, notifyNow, pushBundleRead } from "./push.service";
 import { emitRemoved, publish, rtChannel } from "./realtime";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { previewOf, toReplyRef } from "./replies";
+import { assertVoiceNote } from "./voice-notes";
 import { assertStickerUrl, noteStickerUse } from "./stickers.service";
 import { createPoll, deletePoll, pollPreview } from "./polls.service";
 import type { pollInput } from "../validators/schemas";
@@ -1308,6 +1309,7 @@ const READING_MS = 3 * 60_000;
 
 export async function postCrewMessage(viewer: IUser, crewId: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; poll?: z.infer<typeof pollInput>; clientKey?: string }, replyToId: string | null = null): Promise<ChannelMessageDTO> {
   const { crew } = await assertInCrew(viewer, crewId);
+  assertVoiceNote(input.images, true);
   // sent before but the answer never came back (a slow connection, or Retry): the same message, not a second copy
   if (input.clientKey) {
     const again = await CrewMessage.findOne({ crewId: crew._id, userId: viewer._id, _id: { $gt: Types.ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 15 * 60) }, clientKey: input.clientKey }).lean<ICrewMessage>();

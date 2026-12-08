@@ -49,6 +49,8 @@ export interface ChannelInput {
   categoryId?: string | null;
   /** slow mode in seconds (0 = off) */
   slowModeSec?: number;
+  /** voice notes in this room (edit only; off by default) */
+  voiceNotes?: boolean;
   /** guest list for a private channel (create only) */
   memberIds?: string[];
   /** custom roles' allow / deny on this channel */

@@ -7,7 +7,8 @@ import { cdn } from "@/lib/cdn";
 import { isGif } from "@/lib/data-saver";
 import { useDataSaver } from "@/lib/hooks/useDataSaver";
 import { GifPlaceholder } from "@/components/domain/topics/TopicMedia";
-import { chatAspect, chatFileInfo, chatRows, chatVideoPoster, fileSizeLabel, isChatFile, isChatVideo } from "@/lib/media-size";
+import { chatAspect, chatFileInfo, chatRows, chatVideoPoster, fileSizeLabel, isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
+import { VoiceNotePlayer } from "./VoiceNote";
 import { Icon } from "@/components/ui/Icon";
 
 /**
@@ -39,7 +40,7 @@ function frameOf(url: string): React.CSSProperties {
 }
 
 /** Pictures attached to a chat message (up to 10): one large, or a mosaic like Discord's. Tapping one opens them fullscreen. */
-export function ChatImages({ images, className, mine }: { images: string[]; className?: string; /** you sent them (you can download them) */ mine?: boolean }) {
+export function ChatImages({ images, className, mine, onAccent }: { images: string[]; className?: string; /** you sent them (you can download them) */ mine?: boolean; /** in your own lime bubble (a voice note's colours) */ onAccent?: boolean }) {
   const view = useMediaViewer();
   const [broken, setBroken] = useState<Set<string>>(new Set());
   // data saver: GIFs wait for a tap
@@ -47,6 +48,8 @@ export function ChatImages({ images, className, mine }: { images: string[]; clas
   const [playing, setPlaying] = useState<Set<string>>(new Set());
   const shown = images.filter((u) => !broken.has(u));
   if (!shown.length) return null;
+  // a voice note: its player (nothing loads until play)
+  if (isChatVoice(shown[0])) return <VoiceNotePlayer url={shown[0]} onAccent={onAccent} className={className} />;
   // a file (a PDF, a zip…): a row to open or download it
   if (isChatFile(shown[0])) return <ChatFile url={shown[0]} className={className} />;
   // a video (Dec 2026, sent from the app): it plays right here, nothing loads until you press play

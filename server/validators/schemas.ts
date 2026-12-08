@@ -621,6 +621,8 @@ export const channelUpdateSchema = z.object({
     .int()
     .refine((n) => (SLOW_MODE_STEPS as readonly number[]).includes(n), "Pick one of the slow mode options.")
     .optional(),
+  /** voice notes in this room (Dec 2026, off by default) */
+  voiceNotes: z.boolean().optional(),
 });
 
 export const channelMemberSchema = z.object({ userId: objectId });
@@ -650,7 +652,7 @@ export const friendRespondSchema = z.object({ action: z.enum(["accept", "decline
 /* -------------------------------- uploads --------------------------- */
 
 export const uploadSignSchema = z.object({
-  kind: z.enum(["avatar", "photo", "video", "effect", "emoji", "file"]),
+  kind: z.enum(["avatar", "photo", "video", "effect", "emoji", "file", "voice"]),
   files: z
     .array(z.object({ variant: z.enum(["main", "sm", "poster"]), type: z.string().max(100), size: z.number().int().min(1).max(5 * 1024 * 1024 * 1024) }))
     .min(1)
@@ -879,6 +881,7 @@ export const planConfigSchema = z.object({
   chatVideoMinutes: perPlan(0, 600).optional(),
   chatVideoMB: perPlan(0, 5000).optional(),
   chatFileMB: perPlan(0, 5000).optional(),
+  voiceMinutes: perPlan(1, 60).optional(),
 });
 /** your profile photos and videos, in order (the plan decides how many: profile-media.service) */
 export const profileEventsQuery = z.object({ kind: z.enum(["going", "hosting"]) });

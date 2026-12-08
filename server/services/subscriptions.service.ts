@@ -63,6 +63,7 @@ export async function setPlanConfig(input: z.infer<typeof planConfigSchema>): Pr
     chatVideoMinutes: { ...now.chatVideoMinutes, ...(input.chatVideoMinutes ?? {}) },
     chatVideoMB: { ...now.chatVideoMB, ...(input.chatVideoMB ?? {}) },
     chatFileMB: { ...now.chatFileMB, ...(input.chatFileMB ?? {}) },
+    voiceMinutes: { ...now.voiceMinutes, ...(input.voiceMinutes ?? {}) },
   });
   await AppSetting.updateOne({ _id: CONFIG_KEY }, { $set: { value: next } }, { upsert: true });
   return next;

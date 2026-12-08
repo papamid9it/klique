@@ -2,7 +2,7 @@ import ApiClient from "@/app/ApiCore";
 import { ApiRequestError } from "@/app/ApiCore";
 import { compressImage, compressVideo, CompressError, type Compressed, type VideoLimits } from "@/lib/media-compress";
 import { chatFileType, checkFile, type UploadKind } from "@/lib/uploads";
-import { chatFileUrl } from "@/lib/media-size";
+import { chatFileUrl, voiceUrl } from "@/lib/media-size";
 import type { Envelope, UploadedFileDTO, UploadSignatureDTO, UploadStatusDTO } from "@/lib/types";
 
 const api = new ApiClient();
@@ -55,6 +55,18 @@ export const UploadService = {
     await put(item.uploadUrl, item.headers, blob, (n) => opts.onProgress?.(n / file.size), opts.signal);
     opts.onProgress?.(1);
     return chatFileUrl(item.url, file.name, file.size);
+  },
+
+  /**
+   * A voice note (Dec 2026): sent as recorded, as long as the sender's plan allows (the server checks the length and
+   * that the size fits it). Returns the link with its length and waveform after "#" (lib/media-size voiceUrl).
+   */
+  async uploadVoice(blob: Blob, seconds: number, levels: number[], opts: UploadOptions = {}): Promise<string> {
+    const type = (blob.type || "audio/webm").split(";")[0].trim();
+    const sig = (await UploadService.sign("voice", [{ variant: "main", type, size: blob.size }], { seconds: Math.max(1, Math.round(seconds)) })).data;
+    const item = sig.items[0];
+    await put(item.uploadUrl, item.headers, blob.type === type ? blob : new Blob([blob], { type }), (n) => opts.onProgress?.(n / blob.size), opts.signal);
+    return voiceUrl(item.url, seconds, levels);
   },
 
   async upload(kind: UploadKind, file: UploadableFile, opts: UploadOptions = {}): Promise<UploadedFileDTO> {

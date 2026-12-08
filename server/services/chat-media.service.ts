@@ -34,7 +34,8 @@ function flatten<T extends { _id: Types.ObjectId; images?: string[]; body?: stri
   });
 }
 
-const kindFilter = (kind: ChatMediaKind) => (kind === "media" ? { "images.0": { $exists: true } } : { body: { $regex: "https?://", $options: "i" } });
+// voice notes aren't pictures: they're left out of Media (they ride alone in a message's pictures, under /voice/)
+const kindFilter = (kind: ChatMediaKind) => (kind === "media" ? { "images.0": { $exists: true, $not: /\/voice\// } } : { body: { $regex: "https?://", $options: "i" } });
 const beforeFilter = (before?: string | null) => {
   if (!before) return {};
   const d = new Date(before);

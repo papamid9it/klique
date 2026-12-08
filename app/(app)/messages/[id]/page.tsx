@@ -34,7 +34,8 @@ import { ChatImages } from "@/components/domain/chat/ChatImages";
 import { ReplyingTo, ReplyQuote } from "@/components/domain/chat/ReplyQuote";
 import { useAttachments } from "@/lib/hooks/useAttachments";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
-import { chatFileInfo, isChatFile, isChatVideo } from "@/lib/media-size";
+import { chatFileInfo, isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
+import { MicOrSend, useVoiceRecorder, VoiceRecordBar } from "@/components/domain/chat/VoiceNote";
 import { mutateApi, recallApi, rememberApi, useApi } from "@/lib/hooks/useApi";
 import { PollCard, PollComposer } from "@/components/domain/chat/Polls";
 import { ChatBody } from "@/components/domain/chat/Message";
@@ -122,6 +123,8 @@ export default function ConversationPage() {
   const [mention, setMention] = useState<{ start: number; query: string } | null>(null);
   const [mentionAt, setMentionAt] = useState(0);
   const attach = useAttachments();
+  // voice notes (Dec 2026): the mic while the box is empty, the recorder in the box's place while recording
+  const voice = useVoiceRecorder({ notify: toast, send: (url) => sendVoice(url) });
   const fileInput = useRef<HTMLInputElement>(null);
   // a file (a PDF, a sheet, a zip…), sent on its own
   const docInput = useRef<HTMLInputElement>(null);
@@ -353,7 +356,7 @@ export default function ConversationPage() {
     const images = retry?.images ?? attach.urls;
     const chosen: StickerChoice | null = retry ? (retry.sticker || retry.stickerUrl ? { sticker: retry.sticker ?? undefined, stickerUrl: retry.stickerUrl ?? undefined } : null) : sticker;
     if ((!body && !images.length && !chosen) || !user || attach.uploading) return;
-    const reply = retry?.replyTo ?? (replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: replyTo.body.slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? "Photo" : "Message"), deleted: false } : null);
+    const reply = retry?.replyTo ?? (replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: replyTo.body.slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null);
     if (body.length > LIMITS.messageBody) {
       setSendError(`Messages can be up to ${LIMITS.messageBody} characters.`);
       return;
@@ -375,6 +378,24 @@ export default function ConversationPage() {
       setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)));
       setSendError(errorMessage(e));
     }
+  }
+
+  /** a recorded voice note, uploaded: shown at once, like any message (a failed one offers Retry on its bubble) */
+  async function sendVoice(url: string): Promise<boolean> {
+    if (!user) return false;
+    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: replyTo.body.slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
+    const tempId = `tmp-${++tmp.current}`;
+    setSendError(null);
+    setReplyTo(null);
+    setMessages((prev) => merge(prev, [{ id: tempId, conversationId: id, senderId: user.id, body: "", sticker: null, stickerUrl: null, images: [url], replyTo: reply, reactions: [], createdAt: new Date().toISOString(), mine: true, editedAt: null, deleted: false, pending: true } as Local]));
+    try {
+      const res = await MessageService.send(id, { body: "", images: [url], replyToId: reply?.id });
+      setMessages((prev) => merge(prev.filter((m) => m.id !== tempId), [res.data]));
+    } catch (e) {
+      setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)));
+      setSendError(errorMessage(e));
+    }
+    return true;
   }
 
   async function toggleBlock() {
@@ -562,7 +583,7 @@ export default function ConversationPage() {
                       {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
                       {m.mentions?.length ? <ChatBody text={m.body} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={m.body} plain={(words) => <EmojiText text={words} />} />}
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}
-                      <ChatImages images={m.images ?? []} mine={m.mine} className={m.body ? "mt-1.5" : ""} />
+                      <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} className={m.body ? "mt-1.5" : ""} />
                       <span className={cx("mt-0.5 flex items-baseline justify-end gap-1.5 font-mono text-[12px]", m.mine ? "text-accent-ink/70" : "text-ink-muted")}>
                         {m.editedAt && <EditedTag at={m.editedAt} />}
                         {m.failed ? "Not sent" : formatClock(m.createdAt)}
@@ -624,10 +645,13 @@ export default function ConversationPage() {
               void send();
             }}
           >
-            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
+            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
             <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
             <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
             {/* the same box as a community chat's (Dec 2026): + for pictures, a video, a file or a poll; the words; stickers; lime send */}
+            {voice.active ? (
+              <VoiceRecordBar rec={voice} />
+            ) : (
             <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
             {attach.enabled && (
               <>
@@ -715,10 +739,23 @@ export default function ConversationPage() {
               </button>
               {stickerOpen && <StickerPicker onPick={setSticker} onClose={() => setStickerOpen(false)} className="absolute right-0 bottom-full mb-2" />}
             </span>
-            <button type="submit" disabled={(!draft.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
-              <Icon name="send" size={17} />
-            </button>
+            {attach.enabled ? (
+              <MicOrSend
+                showMic={!draft.trim() && !attach.urls.length && !sticker && !attach.uploading}
+                onMic={() => void voice.start()}
+                send={
+                  <button type="submit" disabled={(!draft.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
+                    <Icon name="send" size={17} />
+                  </button>
+                }
+              />
+            ) : (
+              <button type="submit" disabled={(!draft.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
+                <Icon name="send" size={17} />
+              </button>
+            )}
             </div>
+            )}
           </form>
         ) : detail.waiting ? (
           // your message request waits: only a wave (one a day) until they accept (Dec 2026)

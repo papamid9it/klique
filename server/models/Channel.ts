@@ -61,6 +61,8 @@ export interface IChannel {
   position: number;
   /** slow mode: seconds each person waits between messages (0 = off); owners/admins don't wait */
   slowModeSec: number;
+  /** voice notes may be sent here (Dec 2026): off until the owner switches them on (a thread follows its room) */
+  voiceNotes?: boolean;
   /** set on a board post's own chat (its replies): hidden from the channel list, opened from the post */
   topicId?: Types.ObjectId | null;
   /** a thread started from a message (hidden from the channel list): its channel, and the message it hangs off */
@@ -93,6 +95,7 @@ const ChannelSchema = new Schema<IChannel>(
     overrides: { type: [OverrideSchema], default: [] },
     categoryOverrides: { type: [OverrideSchema], default: [] },
     slowModeSec: { type: Number, default: 0, min: 0, max: 3600 },
+    voiceNotes: { type: Boolean, default: undefined },
     lastMessageId: { type: Schema.Types.ObjectId, default: null },
     lastMessageAt: { type: Date, default: null },
     topicId: { type: Schema.Types.ObjectId, ref: "Topic", default: null },

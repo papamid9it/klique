@@ -142,7 +142,7 @@ function Crew({ crew, tab, embedded, onChange, onGone, onRead, onMenu, reload }:
   // the crew chat runs on the same chat screen as a community channel; it only needs a channel-shaped label
   const [source] = useState(() => crewSource(crew.id));
   const chatChannel = useMemo<ChannelDTO>(
-    () => ({ id: crew.id, slug: "klique", name: crew.title, topic: "", type: "text", visibility: "invite", categoryId: null, position: 0, lastMessageAt: null, unread: false, unreadCount: 0, canPost: true, mentions: 0, slowModeSec: 0, slowModeExempt: true }),
+    () => ({ id: crew.id, slug: "klique", name: crew.title, topic: "", type: "text", visibility: "invite", categoryId: null, position: 0, lastMessageAt: null, unread: false, unreadCount: 0, canPost: true, mentions: 0, slowModeSec: 0, slowModeExempt: true, voiceNotes: true }),
     [crew.id, crew.title],
   );
   const read = useCallback(() => onRead?.(), [onRead]);

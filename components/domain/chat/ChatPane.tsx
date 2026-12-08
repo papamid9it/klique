@@ -1,7 +1,7 @@
 "use client";
 
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
-import { isChatFile, isChatVideo } from "@/lib/media-size";
+import { isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { SelectBar } from "./SelectBar";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
@@ -13,6 +13,7 @@ import { ReportDialog } from "@/components/domain/ReportDialog";
 import { ConfirmModal } from "@/components/domain/space/parts";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
+import { MicOrSend, useVoiceRecorder, VoiceRecordBar } from "./VoiceNote";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
@@ -509,6 +510,26 @@ function Composer({
   const query = useDebounced(mention?.query ?? null, 150);
   const ticket = useRef(0);
   const slow = useSlowMode(channel);
+  // voice notes (Dec 2026): where they're on (kliques always, a room when its owner switched them on), the mic takes
+  // the send button's place while the box is empty, and the recorder takes the box's place while recording
+  const voiceOn = !!channel.voiceNotes && attach.enabled;
+  const voice = useVoiceRecorder({
+    notify: toast,
+    send: async (url) => {
+      if (!user) return false;
+      const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
+      onClearReply();
+      onSent();
+      slow.sent();
+      const err = await send({ body: "", images: [url], replyTo: reply }, user);
+      if (err) {
+        slow.failed(err.retryAfter);
+        if (!err.retryAfter) toast(err.message, "error");
+        return false;
+      }
+      return true;
+    },
+  });
 
   // Fetch tag suggestions for "@que" as you type (the server only returns people who can read this channel).
   useEffect(() => {
@@ -592,7 +613,7 @@ function Composer({
     const images = attach.urls;
     const chosen = sticker;
     if ((!body && !images.length && !chosen) || !user || attach.uploading || slow.left > 0) return;
-    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? "Photo" : "Message"), deleted: false } : null;
+    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
     setText("");
     typing.stopped();
     attach.clear();
@@ -782,9 +803,12 @@ function Composer({
           )}
         </p>
       )}
-      {replyTo && <ReplyingTo name={replyTo.author.displayName} snippet={replyTo.body.slice(0, 80) || cardPreview(replyTo.cards).slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : "Photo")} onCancel={onClearReply} />}
+      {replyTo && <ReplyingTo name={replyTo.author.displayName} snippet={replyTo.body.slice(0, 80) || cardPreview(replyTo.cards).slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo")} onCancel={onClearReply} />}
       <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
       <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
+      {voice.active ? (
+        <VoiceRecordBar rec={voice} />
+      ) : (
       <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
         {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />}
         {attach.enabled && <input ref={videoInput} type="file" hidden accept="video/*" onChange={(e) => (void attach.addVideo(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a video" />}
@@ -880,12 +904,23 @@ function Composer({
           <span role="timer" aria-label={`You can send again in ${formatWait(slow.left)}`} className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full bg-raised px-2.5 font-mono text-[12px] font-semibold text-ink-muted">
             {formatWait(slow.left)}
           </span>
+        ) : voiceOn ? (
+          <MicOrSend
+            showMic={!text.trim() && !attach.urls.length && !sticker && !attach.uploading}
+            onMic={() => void voice.start()}
+            send={
+              <button type="submit" disabled={(!text.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send message" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
+                <Icon name="send" size={17} />
+              </button>
+            }
+          />
         ) : (
           <button type="submit" disabled={(!text.trim() && !attach.urls.length && !sticker) || attach.uploading} aria-label="Send message" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition active:scale-95 disabled:opacity-40">
             <Icon name="send" size={17} />
           </button>
         )}
       </div>
+      )}
       <p className="mt-1.5 hidden px-1 text-[12px] text-ink-muted sm:block">
         <kbd className="font-mono">Enter</kbd> to send · <kbd className="font-mono">Shift + Enter</kbd> for a new line · <kbd className="font-mono">@</kbd> to tag someone · paste a link to preview it
       </p>

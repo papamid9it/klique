@@ -10,6 +10,7 @@ import { deleteUploads } from "./media.service";
 import { assertStickerUrl, noteStickerUse } from "./stickers.service";
 import { livekitConfig } from "../env";
 import { previewOf, toReplyRef } from "./replies";
+import { assertVoiceNote } from "./voice-notes";
 import { type ReactionKind } from "@/lib/reactions";
 import { GOOD_REACTIONS } from "@/lib/points";
 import { summarizeReactions, toggleReaction } from "./reactions";
@@ -195,6 +196,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     mentions: ctx.mentionCounts.get(sid(c._id)) ?? 0,
     ...(ctx.memberCounts?.has(sid(c._id)) ? { memberCount: ctx.memberCounts.get(sid(c._id)) } : {}),
     slowModeSec: c.slowModeSec ?? 0,
+    ...(c.voiceNotes ? { voiceNotes: true } : {}),
     slowModeExempt: slowModeExempt(ctx.access, !!ctx.siteAdmin),
     // Discord's "Mention @everyone, @here and all roles"
     canMassMention: ctx.access.isMember && (ctx.access.canManage || !!ctx.siteAdmin || !!ctx.membersMass || !!ctx.access.perms?.includes("mentionEveryone")),
@@ -331,7 +333,7 @@ async function loadChannel(viewer: IUser | null, space: Space, access: SpaceAcce
     const parent = await Channel.findById(found.parentChannelId).lean<IChannel>();
     if (!parent) throw notFound("We couldn't find that thread.");
     // ...and its slow mode: a thread can't be used to get round the channel's
-    channel = { ...found, visibility: parent.visibility, overrides: parent.overrides, categoryOverrides: parent.categoryOverrides, type: parent.type === "voice" ? "voice" : parent.type === "announcement" ? "announcement" : "text", slowModeSec: parent.slowModeSec ?? 0 };
+    channel = { ...found, visibility: parent.visibility, overrides: parent.overrides, categoryOverrides: parent.categoryOverrides, type: parent.type === "voice" ? "voice" : parent.type === "announcement" ? "announcement" : "text", slowModeSec: parent.slowModeSec ?? 0, voiceNotes: !!parent.voiceNotes };
     guestOf = parent._id;
   }
   const invited = !!viewer && channel.visibility === "invite" && !!(await ChannelMember.exists({ channelId: guestOf, userId: viewer._id }));
@@ -432,6 +434,7 @@ export async function updateChannel(viewer: IUser, space: Space, access: SpaceAc
   }
   if (patch.overrides !== undefined) set.overrides = await cleanOverrides(space, patch.overrides);
   if (patch.slowModeSec !== undefined) set.slowModeSec = patch.slowModeSec;
+  if (patch.voiceNotes !== undefined) set.voiceNotes = patch.voiceNotes;
   await Channel.updateOne({ _id: channel._id }, set);
   // up, down, to the top or the bottom of its category (its new one, when that changed too)
   if (patch.move) {
@@ -728,6 +731,8 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   const { sticker, images = [], replyToId } = input;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   const { channel, invited } = await loadChannel(viewer, space, access, channelSlug);
+  // voice notes: only in rooms (and their threads) where the owner switched them on; never in a post's or a live's chat
+  assertVoiceNote(images, !!channel.voiceNotes && !channel.topicId);
   // a live stream's chat: not for people removed from the stream
   if (channel.topicId && channel.slug.startsWith("live-")) {
     const { LiveStream } = await import("../models/Live");
@@ -889,7 +894,7 @@ export async function startThread(viewer: IUser, space: Space, access: SpaceAcce
     throw err;
   }
   // answer straight from what's here (no second lookup)
-  const merged: IChannel = { ...thread, visibility: channel.visibility, overrides: channel.overrides, categoryOverrides: channel.categoryOverrides, type: "text" };
+  const merged: IChannel = { ...thread, visibility: channel.visibility, overrides: channel.overrides, categoryOverrides: channel.categoryOverrides, type: "text", voiceNotes: !!channel.voiceNotes };
   const dto = toChannel(merged, { access, readBy: new Map(), invited: new Set(invited ? [sid(thread._id)] : []), mentionCounts: new Map(), siteAdmin: isSiteAdmin(viewer) });
   return { ...dto, thread: { parentSlug: channel.slug, parentName: channel.name, startMessageId: sid(msg._id), archived: false } };
 }
