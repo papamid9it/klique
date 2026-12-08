@@ -211,7 +211,7 @@ export interface MessagingEligibility {
   allowed: boolean;
   /** allowed, but only as a message request: a wave, waiting for them to accept (Dec 2026) */
   request?: boolean;
-  /** request: when you last waved at them (one wave a day); null: not in the last day */
+  /** request: when you waved at them (one wave per request); null: not yet */
   wavedAt?: ISODate | null;
   /** your chat with them, when there is one */
   conversationId?: Id;
@@ -247,6 +247,8 @@ export interface ViewerAccess {
   postBan?: { until: ISODate | null; reason: string | null } | null;
   /** stopped from the community's kliques (start, join, chat), until then (null: until lifted) */
   kliqueBan?: { until: ISODate | null; reason: string | null } | null;
+  /** stopped from suggesting events here (Dec 2026), until then (null: until lifted) */
+  eventBan?: { until: ISODate | null; reason: string | null } | null;
   /** they must accept the community's rules before posting (welcome screen) */
   needsRules?: boolean;
   /** show them the welcome screen */
@@ -307,6 +309,10 @@ export interface CommunityDTO extends CommunityCardDTO {
   canHostEvents: boolean;
   /** members may send events in for approval */
   memberEvents: boolean;
+  /** a member with 3 suggestions declined in 30 days is paused from suggesting for 7 days (Dec 2026; off unless the owner turns it on) */
+  eventAutoPause?: boolean;
+  /** the viewer is stopped from suggesting events here (the Suggest button says so instead of opening the form) */
+  eventBan?: { until: ISODate | null; reason: string | null } | null;
   /** members may use @everyone / @here (owners and admins always can) */
   membersMassMention?: boolean;
   /** the member list shows how many are online (the owner can hide it) */
@@ -543,6 +549,8 @@ export interface MemberDTO {
   postBan?: { until: ISODate | null; reason: string | null } | null;
   /** stopped from the community's kliques (start, join, chat), until then (null: until lifted) */
   kliqueBan?: { until: ISODate | null; reason: string | null } | null;
+  /** stopped from suggesting events here (Dec 2026) */
+  eventBan?: { until: ISODate | null; reason: string | null } | null;
   canPostBan?: boolean;
   /** may go live here until then (a pass from the owner or admins), and whether you can give or take it */
   livePassUntil?: ISODate | null;

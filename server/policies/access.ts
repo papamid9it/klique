@@ -129,6 +129,20 @@ export function kliqueBanOf(m: Pick<IMembership, "kliqueBan" | "role" | "status"
   return { until: ban.until ? new Date(ban.until).toISOString() : null, reason: ban.reason || null };
 }
 
+/** Are they stopped from suggesting events in this community right now? Owners never are. */
+export function eventBanOf(m: Pick<IMembership, "eventBan" | "role" | "status"> | null | undefined): { until: string | null; reason: string | null } | null {
+  const ban = m?.eventBan;
+  if (!m || !ban || m.status !== "active" || m.role === "owner") return null;
+  if (ban.until && +new Date(ban.until) <= Date.now()) return null;
+  return { until: ban.until ? new Date(ban.until).toISOString() : null, reason: ban.reason || null };
+}
+
+/** "You can't suggest events in X until 15 Dec, 4:00 PM. Reason: …" */
+export function eventBanMessage(ban: { until: string | null; reason: string | null }, place: string): string {
+  const when = ban.until ? ` until ${new Date(ban.until).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" })}` : "";
+  return `You can't suggest events in ${place}${when}.${ban.reason ? ` Reason: ${ban.reason}` : ""} You can still go to its events and chat.`;
+}
+
 /** Starting, joining or chatting in a community's kliques: not while timed out there, nor stopped from its kliques. */
 export async function assertKliquesAllowed(userId: Types.ObjectId, communityId: Types.ObjectId | null | undefined) {
   if (!communityId) return;
@@ -207,6 +221,7 @@ export function communityAccessFrom(
     canView: isPublic ? true : role !== null,
     canPost: role !== null && !timedOutUntil && !needsRules,
     postBan: postBanOf(membership),
+    eventBan: eventBanOf(membership),
     needsRules,
     welcomePending,
     timedOutUntil,

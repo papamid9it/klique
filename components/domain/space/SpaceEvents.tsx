@@ -20,7 +20,7 @@ type Price = "any" | "free" | "paid";
 type Format = "any" | "in-person" | "online" | "stream";
 
 /** `canSubmit`: a member who can send an event in for the owner or an admin to approve */
-export function SpaceEvents({ slug, subSlug, canHost, canSubmit }: { slug: string; subSlug?: string; canHost: boolean; canSubmit?: boolean }) {
+export function SpaceEvents({ slug, subSlug, canHost, canSubmit, eventBan }: { slug: string; subSlug?: string; canHost: boolean; canSubmit?: boolean; /** stopped from suggesting events here: the line says so in the button's place */ eventBan?: { until: string | null; reason: string | null } | null }) {
   // like the events page: search, Upcoming · Going · Past, when, price and where
   const [show, setShow] = useState<Show>("upcoming");
   const [q, setQ] = useState("");
@@ -43,7 +43,11 @@ export function SpaceEvents({ slug, subSlug, canHost, canSubmit }: { slug: strin
 
   return (
     <div className="space-y-4">
-      {(canHost || canSubmit) && (
+      {!canHost && canSubmit && eventBan ? (
+        <p role="status" className="rounded-control border border-line bg-raised/60 px-3 py-2 text-[13px] text-ink-muted">
+          You can&apos;t suggest events here{eventBan.until ? ` until ${new Date(eventBan.until).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : ""}.{eventBan.reason ? ` Reason: ${eventBan.reason}` : ""}
+        </p>
+      ) : (canHost || canSubmit) && (
         <div className="flex justify-end">
           <Button href={hostHref} variant={canHost ? "primary" : "secondary"}>
             <Icon name="plus" size={15} /> {canHost ? "Post an event" : "Suggest an event"}

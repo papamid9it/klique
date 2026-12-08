@@ -25,6 +25,7 @@ import {
   setGroupMod,
   setPostBan,
   setKliqueBan,
+  setEventBan,
   resolveSpaceFor,
   revokeInvite,
   transferOwnership,
@@ -99,6 +100,12 @@ export const memberKliqueBan = withApi<WithUser, "required">({ auth: "required" 
   const { seconds, reason } = await readJson(req, postBanSchema);
   const { space, access } = await resolveSpaceFor(viewer, params.slug, params.subSlug);
   return setKliqueBan(viewer, space, access, params.userId, seconds, reason);
+});
+
+export const memberEventBan = withApi<WithUser, "required">({ auth: "required" }, async ({ req, params, viewer }) => {
+  const { seconds, reason } = await readJson(req, postBanSchema);
+  const { space, access } = await resolveSpaceFor(viewer, params.slug, params.subSlug);
+  return setEventBan(viewer, space, access, params.userId, seconds, reason);
 });
 
 export const memberTransfer = withApi<WithUser, "required">({ auth: "required" }, async ({ params, viewer }) => {

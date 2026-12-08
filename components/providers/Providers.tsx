@@ -14,7 +14,8 @@ import { LeaveProvider } from "./LeaveProvider";
 import { PanelSlotProvider } from "@/components/layout/PagePanel";
 import { MediaViewerProvider } from "./MediaViewerProvider";
 import { PlaceProvider } from "./PlaceProvider";
-import { RealtimeProvider } from "./RealtimeProvider";
+import { RealtimeProvider, useRealtimeEvent } from "./RealtimeProvider";
+import { useAuth } from "./AuthProvider";
 import { ProfileCardProvider } from "./ProfileCardProvider";
 import { ThemeProvider } from "./ThemeProvider";
 import { ToastProvider } from "./ToastProvider";
@@ -104,6 +105,16 @@ function useDataSaverMarker() {
   }, [on]);
 }
 
+/**
+ * The Messages count on the badges, live (Dec 2026): a new message, or a chat read here or on another device, brings
+ * the count up to date at once (it used to wait for the few-minutes check).
+ */
+function UnreadSync() {
+  const { status, refresh } = useAuth();
+  useRealtimeEvent(() => void (status === "authed" && refresh()), { filter: (e) => e.type === "dm" || e.type === "resync", debounceMs: 700 });
+  return null;
+}
+
 export function Providers({ children }: { children: ReactNode }) {
   useLoadCategories();
   useScrollbarMarker();
@@ -121,6 +132,7 @@ export function Providers({ children }: { children: ReactNode }) {
                 <ProfileCardProvider>
                   <LeaveProvider>
                     <DesktopAlerts />
+                    <UnreadSync />
                     {/* reads the URL (usePathname), so it sits in its own Suspense under Cache Components */}
                     <Suspense fallback={null}>
                       <AnalyticsProvider />

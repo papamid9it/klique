@@ -219,10 +219,11 @@ function PostSkeleton() {
       <Skeleton className="h-48" />
       <Skeleton className="h-4 w-full" />
       <Skeleton className="h-4 w-4/5" />
+      {/* the replies as name bars (design B): no faces, a bar down the left, the name on top */}
       <div className="space-y-4 pt-4">
         {[0, 1, 2].map((i) => (
           <div key={i} className="flex gap-3">
-            <Skeleton className="size-9 shrink-0 rounded-full" />
+            <span className="w-[3px] shrink-0 rounded-full bg-line" />
             <div className="flex-1 space-y-2">
               <Skeleton className="h-3.5 w-28" />
               <Skeleton className={i % 2 ? "h-3.5 w-2/3" : "h-3.5 w-1/2"} />

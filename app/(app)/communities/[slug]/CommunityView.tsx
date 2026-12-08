@@ -593,7 +593,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         ) : view === "events" ? (
           <Scroll inner full>
             <SectionHeader title="Events" />
-            <SpaceEvents slug={slug} subSlug={gSlug ?? undefined} canHost={g ? g.viewer.canManage : c.canHostEvents} canSubmit={!g && c.canSubmitEvents} />
+            <SpaceEvents slug={slug} subSlug={gSlug ?? undefined} canHost={g ? g.viewer.canManage : c.canHostEvents} canSubmit={!g && c.canSubmitEvents} eventBan={c.eventBan ?? null} />
           </Scroll>
         ) : view === "posts" && !g ? (
           <Scroll inner>

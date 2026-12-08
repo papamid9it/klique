@@ -189,6 +189,8 @@ export const communityUpdateSchema = z.object({
   minPointsJoin: minPoints,
   minPointsPost: minPoints,
   memberEvents: z.boolean().optional(),
+  /** auto-pause after 3 declined suggestions (Dec 2026, off by default) */
+  eventAutoPause: z.boolean().optional(),
   /** members may use @everyone / @here (owners and admins always can) */
   membersMassMention: z.boolean().optional(),
   /** the member list shows how many are online (owner only) */
@@ -1117,7 +1119,7 @@ export const payoutDecisionSchema = z.object({ decision: z.enum(["paid", "reject
 export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested") });
 
 /** An owner or admin deciding on a member's event: a reason is needed to turn one down. */
-export const eventReviewSchema = z.object({ decision: z.enum(["approve", "reject"]), reason: z.string().trim().max(500).default("") });
+export const eventReviewSchema = z.object({ decision: z.enum(["approve", "reject", "reject_all"]), reason: z.string().trim().max(500).default("") });
 export const attendanceSchema = z.object({ userIds: z.array(z.string().regex(/^[a-f0-9]{24}$/)).min(1).max(500), attended: z.boolean() });
 
 /** Admin → Categories: the whole list, in order. */

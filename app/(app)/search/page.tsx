@@ -1,6 +1,10 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage } from "@/app/ApiCore";
+import { MessageService } from "@/app/services/MessageService";
+import { useToast } from "@/components/providers/ToastProvider";
+import { Avatar } from "@/components/ui/Avatar";
 import { useRouter, useSearchParams } from "next/navigation";
 import { DiscoverService } from "@/app/services/DiscoverService";
 import { CommunityCard } from "@/components/domain/CommunityCard";
@@ -15,6 +19,7 @@ import { usePlace } from "@/components/providers/PlaceProvider";
 import { Button } from "@/components/ui/Button";
 import { Switch } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import Link from "next/link";
 import { SlideOver } from "@/components/ui/SlideOver";
@@ -179,13 +184,31 @@ function SearchFiltersList({ f }: { f: Filtering }) {
 function SearchView() {
   const router = useRouter();
   const params = useSearchParams();
-  const { where, label, ready } = usePlace();
+  const toast = useToast();
+  // from Messages' "find people" (Dec 2026): people only, anywhere, and picking one opens your chat with them
+  const onlyParam = params.get("only");
+  const only: "people" | "posts" | null = onlyParam === "people" || onlyParam === "posts" ? onlyParam : null;
+  const place = usePlace();
+  const { label, ready } = place;
+  const where = only ? undefined : place.where;
+  const [opening, setOpening] = useState<string | null>(null);
+  async function chatWith(handle: string) {
+    if (opening) return;
+    setOpening(handle);
+    try {
+      const d = (await MessageService.start(handle)).data;
+      router.push(`/messages/${d.conversation.id}`);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+      setOpening(null);
+    }
+  }
   const inPlace = ready ? ` in ${label === "Everywhere" ? "the whole world" : label}` : "";
   const f = useSearchFilters();
   const [sheet, setSheet] = useState(false);
   const urlQ = params.get("q") ?? "";
   const [text, setText] = useState(urlQ);
-  const [tab, setTab] = useState<Tab>("all");
+  const [tab, setTab] = useState<Tab>(only ?? "all");
   const debounced = useDebounced(text, 350);
   const lastPushed = useRef(urlQ);
 
@@ -211,14 +234,14 @@ function SearchView() {
   const [tabFor, setTabFor] = useState(q);
   if (tabFor !== q) {
     setTabFor(q);
-    setTab("all");
+    setTab(only ?? "all");
   }
   // no #tags any more (posts carry their community's tag): a "#" typed is just looked for as a word
   const asked: SearchFilters = { ...f.filters, where, type: tab, interest: f.filters.interest || undefined };
   const askedKey = JSON.stringify(asked);
   const { data, loading, error, reload, setData } = useApi(q ? () => DiscoverService.search(q, asked) : null, [q, askedKey], { wait: !ready });
 
-  const [searchAd] = useAds("search", { q }, !!q);
+  const [searchAd] = useAds("search", { q }, !!q && !only);
   const updateEvent = (next: EventDTO) => setData((d) => (d ? { ...d, events: d.events.map((x) => (x.id === next.id ? next : x)) } : d));
   const counts = { communities: data?.communities.length ?? 0, events: data?.events.length ?? 0, people: data?.people.length ?? 0, posts: data?.posts?.length ?? 0 };
   const panel = <SearchFiltersList f={f} />;
@@ -235,7 +258,7 @@ function SearchView() {
 
   return (
     <div>
-      <PagePanel label="Search filters">{panel}</PagePanel>
+      {!only && <PagePanel label="Search filters">{panel}</PagePanel>}
       <SlideOver open={sheet} onClose={() => setSheet(false)} side="left" title="Filters">
         <div className="p-4 pt-14">
           {panel}
@@ -248,7 +271,7 @@ function SearchView() {
         eyebrow="Search"
         title="Find your scene"
         footer={
-          q ? (
+          q && !only ? (
             <PillTabs
               label="Result type"
               active={tab}
@@ -264,7 +287,7 @@ function SearchView() {
           ) : undefined
         }
       >
-        Communities, events, people and posts{inPlace}.
+        {only === "people" ? "Find someone to message." : only === "posts" ? "Words in people's posts." : <>Communities, events, people and posts{inPlace}.</>}
       </PageBanner>
 
       <div role="search" aria-label="Search klique" className="mb-8 flex flex-wrap items-center gap-3">
@@ -275,20 +298,20 @@ function SearchView() {
             type="search"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Try “skate”, “Yaba” or a name"
+            placeholder={only === "people" ? "A name or @handle" : only === "posts" ? "Words in a post" : "Try “skate”, “Yaba” or a name"}
             autoFocus
             className="h-12 w-full rounded-full border border-line bg-surface pr-4 pl-11 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none"
           />
         </label>
-        <Button className="lg:hidden" onClick={() => setSheet(true)}>
+        {!only && <Button className="lg:hidden" onClick={() => setSheet(true)}>
           <Icon name="sliders" size={15} /> Filters{f.active ? ` · ${f.active}` : ""}
-        </Button>
+        </Button>}
       </div>
-      <p className="-mt-5 mb-7 px-1 text-[13px] text-ink-muted">
+      <p className={cx("-mt-5 mb-7 px-1 text-[13px] text-ink-muted", only && "hidden")}>
         Tip: use &ldquo;quotes&rdquo; for exact words, -word to leave a word out, and @name to find people.
       </p>
 
-      {!q && recent.list.length ? (
+      {!q && !only && recent.list.length ? (
         <section aria-label="Recent searches" className="max-w-xl">
           <div className="mb-2 flex items-center justify-between">
             <h2 className="eyebrow">Recent</h2>
@@ -374,9 +397,21 @@ function SearchView() {
             <section aria-label="People">
               <SectionHeader title={`People · ${counts.people}`} />
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {data.people.map((p) => (
-                  <PersonRow key={p.id} user={p} />
-                ))}
+                {data.people.map((p) =>
+                  only === "people" ? (
+                    // Messages' "find people": straight to the chat (a request they accept first, when you don't chat freely)
+                    <button key={p.id} type="button" disabled={!!opening} onClick={() => void chatWith(p.handle)} className="flex items-center gap-3 rounded-card border border-line bg-surface p-3 text-left hover:bg-raised disabled:opacity-60">
+                      <Avatar name={p.displayName} src={p.avatarUrl} size={44} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[15px] font-semibold">{p.displayName}</span>
+                        <span className="block truncate text-[13px] text-ink-muted">@{p.handle}</span>
+                      </span>
+                      <Icon name="message" size={17} className="shrink-0 text-ink-muted" />
+                    </button>
+                  ) : (
+                    <PersonRow key={p.id} user={p} />
+                  ),
+                )}
               </div>
             </section>
           )}

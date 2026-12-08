@@ -76,6 +76,8 @@ export const EventService = {
   remove: (id: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/events/${id}`),
   /** an owner or admin deciding on a member's event (a reason is needed to turn it down) */
   review: (id: string, decision: "approve" | "reject", reason = "") => api.post<Envelope<EventDTO>>(`/api/events/${id}/review`, { decision, reason }),
+  /** "Decline all from this person": every suggestion of theirs waiting in this event's community (Dec 2026) */
+  declineAllFrom: (id: string, reason: string) => api.post<Envelope<{ declined: number }>>(`/api/events/${id}/review`, { decision: "reject_all", reason }),
 
   rsvp: (id: string, status: RsvpStatus = "going") => api.post<Envelope<EventDTO>>(`/api/events/${id}/rsvp`, { status }),
   cancelRsvp: (id: string) => api.delete<Envelope<EventDTO>>(`/api/events/${id}/rsvp`),

@@ -158,7 +158,7 @@ export function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
 
         <div className="mt-4 mb-1 flex items-center justify-between px-2.5">
           <h2 className="text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">Direct messages</h2>
-          <Link href="/search" onClick={onNavigate} aria-label="Find people to message" title="Find people" className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+          <Link href="/search?only=people" onClick={onNavigate} aria-label="Find people to message" title="Find people" className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
             <Icon name="plus" size={14} />
           </Link>
         </div>

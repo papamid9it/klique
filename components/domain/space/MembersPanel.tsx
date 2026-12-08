@@ -25,6 +25,7 @@ import { EntryAnswers } from "./EntryQuestions";
 import { Modal } from "@/components/ui/Modal";
 import { GroupModModal } from "./GroupModModal";
 import { PostBanModal } from "./PostBanModal";
+import { EventBanModal } from "./EventBanModal";
 import { TimeoutModal, timeLeft } from "./TimeoutModal";
 import { MemberRolesModal, RoleChip } from "./RolesPanel";
 
@@ -63,6 +64,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
   const [passing, setPassing] = useState<MemberDTO | null>(null);
   const [asking, setAsking] = useState<{ title: string; description: string; label: string; danger?: boolean; run: () => Promise<void> } | null>(null);
   const [postBanning, setPostBanning] = useState<MemberDTO | null>(null);
+  const [eventBanning, setEventBanning] = useState<MemberDTO | null>(null);
   const opened = openId ? (items.find((x) => x.user.id === openId) ?? null) : null;
   // an option that opens its own window: this one closes first
   const swap = (next: () => void) => {
@@ -94,6 +96,18 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
       await SpaceService.setPostBan(slug, m.user.id, 0);
       setItems((prev) => prev.map((x) => (x.user.id === m.user.id ? { ...x, postBan: null } : x)));
       toast(`${m.user.displayName} can write in Posts and Boards again`, "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusyId(null);
+    }
+  }
+  async function liftEventBan(m: MemberDTO) {
+    setBusyId(m.user.id);
+    try {
+      await SpaceService.setEventBan(slug, m.user.id, 0);
+      setItems((prev) => prev.map((x) => (x.user.id === m.user.id ? { ...x, eventBan: null } : x)));
+      toast(`${m.user.displayName} can suggest events again`, "success");
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
@@ -194,6 +208,11 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
                   <Icon name="ban" size={11} /> Can&apos;t post
                 </span>
               )}
+              {m.eventBan && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-danger/40 px-2 py-0.5 text-[12px] font-semibold text-danger" title={m.eventBan.reason ?? undefined}>
+                  <Icon name="ban" size={11} /> No events
+                </span>
+              )}
               {now && +now - +new Date(m.joinedAt) < 14 * 86_400_000 && <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-muted">New</span>}
               <button type="button" onClick={() => setOpenId(m.user.id)} aria-label={`Open ${m.user.displayName}`} className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
                 <Icon name="chevron-right" size={15} />
@@ -221,6 +240,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
             </div>
             {isTimedOut(opened, now) && <p className="rounded-control border border-danger/40 px-3 py-2 text-sm text-ink">Muted · {timeLeft(opened.timedOutUntil!, now!)}{opened.timeoutReason ? `. ${opened.timeoutReason}` : ""}</p>}
             {opened.postBan && <p className="rounded-control border border-danger/40 px-3 py-2 text-sm text-ink">Can&apos;t write in Posts or on Boards{opened.postBan.until && now ? ` · ${timeLeft(opened.postBan.until, now)}` : " until it's lifted"}{opened.postBan.reason ? `. ${opened.postBan.reason}` : ""}. They can still chat.</p>}
+            {opened.eventBan && <p className="rounded-control border border-danger/40 px-3 py-2 text-sm text-ink">Can&apos;t suggest events{opened.eventBan.until && now ? ` · ${timeLeft(opened.eventBan.until, now)}` : " until it's lifted"}{opened.eventBan.reason ? `. ${opened.eventBan.reason}` : ""}.</p>}
             {opened.answers?.length ? <EntryAnswers answers={opened.answers} /> : null}
             <div className="space-y-2">
               <div className="space-y-0.5">
@@ -239,6 +259,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
               {section("Take action", [
                 opened.canTimeout && option(isTimedOut(opened, now) ? "Unmute" : "Mute", "clock", () => swap(() => setTimingOut({ m: opened, lifting: isTimedOut(opened, now) })), false, false, isTimedOut(opened, now) ? "Let them write again now" : "They can read but not write for a while"),
                 opened.canPostBan && (opened.postBan ? option("Let them post again", "check", () => swap(() => setAsking({ title: `Let ${opened.user.displayName} post again?`, description: "They'll be able to post and comment in Posts and on Boards.", label: "Let them post", danger: false, run: () => liftPostBan(opened) })), busyId === opened.user.id, false, "In Posts and on the board") : option("Stop them posting", "ban", () => swap(() => setPostBanning(opened)), false, false, "No Posts or board. They can still chat")),
+                opened.canPostBan && (opened.eventBan ? option("Let them suggest events", "check", () => swap(() => setAsking({ title: `Let ${opened.user.displayName} suggest events again?`, description: "They'll be able to send events in for approval here.", label: "Let them", danger: false, run: () => liftEventBan(opened) })), busyId === opened.user.id, false, "Send events in for approval") : option("Stop them suggesting events", "calendar", () => swap(() => setEventBanning(opened)), false, false, "For a day, a week, a month or until lifted")),
                 opened.canRemove && option("Remove", "logout", () => swap(() => setRemoving({ m: opened, ban: false })), false, false, "They can join again"),
                 opened.canRemove && option("Ban", "ban", () => swap(() => setRemoving({ m: opened, ban: true })), false, true, "Removed for good"),
               ])}
@@ -248,6 +269,18 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
         </Modal>
       )}
       {passing && <LivePassModal slug={slug} m={passing} onClose={() => setPassing(null)} onDone={() => (setPassing(null), void reload())} />}
+      {eventBanning && (
+        <EventBanModal
+          slug={slug}
+          user={eventBanning.user}
+          onClose={() => setEventBanning(null)}
+          onDone={(eventBan) => {
+            const id = eventBanning.user.id;
+            setItems((prev) => prev.map((x) => (x.user.id === id ? { ...x, eventBan } : x)));
+            setEventBanning(null);
+          }}
+        />
+      )}
       {postBanning && (
         <PostBanModal
           slug={slug}

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
 import { useDebounced, usePaged } from "@/lib/hooks/useApi";
 import type { BoardDTO, PostTagDTO, TopicDTO, TopicSort } from "@/lib/types";
@@ -132,7 +132,7 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
         </p>
       )}
       {loading && items.length === 0 ? (
-        <RowSkeleton rows={4} />
+        <TopicsSkeleton />
       ) : error ? (
         <ErrorState message={error} onRetry={() => void reload()} />
       ) : items.length === 0 && following && !dq && !tag ? (
@@ -177,3 +177,25 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
   );
 }
 
+
+/** Board posts while they load, shaped like the cards: the title, a line of who and what, the counts, and the picture on the right. */
+function TopicsSkeleton() {
+  return (
+    <ul className="space-y-3" role="status" aria-label="Loading posts">
+      {[0, 1, 2, 3].map((i) => (
+        <li key={i} className="flex gap-4 rounded-card border border-line bg-surface p-4">
+          <div className="min-w-0 flex-1 space-y-2.5">
+            <Skeleton className={i % 2 ? "h-4 w-2/3" : "h-4 w-1/2"} />
+            <Skeleton className="h-3.5 w-11/12" />
+            <Skeleton className="h-3.5 w-3/5" />
+            <div className="flex gap-2 pt-1">
+              <Skeleton className="h-7 w-14 rounded-full" />
+              <Skeleton className="h-7 w-12 rounded-full" />
+            </div>
+          </div>
+          {i % 3 !== 2 && <Skeleton className="size-20 shrink-0 self-center rounded-control sm:size-24" />}
+        </li>
+      ))}
+    </ul>
+  );
+}

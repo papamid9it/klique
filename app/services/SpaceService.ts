@@ -35,6 +35,9 @@ export const SpaceService = {
   changeRole: (slug: string, userId: string, role: Exclude<Role, "owner">, subSlug?: string) =>
     api.patch<Envelope<{ userId: string; role: Role }>>(`${base(slug, subSlug)}/members/${userId}`, { role }),
   /** Stop someone writing in Posts and on Boards (seconds: how long, null: until it's lifted, 0: lift it). */
+  /** Stop someone suggesting events here (seconds: how long, null: until lifted, 0: lift it). Dec 2026. */
+  setEventBan: (slug: string, userId: string, seconds: number | null, reason = "") =>
+    api.post<Envelope<{ userId: string; eventBan: { until: string | null; reason: string | null } | null }>>(`/api/communities/${slug}/members/${userId}/event-ban`, { seconds, reason }),
   setPostBan: (slug: string, userId: string, seconds: number | null, reason = "") =>
     api.post<Envelope<{ userId: string; postBan: { until: string | null; reason: string | null } | null }>>(`/api/communities/${slug}/members/${userId}/post-ban`, { seconds, reason }),
   /** A group's owner: the title someone has in the group, and what it lets them do. */

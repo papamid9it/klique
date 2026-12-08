@@ -141,7 +141,10 @@ export const Message = memo(function Message({
   look = "rows",
   tail = true,
   faces = true,
+  nextVoice = null,
 }: {
+  /** the message after this one, when it's a voice note: it plays when this one's voice note ends (WhatsApp's) */
+  nextVoice?: string | null;
   /** how it's drawn (Dec 2026): Discord-style rows, Bubbles (rooms, threads; others grey on the left, yours lime on the
    *  right), or a coloured line down each person's run (board post replies) */
   look?: "rows" | "bubbles" | "rail";
@@ -249,7 +252,7 @@ export const Message = memo(function Message({
           <EditedTag at={m.editedAt} />
         </p>
       )}
-      <ChatImages images={m.images} mine={mine} onAccent={look === "bubbles" && mine} className={m.body ? "mt-1.5" : ""} />
+      <ChatImages images={m.images} mine={mine} onAccent={look === "bubbles" && mine} nextVoice={nextVoice} className={m.body ? "mt-1.5" : ""} />
     </>
   );
   const sticker = !m.deleted && (m.sticker || m.stickerUrl) ? (
@@ -472,7 +475,7 @@ export const Message = memo(function Message({
                     <EditedTag at={m.editedAt} />
                   </p>
                 )}
-                <ChatImages images={m.images} mine={mine} />
+                <ChatImages images={m.images} mine={mine} nextVoice={nextVoice} />
                 {!!m.cards?.length && <Cards cards={m.cards} onPress={onCardPress ? (id) => onCardPress(m, id) : undefined} />}
                 {!m.pending && <Embeds body={m.body} embeds={m.embeds} pending={m.embedsPending} />}
               </>

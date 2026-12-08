@@ -583,7 +583,7 @@ export default function ConversationPage() {
                       {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
                       {m.mentions?.length ? <ChatBody text={m.body} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={m.body} plain={(words) => <EmojiText text={words} />} />}
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}
-                      <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} className={m.body ? "mt-1.5" : ""} />
+                      <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} nextVoice={messages[i + 1] && !messages[i + 1].deleted && messages[i + 1].images?.length === 1 && isChatVoice(messages[i + 1].images[0]) ? messages[i + 1].images[0] : null} className={m.body ? "mt-1.5" : ""} />
                       <span className={cx("mt-0.5 flex items-baseline justify-end gap-1.5 font-mono text-[12px]", m.mine ? "text-accent-ink/70" : "text-ink-muted")}>
                         {m.editedAt && <EditedTag at={m.editedAt} />}
                         {m.failed ? "Not sent" : formatClock(m.createdAt)}
@@ -758,9 +758,9 @@ export default function ConversationPage() {
             )}
           </form>
         ) : detail.waiting ? (
-          // your message request waits: only a wave (one a day) until they accept (Dec 2026)
+          // your message request waits: one wave until they accept (Dec 2026)
           <div className="flex items-center gap-3 rounded-control border border-line bg-surface px-4 py-3">
-            <p className="min-w-0 flex-1 text-[12.5px] text-ink-muted">Waiting for {other.displayName} to accept.{detail.waiting.wavedAt ? " You can wave again tomorrow." : ""}</p>
+            <p className="min-w-0 flex-1 text-[12.5px] text-ink-muted">Waiting for {other.displayName} to accept.</p>
             <button
               type="button"
               disabled={!!detail.waiting.wavedAt}
@@ -776,7 +776,7 @@ export default function ConversationPage() {
               }
               className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#c8f560] px-4 text-sm font-bold text-[#0a0a0a] transition hover:opacity-90 disabled:bg-raised disabled:text-ink-muted"
             >
-              <Icon name="wave" size={16} /> {detail.waiting.wavedAt ? "Waved" : "Wave"}
+              <Icon name="wave" size={16} /> {detail.waiting.wavedAt ? "Waved · waiting for them" : "Wave"}
             </button>
           </div>
         ) : (

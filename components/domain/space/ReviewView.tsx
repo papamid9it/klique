@@ -76,8 +76,12 @@ export function ReviewView({ c, onDecided }: { c: CommunityDTO; onDecided: () =>
                   <ReviewButtons
                     event={e}
                     size="sm"
-                    onDone={() => {
-                      setData((x) => (x ? { ...x, events: x.events.filter((p) => p.id !== e.id), total: Math.max(0, x.total - 1) } : x));
+                    onDone={(_done, all) => {
+                      // all of theirs at once: the list as it is now
+                      if (all) {
+                        setData((x) => (x ? { ...x, events: x.events.filter((p) => p.host.id !== e.host.id) } : x));
+                        void reload();
+                      } else setData((x) => (x ? { ...x, events: x.events.filter((p) => p.id !== e.id), total: Math.max(0, x.total - 1) } : x));
                       onDecided();
                     }}
                   />

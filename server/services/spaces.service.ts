@@ -37,6 +37,7 @@ import {
   pointsShort,
   postBanOf,
   kliqueBanOf,
+  eventBanOf,
   spaceAccess,
   type Space,
   type SpaceAccess,
@@ -355,7 +356,7 @@ export async function listMembers(
         joinedAt: m.createdAt.toISOString(),
         canChangeRole: !isSelf && canSetRole(access.role, m.role, m.role === "admin" ? "member" : "admin"),
         canRemove: below && (can(access, "kick") || can(access, "ban")),
-        ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) ? { postBan: postBanOf(m), kliqueBan: kliqueBanOf(m), canPostBan: !isSelf && m.role !== "owner" && (isSiteAdmin(viewer) || theirRank < myRank) } : {}),
+        ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) ? { postBan: postBanOf(m), kliqueBan: kliqueBanOf(m), eventBan: eventBanOf(m), canPostBan: !isSelf && m.role !== "owner" && (isSiteAdmin(viewer) || theirRank < myRank) } : {}),
         // a pass to go live for a while (only plain members need one: the owner and admins can always)
         ...(!space.sub && (access.canManage || isSiteAdmin(viewer)) && m.role === "member" && !space.community.adult ? { livePassUntil: m.livePassUntil && +new Date(m.livePassUntil) > Date.now() ? new Date(m.livePassUntil).toISOString() : null, canLivePass: !isSelf } : {}),
         ...(space.sub ? { title: m.title ?? null, powers: groupPowersOf(m) as GroupPower[], canEditMod: access.role === "owner" || access.canModerate } : {}),
@@ -527,12 +528,44 @@ export async function setKliqueBan(viewer: IUser, space: Space, access: SpaceAcc
   return { userId, kliqueBan: lifting ? null : { until: until?.toISOString() ?? null, reason: why || null } };
 }
 
+/**
+ * Stop someone suggesting events here (Dec 2026): for a while (seconds), until it's lifted (null), or lift it (0). The
+ * owner, admins, and anyone who may review events (Manage events). They stay a member and can still go and chat.
+ */
+export async function setEventBan(viewer: IUser, space: Space, access: SpaceAccess, userId: string, seconds: number | null, reason: string) {
+  if (space.sub) throw badRequest("Do this from the community, not the group.");
+  const siteAdmin = isSiteAdmin(viewer);
+  if (!access.canManage && !can(access, "manageEvents") && !siteAdmin) throw forbidden("Only the community's owner, admins and event reviewers can do that.");
+  const target = await targetMembership(space, userId);
+  if (sid(target.userId) === sid(viewer._id)) throw forbidden("You can't do that to yourself.");
+  if (target.role === "owner") throw forbidden("The owner can't be stopped from events.");
+  if (!siteAdmin && (await rankOf(space, target.userId)) >= (access.rank ?? 0)) throw forbidden("You can't do that to someone at or above your own rank.");
+  const lifting = seconds === 0;
+  if (seconds !== null && !lifting && !([...TIMEOUT_SECONDS, 30 * 86_400] as number[]).includes(seconds)) throw badRequest("Pick how long.");
+  const why = reason.trim().slice(0, 300);
+  const until = seconds ? new Date(Date.now() + seconds * 1000) : null;
+  await Membership.updateOne({ _id: target._id }, { $set: { eventBan: lifting ? null : { until, reason: why, byId: viewer._id } } });
+  const who = await User.findById(target.userId).select("displayName").lean<{ displayName: string }>();
+  await ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: lifting ? "eventban.remove" : "eventban", targetType: "member", targetId: target.userId, label: `${who?.displayName ?? "someone"}${!lifting && why ? `: ${why}` : ""}`, authorId: target.userId });
+  const href = `/communities/${space.community.slug}`;
+  const forHow = seconds ? ` for ${durationLabel(seconds)}` : "";
+  notify(
+    [target.userId],
+    lifting
+      ? { title: `You can suggest events in ${space.community.name} again`, body: "An admin lifted the limit.", data: { href } }
+      : { title: `You can't suggest events in ${space.community.name}${forHow}`, body: `${why ? `Reason: ${why.slice(0, 150)}. ` : ""}You're still in the community and can still go to its events and chat.`, data: { href } },
+    { category: "community", ref: `eventban:${sid(space.community._id)}` },
+  );
+  return { userId, eventBan: lifting ? null : { until: until?.toISOString() ?? null, reason: why || null } };
+}
+
 /** "60 seconds", "5 minutes", "1 hour", "1 day", "1 week" */
 export function durationLabel(seconds: number): string {
   if (seconds < 120) return `${seconds} seconds`;
   if (seconds < 3600) return `${Math.round(seconds / 60)} minutes`;
   if (seconds < 86_400) return `${Math.round(seconds / 3600)} ${seconds === 3600 ? "hour" : "hours"}`;
   if (seconds < 604_800) return `${Math.round(seconds / 86_400)} ${seconds === 86_400 ? "day" : "days"}`;
+  if (seconds >= 30 * 86_400) return "30 days";
   return "1 week";
 }
 

@@ -120,7 +120,7 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
   const { requireAuth } = useAuth();
   const [busy, setBusy] = useState(false);
   const p = view.profile;
-  // not someone you chat with yet: a wave (one a day) until they accept, then the message icon (Dec 2026)
+  // not someone you chat with yet: one wave until they accept, then the message icon (Dec 2026)
   const waving = !!view.messaging.request;
   const [wavedAt, setWavedAt] = useState(view.messaging.wavedAt ?? null);
   // opened from inside your chat with them: you're already there, so no message button
@@ -151,7 +151,7 @@ function OtherActions({ view, onFriendship, onReload, onClose }: { view: Profile
       setBusy(false);
     }
   }
-  const label = waving ? (wavedAt ? "Waved. You can wave again tomorrow" : `Wave at @${p.handle}`) : `Message @${p.handle}`;
+  const label = waving ? (wavedAt ? "Waved · waiting for them" : `Wave at @${p.handle}`) : `Message @${p.handle}`;
 
   return (
     <div className="mt-3.5 flex items-center justify-end gap-1.5">

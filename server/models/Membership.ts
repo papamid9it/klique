@@ -38,6 +38,8 @@ export interface IMembership {
   postBan?: { until: Date | null; reason?: string; byId?: Types.ObjectId } | null;
   /** stopped from the community's kliques (start, join, chat), still a member (Dec 2026): like postBan */
   kliqueBan?: { until: Date | null; reason?: string; byId?: Types.ObjectId } | null;
+  /** stopped from suggesting events here, still a member (Dec 2026): like postBan; `auto`: after 3 declined (eventAutoPause) */
+  eventBan?: { until: Date | null; reason?: string; byId?: Types.ObjectId; auto?: boolean } | null;
   /** custom roles they hold (community rows; models/CommunityRole) */
   roleIds?: Types.ObjectId[];
   /** a group row: the title its owner gave them ("Moderator", "Treasurer"…), and what it lets them do (lib/roles GROUP_POWERS) */
@@ -70,6 +72,7 @@ const MembershipSchema = new Schema<IMembership>(
     roleIds: { type: [Schema.Types.ObjectId], default: [] },
     postBan: { type: { until: Date, reason: String, byId: Schema.Types.ObjectId, _id: false }, default: null },
     kliqueBan: { type: { until: Date, reason: String, byId: Schema.Types.ObjectId, _id: false }, default: null },
+    eventBan: { type: { until: Date, reason: String, byId: Schema.Types.ObjectId, auto: Boolean, _id: false }, default: null },
     title: { type: String, default: null },
     powers: { type: [String], default: undefined },
     rulesAcceptedAt: { type: Date, default: null },

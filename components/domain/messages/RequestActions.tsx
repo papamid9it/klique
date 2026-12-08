@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { MessageService } from "@/app/services/MessageService";
+import { mutateApi } from "@/lib/hooks/useApi";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +19,8 @@ export function RequestActions({ id, name, onDone, compact }: { id: string; name
     setBusy(action);
     try {
       await MessageService.answerRequest(id, action);
+      // it leaves Message requests (and its count) at once; the chat list catches up from the live update
+      mutateApi<{ id: string }[]>("dm-requests", (list) => (Array.isArray(list) ? list.filter((c) => c.id !== id) : list));
       toast(action === "accept" ? `You can chat with ${name} now` : action === "block" ? `${name} is blocked` : "Request deleted", "success");
       onDone(action);
     } catch (e) {

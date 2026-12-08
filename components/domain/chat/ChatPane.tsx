@@ -266,6 +266,40 @@ export function ChatPane({
       <div className="relative min-h-0 flex-1">
         <div ref={scroller} onScroll={onScroll} className="kq-calm h-full overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
           {loading ? (
+            look === "bubbles" ? (
+              // the Bubbles look (design C): others grey on the left with a face by the last of a run, yours lime on the right
+              <div className="flex h-full flex-col justify-end gap-1.5 px-4 py-6 sm:px-6" role="status" aria-label="Loading messages">
+                {[
+                  { mine: false, w: "w-48", h: "h-10" },
+                  { mine: false, w: "w-64", h: "h-16" },
+                  { mine: true, w: "w-40", h: "h-10" },
+                  { mine: false, w: "w-32", h: "h-10" },
+                  { mine: true, w: "w-60", h: "h-16" },
+                  { mine: true, w: "w-28", h: "h-10" },
+                ].map((b, i, all) => {
+                  const last = i === all.length - 1 || all[i + 1].mine !== b.mine;
+                  return (
+                    <div key={i} className={cx("flex items-end gap-2", b.mine ? "justify-end" : "justify-start", i > 0 && all[i - 1].mine !== b.mine && "mt-2")}>
+                      {!b.mine && <span className="size-7 shrink-0">{last && <Skeleton className="size-7 rounded-full" />}</span>}
+                      {b.mine ? <span className={cx("max-w-[70%] animate-pulse rounded-[20px] bg-accent/25", b.w, b.h, last && "rounded-br-md")} /> : <Skeleton className={cx("max-w-[70%] rounded-[20px]", b.w, b.h, last && "rounded-bl-md")} />}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : look === "rail" ? (
+              // board post replies (design B): no faces, a bar down each person's run with their name on top
+              <div className="space-y-4 px-6 py-6" role="status" aria-label="Loading replies">
+                {Array.from({ length: 5 }).map((_, i) => (
+                  <div key={i} className="flex gap-3">
+                    <span className="w-[3px] shrink-0 rounded-full bg-line" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-3.5 w-28" />
+                      <Skeleton className={cx("h-3.5", i % 2 ? "w-2/3" : "w-1/2")} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
             <div className="space-y-5 px-6 py-6" role="status" aria-label="Loading messages">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex gap-3">
@@ -277,6 +311,7 @@ export function ChatPane({
                 </div>
               ))}
             </div>
+            )
           ) : chat.error && !items.length ? (
             <div className="p-6">
               <ErrorState title="Couldn't load this channel" message={chat.error} onRetry={chat.reload} />
@@ -315,7 +350,7 @@ export function ChatPane({
                           <span className="h-px flex-1 bg-line" />
                         </li>
                       )}
-                      <Message look={look} tail={tail} m={m} canStartThread={channel.canPost} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} showHead={showHead} mine={!!user && m.author.id === user.id} meId={user?.id ?? null} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onPin={(msg, pinned) => void chat.pin(msg.id, pinned).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onOpenThread={onOpenThread} onCardPress={src.pressButton && isMember ? pressCard : undefined} onThread={onOpenThread && space && !space.sub && isMember && !channel.thread ? (msg) => onOpenThread(msg.thread ? msg.thread.slug : draftThread({ space, channelSlug: channel.slug, messageId: msg.id, author: msg.author.displayName, body: msg.body })) : undefined} />
+                      <Message nextVoice={next && !next.deleted && next.images?.length === 1 && isChatVoice(next.images[0]) ? next.images[0] : null} look={look} tail={tail} m={m} canStartThread={channel.canPost} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} showHead={showHead} mine={!!user && m.author.id === user.id} meId={user?.id ?? null} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onPin={(msg, pinned) => void chat.pin(msg.id, pinned).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onOpenThread={onOpenThread} onCardPress={src.pressButton && isMember ? pressCard : undefined} onThread={onOpenThread && space && !space.sub && isMember && !channel.thread ? (msg) => onOpenThread(msg.thread ? msg.thread.slug : draftThread({ space, channelSlug: channel.slug, messageId: msg.id, author: msg.author.displayName, body: msg.body })) : undefined} />
                     </div>
                   );
                 })}

@@ -268,6 +268,8 @@ export async function toCommunityDetail(
     // Klique: only site admins post its events (its owner here; the others from Admin → Events)
     canHostEvents: isKlique(c) ? access.role === "owner" : canHostInSpace(access),
     memberEvents: c.memberEvents !== false,
+    ...(c.eventAutoPause ? { eventAutoPause: true } : {}),
+    ...(access.eventBan ? { eventBan: access.eventBan } : {}),
     membersMassMention: !!c.membersMassMention,
     showOnline: !c.onlineHidden,
     canSubmitEvents: !isKlique(c) && !canHostInSpace(access) && access.isMember && !access.banned && c.memberEvents !== false,

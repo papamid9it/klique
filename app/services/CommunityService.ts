@@ -52,6 +52,8 @@ export interface CommunityInput {
   minPointsPost?: number;
   /** members may send events in for approval */
   memberEvents?: boolean;
+  /** auto-pause after 3 declined suggestions (Dec 2026, off by default) */
+  eventAutoPause?: boolean;
   /** members may use @everyone / @here */
   membersMassMention?: boolean;
   /** the member list shows how many are online (owner only) */

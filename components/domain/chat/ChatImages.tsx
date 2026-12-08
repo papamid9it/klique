@@ -40,7 +40,7 @@ function frameOf(url: string): React.CSSProperties {
 }
 
 /** Pictures attached to a chat message (up to 10): one large, or a mosaic like Discord's. Tapping one opens them fullscreen. */
-export function ChatImages({ images, className, mine, onAccent }: { images: string[]; className?: string; /** you sent them (you can download them) */ mine?: boolean; /** in your own lime bubble (a voice note's colours) */ onAccent?: boolean }) {
+export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /** the next message's voice note, played after this one's */ nextVoice?: string | null; images: string[]; className?: string; /** you sent them (you can download them) */ mine?: boolean; /** in your own lime bubble (a voice note's colours) */ onAccent?: boolean }) {
   const view = useMediaViewer();
   const [broken, setBroken] = useState<Set<string>>(new Set());
   // data saver: GIFs wait for a tap
@@ -49,7 +49,7 @@ export function ChatImages({ images, className, mine, onAccent }: { images: stri
   const shown = images.filter((u) => !broken.has(u));
   if (!shown.length) return null;
   // a voice note: its player (nothing loads until play)
-  if (isChatVoice(shown[0])) return <VoiceNotePlayer url={shown[0]} onAccent={onAccent} className={className} />;
+  if (isChatVoice(shown[0])) return <VoiceNotePlayer url={shown[0]} onAccent={onAccent} className={className} next={nextVoice} />;
   // a file (a PDF, a zip…): a row to open or download it
   if (isChatFile(shown[0])) return <ChatFile url={shown[0]} className={className} />;
   // a video (Dec 2026, sent from the app): it plays right here, nothing loads until you press play

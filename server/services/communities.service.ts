@@ -337,6 +337,7 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
     if (!chatOn(next) && !eventsOn(next) && !kliquesOn(next) && (next.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
   }
   if (patch.memberEvents !== undefined) set.memberEvents = patch.memberEvents;
+  if (patch.eventAutoPause !== undefined) set.eventAutoPause = patch.eventAutoPause;
   if (patch.membersMassMention !== undefined) set.membersMassMention = patch.membersMassMention;
   if (patch.showOnline !== undefined) {
     if (access.role !== "owner") throw forbidden("Only the owner can change whether the member list shows who's online.");

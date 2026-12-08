@@ -16,6 +16,40 @@ import { VOICE_MIN_SECONDS } from "@/lib/uploads";
 /** Only one voice note plays at a time: starting one stops whichever was playing. */
 let playing: HTMLAudioElement | null = null;
 const SPEEDS = [1, 1.5, 2] as const;
+/**
+ * WhatsApp's run of voice notes: when one ends and the message right after it is a voice note too, a soft tone, then
+ * that one plays, and so on. Each player on the page is listed by its link, so the one ending can start the next.
+ * `chain` goes up whenever someone presses play or pause themselves, so a next one waiting to start doesn't.
+ */
+const players = new Map<string, () => void>();
+let chain = 0;
+/** the voice notes played since the page opened (others' unplayed ones have a dot by their time) */
+const played = new Set<string>();
+
+/** a short, soft two-note tone between voice notes */
+function softTone() {
+  try {
+    const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const t0 = ctx.currentTime;
+    [660, 880].forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = hz;
+      gain.gain.setValueAtTime(0, t0 + i * 0.09);
+      gain.gain.linearRampToValueAtTime(0.06, t0 + i * 0.09 + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.09 + 0.12);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(t0 + i * 0.09);
+      osc.stop(t0 + i * 0.09 + 0.13);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => undefined), 500);
+  } catch {
+    /* no tone: fine */
+  }
+}
 
 /** The waveform: bars that fill in as it plays; clicking or dragging along it jumps there. */
 function Wave({ bars, progress, onSeek, live = false }: { bars: number[]; progress: number; onSeek?: (fraction: number) => void; live?: boolean }) {
@@ -48,8 +82,16 @@ function Wave({ bars, progress, onSeek, live = false }: { bars: number[]; progre
  * A voice note in a message: play / pause, its waveform filling in as it plays (drag to jump), how long it is (how much
  * is left while it plays) and the speed (1×, 1.5×, 2×). Nothing loads until play is pressed. Leaving the chat stops it.
  */
-export function VoiceNotePlayer({ url, onAccent, className }: { url: string; /** in your own lime bubble */ onAccent?: boolean; className?: string }) {
+export function VoiceNotePlayer({ url, onAccent, className, next }: { url: string; /** in your own lime bubble */ onAccent?: boolean; className?: string; /** the message right after this one, when it's a voice note too: it plays when this one ends */ next?: string | null }) {
   const info = voiceInfo(url);
+  const nextRef = useRef<string | null>(null);
+  useEffect(() => {
+    nextRef.current = next ? voiceInfo(next).url : null;
+  }, [next]);
+  const [heard, setHeard] = useState(false);
+  useEffect(() => {
+    if (played.has(info.url)) setHeard(true);
+  }, [info.url]);
   const audio = useRef<HTMLAudioElement | null>(null);
   const [on, setOn] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -84,9 +126,18 @@ export function VoiceNotePlayer({ url, onAccent, className }: { url: string; /**
     a.ontimeupdate = () => setAt(a.currentTime);
     a.onloadedmetadata = () => Number.isFinite(a.duration) && a.duration > 0 && setLength(a.duration);
     a.onended = () => {
+      // back to the start, played
       setOn(false);
       setAt(0);
+      a.currentTime = 0;
       if (playing === a) playing = null;
+      // the next one, if the message after this is a voice note too (unless they've pressed something meanwhile)
+      const nextUrl = nextRef.current;
+      const token = chain;
+      if (nextUrl && players.has(nextUrl)) {
+        softTone();
+        window.setTimeout(() => token === chain && players.get(nextUrl)?.(), 350);
+      }
     };
     a.onerror = () => {
       setFailed(true);
@@ -97,10 +148,13 @@ export function VoiceNotePlayer({ url, onAccent, className }: { url: string; /**
     return a;
   }, [info.url]);
 
-  const toggle = () => {
+  const toggle = (auto = false) => {
+    if (!auto) chain++;
     const a = get();
     if (!a.paused) return a.pause();
     setFailed(false);
+    played.add(info.url);
+    setHeard(true);
     if (playing && playing !== a) playing.pause();
     playing = a;
     a.playbackRate = speed;
@@ -122,17 +176,35 @@ export function VoiceNotePlayer({ url, onAccent, className }: { url: string; /**
     setSpeed(next);
     if (audio.current) audio.current.playbackRate = next;
   };
+  // listed, so the voice note before this one can start it when it ends
+  const startRef = useRef(() => toggle(true));
+  useEffect(() => {
+    startRef.current = () => toggle(true);
+  });
+  useEffect(() => {
+    const u = info.url;
+    const start = () => startRef.current();
+    players.set(u, start);
+    return () => {
+      if (players.get(u) === start) players.delete(u);
+    };
+  }, [info.url]);
+
   const progress = length ? Math.min(1, at / length) : 0;
 
   return (
     <div className={cx("flex w-[280px] max-w-full items-center gap-2.5 py-1", onAccent ? "text-black" : "text-ink", className)}>
-      <button type="button" onClick={toggle} aria-label={on ? "Pause voice note" : "Play voice note"} className={cx("inline-flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-95", onAccent ? "bg-black text-accent" : "bg-accent text-accent-ink")}>
+      <button type="button" onClick={() => toggle()} aria-label={on ? "Pause voice note" : "Play voice note"} className={cx("inline-flex size-10 shrink-0 items-center justify-center rounded-full transition active:scale-95", onAccent ? "bg-black text-accent" : "bg-accent text-accent-ink")}>
         {loading && on ? <span className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name={on ? "pause" : "play"} size={18} />}
       </button>
       <div className="min-w-0 flex-1">
         <Wave bars={info.bars} progress={progress} onSeek={seek} />
         <div className={cx("mt-0.5 flex items-center justify-between font-mono text-[11.5px]", onAccent ? "text-black/60" : "text-ink-muted")}>
-          <span>{failed ? "Couldn’t play. Tap to try again." : voiceClock(on || at > 0 ? at : length)}</span>
+          <span className="flex items-center gap-1.5">
+            {/* someone else's, not played yet: a small dot (like WhatsApp's) */}
+            {!heard && !onAccent && <span aria-label="Not played yet" className="size-1.5 rounded-full bg-accent-text" />}
+            {failed ? "Couldn’t play. Tap to try again." : voiceClock(on || at > 0 ? at : length)}
+          </span>
         </div>
       </div>
       <button type="button" onClick={nextSpeed} aria-label={`Speed ${speed}×`} className={cx("inline-flex h-7 min-w-10 shrink-0 items-center justify-center rounded-full px-2 font-mono text-[12px] font-bold transition", onAccent ? "bg-black/10 text-black hover:bg-black/20" : "bg-raised text-ink hover:bg-line")}>

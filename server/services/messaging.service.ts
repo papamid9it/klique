@@ -82,10 +82,9 @@ export async function messagingEligibility(viewer: IUser | null, target: IUser):
   return { allowed: true, request: true, wavedAt: null };
 }
 
-const DAY = 24 * 60 * 60_000;
-/** when `who` last waved in this chat, if within the last day (one wave a day) */
+/** when `who` waved in this request: one wave per request (Dec 2026), then they wait for an answer */
 async function lastWave(conversationId: Types.ObjectId, who: Types.ObjectId): Promise<string | null> {
-  const w = await Message.findOne({ conversationId, senderId: who, wave: true, createdAt: { $gt: new Date(Date.now() - DAY) } }).sort({ _id: -1 }).select("createdAt").lean<{ createdAt: Date }>();
+  const w = await Message.findOne({ conversationId, senderId: who, wave: true }).sort({ _id: -1 }).select("createdAt").lean<{ createdAt: Date }>();
   return w ? w.createdAt.toISOString() : null;
 }
 
@@ -289,7 +288,7 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
 
   let cannotSendReason: string | undefined;
   if (blocked) cannotSendReason = dto.blockedByMe ? `You blocked @${dto.other.handle}. Unblock them to send a message.` : "You can't message this person.";
-  // a request you sent: only waves (one a day) until they accept
+  // a request you sent: one wave until they accept
   let waiting: { wavedAt: string | null } | undefined;
   if (!blocked && convo.request && sid(convo.request.fromId) === sid(viewer._id)) {
     waiting = { wavedAt: await lastWave(convo._id, viewer._id) };
@@ -329,7 +328,11 @@ export async function getConversation(viewer: IUser, id: string, before?: string
 
 export async function markRead(viewer: IUser, id: string) {
   const convo = await loadMyConversation(viewer, id);
+  const was = Number(convo.unread?.[sid(viewer._id)] ?? 0);
   await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${sid(viewer._id)}`]: 0 } });
+  // read here: your other devices (and the badges) catch up at once. Only when something was unread, so reading
+  // again (the open chat reloading on this event) sends nothing more
+  if (was > 0) emitDm([viewer._id], convo._id);
   return { read: true };
 }
 
@@ -642,7 +645,7 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
 
 /**
  * Wave at someone (Dec 2026): the way to reach someone you can't chat with freely. It starts a message request (or
- * adds to yours) with a 👋 they see in Message requests as "<name> waved at you"; one a day, and nothing else until
+ * adds to yours) with a 👋 they see in Message requests as "<name> waved at you"; one per request, and nothing else until
  * they accept. Someone you can already chat with: nothing is sent, and `chat` says to open the chat instead.
  */
 export async function waveAt(viewer: IUser, handle: string): Promise<{ conversationId: string; chat?: boolean; wavedAt?: string }> {
@@ -657,7 +660,8 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
     const d = eligibility.conversationId ? null : await startConversation(viewer, target.handle);
     return { conversationId: eligibility.conversationId ?? d!.conversation.id, chat: true };
   }
-  if (eligibility.wavedAt) throw new ApiError(429, "You already waved today. Try again tomorrow.", { code: "wave_daily" });
+  // one wave per request: then it's theirs to answer (Dec 2026; it was one a day, which could hound someone)
+  if (eligibility.wavedAt) throw new ApiError(429, `You've already waved at @${target.handle}. Wait for them to accept your request.`, { code: "wave_once" });
   // they deleted your last request lately: not again for a while (the words don't say they deleted it)
   if (await cacheGet<number>(requestDeletedKey(viewer._id, target._id)).catch(() => null)) throw new ApiError(429, `You can't wave at @${target.handle} right now.`, { code: "wave_cooldown" });
 
@@ -673,8 +677,8 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
     }
   }
   if (!convo) throw notFound("We couldn't start that conversation.");
-  // three waves unanswered is enough: no more until they accept (a wave a day, forever, would be hounding someone)
-  if ((await Message.countDocuments({ conversationId: convo._id, senderId: viewer._id, wave: true })) >= 3) throw new ApiError(429, "You've waved 3 times. Wait for them to accept your request.", { code: "wave_limit" });
+  // one wave per request (checked again here: two taps at once)
+  if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, wave: true })) throw new ApiError(429, `You've already waved at @${target.handle}. Wait for them to accept your request.`, { code: "wave_once" });
   const msg = await Message.create({ conversationId: convo._id, senderId: viewer._id, body: "👋", sticker: null, images: [], wave: true });
   const preview = "👋 Waved";
   await Conversation.updateOne({ _id: convo._id }, { $set: { lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt }, lastMessageAt: msg.createdAt, [`unread.${sid(viewer._id)}`]: 0 } });
@@ -689,8 +693,8 @@ export async function waveAt(viewer: IUser, handle: string): Promise<{ conversat
 
 /**
  * "Hi, I'm interested in …" from a shop's Message button (Dec 2026): sent at most once per buyer and item (tapping again
- * just opens the chat). A seller listed the item, so it reaches them even when they only take messages from friends: as
- * a message request when they don't chat freely, and the buyer then waits (waves only) until it's accepted. Blocks and
+ * just opens the chat), with no wave needed. A seller listed the item, so it reaches them even when they only take
+ * messages from friends: as a message request when they don't chat freely, and the buyer then waits until they reply. Blocks and
  * the under-18 rule still apply.
  */
 export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, itemId: Types.ObjectId, body: string): Promise<{ conversationId: string; sent: boolean }> {
@@ -718,10 +722,7 @@ export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, item
   const conversationId = sid(convo._id);
   // asked about this item already: just the chat
   if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: itemId })) return { conversationId, sent: false };
-  // not spam (Dec 2026): while the seller hasn't accepted the chat, one question waits there (the rest can follow once
-  // they reply); and at most 5 products asked about a day, to the same seller
-  const waiting = !!convo.request && sid(convo.request.fromId) === sid(viewer._id);
-  if (waiting && (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: { $ne: null } }))) return { conversationId, sent: false };
+  // not spam (Dec 2026): one question per product (above), and at most 5 products asked about a day, to the same seller
   const today = await Message.countDocuments({ conversationId: convo._id, senderId: viewer._id, shopItemId: { $ne: null }, createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60_000) } });
   if (today >= 5) return { conversationId, sent: false };
   await limitShared(`shop-ask:${sid(viewer._id)}`, 30, 60 * 60_000, "You've asked a lot of sellers in the last hour. Try again later.");

@@ -71,6 +71,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   // settings that save the moment they change: a spinner in the field while saving, then "Saved" (useAutoSave)
   const feedSave = useAutoSave<GroupPolicy>();
   const eventsSave = useAutoSave<boolean>();
+  const pauseSave = useAutoSave<boolean>();
   const massSave = useAutoSave<boolean>();
   const onlineSave = useAutoSave<boolean>();
   const boardsSave = useAutoSave<boolean>();
@@ -87,6 +88,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   };
   const setFeed = (next: GroupPolicy) => feedSave.run(() => saveTo({ feedPolicy: next }, next === "off" ? "Posts turned off" : "Posts settings saved"), next);
   const setMemberEvents = (next: boolean) => eventsSave.run(() => saveTo({ memberEvents: next }, next ? "Members can suggest events" : "Only owners and admins post events now"), next);
+  const setAutoPause = (next: boolean) => pauseSave.run(() => saveTo({ eventAutoPause: next }, next ? "Auto-pause is on" : "Auto-pause is off"), next);
   const setBoards = (next: boolean) => boardsSave.run(() => saveTo({ boardsOn: next }, next ? "Board turned on" : "Board turned off"), next);
   const setOnline = (next: boolean) => onlineSave.run(() => saveTo({ showOnline: next }, next ? "The member list shows who's online" : "Who's online is hidden"), next);
   const setMass = (next: boolean) => massSave.run(() => saveTo({ membersMassMention: next }, next ? "Members can mention everyone" : "Only owners and admins can mention everyone"), next);
@@ -202,6 +204,15 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
             label="Members can suggest events"
             hint="A member's event waits for you or another admin to approve it (from the event, your notifications or the Dashboard). Nobody else sees it until then."
           />
+          {(eventsSave.pending ?? c.memberEvents) && (
+            <Switch
+              checked={pauseSave.pending ?? !!c.eventAutoPause}
+              status={pauseSave.status}
+              onChange={(v) => void setAutoPause(v)}
+              label="Auto-pause after 3 declines"
+              hint="Someone with 3 suggestions turned down in 30 days can't suggest events for 7 days. They're told why. Off by default."
+            />
+          )}
         </SettingsBlock>
       )}
 

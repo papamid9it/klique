@@ -26,6 +26,8 @@ import {
   publishedEvents,
   canReviewEvent,
   assertCanPost,
+  eventBanMessage,
+  eventBanOf,
   can,
   spaceAccess,
   type Space,
@@ -42,7 +44,7 @@ import { notify } from "./push.service";
 import { resolveSpaceFor } from "./spaces.service";
 import { purgeCrews, syncCrewExpiry } from "./crews.service";
 import { ensureKlique, isKlique } from "./klique.service";
-import { Membership } from "../models/Membership";
+import { Membership, type IMembership } from "../models/Membership";
 import { CommunityRole } from "../models/CommunityRole";
 import { logModDelete } from "./admin-audit";
 import { emitRemoved } from "./realtime";
@@ -290,6 +292,14 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
     } else if (!isSiteAdmin(viewer) && !opts.trustedBot && !canHostInSpace(resolved.access)) {
       if (!resolved.access.isMember || resolved.space.community.memberEvents === false) assertCanHostInSpace(viewer, resolved.access);
       assertCanPost(resolved.access);
+      // stopped from suggesting events here (by an admin, or paused after 3 declined: Dec 2026)
+      const row = await Membership.findOne({ userId: viewer._id, communityId: resolved.space.community._id, subcommunityId: null }).select("eventBan role status").lean<Pick<IMembership, "eventBan" | "role" | "status">>();
+      const ban = eventBanOf(row);
+      if (ban) throw new ApiError(403, eventBanMessage(ban, resolved.space.community.name), { code: "event_ban" });
+      // at most 3 waiting at once: the admins look at those before more come in
+      if ((await Event.countDocuments({ hostId: viewer._id, communityId: resolved.space.community._id, review: "pending", cancelled: false })) >= MAX_PENDING_SUGGESTIONS) {
+        throw new ApiError(429, `You have ${MAX_PENDING_SUGGESTIONS} events waiting for approval here. Wait for the admins to look at them first.`, { code: "event_pending_limit" });
+      }
       await limitShared(`event-submit:${sid(viewer._id)}:${sid(resolved.space.community._id)}`, 5, 24 * 60 * 60 * 1000, "You can suggest up to 5 events a day here. Try again tomorrow.");
       submitted = true;
     }
@@ -426,8 +436,56 @@ export async function reviewEvent(viewer: IUser, id: string, decision: "approve"
     if (community) await announceEvent(event, { community, sub }, event.hostId);
   } else {
     notify([event.hostId], { title: `Your event wasn't approved in ${place}`, body: `${event.title}: ${why}`, data: { type: "event", id: sid(event._id) } }, { actorId: viewer._id, image: event.coverImage ?? null, category: "events", ref: `event-review:${sid(event._id)}` });
+    if (community) await maybeAutoPause(viewer, community, event.hostId);
   }
   return getEvent(viewer, id);
+}
+
+/** At most this many of one member's suggestions wait in a community at once (Dec 2026). */
+const MAX_PENDING_SUGGESTIONS = 3;
+
+/**
+ * The community's "Auto-pause after 3 declines" (Dec 2026, off unless the owner turns it on): a member with 3
+ * suggestions declined in 30 days can't suggest events there for 7 days, and is told why. A longer stop an admin
+ * already set is left as it is.
+ */
+async function maybeAutoPause(viewer: IUser, community: Pick<ICommunity, "_id" | "name" | "slug" | "eventAutoPause">, hostId: Types.ObjectId) {
+  if (!community.eventAutoPause) return;
+  const declined = await Event.countDocuments({ hostId, communityId: community._id, review: "rejected", reviewedAt: { $gte: new Date(Date.now() - 30 * 86_400_000) } });
+  if (declined < 3) return;
+  const row = await Membership.findOne({ userId: hostId, communityId: community._id, subcommunityId: null }).select("_id eventBan role status").lean<Pick<IMembership, "_id" | "eventBan" | "role" | "status">>();
+  if (!row || row.role !== "member") return;
+  const until = new Date(Date.now() + 7 * 86_400_000);
+  const now = eventBanOf(row);
+  if (now && (!now.until || +new Date(now.until) >= +until)) return;
+  const reason = "3 of your event suggestions were declined in the last 30 days";
+  await Membership.updateOne({ _id: row._id }, { $set: { eventBan: { until, reason, byId: viewer._id, auto: true } } });
+  const { ModAction } = await import("../models/ModAction");
+  const who = await User.findById(hostId).select("displayName").lean<{ displayName: string }>();
+  await ModAction.create({ communityId: community._id, actorId: viewer._id, action: "eventban", targetType: "member", targetId: hostId, label: `${who?.displayName ?? "someone"}: paused for 7 days after 3 declined events`, authorId: hostId }).catch(() => undefined);
+  notify([hostId], { title: `You can't suggest events in ${community.name} for 7 days`, body: `${reason}. You're still in the community and can still go to its events and chat.`, data: { href: `/communities/${community.slug}` } }, { category: "community", ref: `eventban:${sid(community._id)}` });
+}
+
+/**
+ * "Decline all from this person" (Dec 2026): every suggestion of theirs waiting in this event's community that the
+ * reviewer may decide on, declined with one reason, and one notification for the lot.
+ */
+export async function declineAllFrom(viewer: IUser, id: string, reason: string): Promise<{ declined: number }> {
+  const event = await Event.findById(id).lean<IEvent>();
+  if (!event || !event.communityId || !(await canReviewEvent(event, viewer))) throw notFound("We couldn't find that event.");
+  const why = reason.trim();
+  if (!why) throw new ApiError(422, "Say why, so they can fix it.", { errors: { reason: "Required" } });
+  const rows = await Event.find({ hostId: event.hostId, communityId: event.communityId, review: "pending", cancelled: false }).lean<IEvent[]>();
+  const mine: IEvent[] = [];
+  for (const e of rows) if (await canReviewEvent(e, viewer)) mine.push(e);
+  if (!mine.length) return { declined: 0 };
+  const done = await Event.updateMany({ _id: { $in: mine.map((e) => e._id) }, review: "pending" }, { $set: { review: "rejected", reviewReason: why, reviewedById: viewer._id, reviewedAt: new Date() } });
+  const community = await Community.findById(event.communityId).lean<ICommunity>();
+  const place = community?.name ?? "the community";
+  const n = done.modifiedCount;
+  if (n) notify([event.hostId], { title: `${n === 1 ? "Your event wasn't" : `${n} of your events weren't`} approved in ${place}`, body: why, data: community ? { href: `/communities/${community.slug}` } : { type: "event", id: sid(event._id) } }, { actorId: viewer._id, category: "events", ref: `event-review-all:${sid(event.communityId)}` });
+  if (community && n) await maybeAutoPause(viewer, community, event.hostId);
+  return { declined: n };
 }
 
 /**

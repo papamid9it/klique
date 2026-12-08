@@ -50,6 +50,8 @@ export interface ICommunity {
   minPointsPost?: number;
   /** members may send events in for the owner or an admin to approve (default on) */
   memberEvents?: boolean;
+  /** 3 suggestions declined in 30 days pauses a member from suggesting for 7 days (Dec 2026; the owner turns it on) */
+  eventAutoPause?: boolean;
   /** 18+ (private only), and of those, allowing explicit content: who may see them, policies/adult */
   adult?: boolean;
   /** who it's for (fixed when it's made); women or men only are always private */
@@ -163,6 +165,7 @@ const CommunitySchema = new Schema<ICommunity>(
     minPointsJoin: { type: Number, default: 0, min: 0, max: 1_000_000 },
     minPointsPost: { type: Number, default: 0, min: 0, max: 1_000_000 },
     memberEvents: { type: Boolean, default: true },
+    eventAutoPause: { type: Boolean, default: undefined },
     adult: { type: Boolean, default: false },
     audience: { type: String, enum: ["everyone", "women", "men"], default: "everyone" },
     verified: { type: Boolean, default: false },

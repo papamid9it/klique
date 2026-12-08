@@ -9,20 +9,42 @@ import { TextArea } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import type { EventDTO } from "@/lib/types";
+import { ReportDialog } from "@/components/domain/ReportDialog";
+import { EventBanModal } from "@/components/domain/space/EventBanModal";
 
-/** Approve a member's event, or turn it down with a reason the host sees. For owners, admins and site admins. */
-export function ReviewButtons({ event, onDone, size = "md" }: { event: EventDTO; onDone: (e: EventDTO | null) => void; size?: "sm" | "md" }) {
+/**
+ * Approve a member's event, or turn it down with a reason the host sees. For owners, admins and site admins. Turning
+ * down can also decline everything else they have waiting here and stop them suggesting events (Dec 2026), and the
+ * event can be reported to the Klique team. `onDone(e, true)`: everything of theirs waiting here was declined.
+ */
+export function ReviewButtons({ event, onDone, size = "md" }: { event: EventDTO; onDone: (e: EventDTO | null, all?: boolean) => void; size?: "sm" | "md" }) {
   const toast = useToast();
   const [busy, setBusy] = useState<"approve" | "reject" | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
+  const [all, setAll] = useState(false);
+  const [stop, setStop] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const slug = event.community?.slug ?? null;
 
   async function decide(decision: "approve" | "reject") {
     setBusy(decision);
     try {
+      if (decision === "reject" && all) {
+        const res = await EventService.declineAllFrom(event.id, reason);
+        toast(res.data.declined > 1 ? `Turned down ${res.data.declined} events from ${event.host.displayName}.` : "Turned down. The host can see why.", "success");
+        setRejecting(false);
+        if (stop && slug) setStopping(true);
+        // this one, as it is now (turned down with the rest)
+        const now = await EventService.get(event.id).then((r) => r.data, () => null);
+        onDone(now, true);
+        return;
+      }
       const res = await EventService.review(event.id, decision, reason);
       toast(decision === "approve" ? "Approved. It's posted and members will hear about it." : "Turned down. The host can see why.", "success");
       setRejecting(false);
+      if (decision === "reject" && stop && slug) setStopping(true);
       onDone(res.data);
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -39,6 +61,11 @@ export function ReviewButtons({ event, onDone, size = "md" }: { event: EventDTO;
       <Button size={size} disabled={!!busy} onClick={() => setRejecting(true)}>
         Turn down
       </Button>
+      <Button size={size} variant="ghost" disabled={!!busy} onClick={() => setReporting(true)} aria-label="Report this event" title="Report to the Klique team">
+        <Icon name="flag" size={14} />
+      </Button>
+      {reporting && <ReportDialog open onClose={() => setReporting(false)} targetType="event" targetId={event.id} subject="this event" />}
+      {stopping && slug && <EventBanModal slug={slug} user={event.host} onClose={() => setStopping(false)} onDone={() => setStopping(false)} />}
       <Modal open={rejecting} onClose={() => setRejecting(false)} title="Turn this event down?" description={`${event.host.displayName} will see your reason and can edit the event to send it again.`} size="sm">
         <form
           onSubmit={(e) => {
@@ -48,6 +75,17 @@ export function ReviewButtons({ event, onDone, size = "md" }: { event: EventDTO;
           className="space-y-4"
         >
           <TextArea label="Why" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} counter={500} placeholder="e.g. Please add the venue and a start time." required autoFocus />
+          {/* spam: everything else of theirs waiting here, and stopping them sending more */}
+          <label className="flex items-start gap-2.5 text-sm">
+            <input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
+            <span>Turn down everything else {event.host.displayName} has waiting here too</span>
+          </label>
+          {slug && (
+            <label className="flex items-start gap-2.5 text-sm">
+              <input type="checkbox" checked={stop} onChange={(e) => setStop(e.target.checked)} className="mt-0.5 size-4 accent-[var(--accent-text)]" />
+              <span>Then stop them suggesting events (you pick how long next)</span>
+            </label>
+          )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => setRejecting(false)}>Cancel</Button>
             <Button type="submit" variant="danger" loading={busy === "reject"} disabled={!reason.trim()}>
