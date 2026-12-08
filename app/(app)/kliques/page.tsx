@@ -326,7 +326,7 @@ function JoinedList({ where, wait, onDiscover }: { where: string; wait: boolean;
     ) : !shown.length ? (
       <p className="rounded-card border border-line bg-surface p-6 text-center text-sm text-ink-muted">Nothing here right now.</p>
     ) : (
-      <ul className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(max(190px, calc((100% - 3rem) / 4)), 1fr))" }}>
+      <ul className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))" }}>
         {shown.map((k) => (
           <li key={k.id}>
             <KliquePhotoCard crew={k} unread={k.unreadCount} />
@@ -410,8 +410,8 @@ function KliquesPage() {
 
       <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Kliques</h1>
-          <p className="text-sm text-ink-muted">Movies, matches, runs, nights out and events. Join one, or start your own.</p>
+          <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">Kliques</h1>
+          <p className="mt-1 text-[14px] text-ink-muted">Movies, matches, runs, nights out and events. Join one, or start your own.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* how much of your plan you've used: in at once, starts left this month */}
@@ -451,13 +451,19 @@ function KliquesPage() {
         </EmptyState>
       ) : (
         <>
-          {/* photo cards: as many 190px+ as fit, at most four across */}
-          <ul className={cx("grid gap-4", refreshing && "opacity-70 transition-opacity")} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(max(190px, calc((100% - 3rem) / 4)), 1fr))" }}>
+          {/* photo cards: as many 240px+ as fit (4–5 across on a wide screen, Dec 2026, the desktop polish) */}
+          <ul className={cx("grid gap-4", refreshing && "opacity-70 transition-opacity")} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 240px), 1fr))" }}>
             {items.map((k) => (
               <li key={k.id}>
                 <KliquePhotoCard crew={k} />
               </li>
             ))}
+            {/* only a few: a tile to start another, so the row isn't a card and empty space */}
+            {!hasMore && items.length < 5 && (
+              <li>
+                <StartTile onClick={() => requireAuth() && setStarting(true)} />
+              </li>
+            )}
           </ul>
           {refreshing && (
             <p className="mt-3 flex items-center gap-2 text-xs text-ink-muted">
@@ -497,5 +503,18 @@ export default function Page() {
     <Suspense fallback={<RowSkeleton rows={3} />}>
       <KliquesPage />
     </Suspense>
+  );
+}
+
+/** "Start a klique" as a card-sized tile, beside a short list (Dec 2026, the desktop polish). */
+function StartTile({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex h-full min-h-[280px] w-full flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line p-6 text-center text-ink-muted transition hover:border-ink-muted hover:text-ink">
+      <span className="inline-flex size-11 items-center justify-center rounded-full bg-raised">
+        <Icon name="plus" size={20} />
+      </span>
+      <span className="text-[15px] font-semibold text-ink">Start a klique</span>
+      <span className="text-[13px]">A movie, a match, a run, a night out</span>
+    </button>
   );
 }

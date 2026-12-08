@@ -133,7 +133,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <MobileTopBar />
         {/* big screens: search and Notifications at the top right (on Home, 1280px and up: in its right panel) */}
-        <div className={`sticky top-0 z-30 hidden h-14 items-center justify-end gap-2 bg-canvas/92 px-6 backdrop-blur-lg lg:flex ${rail || cityHome ? "xl:hidden" : ""}`}>
+        <div className={`sticky top-0 z-30 hidden h-12 items-center justify-end gap-2 bg-canvas/92 px-6 backdrop-blur-lg lg:flex ${rail || cityHome ? "xl:hidden" : ""}`}>
           {pathname.replace(/\/$/, "") !== "/search" && (
             <Link href="/search" className="flex h-9 w-full max-w-[280px] items-center gap-2 rounded-control border border-line bg-surface px-3 text-[13px] text-ink-muted transition hover:text-ink">
               <Icon name="search" size={14} /> Search Klique
@@ -142,7 +142,9 @@ function Shell({ children }: { children: ReactNode }) {
           <HeaderIcons />
         </div>
         <VerifyBanner />
-        <main id="main" className={`mx-auto w-full ${cityHome ? "max-w-[1240px]" : home ? "max-w-[1120px]" : wide ? "max-w-[1560px]" : "max-w-[1040px]"} px-4 pt-6 pb-32 sm:px-8 lg:px-10 lg:pt-2 lg:pb-20 ${rail || cityHome ? "xl:pt-9" : ""}`}>
+        {/* the wide pages (Events, Kliques, Communities…) start right beside the panel and fill the window (Dec 2026, the
+            desktop polish: no narrow column centred in an empty screen); reading pages stay centred */}
+        <main id="main" className={`w-full ${cityHome ? "mx-auto max-w-[1240px] lg:px-10" : home ? "mx-auto max-w-[1120px] lg:px-10" : wide ? "max-w-none lg:px-8" : "mx-auto max-w-[1040px] lg:px-10"} px-4 pt-6 pb-32 sm:px-8 lg:pt-2 lg:pb-20 ${rail || cityHome ? "xl:pt-9" : ""}`}>
           {children}
         </main>
       </div>

@@ -105,7 +105,7 @@ export function CommunitiesHome() {
       <div className="min-w-0">
       <div className="mb-3 flex items-baseline gap-3">
         <h2 className="text-2xl font-semibold tracking-[-0.02em]">Events</h2>
-        <span className="hidden font-mono text-[12px] tracking-[.12em] text-ink-muted uppercase lg:inline">Coming up · {events.length}</span>
+        <span className="hidden text-[13px] font-semibold text-ink-muted lg:inline">Coming up · {events.length}</span>
         <Link href="/events" className="ml-auto text-sm font-semibold text-ink-muted hover:text-ink">All events</Link>
       </div>
       {(discover.loading && !discover.data) || (going.loading && !going.data) ? (

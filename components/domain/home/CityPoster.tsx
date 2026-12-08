@@ -19,10 +19,10 @@ import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
 import type { CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
 
-/** small mono uppercase label */
-const LABEL = "font-mono text-[12px] tracking-[.14em] text-ink-muted uppercase";
-/** a mono "SEE ALL →" link */
-const MORE = "mt-3 inline-block font-mono text-[12px] tracking-[.12em] text-ink uppercase underline underline-offset-4 hover:text-ink-muted";
+/** a small section label */
+const LABEL = "text-[13px] font-semibold text-ink-muted";
+/** a small "All events →" link */
+const MORE = "mt-3 inline-block text-[13px] font-semibold text-ink-muted hover:text-ink";
 const ROW = "flex min-h-11 items-center gap-3 border-b border-line py-2";
 
 /**
@@ -86,21 +86,12 @@ export function CityPoster({
   return (
     <div className="hidden lg:block">
       {/* the heading, with the counts on the right */}
-      <header className="flex items-end gap-6 border-b border-line pb-5">
-        <div className="flex min-w-0 flex-1 flex-wrap items-end gap-x-4 gap-y-2">
-          <h1 className="min-w-0 font-display text-[clamp(48px,6vw,96px)] leading-[.86] font-black tracking-[-0.025em] text-ink uppercase">
-            This week
-          </h1>
-          {/* the place it's for, beside the title (it used to sit in the left panel) */}
-          <ScopeButton variant="pill" className="mb-1 max-w-[14rem]" />
-        </div>
-        {stats.length > 0 && (
-          <ul className="shrink-0 space-y-1.5 pb-1 text-right font-mono text-[12px] tracking-[.12em] text-ink-muted uppercase">
-            {stats.map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ul>
-        )}
+      {/* app-sized (Dec 2026, the desktop polish): the title, the place beside it and the counts in one line */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line pb-4">
+        <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em] text-ink">This week</h1>
+        {/* the place it's for, beside the title (it used to sit in the left panel) */}
+        <ScopeButton variant="pill" className="max-w-[14rem]" />
+        {stats.length > 0 && <p className="text-[13px] text-ink-muted">{stats.join(" · ")}</p>}
       </header>
 
       {/* the featured event as a poster, the next four beside it */}
@@ -108,10 +99,10 @@ export function CityPoster({
         {loading && !top ? (
           <div className="skeleton h-[420px] !rounded-hero" aria-hidden="true" />
         ) : !top ? (
-          <div data-hero="" className="flex h-[420px] flex-col items-start justify-end gap-3 border border-line p-8">
-            <p className={LABEL}>Nothing coming up yet</p>
-            <p className="max-w-sm text-sm text-ink-muted">Events from your communities and your city show here.</p>
-            <Link href="/events" className="inline-flex h-11 items-center rounded-full bg-accent px-5 text-sm font-extrabold text-accent-ink">
+          // nothing this week: one line, not a big empty box (Dec 2026, the desktop polish)
+          <div className="flex items-center gap-4 rounded-card border border-line px-5 py-4 min-[1440px]:col-span-2">
+            <p className="min-w-0 flex-1 text-sm text-ink-muted">Nothing coming up this week. Events from your communities and your city show here.</p>
+            <Link href="/events" className="inline-flex h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink">
               Find events
             </Link>
           </div>
@@ -140,44 +131,45 @@ export function CityPoster({
           </article>
         )}
 
-        <section aria-label="Next events" className="min-w-0">
-          {loading && !top ? (
-            <div className="space-y-px">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className="skeleton h-[88px] !rounded-card" />
-              ))}
-            </div>
-          ) : next.length ? (
-            <ol className="border-t border-line">
-              {next.map((e) => {
-                const d = dateChip(e.startsAt, e.timeZone);
-                return (
-                  <li key={e.id}>
-                    <Link href={`/events/${e.id}`} className="group flex items-center gap-4 border-b border-line py-4 pr-1">
-                      <span className="w-12 shrink-0 font-display text-[34px] leading-none font-black text-ink-muted/60 tabular-nums">{Number(d.day)}</span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[15px] font-semibold group-hover:underline">{e.title}</span>
-                        <span className="block truncate text-[13px] text-ink-muted">
-                          {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}
+        {/* the next four as a grid of small cards (Dec 2026, the desktop polish); nothing shown when there are none */}
+        {(loading && !top) || next.length ? (
+          <section aria-label="Next events" className="min-w-0">
+            {loading && !top ? (
+              <div className="grid grid-cols-2 gap-3">
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="skeleton h-[190px] !rounded-card" />
+                ))}
+              </div>
+            ) : (
+              <ol className="grid grid-cols-2 gap-3 max-[1439px]:grid-cols-4">
+                {next.map((e) => {
+                  const d = dateChip(e.startsAt, e.timeZone);
+                  return (
+                    <li key={e.id} className="min-w-0">
+                      <Link href={`/events/${e.id}`} className="group block overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60">
+                        <Cover src={eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="aspect-[16/9] w-full !rounded-none" />
+                        <span className="block p-3">
+                          <span className="block truncate text-[14px] font-semibold group-hover:underline">{e.title}</span>
+                          <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">
+                            {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}
+                          </span>
                         </span>
-                      </span>
-                      <Cover src={eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="size-14 shrink-0 !rounded-control" />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <p className="border-y border-line py-4 text-sm text-ink-muted">No more events this week.</p>
-          )}
-          <Link href="/events" className={MORE}>
-            All events →
-          </Link>
-        </section>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <Link href="/events" className={MORE}>
+              All events →
+            </Link>
+          </section>
+        ) : null}
       </div>
 
       {/* communities for you · kliques (yours are on the rail now) */}
       <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-6">
+        {suggested.length > 0 && (
         <section aria-labelledby="poster-for-you" className="min-w-0">
           <h2 id="poster-for-you" className={`${LABEL} mb-2`}>
             Communities for you
@@ -197,10 +189,9 @@ export function CityPoster({
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="border-b border-line py-3 text-sm text-ink-muted">You&apos;re in every community here.</p>
-          )}
+          ) : null}
         </section>
+        )}
 
         {/* big screens: in the right panel instead */}
         <PosterKliques className="xl:hidden" />
@@ -237,9 +228,7 @@ function PosterKliques({ className }: { className?: string }) {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="border-b border-line py-3 text-sm text-ink-muted">No kliques yet</p>
-      )}
+      ) : null}
       <Link href="/kliques?start=1" className="mt-4 flex h-11 items-center justify-center rounded-full bg-ink text-sm font-extrabold text-canvas transition hover:opacity-90">
         Start a klique
       </Link>

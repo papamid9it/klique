@@ -63,6 +63,8 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
 
       <Rules slug={slug} board={board} canEdit={!!d?.canEdit} onSaved={onBoardChanged} />
 
+      {/* nothing in it yet: not shown (Dec 2026, the desktop polish) */}
+      {(!d || d.trending.length > 0) && (
       <section aria-label="Trending this week" className="rounded-card border border-line bg-surface p-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="heart" size={15} className="text-accent-text" /> Trending this week
@@ -90,7 +92,10 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
           </ol>
         )}
       </section>
+      )}
 
+      {/* nothing in it yet: not shown (Dec 2026, the desktop polish) */}
+      {(!d || d.contributors.length > 0) && (
       <section aria-label="Top contributors this week" className="rounded-card border border-line bg-surface p-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="users" size={15} className="text-accent-text" /> Top contributors this week
@@ -119,7 +124,10 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
           </ul>
         )}
       </section>
+      )}
 
+      {/* nothing in it yet: not shown (Dec 2026, the desktop polish) */}
+      {((events.loading && !events.data) || upcoming.length > 0) && (
       <section aria-label="Coming up" className="rounded-card border border-line bg-surface p-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="calendar" size={15} className="text-accent-text" /> Coming up
@@ -149,6 +157,7 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

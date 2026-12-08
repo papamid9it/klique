@@ -35,7 +35,7 @@ import { orderChannels } from "./order";
 import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
-import { ShopButton } from "@/components/domain/money/Shop";
+import { ShopButton, shopHref } from "@/components/domain/money/Shop";
 import { EditTabsModal } from "@/components/domain/space/CommunityTabs";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 export { orderChannels };
@@ -389,7 +389,8 @@ export function ChannelList({
   ];
 
   /** `unread`: new messages behind it (a group), shown like a channel's: bold, with a badge instead of the count */
-  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number, dot?: boolean) => {
+  // compact one-line rows (Dec 2026, the desktop polish, like Discord's); `tag`: a small price on the right (a paid group)
+  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number, dot?: boolean, tag?: string) => {
     const fresh = !on && !!unread && (unread.n > 0 || unread.mentions > 0);
     return (
       <li key={label}>
@@ -398,10 +399,11 @@ export function ChannelList({
           scroll={false}
           onClick={onNavigate}
           aria-current={on ? "page" : undefined}
-          className={cx("flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[15px] transition", on ? "bg-raised font-medium text-ink" : fresh ? "font-semibold text-ink hover:bg-raised/60" : "font-medium text-ink-muted hover:bg-raised/60 hover:text-ink")}
+          className={cx("flex h-[33px] items-center gap-2.5 rounded-control px-2.5 text-[15px] transition", on ? "bg-raised font-medium text-ink" : fresh ? "font-semibold text-ink hover:bg-raised/60" : "font-medium text-ink-muted hover:bg-raised/60 hover:text-ink")}
         >
-          <Icon name={icon} size={16} />
-          {label}
+          <Icon name={icon} size={16} className="shrink-0" />
+          <span className="min-w-0 truncate">{label}</span>
+          {tag && <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-1.5 py-px text-[11.5px] font-semibold text-ink-muted tabular-nums"><Icon name="coin" size={11} />{tag}</span>}
           {/* something new here since you last looked */}
           {dot && <span aria-label="New" className="size-2 shrink-0 rounded-full bg-danger" />}
           {waiting ? (
@@ -436,7 +438,7 @@ export function ChannelList({
         <ul className="space-y-0.5">
           {data.groups.map((g) => (
             <Fragment key={g.id}>
-              {navLink(`${base}?g=${g.slug}`, false, g.preview ? `${g.name.toLowerCase()} · ${(g.price ?? 0).toLocaleString("en-NG")} Hype` : g.name.toLowerCase(), g.preview ? "coin" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined)}
+              {navLink(`${base}?g=${g.slug}`, false, g.name.toLowerCase(), g.preview ? "lock" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined, undefined, undefined, g.preview ? (g.price ?? 0).toLocaleString("en-NG") : undefined)}
             </Fragment>
           ))}
         </ul>
@@ -610,10 +612,10 @@ export function ChannelList({
                     scroll={false}
                     onClick={onNavigate}
                     aria-current={on ? "page" : undefined}
-                    className={cx("flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[15px] font-medium transition", on ? "bg-raised text-ink" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}
+                    className={cx("flex h-[33px] items-center gap-2.5 rounded-control px-2.5 text-[15px] font-medium transition", on ? "bg-raised text-ink" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}
                   >
                     <Icon name={b.postPolicy === "admins" ? "megaphone" : "topics"} size={16} />
-                    <span className="truncate">{b.name}</span>
+                    <span className="min-w-0 truncate">{b.name}</span>
                     {b.topicCount > 0 && <span className={cx("ml-auto font-mono text-[12px] text-ink-muted", manage && "group-hover/board:hidden")}>{compactCount(b.topicCount)}</span>}
                   </SoftLink>
                   {manage && (
@@ -693,10 +695,15 @@ export function ChannelList({
           </div>
         )}
         {/* its Shop, while it's open (Dec 2026) */}
+        {/* a normal row like the others (Dec 2026, the desktop polish); a shop with a decorated button keeps its button */}
         {!c.locked && c.shop ? (
-          <div className="mb-3 pt-2">
-            <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
-          </div>
+          c.shop.decor ? (
+            <div className="mb-3 pt-2">
+              <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
+            </div>
+          ) : (
+            <ul className="mb-0.5">{navLink(shopHref(c.slug), view === "shop", c.shop.name || "Shop", "bag", null, undefined, undefined, !!news.shop && view !== "shop")}</ul>
+          )
         ) : null}
         <ul className="space-y-0.5">
           {nav
@@ -806,13 +813,13 @@ function ChannelRow({ ch, href, active, menu, pinned, onNavigate }: { ch: Channe
         onClick={onNavigate}
         aria-current={active ? "page" : undefined}
         className={cx(
-          "flex h-10 items-center gap-2 rounded-control pl-2.5 text-[15px] transition",
+          "flex h-[33px] items-center gap-2 rounded-control pl-2.5 text-[15px] transition",
           menu ? "pr-9" : "pr-2.5",
           active ? "bg-raised font-semibold text-ink" : (ch.unread && !ch.muted) || ch.mentions > 0 ? "font-semibold text-ink hover:bg-raised/60" : "font-medium text-ink-muted hover:bg-raised/60 hover:text-ink",
         )}
       >
         <Icon name={ch.type === "announcement" ? "megaphone" : ch.type === "voice" ? "mic" : "hash"} size={16} className="shrink-0" />
-        <span className="truncate">{ch.name}</span>
+        <span className="min-w-0 truncate">{ch.name}</span>
         {ch.visibility !== "all" && <Icon name="lock" size={12} className="shrink-0 opacity-70" aria-label={ch.visibility === "invite" ? "Invite-only channel" : "Admins only"} />}
         {pinned && <Icon name="pin" size={12} className="shrink-0 opacity-70" aria-label="Pinned" />}
         {ch.muted && <span className="shrink-0 font-mono text-[12px] opacity-70">muted</span>}

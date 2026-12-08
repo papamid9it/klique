@@ -54,14 +54,14 @@ export function PostsSidebar({ c, onCommunity }: { c: CommunityDTO; onCommunity:
         </dl>
       </section>
 
+      {/* boxes with nothing in them aren't shown (Dec 2026, the desktop polish) */}
+      {(!top || top.length > 0) && (
       <section aria-label="Top posters this week" className="rounded-card border border-line bg-surface p-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="users" size={15} className="text-accent-text" /> Top posters this week
         </h3>
         {!top ? (
           <Rows />
-        ) : top.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-muted">No posts this week yet.</p>
         ) : (
           <ul className="mt-2 space-y-1">
             {top.map((t) => (
@@ -82,15 +82,15 @@ export function PostsSidebar({ c, onCommunity }: { c: CommunityDTO; onCommunity:
           </ul>
         )}
       </section>
+      )}
 
+      {((events.loading && !events.data) || upcoming.length > 0) && (
       <section aria-label="Coming up" className="rounded-card border border-line bg-surface p-4">
         <h3 className="flex items-center gap-2 text-sm font-semibold">
           <Icon name="calendar" size={15} className="text-accent-text" /> Coming up
         </h3>
         {events.loading && !events.data ? (
           <Rows />
-        ) : upcoming.length === 0 ? (
-          <p className="mt-2 text-[13px] text-ink-muted">No events planned yet.</p>
         ) : (
           <ul className="mt-2 space-y-0.5">
             {upcoming.map((e) => (
@@ -112,6 +112,7 @@ export function PostsSidebar({ c, onCommunity }: { c: CommunityDTO; onCommunity:
           </ul>
         )}
       </section>
+      )}
     </div>
   );
 }

@@ -13,6 +13,14 @@ import { cx } from "@/components/ui/cx";
 export function HeaderIcons({ className }: { className?: string }) {
   const { user, status } = useAuth();
   const pathname = usePathname();
+  // signed out (Dec 2026, the desktop polish): Sign in at the top right, where people look (not only in the rail's corner)
+  if (status === "anon") {
+    return (
+      <Link href={`/login?next=${encodeURIComponent(pathname)}`} className={cx("hidden h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink hover:opacity-90 lg:inline-flex", className)}>
+        Sign in
+      </Link>
+    );
+  }
   if (status !== "authed" || !user) return null;
   const items = [
     { href: "/notifications", label: "Notifications", icon: "bell" as const, unread: user.unreadNotifications ?? 0, on: pathname.startsWith("/notifications") },

@@ -26,7 +26,7 @@ function Sponsored() {
     );
   }
   return (
-    <div className="grid gap-5 min-[540px]:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-5" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 280px), 1fr))" }}>
       {ads.map((ad) => (
         <SponsoredCommunity key={ad.id} ad={ad} />
       ))}

@@ -3,7 +3,8 @@
 import { HeaderIcons } from "./HeaderIcons";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { DiscoverService } from "@/app/services/DiscoverService";
 import { CommunityRow } from "@/components/domain/CommunityRow";
 import { SponsoredBox, useAds } from "@/components/domain/ads/Sponsored";
@@ -66,15 +67,37 @@ export function RightRail() {
   );
 }
 
-/** The Lite and Pro card, opening the pricing page (the right rail, and Communities home's side column). */
+/**
+ * The Lite and Pro card, opening the pricing page (the right rail, and Communities home's side column). Closable for good
+ * (Dec 2026, the desktop polish: it was there on every visit), and never shown to someone already on a paid plan.
+ */
 export function PlansCard() {
+  const { user } = useAuth();
+  const [hidden, setHidden] = useState(true);
+  useEffect(() => {
+    try {
+      setHidden(localStorage.getItem(PLANS_CARD_KEY) === "closed");
+    } catch {
+      setHidden(false);
+    }
+  }, []);
+  if (hidden || (user?.badge && user.badge !== "team")) return null;
+  const close = () => {
+    setHidden(true);
+    try {
+      localStorage.setItem(PLANS_CARD_KEY, "closed");
+    } catch {
+      /* hidden for this visit */
+    }
+  };
   return (
+    <div className="relative">
       <Link href="/pricing" className="group block rounded-card border border-line bg-surface p-5 transition hover:border-ink-muted/60" aria-labelledby="rail-pro">
-        <p className="eyebrow flex items-center gap-2">
+        <p className="flex items-center gap-2">
           <span className="rounded-full bg-accent px-1.5 py-px text-[12px] font-bold tracking-wide text-accent-ink">PRO</span>
           <span className="rounded-full border border-accent-text/60 px-1.5 py-px text-[12px] font-bold tracking-wide text-accent-text">LITE</span>
         </p>
-        <h2 id="rail-pro" className="mt-2.5 text-[15px] leading-snug font-semibold">
+        <h2 id="rail-pro" className="mt-2.5 pr-6 text-[15px] leading-snug font-semibold">
           Start more kliques, show more of you.
         </h2>
         <p className="mt-1 text-[13px] text-ink-muted">More kliques, more profile photos and videos, and a badge by your name.</p>
@@ -82,8 +105,14 @@ export function PlansCard() {
           See plans <Icon name="arrow-up-right" size={13} />
         </span>
       </Link>
+      <button type="button" onClick={close} aria-label="Close the plans card" title="Close" className="absolute top-3 right-3 inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+        <Icon name="x" size={14} />
+      </button>
+    </div>
   );
 }
+
+const PLANS_CARD_KEY = "klique.plansCard";
 
 /** "klique. is built for your city · Change the mood". */
 export function RailFooter({ className = "" }: { className?: string }) {

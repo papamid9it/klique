@@ -52,7 +52,10 @@
   --color-vote-down: #f2384a;
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  /* one font across the app (Dec 2026, the desktop polish): what was set in the typewriter font (labels, times, counts)
+     is the main font now, with even-width digits; code (<code>, <pre>, <kbd>) keeps the real mono below */
+  --font-mono: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --default-mono-font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
   --font-display: var(--font-archivo), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
 
 
@@ -193,11 +196,12 @@ body {
   /* in a layer, so a size, weight or colour set on the same element (text-ink, font-semibold…) still applies */
   /* small section labels, bold capitals like the app's ("MEDIA · 4", Dec 2026) */
   /* back to the typewriter capitals (Dec 2026: the bold sans ones read badly on the site) */
+  /* one font (Dec 2026, the desktop polish): small grey capitals in the main font, like Discord's section labels */
   .eyebrow {
-    font-family: var(--font-mono);
+    font-family: var(--font-sans);
     font-size: 0.75rem;
-    font-weight: 500;
-    letter-spacing: 0.08em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--ink-muted);
   }
@@ -605,6 +609,14 @@ img[data-broken] {
   }
 }
 
+/* What used the mono font (times, counts, codes) keeps even-width digits in the main font */
+.font-mono {
+  font-variant-numeric: tabular-nums;
+}
+/* code itself stays in the real mono font */
+:is(code, pre, kbd, samp).font-mono {
+  font-family: var(--default-mono-font-family);
+}
 /* Times ("9:41", "2h") in the main font: the mono one is thinner at small sizes. Digits keep an even width. */
 time.font-mono {
   font-family: var(--font-sans);

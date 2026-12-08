@@ -6,11 +6,10 @@ import { Icon } from "@/components/ui/Icon";
 import { isInstalledWebApp } from "@/lib/hooks/useInstalledWebApp";
 
 const KEY = "klique.desktopPrompt.hiddenUntil";
-const DAYS_30 = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * A small card on Home in a desktop browser: "Get Klique for Windows / Mac / Linux". Macs only once the release has Mac files. Never on phones or tablets,
- * never inside the desktop app itself; "Not now" hides it for 30 days.
+ * never inside the desktop app itself; closing it hides it for good (Dec 2026, the desktop polish: it came back every month).
  */
 export function DesktopPrompt() {
   const [os, setOs] = useState<"Windows" | "Mac" | "Linux" | null>(null);
@@ -46,14 +45,14 @@ export function DesktopPrompt() {
         type="button"
         onClick={() => {
           try {
-            localStorage.setItem(KEY, String(Date.now() + DAYS_30));
+            localStorage.setItem(KEY, String(Number.MAX_SAFE_INTEGER));
           } catch {
             /* ignore */
           }
           setOs(null);
         }}
-        aria-label="Not now"
-        title="Not now"
+        aria-label="Close"
+        title="Close"
         className="absolute top-3 right-3 inline-flex size-7 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink"
       >
         <Icon name="x" size={14} />

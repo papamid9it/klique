@@ -92,12 +92,22 @@ export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug:
         <ErrorState message={kliques.error} onRetry={kliques.reload} />
       ) : list.length ? (
         <>
-          <ul className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(max(190px, calc((100% - 2rem) / 3)), 1fr))" }}>
+          <ul className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
             {list.slice(0, steps.shown).map((k) => (
               <li key={k.id}>
                 <KliquePhotoCard crew={k} />
               </li>
             ))}
+            {/* only a few: a tile to start another, so the row isn't one card and empty space (Dec 2026, the desktop polish) */}
+            {!sub && !filtered && list.length < 4 && (
+              <li>
+                <button type="button" onClick={() => requireAuth() && setStarting(true)} className="flex h-full min-h-[280px] w-full flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line p-6 text-center text-ink-muted transition hover:border-ink-muted hover:text-ink">
+                  <span className="inline-flex size-11 items-center justify-center rounded-full bg-raised"><Icon name="plus" size={20} /></span>
+                  <span className="text-[15px] font-semibold text-ink">Start a klique</span>
+                  <span className="text-[13px]">A movie, a match, a run, a night out</span>
+                </button>
+              </li>
+            )}
           </ul>
           {steps.canMore && (
             <div className="flex justify-center">

@@ -956,9 +956,6 @@ function Composer({
         )}
       </div>
       )}
-      <p className="mt-1.5 hidden px-1 text-[12px] text-ink-muted sm:block">
-        <kbd className="font-mono">Enter</kbd> to send · <kbd className="font-mono">Shift + Enter</kbd> for a new line · <kbd className="font-mono">@</kbd> to tag someone · paste a link to preview it
-      </p>
     </form>
     </>
   );

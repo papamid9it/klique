@@ -65,6 +65,8 @@ import type { ChannelDTO, ChannelGroupDTO, ChannelsDTO, CommunityDTO, MyCommunit
 import { CommunitySearchBox, CommunitySearchResults } from "@/components/domain/space/CommunitySearch";
 import { WelcomeModal } from "@/components/domain/space/Welcome";
 import { InviteCard } from "@/components/domain/space/InviteCard";
+import { CommunitySide } from "@/components/domain/space/CommunitySide";
+import { PinsModal, RoomSide } from "@/components/domain/chat/RoomSide";
 import { openedFromOutside } from "@/lib/entry";
 import { ReviewView } from "@/components/domain/space/ReviewView";
 import { ThreadSide, ThreadsModal } from "@/components/domain/chat/Threads";
@@ -159,6 +161,25 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // a chat room's right panel on wide screens (Dec 2026, the desktop polish): open unless they hid it (remembered)
+  const [roomPanel, setRoomPanel] = useState(true);
+  const [pinsOpen, setPinsOpen] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("klique.roomPanel") === "off") setRoomPanel(false);
+    } catch {
+      /* private window: open */
+    }
+  }, []);
+  const toggleRoomPanel = () =>
+    setRoomPanel((on) => {
+      try {
+        localStorage.setItem("klique.roomPanel", on ? "off" : "on");
+      } catch {
+        /* not kept */
+      }
+      return !on;
+    });
   const [leaving, setLeaving] = useState(false);
   const [reporting, setReporting] = useState(false);
 
@@ -420,9 +441,11 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const boardSide = view === "topics" && !g && !threadId && activeBoard ? activeBoard : null;
   // Posts gets one too (about the community, top posters, events)
   const postsSide = view === "posts" && !g && !!c && (c.feedPolicy ?? "off") !== "off";
-  const sideKind = threadId && !postFull ? "comments" : threadSlug ? "thread" : voiceChannel ? "voice" : boardSide ? "board" : postsSide ? "posts" : null;
+  // a chat room: its topic, pins and the community's About (wide screens, unless hidden)
+  const roomSide = !view && !crewOpen && !!activeChannel && activeChannel.type !== "voice" && roomPanel;
+  const sideKind = threadId && !postFull ? "comments" : threadSlug ? "thread" : voiceChannel ? "voice" : boardSide ? "board" : postsSide ? "posts" : roomSide ? "room" : null;
   // the wide-screen-only panels: no header button, no slide-over on narrow screens
-  const panelOnly = sideKind === "board" || sideKind === "posts";
+  const panelOnly = sideKind === "board" || sideKind === "posts" || sideKind === "room";
   const side = (onNavigate?: () => void) =>
     sideKind === "comments" ? (
       <TopicSide onClose={closeTopic} bare={!!onNavigate} />
@@ -434,8 +457,19 @@ function CommunityWorkspace({ slug }: { slug: string }) {
       <BoardSidebar slug={slug} communityId={c.id} board={boardSide} onBoardChanged={() => void boardsApi.reload()} />
     ) : sideKind === "posts" && c ? (
       <PostsSidebar c={c} onCommunity={(next) => setData({ ...c, ...next })} />
+    ) : sideKind === "room" && activeChannel && c ? (
+      <RoomSide
+        space={{ slug, sub: gSlug }}
+        channel={activeChannel}
+        c={c}
+        onJump={(id) => {
+          const next = new URLSearchParams(window.location.search);
+          next.set("m", id);
+          router.replace(`/communities/${slug}?${next.toString()}`, { scroll: false });
+        }}
+      />
     ) : null;
-  const sideLabel = sideKind === "comments" ? "Post" : sideKind === "thread" ? "Thread" : sideKind === "board" ? "About this board" : sideKind === "posts" ? `About ${c?.name ?? "this community"}` : "Voice info";
+  const sideLabel = sideKind === "comments" ? "Post" : sideKind === "thread" ? "Thread" : sideKind === "board" ? "About this board" : sideKind === "posts" ? `About ${c?.name ?? "this community"}` : sideKind === "room" ? "About this room" : "Voice info";
   const closeAbout = () => setAboutOpen(false);
 
   const headerIcon: IconName = crewOpen ? "pin" : view ? viewTable[view].icon : activeChannel?.type === "announcement" ? "megaphone" : activeChannel?.type === "voice" ? "mic" : "hash";
@@ -520,7 +554,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         {member && <LiveBar c={c} onChanged={() => void reload()} />}
         {/* an open crew brings its own header (with the info button), like a channel's */}
         {!(crewOpen && !gp) && (
-        <header className={cx("flex min-h-14 items-center gap-2 border-b border-line px-3 sm:px-5", postFull && "lg:hidden")}>
+        <header className={cx("flex min-h-12 items-center gap-2 border-b border-line px-3 sm:px-4", postFull && "lg:hidden")}>
           <button type="button" onClick={() => setLeftOpen(true)} aria-label="Open channels" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised lg:hidden">
             <Icon name="menu" size={20} />
           </button>
@@ -555,16 +589,28 @@ function CommunityWorkspace({ slug }: { slug: string }) {
               {slowModeLabel(activeChannel.slowModeSec)}
             </span>
           )}
+          {!view && !g && activeChannel && activeChannel.type !== "voice" && (
+            <button type="button" onClick={() => setThreadsOf({ slug: activeChannel.slug, name: activeChannel.name })} aria-label="Threads" title="Threads" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised">
+              <Icon name="message" size={19} />
+            </button>
+          )}
+          {/* its pinned messages, in a window (Dec 2026, the desktop polish: Threads, Pins, Members, Search like Discord) */}
+          {!view && !crewOpen && activeChannel && activeChannel.type !== "voice" && (
+            <button type="button" onClick={() => setPinsOpen(true)} aria-label="Pinned messages" title="Pinned messages" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised">
+              <Icon name="pushpin" size={18} />
+            </button>
+          )}
+          {/* the room's right panel (wide screens): show or hide it, like Discord's member list button */}
+          {!view && !crewOpen && activeChannel && activeChannel.type !== "voice" && (
+            <button type="button" onClick={toggleRoomPanel} aria-pressed={roomPanel} aria-label={roomPanel ? "Hide members and details" : "Show members and details"} title={roomPanel ? "Hide members and details" : "Show members and details"} className={cx("hidden size-9 shrink-0 items-center justify-center rounded-full hover:bg-raised xl:inline-flex", roomPanel ? "bg-raised text-ink" : "text-ink-muted")}>
+              <Icon name="users" size={18} />
+            </button>
+          )}
           {/* search the community (Discord style): ?view=search&q=… */}
           {!g && c && member && (
             <span className="hidden sm:block">
               <CommunitySearchBox slug={slug} channels={(channels.data?.channels ?? []).map((x) => ({ slug: x.slug, name: x.name }))} initial={view === "search" ? (sp.get("q") ?? "") : ""} />
             </span>
-          )}
-          {!view && !g && activeChannel && activeChannel.type !== "voice" && (
-            <button type="button" onClick={() => setThreadsOf({ slug: activeChannel.slug, name: activeChannel.name })} aria-label="Threads" title="Threads" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised">
-              <Icon name="message" size={19} />
-            </button>
           )}
           {sideKind && !panelOnly && (
             <button type="button" onClick={() => setRightOpen(true)} aria-label={sideLabel} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink hover:bg-raised xl:hidden">
@@ -587,11 +633,11 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <CommunitySearchResults slug={slug} q={sp.get("q") ?? ""} />
           </Scroll>
         ) : view === "kliques" ? (
-          <Scroll inner wide>
+          <Scroll inner wide side={<CommunitySide c={c} />}>
             <CrewsBoard slug={slug} sub={gSlug} eventId={sp.get("e")} community={{ slug, name: c?.name ?? "", interest: c?.interest ?? "" }} onChanged={() => void reloadCrews()} />
           </Scroll>
         ) : view === "events" ? (
-          <Scroll inner full>
+          <Scroll inner full side={<CommunitySide c={c} />}>
             <SectionHeader title="Events" />
             <SpaceEvents slug={slug} subSlug={gSlug ?? undefined} canHost={g ? g.viewer.canManage : c.canHostEvents} canSubmit={!g && c.canSubmitEvents} eventBan={c.eventBan ?? null} />
           </Scroll>
@@ -614,7 +660,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <PostsPanel slug={slug} subSlug={g.slug} canPost={g.viewer.canPost} />
           </Scroll>
         ) : view === "review" && !g ? (
-          <Scroll inner wide>
+          <Scroll inner wide side={<CommunitySide c={c} />}>
             <SectionHeader title="To review" />
             <ReviewView c={c} onDecided={() => void reload()} />
           </Scroll>
@@ -628,7 +674,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <ShopPage slug={slug} embedded />
           </div>
         ) : view === "members" ? (
-          <Scroll inner full>
+          <Scroll inner full side={<CommunitySide c={c} />}>
             <SectionHeader title="Members" />
             <MembersPanel
               slug={slug}
@@ -718,6 +764,19 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         />
       ) : null)}
 
+      {activeChannel && !view && (
+        <PinsModal
+          open={pinsOpen}
+          onClose={() => setPinsOpen(false)}
+          space={{ slug, sub: gSlug }}
+          channel={activeChannel}
+          onJump={(id) => {
+            const next = new URLSearchParams(window.location.search);
+            next.set("m", id);
+            router.replace(`/communities/${slug}?${next.toString()}`, { scroll: false });
+          }}
+        />
+      )}
       {threadsOf && (
         <ThreadsModal
           slug={slug}
@@ -792,13 +851,26 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   );
 }
 
-/** Scrollable page area. `inner` constrains width for non-chat views; `wide` and `full` loosen it. */
-function Scroll({ children, inner, wide, full, fill }: { children: ReactNode; inner?: boolean; wide?: boolean; full?: boolean; fill?: boolean }) {
+/**
+ * Scrollable page area. `inner` constrains width for non-chat views; `wide` and `full` loosen it. The content starts
+ * right next to the channels (Dec 2026: no narrow column in the middle of an empty window), and `side` (the community's
+ * About and Coming up) fills the right on wide screens.
+ */
+function Scroll({ children, inner, wide, full, fill, side }: { children: ReactNode; inner?: boolean; wide?: boolean; full?: boolean; fill?: boolean; side?: ReactNode }) {
   return (
     // relative: anything absolutely placed inside (screen-reader text, a chart's tooltip) is held by this scroller.
     // Without it, it belongs to the whole page, and the page itself scrolled, leaving the side columns cut short.
     <div className={inner ? "relative min-h-0 flex-1 overflow-y-auto" : "relative h-dvh overflow-y-auto"}>
-      {inner ? <div className={cx("mx-auto px-4 py-6 sm:px-8", fill ? "max-w-none" : full ? "max-w-6xl" : wide ? "max-w-5xl" : "max-w-3xl")}>{children}</div> : <div className="p-4 sm:p-8">{children}</div>}
+      {inner ? (
+        <div className="flex min-h-full">
+          <div className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
+            <div className={cx(fill ? "max-w-none" : full ? "max-w-[1400px]" : wide ? "max-w-[1200px]" : "max-w-3xl")}>{children}</div>
+          </div>
+          {side}
+        </div>
+      ) : (
+        <div className="p-4 sm:p-8">{children}</div>
+      )}
     </div>
   );
 }

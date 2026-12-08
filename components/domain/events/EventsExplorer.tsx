@@ -20,10 +20,11 @@ import { dayKeyIn } from "@/lib/timezones";
 import { useApi, useDebounced, useNow, usePaged } from "@/lib/hooks/useApi";
 import { CONTINENTS, getCountry, parseScope, scopeFlag, scopeLabel, scopeParent, scopeToString, type Scope } from "@/lib/places";
 import type { EventDTO } from "@/lib/types";
-import { EventRow } from "./EventRow";
+import { EventCard } from "@/components/domain/EventCard";
 import { SponsoredRow, useAds } from "@/components/domain/ads/Sponsored";
 import { MiniCalendar } from "./MiniCalendar";
 import { PagePanel, PanelItem, PanelSection } from "@/components/layout/PagePanel";
+import { FilterSelect } from "@/components/domain/space/ListFilters";
 import { useAuth } from "@/components/providers/AuthProvider";
 
 const WHEN: { id: DateFilter; label: string }[] = [
@@ -35,59 +36,63 @@ const WHEN: { id: DateFilter; label: string }[] = [
   { id: "month", label: "Next 30 days" },
 ];
 
-type Mine = "going" | "saved" | "hosted" | "submitted";
-const MINE: { id: Mine; label: string; icon: "check" | "bookmark" | "calendar" | "clock" }[] = [
+type Mine = "going" | "saved" | "hosted" | "past" | "submitted";
+const MINE: { id: Mine; label: string; icon: "check" | "bookmark" | "calendar" | "clock" | "send" }[] = [
   { id: "going", label: "Going", icon: "check" },
-  { id: "saved", label: "Saved", icon: "bookmark" },
   { id: "hosted", label: "Hosting", icon: "calendar" },
+  { id: "saved", label: "Saved", icon: "bookmark" },
+  // what you went to or hosted that's over (Dec 2026, the desktop polish)
+  { id: "past", label: "Past", icon: "clock" },
   // your own events waiting for a community admin to approve them, or turned down (with the reason)
-  { id: "submitted", label: "Sent in", icon: "clock" },
+  { id: "submitted", label: "Sent in", icon: "send" },
 ];
 
 /** Your own events (going, saved, hosting), shown in place of the results when picked in the panel. */
 function MyEvents({ scope, onBack }: { scope: Mine; onBack: () => void }) {
-  const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<EventDTO>((page) => EventService.list({ scope, page }), [scope], { key: `my-events:${scope}` });
+  const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<EventDTO>((page) => EventService.list(scope === "past" ? { scope: "mine", past: true, page } : { scope, page }), [scope], { key: `my-events:${scope}` });
   const label = MINE.find((m) => m.id === scope)!.label;
   return (
     <div>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="eyebrow mb-3">Your events</p>
-          <h1 className="display text-[clamp(2rem,4.6vw,3rem)]">{label}</h1>
-        </div>
-        <Button onClick={onBack}>
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">{label}</h1>
+        <Button size="sm" onClick={onBack} className="lg:hidden">
           <Icon name="arrow-left" size={15} /> All events
         </Button>
       </header>
-      <div className="mt-7">
+      <div className="mt-5">
         {loading ? (
           <RowSkeleton rows={4} />
         ) : error ? (
           <ErrorState message={error} onRetry={reload} />
         ) : !items.length ? (
-          <EmptyState icon={scope === "saved" ? "bookmark" : "calendar"} title={scope === "saved" ? "Nothing saved yet" : scope === "going" ? "You're not going to anything yet" : scope === "submitted" ? "Nothing waiting" : "You aren't hosting anything"} action={scope === "hosted" ? <Button href="/events/new" variant="primary">Create an event</Button> : <Button href="/events">Find events</Button>}>
-            {scope === "saved" ? "Tap the bookmark on any event to keep it here." : scope === "going" ? "RSVP to an event and it'll show up here." : scope === "submitted" ? "Events you send in to a community for its admins to approve show up here, until they're up." : "Events live in communities: post one from your community's Events page."}
+          <EmptyState icon={scope === "saved" ? "bookmark" : "calendar"} title={scope === "saved" ? "Nothing saved yet" : scope === "past" ? "Nothing past yet" : scope === "going" ? "You're not going to anything yet" : scope === "submitted" ? "Nothing waiting" : "You aren't hosting anything"} action={scope === "hosted" ? <Button href="/events/new" variant="primary">Create an event</Button> : <Button href="/events">Find events</Button>}>
+            {scope === "saved" ? "Tap the bookmark on any event to keep it here." : scope === "past" ? "Events you went to or hosted show here once they're over." : scope === "going" ? "RSVP to an event and it'll show up here." : scope === "submitted" ? "Events you send in to a community for its admins to approve show up here, until they're up." : "Events live in communities: post one from your community's Events page."}
           </EmptyState>
         ) : (
-          <div className="space-y-2.5">
+          <div className="grid gap-4" style={{ gridTemplateColumns: GRID }}>
             {items.map((e) => (
-              <div key={e.id}>
+              <div key={e.id} className="flex flex-col">
                 {/* sent in: waiting, or not approved with the admin's reason (open it to change it and send it again) */}
                 {scope === "submitted" && (
                   <p className={cx("mb-1 text-[12.5px] font-semibold", e.review?.status === "rejected" ? "text-danger" : "text-ink-muted")}>
                     {e.review?.status === "rejected" ? `Not approved${e.review.reason ? `: “${e.review.reason}”. Open it to change it and send it again.` : "."}` : `Waiting for an admin of ${e.community?.name ?? "the community"} to approve it.`}
                   </p>
                 )}
-                <EventRow event={e} onChange={(next) => setItems((list) => list.map((x) => (x.id === next.id ? next : x)))} />
+                <EventCard event={e} onChange={(next) => setItems((list) => list.map((x) => (x.id === next.id ? next : x)))} />
               </div>
             ))}
-            <MoreOnScroll hasMore={hasMore} loading={loadingMore} count={items.length} onLoad={loadMore} />
+            <div className="col-span-full">
+              <MoreOnScroll hasMore={hasMore} loading={loadingMore} count={items.length} onLoad={loadMore} />
+            </div>
           </div>
         )}
       </div>
     </div>
   );
 }
+
+/** cards fill the row: 4–5 across on a wide screen, one on a phone (Dec 2026, the desktop polish) */
+const GRID = "repeat(auto-fill, minmax(min(100%, 260px), 1fr))";
 
 /** a day: the viewer's own ("today"), or an event's in its own zone */
 const lagosKey = (d: Date | string, zone?: string) => dayKeyIn(d, zone);
@@ -167,16 +172,7 @@ export function EventsExplorer() {
   const unique = ready ? shortcuts.filter((s, i) => shortcuts.findIndex((x) => scopeToString(x) === scopeToString(s)) === i) : [];
 
   const todayKey = now ? lagosKey(now) : null;
-  const tomorrowKey = now ? lagosKey(new Date(now.getTime() + 86_400_000)) : null;
-  const dayHeading = (key: string, iso: string, zone?: string) => (key === todayKey ? "Today" : key === tomorrowKey ? "Tomorrow" : formatDateLong(iso, zone));
 
-  const groups: { key: string; iso: string; events: EventDTO[] }[] = [];
-  for (const e of items) {
-    const key = lagosKey(e.startsAt, e.timeZone);
-    const g = groups[groups.length - 1];
-    if (g && g.key === key) g.events.push(e);
-    else groups.push({ key, iso: e.startsAt, events: [e] });
-  }
   const patch = (next: EventDTO) => setItems((list) => list.map((x) => (x.id === next.id ? next : x)));
 
   const childNoun = scope.level === "world" ? "continents" : scope.level === "continent" ? "countries" : scope.level === "country" ? "states & cities" : "cities";
@@ -186,45 +182,27 @@ export function EventsExplorer() {
   // the left panel (big screens): Home, your events, where, when, kind. Phones and tablets keep the pills.
   const panel = (
     <PagePanel label="Events">
-      {status === "authed" && (
-        <PanelSection title="Your events" collapse={{ id: "events-mine", summary: MINE.find((m) => m.id === mine)?.label ?? "None", defaultOpen: true }}>
-          {MINE.map((m) => (
+      {/* Discover, Going, Hosting, Saved, Past (Dec 2026, the desktop polish): when and kind are in the chip row over the list */}
+      <ul>
+        <li>
+          <PanelItem onClick={() => setMine(null)} on={!mine} icon="home">
+            Discover
+          </PanelItem>
+        </li>
+        {status === "authed" &&
+          MINE.map((m) => (
             <li key={m.id}>
               <PanelItem onClick={() => setMine(mine === m.id ? null : m.id)} on={mine === m.id} icon={m.icon}>
                 {m.label}
               </PanelItem>
             </li>
           ))}
-        </PanelSection>
-      )}
+      </ul>
       <PanelSection title="Where" collapse={{ id: "events-where", summary: ready ? scopeLabel(scope) : undefined, defaultOpen: false }}>
         {unique.map((sc) => (
           <li key={scopeToString(sc)}>
             <PanelItem onClick={() => (setMine(null), place.setScope(sc))} on={!mine && scopeToString(sc) === place.where} glyph={scopeFlag(sc)}>
               {sc === home && home.level !== "world" ? `Near me · ${scopeLabel(sc)}` : scopeLabel(sc)}
-            </PanelItem>
-          </li>
-        ))}
-      </PanelSection>
-      <PanelSection title="When" collapse={{ id: "events-when", summary: day ? formatDateLong(`${day}T12:00:00+01:00`) : WHEN.find((w) => w.id === date)?.label, defaultOpen: false }}>
-        {WHEN.map((w) => (
-          <li key={w.id}>
-            <PanelItem onClick={() => (setMine(null), setDay(""), setDate(w.id))} on={!mine && !day && date === w.id} icon="clock">
-              {w.label}
-            </PanelItem>
-          </li>
-        ))}
-      </PanelSection>
-      <PanelSection title="Kind" collapse={{ id: "events-kind", summary: interest ? categories.find((i) => i.id === interest)?.name : "All kinds", defaultOpen: true }}>
-        <li>
-          <PanelItem onClick={() => (setMine(null), setInterest(""))} on={!mine && !interest} icon="asterisk">
-            All kinds
-          </PanelItem>
-        </li>
-        {categories.map((i) => (
-          <li key={i.id}>
-            <PanelItem onClick={() => (setMine(null), setInterest(interest === i.id ? "" : i.id))} on={!mine && interest === i.id} glyph={i.glyph}>
-              {i.name}
             </PanelItem>
           </li>
         ))}
@@ -248,12 +226,12 @@ export function EventsExplorer() {
         {/* ------------------------------ hero ------------------------------ */}
         <header className="flex flex-wrap items-end justify-between gap-4">
           <div className="min-w-0">
-            <p className="eyebrow mb-3">Events</p>
-            <h1 className="display flex flex-wrap items-center gap-x-3 gap-y-2 text-[clamp(2rem,4.6vw,3rem)]">
+            {/* app-sized (Dec 2026, the desktop polish) */}
+            <h1 className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[22px] leading-tight font-semibold tracking-[-0.01em]">
               <span>Events in</span>
-              <ScopeButton variant="heading" counts={counts} className="text-[clamp(1.75rem,4vw,2.6rem)] font-semibold tracking-[-0.03em]" />
+              <ScopeButton variant="heading" counts={counts} className="text-[22px] font-semibold tracking-[-0.01em]" />
             </h1>
-            <p className="mt-3 text-[15px] text-ink-muted">
+            <p className="mt-1 text-[14px] text-ink-muted">
               {overview.loading || !o ? (
                 "Counting what's on…"
               ) : o.total ? (
@@ -349,6 +327,11 @@ export function EventsExplorer() {
               ))}
             </div>
             <Pill on={free} onClick={() => setFree((f) => !f)} className="h-10">Free</Pill>
+            {/* wide screens: when and kind as dropdowns in this one row (the side panel is for places and your events) */}
+            <span className="hidden lg:contents">
+              <FilterSelect<DateFilter> label="When" value={day ? ("any" as DateFilter) : date} onChange={(v) => { setDay(""); setDate(v); }} options={WHEN.map((w) => ({ id: w.id as DateFilter, label: w.label }))} />
+              <FilterSelect<string> label="Kind" value={interest || "all"} onChange={(v) => setInterest(v === "all" ? "" : (v as InterestId))} options={[{ id: "all", label: "All kinds" }, ...categories.map((i) => ({ id: i.id as string, label: i.name }))]} />
+            </span>
           </div>
           <div className="no-bar -mx-3.5 flex gap-2 overflow-x-auto px-3.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 lg:hidden" role="group" aria-label="When">
             {WHEN.map((w) => (
@@ -399,23 +382,21 @@ export function EventsExplorer() {
           ) : (
             <div className={`space-y-8 transition-opacity duration-200 ${loading ? "opacity-60" : ""}`} aria-busy={loading || undefined}>
               {ads[0] && <SponsoredRow ad={ads[0]} />}
-              {groups.map((g) => (
-                <section key={g.key} aria-label={dayHeading(g.key, g.iso, g.events[0]?.timeZone)}>
-                  <h2 className="mb-3 flex items-baseline gap-2.5 text-lg font-semibold tracking-[-0.02em]">
-                    {dayHeading(g.key, g.iso, g.events[0]?.timeZone)}
-                    <span className="font-mono text-[12px] font-normal text-ink-muted">{g.events.length} {g.events.length === 1 ? "event" : "events"}</span>
-                  </h2>
-                  <div className="space-y-2.5">
-                    {g.events.map((e) => (
-                      <Fragment key={e.id}>
-                        <EventRow event={e} onChange={patch} />
-                        {/* a second ad well down the list, never more than one every ~8 events */}
-                        {ads[1] && position.get(e.id) === 7 && <SponsoredRow ad={ads[1]} />}
-                      </Fragment>
-                    ))}
-                  </div>
-                </section>
-              ))}
+              {/* one grid of cards, soonest first (each card has its date), so a day with one event doesn't leave a row empty
+                  (Dec 2026, the desktop polish) */}
+              <div className="grid gap-4" style={{ gridTemplateColumns: GRID }}>
+                {items.map((e) => (
+                  <Fragment key={e.id}>
+                    <EventCard event={e} onChange={patch} />
+                    {/* a second ad well down the list, never more than one every ~8 events: a full-width row */}
+                    {ads[1] && position.get(e.id) === 7 && (
+                      <div className="col-span-full">
+                        <SponsoredRow ad={ads[1]} />
+                      </div>
+                    )}
+                  </Fragment>
+                ))}
+              </div>
               <MoreOnScroll hasMore={hasMore} loading={loadingMore} count={items.length} onLoad={loadMore} />
             </div>
           )}

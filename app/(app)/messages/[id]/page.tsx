@@ -109,6 +109,24 @@ export default function ConversationPage() {
   // a group's members: who @ can tag (shared with the group info panel)
   const members = useApi(detail?.conversation.group ? () => MessageService.group(id) : null, [id, !!detail?.conversation.group], { key: `chat-group:${id}` });
   const [infoOpen, setInfoOpen] = useState(false);
+  // the profile on the right (wide screens): shown unless they hid it, remembered (Dec 2026, the desktop polish)
+  const [sidePanel, setSidePanel] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("klique.dmPanel") === "off") setSidePanel(false);
+    } catch {
+      /* private window: shown */
+    }
+  }, []);
+  const toggleSidePanel = () =>
+    setSidePanel((on) => {
+      try {
+        localStorage.setItem("klique.dmPanel", on ? "off" : "on");
+      } catch {
+        /* not kept */
+      }
+      return !on;
+    });
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteMsg, setDeleteMsg] = useState<Local | null>(null);
   // Select mode (like WhatsApp): your messages ticked for deleting together; null when not selecting
@@ -502,6 +520,9 @@ export default function ConversationPage() {
         <button type="button" onClick={() => setInfoOpen(true)} aria-label={chatGroup ? "About this group" : "About this person"} className="inline-flex size-9 items-center justify-center rounded-full text-ink hover:bg-raised xl:hidden">
           <Icon name="info" size={19} />
         </button>
+        <button type="button" onClick={toggleSidePanel} aria-pressed={sidePanel} aria-label={sidePanel ? "Hide the profile" : "Show the profile"} title={sidePanel ? "Hide the profile" : "Show the profile"} className={cx("hidden size-9 items-center justify-center rounded-full hover:bg-raised xl:inline-flex", sidePanel ? "bg-raised text-ink" : "text-ink-muted")}>
+          <Icon name={chatGroup ? "users" : "user"} size={18} />
+        </button>
         <HeaderIcons className="ml-auto" />
       </header>
 
@@ -793,7 +814,7 @@ export default function ConversationPage() {
 
       </section>
 
-      <aside className="hidden w-80 shrink-0 overflow-y-auto border-l border-line xl:block" aria-label="About this person">
+      <aside className={cx("hidden w-80 shrink-0 overflow-y-auto border-l border-line", sidePanel && "xl:block")} aria-label="About this person">
         {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
       </aside>
       <SlideOver open={infoOpen} onClose={() => setInfoOpen(false)} side="right" title={chatGroup ? "About this group" : "About this person"}>

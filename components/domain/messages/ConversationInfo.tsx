@@ -13,6 +13,7 @@ import { InterestChip } from "@/components/ui/Chip";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Dropdown } from "@/components/ui/Dropdown";
 
 import { useApi } from "@/lib/hooks/useApi";
 import { UserName } from "@/components/ui/UserName";
@@ -69,11 +70,28 @@ export function ConversationInfo({
             {placeLabel(p)}
           </p>
         )}
-        {!view.isSelf && (
-          <div className="mt-3">
-            <FriendButton handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />
-          </div>
-        )}
+        {/* Friends, the full profile, and ⋯ for Block and Report (Dec 2026, the desktop polish: no big buttons at the bottom) */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          {!view.isSelf && <FriendButton handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />}
+          <Button size="sm" onClick={() => card.openFull(p.handle)}>
+            View profile
+          </Button>
+          {!view.isSelf && (
+            <Dropdown
+              label={`More about ${p.displayName}`}
+              align="right"
+              items={[
+                { label: blockedByMe ? "Unblock" : "Block", icon: "ban", onSelect: onBlock },
+                { label: "Report", icon: "flag", danger: true, onSelect: onReport },
+              ]}
+              trigger={({ props }) => (
+                <button {...props} aria-label={`More about ${p.displayName}`} title="More" className="inline-flex size-9 items-center justify-center rounded-full border border-line text-ink-muted hover:bg-raised hover:text-ink">
+                  <Icon name="more" size={16} />
+                </button>
+              )}
+            />
+          )}
+        </div>
       </div>
 
       {view.visible ? (
@@ -125,17 +143,6 @@ export function ConversationInfo({
         <p className="px-5 text-sm text-ink-muted">This profile is private.</p>
       )}
 
-      <div className="mt-1 flex flex-col gap-2 border-t border-line px-5 pt-5">
-        <Button onClick={() => card.openFull(p.handle)}>
-          <Icon name="user" size={15} /> View full profile
-        </Button>
-        <Button onClick={onBlock}>
-          <Icon name="ban" size={15} /> {blockedByMe ? "Unblock" : "Block"}
-        </Button>
-        <Button variant="danger" onClick={onReport}>
-          <Icon name="flag" size={15} /> Report
-        </Button>
-      </div>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
 import { EventService } from "@/app/services/EventService";
-import { EventRow } from "@/components/domain/events/EventRow";
+import Link from "next/link";
+import { EventCard } from "@/components/domain/EventCard";
 import { Button } from "@/components/ui/Button";
 import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
@@ -79,10 +80,20 @@ export function SpaceEvents({ slug, subSlug, canHost, canSubmit, eventBan }: { s
         )
       ) : (
         <>
-          <div className="space-y-2.5">
+          {/* cards filling the row (Dec 2026, the desktop polish), and a tile to post another when there are only a few */}
+          <div className="grid gap-4" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))" }}>
             {items.slice(0, steps.shown).map((e) => (
-              <EventRow key={e.id} event={e} onChange={(next) => setItems((prev) => prev.map((x) => (x.id === next.id ? next : x)))} />
+              <EventCard key={e.id} event={e} onChange={(next) => setItems((prev) => prev.map((x) => (x.id === next.id ? next : x)))} />
             ))}
+            {(canHost || (canSubmit && !eventBan)) && show === "upcoming" && !filtered && !hasMore && items.length < 4 && (
+              <Link href={hostHref} className="flex min-h-[280px] flex-col items-center justify-center gap-2 rounded-card border border-dashed border-line p-6 text-center text-ink-muted transition hover:border-ink-muted hover:text-ink">
+                <span className="inline-flex size-11 items-center justify-center rounded-full bg-raised">
+                  <Icon name="plus" size={20} />
+                </span>
+                <span className="text-[15px] font-semibold text-ink">{canHost ? "Create an event" : "Suggest an event"}</span>
+                <span className="text-[13px]">{canHost ? "Put the next one on the calendar" : "An admin looks at it first"}</span>
+              </Link>
+            )}
           </div>
           {steps.canMore && (
             <div className="flex justify-center">

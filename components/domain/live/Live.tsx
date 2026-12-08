@@ -313,7 +313,7 @@ function GoLiveModal({ c, live, onLive, onClose, onChanged, eventId, eventTitle 
         <div className="space-y-4">
           {/* where it streams: the same two as the app */}
           <div>
-            <p className="mb-1.5 font-mono text-[12px] tracking-[.12em] text-ink-muted uppercase">Stream on</p>
+            <p className="mb-1.5 text-[13px] font-semibold text-ink-muted">Stream on</p>
             <div role="radiogroup" aria-label="Stream on" className="grid grid-cols-2 gap-2">
               {(["youtube", "twitch"] as const).map((p) => (
                 <button
