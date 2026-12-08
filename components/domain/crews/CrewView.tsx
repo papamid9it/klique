@@ -488,7 +488,9 @@ function Crew({ crew, tab, embedded, onChange, onGone, onRead, onMenu, reload }:
           isMember={inCrew}
           gate={null}
           onRead={read}
-          placeholder="Message the klique"
+          // the Bubbles look, like group chats (Dec 2026)
+          look="bubbles"
+          placeholder="Message"
           intro={(empty) => (
             <div className="px-4 pt-8 pb-2 sm:px-6">
               <span className="mb-3 inline-flex size-14 items-center justify-center rounded-full bg-raised text-accent-text">

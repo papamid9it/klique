@@ -226,8 +226,12 @@ async function explicitScrub(p: PushPayload, meta?: NotifyMeta): Promise<{ paylo
   // a link into it, or a chat in it (a channel mention carries the community's slug, not a link)
   const slug = slugOf(p.data);
   if (!slug || !(await isExplicitSlug(slug))) return { payload: p, meta };
+  // nothing of what was said rides along either (no message copy, no chat alert)
+  const { message: _message, klq: _klq, ...data } = p.data;
+  void _message;
+  void _klq;
   return {
-    payload: { title: "New activity in one of your communities", body: "", data: p.data },
+    payload: { title: "New activity in one of your communities", body: "", data },
     meta: meta ? { ...meta, many: () => "New activity in one of your communities", image: null } : meta,
   };
 }

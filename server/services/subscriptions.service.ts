@@ -43,8 +43,10 @@ const PAYSTACK_PLANS_KEY = "paystackPlans";
 
 export async function getPlanConfig(): Promise<PlanConfig> {
   const [row, shop] = await Promise.all([AppSetting.findById(CONFIG_KEY).lean(), import("./shop-setting").then((m) => m.shopSetting())]);
-  // the shop rule rides along for the plan cards ("Open a shop" on Pro); it's set in Admin → Shop, never saved here
-  return { ...planConfigOf(row?.value), shopNeedsPro: shop.needsPro };
+  // the shop's rules ride along for the plan cards (each plan's room for digital files); they're set in Admin → Plans →
+  // Shop, never saved here. The Shop is free for every community (Dec 2026), so "needs Pro" is always off
+  const { storageCaps } = await import("./shop-setting");
+  return { ...planConfigOf(row?.value), shopNeedsPro: false, shopStorage: storageCaps(shop) };
 }
 
 export async function setPlanConfig(input: z.infer<typeof planConfigSchema>): Promise<PlanConfig> {

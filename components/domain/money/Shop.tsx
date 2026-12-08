@@ -277,6 +277,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const [decorating, setDecorating] = useState(false);
   const [upgrade, setUpgrade] = useState(false);
   const [setupClosed, setSetupClosed] = useState(false);
+  const [allProducts, setAllProducts] = useState(false);
   if (loading && !data) return <ShopManageSkeleton />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   // first time (the owner hasn't agreed to the Seller Terms yet): the setup slides, then this dashboard
@@ -353,7 +354,13 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       {tab === "overview" ? <Overview slug={c.slug} shop={data} owner={data.canToggle} go={setTab} /> : null}
       {tab === "sales" && data.canToggle ? <Sales slug={c.slug} /> : null}
       {/* the first 6; "See all" opens them on their own page, with search, filters and sort */}
-      {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} limit={6} seeAllHref={`/communities/${c.slug}/shop/products`} /> : null}
+      {/* the first 5; "See more" opens them all in a pop-up, with search, filters and sort */}
+      {tab === "products" ? <Products slug={c.slug} shop={data} reload={reload} limit={5} onSeeAll={() => setAllProducts(true)} /> : null}
+      {allProducts ? (
+        <Modal open onClose={() => setAllProducts(false)} title={`Products · ${data.items.length}`} size="lg">
+          <Products full slug={c.slug} shop={data} reload={reload} />
+        </Modal>
+      ) : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
       {upgrade ? (
@@ -539,7 +546,7 @@ function Sales({ slug }: { slug: string }) {
  * The seller's products. In the dashboard: the first few and "See all"; on their own page (`full`): search, a status
  * filter and a sort, with more showing as you scroll down.
  */
-export function Products({ slug, shop, reload, limit, seeAllHref, full }: { slug: string; shop: ShopDTO; reload: () => Promise<unknown> | void; limit?: number; seeAllHref?: string; full?: boolean }) {
+export function Products({ slug, shop, reload, limit, onSeeAll, full }: { slug: string; shop: ShopDTO; reload: () => Promise<unknown> | void; limit?: number; onSeeAll?: () => void; full?: boolean }) {
   const toast = useToast();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ShopStatus>("all");
@@ -643,7 +650,7 @@ export function Products({ slug, shop, reload, limit, seeAllHref, full }: { slug
         </ul>
       )}
       {full ? <div ref={end} className="h-4" /> : null}
-      {seeAllHref && limit && all.length > limit ? <Link href={seeAllHref} className="flex h-11 items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See all {all.length} products</Link> : null}
+      {onSeeAll && limit && all.length > limit ? <button type="button" onClick={onSeeAll} className="flex h-11 w-full items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See more ({all.length - limit})</button> : null}
       {editing ? <ProductForm slug={slug} item={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => (setEditing(null), void reload())} /> : null}
     </div>
   );
@@ -894,12 +901,20 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       setBusy(false);
     }
   };
+  // leaving with something filled in asks first
+  const dirty = item
+    ? name !== item.name || description !== (item.description ?? "") || images.join() !== item.images.join() || price !== String(item.localPrice ?? item.price) || kind !== item.kind
+    : !!(name.trim() || description.trim() || images.length || price || pending.length || unlockLink.trim());
+  const leave = () => {
+    if (dirty && !busy && !window.confirm(item ? "Discard your changes?" : "Discard this product? What you've filled in will be lost.")) return;
+    onClose();
+  };
   // full screen (Dec 2026, the approved design): ✕, the step and a lime bar on top, Back / Next / Publish at the bottom
   return (
     <div role="dialog" aria-modal="true" aria-label={item ? "Edit product" : "Add a product"} className="fixed inset-0 z-[70] flex flex-col bg-canvas">
       <header className="shrink-0 border-b border-line">
         <div className="mx-auto flex h-14 w-full max-w-xl items-center gap-3 px-4">
-          <button type="button" onClick={onClose} aria-label="Close" className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="x" size={18} /></button>
+          <button type="button" onClick={leave} aria-label="Close" className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="x" size={18} /></button>
           <h2 className="flex-1 text-[17px] font-extrabold">{item ? "Edit product" : "Add a product"}</h2>
           <span className="font-mono text-[12px] font-semibold text-ink-muted">{step + 1} of {STEPS.length}</span>
         </div>
@@ -1211,19 +1226,12 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
   const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, min, max]);
-  // 20 at a time (photos are heavy): more as the bottom comes into view, from the top again when the search changes
+  // 20 at a time (photos are heavy): "See more" under the grid adds the next 20 (Jonah: a button, nothing loading by
+  // itself); from the top again when the search changes
   const [n, setN] = useState(20);
   useEffect(() => setN(20), [q, sort, kind, min, max]);
   const shown = found.slice(0, n);
   const moreLeft = found.length > n;
-  const bottom = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    const el = bottom.current;
-    if (!el || !moreLeft) return;
-    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setN((x) => x + 20), { rootMargin: "400px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [moreLeft, n]);
   // loading: the shop's own shape (header, search, chips, cards), not list rows
   if (loading && !data) return <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
@@ -1371,15 +1379,13 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
               </button>
             </li>
           ))}
-          {/* more to come as you scroll: card shapes while they load */}
-          {moreLeft ? [0, 1].map((i) => (
-            <li key={`more-${i}`} ref={i === 0 ? bottom : undefined} className="overflow-hidden rounded-[20px] bg-surface" aria-hidden>
-              <div className="skeleton aspect-[4/5] w-full" />
-              <div className="space-y-2 p-3"><div className="skeleton h-3 w-4/5 rounded-[5px]" /><div className="skeleton h-3 w-2/5 rounded-[5px]" /></div>
-            </li>
-          )) : null}
+
         </ul>
       )}
+      {/* the next 20, in place */}
+      {shown.length > 0 && moreLeft ? (
+        <button type="button" onClick={() => setN((x) => x + 20)} className="mx-auto flex h-11 w-full max-w-xs items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See more ({found.length - n})</button>
+      ) : null}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="lg">
           <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />

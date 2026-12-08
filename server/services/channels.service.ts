@@ -795,14 +795,17 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   // Phones hear about it only when it is for them: an @mention or an answer to their message.
   const targets = await notMuted([...new Map([...(mentions ?? []), ...massIds, ...(replyTarget ? [replyTarget.authorId] : [])].map((id) => [sid(id), id])).values()].filter((id) => sid(id) !== sid(viewer._id)), channel);
   const said = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images, cards: input.cards });
+  const out = (await toMessages([doc.toObject()], viewer, access, space))[0];
+  // the message itself rides in the phone alert (when it's small, like DMs'), so the chat opens with it already there;
+  // the people it reaches are tagged or answered, and it's never theirs (push.service drops it for 18+ communities)
+  const asText = JSON.stringify({ ...out, mine: false, mentionsMe: true });
   notify(targets, {
     title: `${viewer.displayName} in ${where}`,
     body: said,
     // tapping it opens this very message
-    data: href ? { href } : channel.parentChannelId ? { href: `/communities/${space.community.slug}?th=${channel.slug}&m=${sid(doc._id)}` } : { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(doc._id), ...(space.sub ? { subSlug: space.sub.slug } : {}) },
+    data: href ? { href } : channel.parentChannelId ? { href: `/communities/${space.community.slug}?th=${channel.slug}&m=${sid(doc._id)}` } : { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(doc._id), ...(space.sub ? { subSlug: space.sub.slug } : {}), ...(asText.length <= 2000 ? { message: asText } : {}) },
   }, { actorId: viewer._id, category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions and replies in ${where}`, ref: `channel:${sid(channel._id)}`, pushOnce: true });
   if (post && href) await onPostReply(viewer, post, href, said, targets);
-  const out = (await toMessages([doc.toObject()], viewer, access, space))[0];
   // bots in the community hear about it (not the bot that sent it)
   void import("./bots.service").then((b) => b.emitBotEvent(channel.communityId, "message.create", { channel: { id: sid(channel._id), slug: channel.slug, name: channel.name, threadOf: channel.parentChannelId ? sid(channel.parentChannelId) : null }, message: { id: out.id, body: out.body, author: out.author, replyTo: out.replyTo?.id ?? null, mentions: out.mentions, ...(out.cards ? { cards: out.cards } : {}) } }, { except: viewer._id, channel, content: true }));
   return out;

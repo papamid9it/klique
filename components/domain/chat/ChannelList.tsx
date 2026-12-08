@@ -436,7 +436,7 @@ export function ChannelList({
         <ul className="space-y-0.5">
           {data.groups.map((g) => (
             <Fragment key={g.id}>
-              {navLink(`${base}?g=${g.slug}`, false, g.preview ? `${g.name} · ${(g.price ?? 0).toLocaleString("en-NG")} Hype` : g.name, g.preview ? "coin" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined)}
+              {navLink(`${base}?g=${g.slug}`, false, g.preview ? `${g.name.toLowerCase()} · ${(g.price ?? 0).toLocaleString("en-NG")} Hype` : g.name.toLowerCase(), g.preview ? "coin" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined)}
             </Fragment>
           ))}
         </ul>
@@ -448,7 +448,11 @@ export function ChannelList({
   const crewSection = (list: MyCrewDTO[]) =>
     list.length > 0 && (
       <section className="mt-3" aria-label="Your kliques">
-        <p className="px-2 py-1 text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">Your kliques</p>
+        <button type="button" onClick={() => toggle("your-kliques")} aria-expanded={!collapsed.has("your-kliques")} className="flex w-full min-w-0 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
+          <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", collapsed.has("your-kliques") && "-rotate-90")} />
+          <span className="truncate">Your kliques</span>
+        </button>
+        {!collapsed.has("your-kliques") && (
         <ul className="space-y-0.5">
           {list.map((x) => {
             const on = activeCrew === x.id;
@@ -463,7 +467,7 @@ export function ChannelList({
                 >
                   <Icon name="pin" size={16} className="shrink-0" />
                   <span className="min-w-0 flex-1">
-                    <span className={cx("block truncate text-[15px]", x.unreadCount && !on ? "font-semibold text-ink" : "font-medium")}>{x.title}</span>
+                    <span className={cx("block truncate text-[15px]", x.unreadCount && !on ? "font-semibold text-ink" : "font-medium")}>{x.title.toLowerCase()}</span>
                     <span className="block truncate text-[12px] opacity-80">{x.standing === "pending" ? "Asked to join · " : ""}{x.eventTitle ?? `From ${x.area}`}</span>
                   </span>
                   {!on && <CountBadge n={x.unreadCount ?? 0} />}
@@ -472,6 +476,7 @@ export function ChannelList({
             );
           })}
         </ul>
+        )}
       </section>
     );
 
@@ -570,7 +575,10 @@ export function ChannelList({
     c.boardsOn && (boards.length > 0 || manage) ? (
       <section className="mt-3" aria-label="Boards">
         <div className="flex items-center pr-1">
-          <p className="flex-1 px-2 py-1 text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">Boards</p>
+          <button type="button" onClick={() => toggle("boards")} aria-expanded={!collapsed.has("boards")} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
+            <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", collapsed.has("boards") && "-rotate-90")} />
+            <span className="truncate">Boards</span>
+          </button>
           {manage && (
             <Dropdown
               label="Boards options"
@@ -589,6 +597,7 @@ export function ChannelList({
             </button>
           )}
         </div>
+        {!collapsed.has("boards") && (
         <ul className="space-y-0.5">
           {boards.map((b) => {
             const on = view === "topics" && activeBoard === b.slug;
@@ -653,6 +662,7 @@ export function ChannelList({
             );
           })}
         </ul>
+        )}
       </section>
     ) : null;
 
