@@ -574,7 +574,7 @@ export function Products({ slug, shop, reload, limit, onSeeAll, full }: { slug: 
     }
   };
   const remove = async (x: ShopItemDTO) => {
-    if (!window.confirm(`Remove “${x.name}” from the shop? This can't be undone.`)) return;
+    if (!window.confirm(removeAsk(x))) return;
     try {
       await CommunityService.removeShopItem(slug, x.id);
       void reload();
@@ -691,16 +691,15 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
 }
 
 function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { name?: string; tagline?: string; phone?: string | null }) => Promise<void> }) {
-  const [name, setName] = useState(shop.name);
   const [tagline, setTagline] = useState(shop.tagline);
   const [phone, setPhone] = useState(shop.phone ?? "");
-  const changed = name.trim() !== shop.name || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
+  const changed = tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
   return (
     <div className="space-y-4 rounded-[20px] bg-surface p-5">
-      <TextField label="Shop name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+      {/* no name field: a shop is always called "Shop" (Dec 2026) */}
       <TextField label="Tagline (optional)" hint="A line under the name, like “Jerseys, caps and match-day gear”." value={tagline} maxLength={80} onChange={(e) => setTagline(e.target.value)} />
       <TextField label="Phone for calls and WhatsApp (optional)" hint="Without one, buyers message you on Klique." value={phone} maxLength={24} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
-      <Button variant="primary" disabled={!changed || busy || name.trim().length < 2} onClick={() => void save({ name: name.trim(), tagline: tagline.trim(), phone: phone || null })}>Save</Button>
+      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ tagline: tagline.trim(), phone: phone || null })}>Save</Button>
     </div>
   );
 }
@@ -865,7 +864,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const priceTyping = (v: string) => (cents ? v.replace(/[^\d.]/g, "").replace(/(\..*)\./g, "$1").slice(0, 12) : v.replace(/[^\d]/g, "").slice(0, 9));
   // a digital product is unlocked in Klique only: it needs something to unlock (a file or a link)
   const nothingToUnlock = kind === "digital" && !pending.length && !files.length && !unlockLink.trim();
-  const problem = step === 1 && name.trim().length < 2 ? "Give it a name." : step === 1 && nothingToUnlock ? "Add a file or a link buyers get when they unlock it." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
+  // at least one photo (Dec 2026): an older item without one is asked for it here when it's edited
+  const problem = step === 0 && !images.length ? "Add at least one photo." : step === 1 && name.trim().length < 2 ? "Give it a name." : step === 1 && nothingToUnlock ? "Add a file or a link buyers get when they unlock it." : step === 2 && discount && (salePrice == null || salePrice >= p) ? "The sale price has to be lower than the price." : null;
   const save = async () => {
     const input: ShopItemInput = {
       name: name.trim(),
@@ -990,11 +990,11 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
         <div className="mx-auto flex w-full max-w-xl gap-2 px-4 py-3">
           {step > 0 ? <Button onClick={() => setStep(step - 1)}>Back</Button> : null}
           <div className="flex-1" />
-          {item && step < LAST ? <Button variant="ghost" disabled={busy || name.trim().length < 2} onClick={() => void save()}>Save now</Button> : null}
+          {item && step < LAST ? <Button variant="ghost" disabled={busy || name.trim().length < 2 || !images.length} onClick={() => void save()}>Save now</Button> : null}
           {step < LAST ? (
             <Button variant="primary" disabled={!!problem} onClick={() => setStep(step + 1)}>Next</Button>
           ) : (
-            <Button variant="primary" disabled={busy || name.trim().length < 2 || (discount && (salePrice == null || salePrice >= p))} onClick={() => void save()}>{item ? "Save product" : hidden ? "Save" : "Publish"}</Button>
+            <Button variant="primary" disabled={busy || name.trim().length < 2 || !images.length || (discount && (salePrice == null || salePrice >= p))} onClick={() => void save()}>{item ? "Save product" : hidden ? "Save" : "Publish"}</Button>
           )}
         </div>
       </footer>
@@ -1264,10 +1264,10 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
     }
   };
   const removeItem = async (x: ShopItemDTO) => {
-    if (!window.confirm(`Delete ${x.name}? It leaves the shop for good.`)) return;
+    if (!window.confirm(removeAsk(x))) return;
     try {
       await CommunityService.removeShopItem(slug, x.id);
-      toast("Deleted", "success");
+      toast("Removed", "success");
       void reload();
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -1488,7 +1488,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
   };
   const remove = async () => {
     setMenu(false);
-    if (!window.confirm(`Remove ${x.name}? It leaves the shop for good.`)) return;
+    if (!window.confirm(removeAsk(x))) return;
     try {
       await CommunityService.removeShopItem(slug, x.id);
       toast("Removed", "success");
@@ -1773,6 +1773,12 @@ export function ShopNeedsPro() {
   );
 }
 
+/**
+ * Taking an item out of the shop (Dec 2026): one people bought leaves the shop but stays theirs (the server keeps it
+ * and its files for them); one nobody bought is deleted.
+ */
+const removeAsk = (x: Pick<ShopItemDTO, "name" | "sales">) => (x.sales ? `Remove “${x.name}” from your shop? People who bought it keep it.` : `Remove “${x.name}” from your shop? This can't be undone.`);
+
 /* ------------------------------ My purchases ------------------------------ */
 
 /** Everything you unlocked in community shops, with its files to download (the website's My purchases). */
@@ -1795,8 +1801,12 @@ export function MyPurchases() {
               <div className="flex items-center gap-3">
                 <div className="size-14 shrink-0 overflow-hidden rounded-[16px] bg-raised">{p.item.imageUrl ? <img src={img(p.item.imageUrl, 120)} alt="" className="size-full object-cover" /> : null}</div>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-bold">{p.item.name}</p>
-                  <Link href={shopHref(p.community.slug, p.item.id)} className="text-[13px] text-ink-muted hover:underline">{p.shopName} · {p.community.name}</Link>
+                  <p className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-[15px] font-bold">{p.item.name}</span>
+                    {p.removed ? <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold text-ink-muted">No longer sold</span> : null}
+                  </p>
+                  {/* taken out of the shop: no link to a page that's gone */}
+                  {p.removed ? <p className="text-[13px] text-ink-muted">{p.shopName} · {p.community.name}</p> : <Link href={shopHref(p.community.slug, p.item.id)} className="text-[13px] text-ink-muted hover:underline">{p.shopName} · {p.community.name}</Link>}
                   <p className="text-[12px] text-ink-muted">{p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · {shortDate(p.createdAt)}</p>
                 </div>
               </div>

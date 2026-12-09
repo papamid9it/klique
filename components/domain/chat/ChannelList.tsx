@@ -702,7 +702,7 @@ export function ChannelList({
               <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
             </div>
           ) : (
-            <ul className="mb-0.5">{navLink(shopHref(c.slug), view === "shop", c.shop.name || "Shop", "bag", null, undefined, undefined, !!news.shop && view !== "shop")}</ul>
+            <ul className="mb-0.5">{navLink(shopHref(c.slug), view === "shop", "Shop", "bag", null, undefined, undefined, !!news.shop && view !== "shop")}</ul>
           )
         ) : null}
         <ul className="space-y-0.5">

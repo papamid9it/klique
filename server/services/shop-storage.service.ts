@@ -24,7 +24,8 @@ const tell = (c: ICommunity, title: string, body: string) =>
 export async function checkShopStorage(now = new Date()): Promise<{ shops: number; over: number; hidden: number; shown: number }> {
   // the shops with any files, and how much each holds
   const usage = await ShopItem.aggregate<{ _id: Types.ObjectId; used: number }>([
-    { $match: { "files.0": { $exists: true } } },
+    // items the seller took out (kept for their buyers) don't count toward the room
+    { $match: { "files.0": { $exists: true }, removedAt: null } },
     { $unwind: "$files" },
     { $group: { _id: "$communityId", used: { $sum: "$files.size" } } },
   ]);
@@ -52,7 +53,7 @@ export async function checkShopStorage(now = new Date()): Promise<{ shops: numbe
     const room = fileSize(cap);
     if (!since) {
       await Community.updateOne({ _id: c._id }, { $set: { "shop.storageOverSince": now, "shop.storageNoticeAt": now } });
-      tell(c, `${c.shop.name || "Your shop"} is over its ${room} for files`, `It holds ${fileSize(used)}. New uploads are paused. Remove some files or renew your plan within ${SHOP_STORAGE_GRACE_DAYS} days, or the newest digital products will be hidden.`);
+      tell(c, `Your shop is over its ${room} for files`, `It holds ${fileSize(used)}. New uploads are paused. Remove some files or renew your plan within ${SHOP_STORAGE_GRACE_DAYS} days, or the newest digital products will be hidden.`);
       continue;
     }
     const daysLeft = Math.ceil((+since + SHOP_STORAGE_GRACE_DAYS * DAY_MS - +now) / DAY_MS);
@@ -66,7 +67,7 @@ export async function checkShopStorage(now = new Date()): Promise<{ shops: numbe
       continue;
     }
     // the grace is over: the oldest digital products that fit stay; the newest past the room are hidden
-    const items = await ShopItem.find({ communityId: c._id, "files.0": { $exists: true } }).select("files storageHidden createdAt").sort({ createdAt: 1 }).lean<Pick<IShopItem, "_id" | "files" | "storageHidden" | "createdAt">[]>();
+    const items = await ShopItem.find({ communityId: c._id, "files.0": { $exists: true }, removedAt: null }).select("files storageHidden createdAt").sort({ createdAt: 1 }).lean<Pick<IShopItem, "_id" | "files" | "storageHidden" | "createdAt">[]>();
     let sum = 0;
     const hide: Types.ObjectId[] = [];
     const show: Types.ObjectId[] = [];

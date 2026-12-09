@@ -12,18 +12,18 @@ import type { ShopDTO } from "@/lib/types";
 /**
  * Opening a shop for the first time (Dec 2026, the approved design, the same as the app's): a lime welcome, the Seller
  * Terms with a box that has to be ticked (Continue stays off until it is; the server keeps when and who agreed), the
- * shop's name, line and number, then it opens and the owner is on the dashboard. Shown to the community's owner until
+ * shop's line and number (it's always called "Shop"), then it opens and the owner is on the dashboard. Shown to the community's owner until
  * they've agreed (ShopDTO.termsAgreed).
  */
 export function ShopSetup({ slug, shop, communityName, onClose, onDone }: { slug: string; shop: ShopDTO; communityName: string; onClose: () => void; onDone: (d: ShopDTO) => void }) {
   const toast = useToast();
   const [step, setStep] = useState(0);
   const [agreed, setAgreed] = useState(false);
-  const [name, setName] = useState(shop.name && shop.name !== "Shop" ? shop.name : `${communityName} Shop`.slice(0, 30));
   const [tagline, setTagline] = useState(shop.tagline ?? "");
   const [phone, setPhone] = useState(shop.phone ?? "");
   const [busy, setBusy] = useState(false);
-  const details = { agreeTerms: true, name: name.trim(), tagline: tagline.trim(), phone: phone.trim() || null };
+  // no name to pick: a shop is always called "Shop" (Dec 2026)
+  const details = { agreeTerms: true, tagline: tagline.trim(), phone: phone.trim() || null };
   const open = async () => {
     setBusy(true);
     try {
@@ -86,7 +86,6 @@ export function ShopSetup({ slug, shop, communityName, onClose, onDone }: { slug
             <div className="space-y-4">
               <h2 className="text-[32px] font-black leading-tight">Make it yours</h2>
               <p className="text-[15px] text-ink-muted">You can change all of this later in the shop&apos;s settings.</p>
-              <label className="block space-y-1.5"><span className="text-[13px] font-semibold text-ink-muted">Shop name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} className={field} /></label>
               <label className="block space-y-1.5"><span className="text-[13px] font-semibold text-ink-muted">A short line (optional)</span><input value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={80} placeholder="Official kit and training plans" className={field} /></label>
               <label className="block space-y-1.5">
                 <span className="text-[13px] font-semibold text-ink-muted">Phone for WhatsApp and calls (optional)</span>
@@ -101,7 +100,7 @@ export function ShopSetup({ slug, shop, communityName, onClose, onDone }: { slug
         ) : step === 1 ? (
           <button type="button" disabled={!agreed} onClick={() => setStep(2)} className="h-14 w-full rounded-full bg-ink text-[17px] font-extrabold text-canvas disabled:bg-raised disabled:text-ink-muted">Continue</button>
         ) : (
-          <button type="button" disabled={busy || name.trim().length < 2} onClick={() => void open()} className="h-14 w-full rounded-full bg-ink text-[17px] font-extrabold text-canvas disabled:opacity-50">{busy ? "Opening…" : "Open my shop"}</button>
+          <button type="button" disabled={busy} onClick={() => void open()} className="h-14 w-full rounded-full bg-ink text-[17px] font-extrabold text-canvas disabled:opacity-50">{busy ? "Opening…" : "Open my shop"}</button>
         )}
       </div>
     </div>

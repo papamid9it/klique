@@ -126,7 +126,7 @@ export async function writeReview(viewer: IUser, slug: string, id: string, input
   if (!before) {
     // the shop's owner and admins hear about a new review, bundled per shop until they look
     const { shopStaffOf } = await import("./shop.service");
-    const shopName = c.shop?.name || "Shop";
+    const shopName = "Shop";
     notify(
       (await shopStaffOf(c)).filter((u) => sid(u) !== sid(viewer._id)),
       { title: `New review: ${"★".repeat(stars)}`, body: `${viewer.displayName} on ${item.name}${body ? `: ${body.slice(0, 80)}` : ""}`, data: { href: `/communities/${c.slug}?view=shop&item=${sid(item._id)}` } },

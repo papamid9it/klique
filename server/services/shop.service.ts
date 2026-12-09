@@ -20,8 +20,8 @@ import { resolveSpaceFor } from "./spaces.service";
 import { planOf } from "./subscriptions.service";
 
 /*
- * A community's Shop (Dec 2026; the rules are in lib/shop). Its owner turns it on (and may rename it, "Shop" by
- * default); the owner and admins list items: up to 8 photos, physical or digital, a price in naira, an optional
+ * A community's Shop (Dec 2026; the rules are in lib/shop). Its owner turns it on (it's always called "Shop",
+ * Dec 2026); the owner and admins list items: up to 8 photos, physical or digital, a price in naira, an optional
  * discount (until a date or for good), sold out, a category. Buyers message the owner on Klique, or call or WhatsApp
  * the shop's number: nothing is paid on Klique (Apple and Google don't allow paying for physical goods in the apps,
  * and Klique takes no share). Digital items are sold the same way for now; buying them with Hype comes later.
@@ -117,7 +117,7 @@ const pageDecorOf = (c: ICommunity) => live(c.shop?.pageDecor);
 export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: string | null } | null> {
   if (!c.shop?.on) return null;
   if (!(await access(c)).allowed) return null;
-  return { name: c.shop.name || "Shop", decor: decorOf(c)?.key ?? null };
+  return { name: "Shop", decor: decorOf(c)?.key ?? null };
 }
 
 export async function loadShop(viewer: IUser | null, slug: string) {
@@ -136,7 +136,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
   if (!on && !canManage) throw notFound("This community doesn't have a shop.");
   const [rows, briefs, reported, mine] = await Promise.all([
     // buyers: not hidden by the seller, nor by the shop being over its file storage
-    ShopItem.find({ communityId: c._id, ...(canManage ? {} : { hidden: false, storageHidden: { $ne: true } }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
+    ShopItem.find({ communityId: c._id, removedAt: null, ...(canManage ? {} : { hidden: false, storageHidden: { $ne: true } }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
     loadBriefs([c.ownerId]),
     canManage ? ShopReport.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { communityId: c._id } }, { $group: { _id: "$itemId", n: { $sum: 1 } } }]) : Promise.resolve([]),
     viewer ? ShopPurchase.find({ communityId: c._id, userId: viewer._id }).select("itemId").lean<{ itemId: Types.ObjectId }[]>() : Promise.resolve([]),
@@ -148,7 +148,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
   return {
     community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null },
     on,
-    name: c.shop?.name || "Shop",
+    name: "Shop",
     tagline: c.shop?.tagline ?? "",
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
@@ -209,11 +209,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
     }
     set["shop.on"] = patch.on;
   }
-  if (patch.name !== undefined) {
-    const name = patch.name.trim();
-    if (name.length < 2) throw badRequest("Give the shop a name of at least 2 letters.");
-    set["shop.name"] = name.slice(0, 30);
-  }
+  // a shop is always called "Shop" (Dec 2026): a name sent by an older app is ignored
   if (patch.tagline !== undefined) set["shop.tagline"] = patch.tagline.trim().slice(0, 80);
   if (patch.phone !== undefined) {
     const phone = (patch.phone ?? "").replace(/[^\d+]/g, "");
@@ -292,15 +288,19 @@ function checkSale(price: number, sale: number | null | undefined) {
   if (sale != null && sale >= price) throw badRequest("The sale price has to be lower than the price.");
 }
 
+const NEED_PHOTO = "Add at least one photo of the item.";
+
 export async function addItem(viewer: IUser, slug: string, input: ShopItemInput): Promise<ShopItemDTO> {
   const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
   await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
-  if ((await ShopItem.countDocuments({ communityId: c._id })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
+  if ((await ShopItem.countDocuments({ communityId: c._id, removedAt: null })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
   const rates = currencyRates(await shopSetting());
   const currency = input.currency && isShopCurrency(input.currency) ? input.currency : currencyOf(viewer.country);
   const clean = cleanItem({ ...input, currency }, { kind: input.kind === "digital" ? "digital" : "physical", currency, rate: rates[currency] });
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
+  // every product has at least one photo (Dec 2026)
+  if (!(clean.images as string[] | undefined)?.length) throw badRequest(NEED_PHOTO);
   // a digital item has no buttons to other sites (it's unlocked in Klique)
   if (clean.kind === "digital") clean.links = [];
   const row = await ShopItem.create({ ...clean, communityId: c._id, createdBy: viewer._id, position: -Date.now() });
@@ -312,7 +312,7 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
 async function ownItem(viewer: IUser, slug: string, id: string) {
   const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can change items.");
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
   return { row, community: c };
 }
@@ -329,6 +329,8 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
   const price = (clean.price as number | undefined) ?? row.price;
   const sale = clean.salePrice !== undefined ? (clean.salePrice as number | null) : row.salePrice;
   checkSale(price, sale);
+  // the photos can change but not all go (an older item with none is asked for one when its photos are saved)
+  if (clean.images !== undefined && !(clean.images as string[]).length) throw badRequest(NEED_PHOTO);
   if ((clean.kind ?? row.kind) === "digital") clean.links = [];
   const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $set: clean }, { returnDocument: "after" }).lean<IShopItem>();
   // a sale just started on an item people can see: tell the members
@@ -338,8 +340,14 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
 
 export async function removeItem(viewer: IUser, slug: string, id: string) {
   const { row } = await ownItem(viewer, slug, id);
-  // people paid for it: it stays theirs (hide it instead), so its files stay too
-  if (await ShopPurchase.exists({ itemId: row._id })) throw conflict("People have unlocked this item, so it stays for them. Hide it instead.");
+  // people have it (Dec 2026): it leaves the shop but stays theirs. It's kept (marked removed), never deleted, and so
+  // are its files and reviews; it stops counting toward the shop's items and file room
+  if (await ShopPurchase.exists({ itemId: row._id })) {
+    await ShopItem.updateOne({ _id: row._id }, { $set: { removedAt: new Date(), storageHidden: false } });
+    await ShopReport.deleteMany({ itemId: row._id });
+    return { removed: true, kept: true };
+  }
+  // never bought: deleted, with its files (each by its exact key)
   for (const f of row.files ?? []) await deleteShopFile(row.communityId, f.key);
   await ShopItem.deleteOne({ _id: row._id });
   const { ShopReview } = await import("../models/ShopItem");
@@ -362,7 +370,7 @@ async function tellMembers(c: ICommunity, actor: IUser, what: "new" | "sale", it
     const claimed = await Community.updateOne({ _id: c._id, $or: [{ "shop.notifiedAt": null }, { "shop.notifiedAt": { $lt: cutoff } }] }, { $set: { "shop.notifiedAt": new Date() } });
     if (!claimed.modifiedCount) return;
     const members = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", userId: { $ne: actor._id } }).select("userId").limit(5000).lean<{ userId: Types.ObjectId }[]>();
-    const shopName = fresh.shop.name || "Shop";
+    const shopName = "Shop";
     const sale = what === "sale" && item.salePrice != null ? `${item.kind === "digital" ? `${Math.ceil(item.salePrice / 10).toLocaleString("en-NG")} Hype` : money(item.salePrice, item.currency)} (−${discountPct(item.price, item.salePrice)}%)` : "";
     notify(
       members.map((m) => m.userId),
@@ -386,7 +394,7 @@ export async function countItem(viewer: IUser | null, slug: string, id: string, 
   // the seller looking at their own shop doesn't count
   if (canManage || !Types.ObjectId.isValid(id)) return { ok: true };
   rateLimit(`shop-count:${viewer ? sid(viewer._id) : "anon"}:${id}:${what}`, 20, 60 * 60 * 1000);
-  const res = await ShopItem.updateOne({ _id: id, communityId: c._id }, { $inc: { [what === "view" ? "views" : "taps"]: 1 } });
+  const res = await ShopItem.updateOne({ _id: id, communityId: c._id, removedAt: null }, { $inc: { [what === "view" ? "views" : "taps"]: 1 } });
   if (res.matchedCount) {
     const now = Date.now();
     await ShopStat.updateOne(
@@ -408,7 +416,7 @@ export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDT
   const since = new Date(now - 60 * DAY_MS);
   const [rows, items, bought] = await Promise.all([
     ShopStat.aggregate<{ _id: string; views: number; leads: number }>([{ $match: { communityId: c._id, day: { $gte: days[0] } } }, { $group: { _id: "$day", views: { $sum: "$views" }, leads: { $sum: "$leads" } } }]),
-    ShopItem.find({ communityId: c._id }).select("name imageUrl images views taps sales").sort({ taps: -1, sales: -1, views: -1 }).limit(5).lean<IShopItem[]>(),
+    ShopItem.find({ communityId: c._id, removedAt: null }).select("name imageUrl images views taps sales").sort({ taps: -1, sales: -1, views: -1 }).limit(5).lean<IShopItem[]>(),
     ShopPurchase.find({ communityId: c._id, createdAt: { $gte: since } }).select("createdAt hype paymentId itemId userId").sort({ createdAt: -1 }).limit(5000).lean<IShopPurchase[]>(),
   ]);
   const by = new Map(rows.map((r) => [r._id, r]));
@@ -519,12 +527,12 @@ export async function reportItem(viewer: IUser, slug: string, id: string, input:
   await limitShared(`shop-report:${sid(viewer._id)}`, 20, 60 * 60 * 1000, "You've sent a lot of reports in the last hour. Try again later.");
   // not a way to flood one shop: at most 10 of its items a day from one person
   await limitShared(`shop-report:${sid(viewer._id)}:${sid(c._id)}`, 10, 24 * 60 * 60 * 1000, "You've reported a lot in this shop today. The owner has been told.");
-  const item = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false }).select("name images imageUrl").lean<IShopItem>() : null;
+  const item = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, removedAt: null }).select("name images imageUrl").lean<IShopItem>() : null;
   if (!item) throw notFound("We couldn't find that item.");
   const details = (input.details ?? "").trim().slice(0, 500);
   const res = await ShopReport.updateOne({ itemId: item._id, userId: viewer._id }, { $set: { reason: input.reason, details }, $setOnInsert: { communityId: c._id } }, { upsert: true });
   if (res.upsertedCount) {
-    const shopName = c.shop?.name || "Shop";
+    const shopName = "Shop";
     notify(
       (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
       { title: `An item in ${c.name}'s ${shopName} was reported`, body: `${item.name}: ${shopReportLabel(input.reason)}`, data: { href: `/communities/${c.slug}?settings=shop` } },
@@ -569,7 +577,7 @@ async function deleteShopFile(communityId: Types.ObjectId, key: string) {
 }
 
 async function usedBytes(communityId: Types.ObjectId): Promise<number> {
-  const rows = await ShopItem.aggregate<{ n: number }>([{ $match: { communityId } }, { $unwind: "$files" }, { $group: { _id: null, n: { $sum: "$files.size" } } }]);
+  const rows = await ShopItem.aggregate<{ n: number }>([{ $match: { communityId, removedAt: null } }, { $unwind: "$files" }, { $group: { _id: null, n: { $sum: "$files.size" } } }]);
   return rows[0]?.n ?? 0;
 }
 
@@ -652,7 +660,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
   // not hidden by the seller, nor by the shop being over its file storage (those who unlocked it before keep it)
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, storageHidden: { $ne: true } }).lean<IShopItem>() : null;
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, storageHidden: { $ne: true }, removedAt: null }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
   if (row.kind !== "digital" || (!(row.files ?? []).length && !row.unlockUrl)) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
   if (canManage) throw badRequest("It's your shop's item: you can already download it.");
@@ -691,7 +699,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
       throw e;
     }
     const gifts = await import("./gifts.service");
-    const balance = await gifts.moveHype(viewer._id, -hype, "shop", `${row.name} from ${c.name}'s ${c.shop?.name || "Shop"}`, `shop:${sid(payId)}`);
+    const balance = await gifts.moveHype(viewer._id, -hype, "shop", `${row.name} from ${c.name}'s Shop`, `shop:${sid(payId)}`);
     if (balance === null) {
       await Payment.deleteOne({ _id: payId, status: "pending" });
       throw new ApiError(402, `You need ${hype.toLocaleString("en-NG")} Hype to unlock this.`, { code: "not_enough_hype" });
@@ -712,7 +720,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   }
   if (!made) return itemDto(row, false, 0, true);
   await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
-  const shopName = c.shop?.name || "Shop";
+  const shopName = "Shop";
   notify(
     (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
     { title: hype ? `${viewer.displayName} unlocked ${row.name}` : `${viewer.displayName} got ${row.name}`, body: hype ? `${hype.toLocaleString("en-NG")} Hype in ${c.name}'s ${shopName}.` : `Free, from ${c.name}'s ${shopName}.`, data: { href: `/communities/${c.slug}?settings=shop` } },
@@ -739,10 +747,12 @@ export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
       id: sid(r._id),
       item: { id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null, kind: x.kind },
       community: { slug: c.slug, name: c.name },
-      shopName: c.shop?.name || "Shop",
+      shopName: "Shop",
       files: (x.files ?? []).map((f) => ({ key: f.key, name: f.name, size: f.size, type: f.type })),
       unlockUrl: x.unlockUrl ?? null,
       hype: r.hype,
+      // the seller took it out of their shop: theirs to keep, but it can't be found there any more
+      removed: !!x.removedAt,
       createdAt: r.createdAt.toISOString(),
     }];
   });
@@ -752,10 +762,10 @@ export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
 export async function askSeller(viewer: IUser, slug: string, id: string) {
   const { community: c } = await loadShop(viewer, slug);
   if (!Types.ObjectId.isValid(id)) throw notFound("That item is gone.");
-  const item = await ShopItem.findOne({ _id: id, communityId: c._id }).select("name kind").lean<{ _id: Types.ObjectId; name: string; kind: string }>();
+  const item = await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null }).select("name kind").lean<{ _id: Types.ObjectId; name: string; kind: string }>();
   if (!item) throw notFound("That item is gone.");
   // digital items are unlocked in Klique, not bought from the seller (Dec 2026)
   if (item.kind === "digital") throw badRequest("Digital items are unlocked right here: tap Unlock.");
   const { askAboutItem } = await import("./messaging.service");
-  return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${c.shop?.name || "your shop"}.`);
+  return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${"the shop"}.`);
 }

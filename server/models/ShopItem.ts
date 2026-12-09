@@ -38,6 +38,12 @@ export interface IShopItem {
   hypeEarned: number;
   /** hidden from buyers (the seller still sees it) */
   hidden: boolean;
+  /**
+   * taken out of the shop by its seller after people bought it (Dec 2026): gone from the shop, search and the seller's
+   * list, can't be bought, and its files no longer count toward the shop's room; buyers keep it (and its files) in My
+   * purchases. Never-bought items are deleted outright instead.
+   */
+  removedAt?: Date | null;
   /** buttons to the seller's links, each with its own label (lib/shop: up to 3) */
   links?: { label: string; url: string }[];
   /** digital: a link buyers get once they unlock it (a course, a Drive folder…), instead of or as well as files; kept
@@ -72,6 +78,7 @@ const ShopItemSchema = new Schema<IShopItem>(
     sales: { type: Number, default: 0 },
     hypeEarned: { type: Number, default: 0 },
     hidden: { type: Boolean, default: false },
+    removedAt: { type: Date, default: null },
     links: { type: [{ label: { type: String, maxlength: 30 }, url: { type: String, maxlength: 500 }, _id: false }], default: undefined },
     unlockUrl: { type: String, maxlength: 500, default: null },
     position: { type: Number, default: 0 },

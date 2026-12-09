@@ -2690,6 +2690,8 @@ export interface ShopPurchaseDTO {
   /** the link it came with (a course, a folder…), if any */
   unlockUrl?: string | null;
   hype: number;
+  /** the seller took it out of their shop: still yours, shown as "No longer sold" */
+  removed?: boolean;
   createdAt: ISODate;
 }
 

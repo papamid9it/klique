@@ -206,7 +206,7 @@ export async function setSuppressEveryone(viewer: IUser, slug: string, on: boole
 async function newsFor(c: ICommunity, m: { seen?: { shop?: Date; events?: Date; kliques?: Date }; createdAt?: Date }, me: Types.ObjectId): Promise<NonNullable<CommunityDTO["news"]>> {
   const since = (k: "shop" | "events" | "kliques") => m.seen?.[k] ?? m.createdAt ?? new Date(0);
   const [shop, events, kliques] = await Promise.all([
-    c.shop?.on ? ShopItem.exists({ communityId: c._id, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
+    c.shop?.on ? ShopItem.exists({ communityId: c._id, removedAt: null, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
     eventsOn(c) ? Event.exists({ communityId: c._id, review: null, cancelled: false, createdAt: { $gt: since("events") }, hostId: { $ne: me } }) : null,
     kliquesOn(c) ? Crew.exists({ communityId: c._id, createdAt: { $gt: since("kliques") }, hostId: { $ne: me } }) : null,
   ]);
