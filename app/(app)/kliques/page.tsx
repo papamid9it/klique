@@ -15,7 +15,7 @@ import { Button, Spinner } from "@/components/ui/Button";
 import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { KliqueGridSkeleton, KliquesPageSkeleton } from "@/components/ui/Skeleton";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -316,7 +316,7 @@ function JoinedList({ where, wait, onDiscover }: { where: string; wait: boolean;
 
   const list =
     !data && loading ? (
-      <RowSkeleton rows={3} />
+      <KliqueGridSkeleton />
     ) : error && !data ? (
       <ErrorState message={error} onRetry={reload} />
     ) : !all.length ? (
@@ -434,7 +434,7 @@ function KliquesPage() {
       {f.tab === "joined" ? (
         <JoinedList where={f.where} wait={!f.ready} onDiscover={() => f.set({ tab: "" })} />
       ) : !items.length && loading ? (
-        <RowSkeleton rows={3} />
+        <KliqueGridSkeleton />
       ) : error && !items.length ? (
         <ErrorState message={error} onRetry={reload} />
       ) : !items.length ? (
@@ -500,7 +500,7 @@ function KliquesPage() {
 
 export default function Page() {
   return (
-    <Suspense fallback={<RowSkeleton rows={3} />}>
+    <Suspense fallback={<KliquesPageSkeleton />}>
       <KliquesPage />
     </Suspense>
   );

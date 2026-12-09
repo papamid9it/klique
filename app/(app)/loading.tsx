@@ -1,13 +1,37 @@
-import { Skeleton } from "@/components/ui/Skeleton";
+"use client";
 
-/** Shows at once while a page loads, so nothing ever looks frozen. The menus around it stay in place. */
+import { usePathname } from "next/navigation";
+import { PagePanel, hasPagePanel } from "@/components/layout/PagePanel";
+import { CommunitiesPageSkeleton, HomeSkeleton, ListRowsSkeleton, PageHeadSkeleton, PanelRowsSkeleton } from "@/components/ui/Skeleton";
+
+/**
+ * Shows at once while a page loads, so nothing ever looks frozen. The menus around it stay in place. Shaped like the
+ * page that's coming (Dec 2026, the desktop polish): Home's poster and cards, Communities' card grid, else an
+ * app-sized title and a list. Events, Kliques, Notifications, a community and a conversation have their own file.
+ */
 export default function Loading() {
+  const path = usePathname().replace(/\/$/, "") || "/";
+  const panel = hasPagePanel(path) && (
+    <PagePanel label="Loading">
+      <PanelRowsSkeleton rows={5} />
+    </PagePanel>
+  );
+  if (path === "/") return <HomeSkeleton />;
+  if (path === "/communities") {
+    return (
+      <>
+        {panel}
+        <CommunitiesPageSkeleton />
+      </>
+    );
+  }
   return (
-    <div role="status" aria-label="Loading" className="mx-auto w-full max-w-3xl space-y-4 p-4 sm:p-6">
-      <Skeleton className="h-8 w-1/3 rounded-control" />
-      <Skeleton className="h-40 w-full rounded-card" />
-      <Skeleton className="h-24 w-full rounded-card" />
-      <Skeleton className="h-24 w-full rounded-card" />
-    </div>
+    <>
+      {panel}
+      <div role="status" aria-label="Loading" className="mx-auto w-full max-w-3xl">
+        <PageHeadSkeleton action={false} />
+        <ListRowsSkeleton rows={6} />
+      </div>
+    </>
   );
 }

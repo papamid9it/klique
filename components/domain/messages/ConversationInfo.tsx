@@ -12,8 +12,13 @@ import { Button } from "@/components/ui/Button";
 import { InterestChip } from "@/components/ui/Chip";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
-import { Skeleton } from "@/components/ui/Skeleton";
+import { ProfilePanelSkeleton } from "@/components/ui/Skeleton";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { FriendService } from "@/app/services/FriendService";
+import { errorMessage } from "@/app/ApiCore";
+import { emitAppEvent } from "@/lib/appEvents";
+import { useToast } from "@/components/providers/ToastProvider";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 
 import { useApi } from "@/lib/hooks/useApi";
 import { UserName } from "@/components/ui/UserName";
@@ -37,15 +42,16 @@ export function ConversationInfo({
 }) {
   const profile = useApi(() => ProfileService.get(handle), [handle], { key: `profile:${handle}` });
   const card = useProfileCard();
+  const toast = useToast();
+  const confirm = useConfirm();
   const mine = useApi(() => CommunityService.mine(), [], { key: "my-communities" });
   const view = profile.data;
 
   if (profile.loading || !view) {
+    // shaped like the panel below, so nothing moves when it arrives
     return (
-      <div className="space-y-4 p-5 pt-14 lg:pt-5" aria-busy="true">
-        <Skeleton className="h-24 rounded-card" />
-        <Skeleton className="h-6 w-2/3" />
-        <Skeleton className="h-16" />
+      <div aria-busy="true">
+        <ProfilePanelSkeleton />
       </div>
     );
   }
@@ -71,8 +77,9 @@ export function ConversationInfo({
           </p>
         )}
         {/* Friends, the full profile, and ⋯ for Block and Report (Dec 2026, the desktop polish: no big buttons at the bottom) */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {!view.isSelf && <FriendButton handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />}
+        <div className="mt-3 flex items-center gap-2">
+          {/* small buttons, one ⋯ (Remove friend lives in it, not in a second menu) */}
+          {!view.isSelf && <FriendButton size="sm" noMenu handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />}
           <Button size="sm" onClick={() => card.openFull(p.handle)}>
             View profile
           </Button>
@@ -81,6 +88,25 @@ export function ConversationInfo({
               label={`More about ${p.displayName}`}
               align="right"
               items={[
+                ...(view.friendship.state === "friends"
+                  ? [
+                      {
+                        label: "Remove friend",
+                        icon: "x" as const,
+                        onSelect: async () => {
+                          if (!(await confirm({ title: "Remove friend?", body: "You can add each other again any time.", confirmLabel: "Remove" }))) return;
+                          try {
+                            await FriendService.remove(p.handle);
+                            emitAppEvent("friends");
+                            profile.setData((d) => (d ? { ...d, friendship: { state: "none" } } : d));
+                            toast("Removed from your friends", "success");
+                          } catch (err) {
+                            toast(errorMessage(err), "error");
+                          }
+                        },
+                      },
+                    ]
+                  : []),
                 { label: blockedByMe ? "Unblock" : "Block", icon: "ban", onSelect: onBlock },
                 { label: "Report", icon: "flag", danger: true, onSelect: onReport },
               ]}

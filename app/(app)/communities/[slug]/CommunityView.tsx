@@ -299,7 +299,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
 
   /* ---------------------------- states ---------------------------- */
 
-  if (loading) return <CommunitySkeleton />;
+  if (loading) return <CommunitySkeleton view={sp.get("view")} panel={roomPanel} />;
   if (error || !c) {
     return (
       <Scroll>
@@ -650,8 +650,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <TopicSide onClose={closeTopic} full />
           </div>
         ) : view === "topics" && !g ? (
-          // the post list fills the room between the channels and an open post
-          <Scroll inner fill>
+          // the post list fills the room between the channels and an open post; with none open it's a centred column
+          <Scroll inner fill={!!threadId}>
             <TopicsPanel slug={slug} communityName={c.name} isMember={member} openId={threadId} board={activeBoard} postTags={c.postTags} />
           </Scroll>
         ) : view === "updates" && g ? (
@@ -853,7 +853,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
 
 /**
  * Scrollable page area. `inner` constrains width for non-chat views; `wide` and `full` loosen it. The content starts
- * right next to the channels (Dec 2026: no narrow column in the middle of an empty window), and `side` (the community's
+ * right next to the channels for grids (Dec 2026: no narrow column far from the cards); a one-column feed is centred
+ * (max 720px) in the space left. `side` (the community's
  * About and Coming up) fills the right on wide screens.
  */
 function Scroll({ children, inner, wide, full, fill, side }: { children: ReactNode; inner?: boolean; wide?: boolean; full?: boolean; fill?: boolean; side?: ReactNode }) {
@@ -864,7 +865,8 @@ function Scroll({ children, inner, wide, full, fill, side }: { children: ReactNo
       {inner ? (
         <div className="flex min-h-full">
           <div className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8">
-            <div className={cx(fill ? "max-w-none" : full ? "max-w-[1400px]" : wide ? "max-w-[1200px]" : "max-w-3xl")}>{children}</div>
+            {/* grids (wide, full) fill from the left; a one-column feed or list sits centred between the channels and the right panel */}
+            <div className={cx(fill ? "max-w-none" : full ? "max-w-[1400px]" : wide ? "max-w-[1200px]" : "mx-auto max-w-[720px]")}>{children}</div>
           </div>
           {side}
         </div>

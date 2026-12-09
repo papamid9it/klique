@@ -26,7 +26,7 @@ export function PostsSidebar({ c, onCommunity }: { c: CommunityDTO; onCommunity:
   const top = side.data?.topPosters;
 
   return (
-    <div className="h-full space-y-4 overflow-y-auto p-4">
+    <div className="h-full space-y-4 overflow-y-auto px-4 pt-[68px] pb-4">
       <section aria-label={`About ${c.name}`} className="rounded-card border border-line bg-surface p-4">
         <div className="flex items-center gap-3">
           <span className="relative block size-11 shrink-0 overflow-hidden rounded-[13px]">

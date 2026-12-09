@@ -85,7 +85,7 @@ export function CommunitiesBrowser({ initialInterest, scope = "discover" }: { in
         </div>
       </div>
       {loading && items.length === 0 ? (
-        <CardGridSkeleton />
+        <CardGridSkeleton min={280} gap="gap-5" />
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
       ) : items.length === 0 ? (

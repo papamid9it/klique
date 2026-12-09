@@ -44,7 +44,7 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
   const d = side.data;
 
   return (
-    <div className="h-full space-y-4 overflow-y-auto p-4">
+    <div className="h-full space-y-4 overflow-y-auto px-4 pt-[68px] pb-4">
       <section aria-label={`About ${board.name}`} className="rounded-card border border-line bg-surface p-4">
         <p className="eyebrow">Board</p>
         <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em]">{board.name}</h2>

@@ -5,7 +5,7 @@ import { EventService } from "@/app/services/EventService";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { KliqueGridSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { formatDateShort } from "@/lib/format";
 import { useApi, useDebounced, usePaged } from "@/lib/hooks/useApi";
@@ -87,7 +87,7 @@ export function CrewsBoard({ slug, sub, eventId, community, onChanged }: { slug:
       </div>
 
       {kliques.loading && !kliques.items.length ? (
-        <RowSkeleton rows={2} />
+        <KliqueGridSkeleton count={4} />
       ) : kliques.error && !kliques.items.length ? (
         <ErrorState message={kliques.error} onRetry={kliques.reload} />
       ) : list.length ? (

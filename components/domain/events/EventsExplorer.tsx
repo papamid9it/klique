@@ -11,7 +11,7 @@ import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { cx } from "@/components/ui/cx";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { isInterestId, type InterestId } from "@/lib/constants";
 import { isDateFilter, type DateFilter } from "@/lib/dates";
@@ -61,7 +61,7 @@ function MyEvents({ scope, onBack }: { scope: Mine; onBack: () => void }) {
       </header>
       <div className="mt-5">
         {loading ? (
-          <RowSkeleton rows={4} />
+          <CardGridSkeleton count={8} />
         ) : error ? (
           <ErrorState message={error} onRetry={reload} />
         ) : !items.length ? (
@@ -363,7 +363,7 @@ export function EventsExplorer() {
         {/* ------------------------------ results ------------------------------ */}
         <div className="mt-7">
           {loading && items.length === 0 ? (
-            <RowSkeleton rows={4} />
+            <CardGridSkeleton count={8} />
           ) : error ? (
             <ErrorState message={error} onRetry={reload} />
           ) : items.length === 0 ? (

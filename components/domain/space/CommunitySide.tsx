@@ -17,7 +17,7 @@ export function CommunitySide({ c }: { c: CommunityDTO }) {
   const events = (upcoming.data?.items ?? []).slice(0, 3);
   const box = "rounded-card border border-line bg-surface p-4";
   return (
-    <aside aria-label={`About ${c.name}`} className="hidden w-[300px] shrink-0 space-y-3 border-l border-line p-4 xl:block">
+    <aside aria-label={`About ${c.name}`} className="hidden w-[300px] shrink-0 space-y-3 border-l border-line px-4 pt-5 pb-4 xl:block">
       <section className={box}>
         <h2 className="text-[15px] font-semibold">About</h2>
         {c.description && <p className="mt-1.5 line-clamp-5 text-[13.5px] leading-relaxed text-ink-muted">{c.description}</p>}

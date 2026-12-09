@@ -1,6 +1,17 @@
-import { ChatSkeleton } from "@/components/ui/Skeleton";
+"use client";
 
-/** While a conversation is prepared: a chat, the same as it shows while loading messages. */
+import { useEffect, useState } from "react";
+import { ConversationSkeleton } from "@/components/ui/Skeleton";
+
+/** While a conversation is prepared: the chat and the profile beside it (unless they hid it), as the page shows them. */
 export default function Loading() {
-  return <ChatSkeleton />;
+  const [panel, setPanel] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("klique.dmPanel") === "off") setPanel(false);
+    } catch {
+      /* shown */
+    }
+  }, []);
+  return <ConversationSkeleton panel={panel} />;
 }

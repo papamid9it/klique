@@ -25,7 +25,7 @@ export function RoomSide({ space, channel, c, onJump }: { space: SpaceRef; chann
   const list = (pins.data ?? []).filter((m) => !m.deleted).slice(0, 5);
   const box = "rounded-card border border-line bg-surface p-4";
   return (
-    <div className="h-full space-y-3 overflow-y-auto p-4">
+    <div className="h-full space-y-3 overflow-y-auto px-4 pt-[68px] pb-4">
       <section className={box}>
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold">
           <Icon name={channel.type === "announcement" ? "megaphone" : "hash"} size={15} className="text-ink-muted" />

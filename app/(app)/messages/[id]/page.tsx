@@ -24,7 +24,7 @@ import { Dropdown } from "@/components/ui/Dropdown";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { ChatSkeleton } from "@/components/ui/Skeleton";
+import { ConversationSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { LIMITS } from "@/lib/constants";
@@ -433,7 +433,7 @@ export default function ConversationPage() {
     }
   }
 
-  if (status === "loading") return <ChatSkeleton />;
+  if (status === "loading") return <ConversationSkeleton panel={sidePanel} />;
   if (!authed) {
     return (
       <div className="p-6">
@@ -450,7 +450,7 @@ export default function ConversationPage() {
       </div>
     );
   }
-  if (loading) return <ChatSkeleton />;
+  if (loading) return <ConversationSkeleton panel={sidePanel} />;
   if (loadError && !detail) return <div className="p-6"><ErrorState message={loadError} onRetry={() => void load()} /></div>;
   if (!detail) return null;
 

@@ -9,7 +9,7 @@ import { pointsNote } from "@/lib/points";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { FeedSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { softNavigate } from "@/lib/nav";
 import type { CommunityDTO, FeedPostDTO } from "@/lib/types";
@@ -174,7 +174,7 @@ export function FeedPanel({ c }: { c: CommunityDTO }) {
       )}
 
       {!feed.items ? (
-        feed.error ? <ErrorState message={feed.error} onRetry={() => void feed.load(true)} /> : <RowSkeleton rows={3} />
+        feed.error ? <ErrorState message={feed.error} onRetry={() => void feed.load(true)} /> : <FeedSkeleton />
       ) : !items.length ? (
         <EmptyState icon="image" title={tagId ? "No posts with this tag yet" : "No posts yet"} action={c.canPostToFeed ? <Button variant="primary" onClick={() => setComposing(true)}>Share the first one</Button> : undefined}>
           {c.feedPolicy === "admins" ? "The organisers' pictures and videos will show up here." : "Pictures and videos from members will show up here."}

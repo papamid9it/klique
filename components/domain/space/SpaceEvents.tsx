@@ -4,7 +4,7 @@ import { EventService } from "@/app/services/EventService";
 import Link from "next/link";
 import { EventCard } from "@/components/domain/EventCard";
 import { Button } from "@/components/ui/Button";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { Icon } from "@/components/ui/Icon";
 import { usePaged } from "@/lib/hooks/useApi";
@@ -65,7 +65,7 @@ export function SpaceEvents({ slug, subSlug, canHost, canSubmit, eventBan }: { s
         <FilterSelect<Format> label="Where" value={format} onChange={setFormat} options={[{ id: "any", label: "Any" }, { id: "in-person", label: "In person" }, { id: "online", label: "Online" }, { id: "stream", label: "Live on Klique" }]} />
       </div>
       {loading && !items.length ? (
-        <RowSkeleton rows={3} />
+        <CardGridSkeleton count={4} />
       ) : error ? (
         <ErrorState message={error} onRetry={reload} />
       ) : items.length === 0 ? (

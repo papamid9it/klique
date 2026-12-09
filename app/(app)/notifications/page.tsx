@@ -11,7 +11,7 @@ import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { Button } from "@/components/ui/Button";
 import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { Icon, type IconName } from "@/components/ui/Icon";
-import { RowSkeleton } from "@/components/ui/Skeleton";
+import { ListRowsSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useApi, useNow } from "@/lib/hooks/useApi";
@@ -156,11 +156,9 @@ function NotificationsContent() {
     <div className="mx-auto grid max-w-[1240px] gap-8 xl:grid-cols-[minmax(0,880px)_19rem]">
       {panel}
       <div className="min-w-0">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="eyebrow mb-1.5">Notifications</p>
-            <h1 className="text-[clamp(1.6rem,3vw,2.1rem)] font-bold tracking-[-0.03em]">{filter === "all" ? "Everything" : title}</h1>
-          </div>
+        {/* app-sized (Dec 2026, the desktop polish) */}
+        <header className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-[22px] leading-tight font-semibold tracking-[-0.01em]">{filter === "all" ? "Notifications" : title}</h1>
           <span className="flex items-center gap-1.5">
           <Button size="sm" onClick={() => void readAll()} disabled={!unread}>
             <Icon name="check" size={14} /> Mark all read
@@ -170,7 +168,11 @@ function NotificationsContent() {
         {filters}
 
         {loading || status === "loading" ? (
-          <RowSkeleton rows={6} />
+          // shaped like the list: a day's label over a framed list of rows
+          <div>
+            <Skeleton className="mb-2 h-3 w-16 rounded-[5px]" />
+            <ListRowsSkeleton rows={7} />
+          </div>
         ) : error ? (
           <ErrorState message={error} onRetry={reload} />
         ) : items.length === 0 ? (
