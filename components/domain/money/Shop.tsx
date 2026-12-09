@@ -204,9 +204,10 @@ export const shopHref = (slug: string, item?: string) => `/communities/${slug}?v
 /** The round lime Shop button (with its decoration), as on the community page. */
 export function ShopButton({ slug, name, decor, className, active, dot }: { slug: string; name: string; decor?: string | null; className?: string; /** the shop is open beside it */ active?: boolean; /** something new in it since you last looked */ dot?: boolean }) {
   return (
-    <Link href={shopHref(slug)} aria-current={active ? "page" : undefined} className={cx("relative inline-flex h-10 max-w-full items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black", active && "ring-2 ring-ink ring-offset-2 ring-offset-canvas", className)}>
-      <ButtonDecor decor={decor} height={40} />
-      <Icon name="bag" size={16} /> <span className="truncate">{name}</span>
+    <Link href={shopHref(slug)} aria-current={active ? "page" : undefined} className={cx("relative inline-flex h-11 max-w-full items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-extrabold text-black", active && "ring-2 ring-ink ring-offset-2 ring-offset-canvas", className)}>
+      {/* a little bigger (Dec 2026); the decoration is drawn to the button's height, so it scales with it */}
+      <ButtonDecor decor={decor} height={44} />
+      <Icon name="bag" size={18} /> <span className="truncate">{name}</span>
       {dot && <span aria-label="New items" className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-danger ring-2 ring-canvas" />}
     </Link>
   );
@@ -1161,7 +1162,7 @@ function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: S
                 </span>
               ))}
             </div>
-            <span className="pointer-events-none absolute bottom-2.5 right-3 inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-black"><ButtonDecor decor={btn} height={40} /><Icon name="bag" size={16} /> {shop.name}</span>
+            <span className="pointer-events-none absolute bottom-2.5 right-3 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-extrabold text-black"><ButtonDecor decor={btn} height={44} /><Icon name="bag" size={18} /> {shop.name}</span>
           </div>
           {/* what's picked, and what's on now */}
           <div className="flex flex-wrap gap-2">

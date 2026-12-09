@@ -698,11 +698,20 @@ export function ChannelList({
         {/* a normal row like the others (Dec 2026, the desktop polish); a shop with a decorated button keeps its button */}
         {!c.locked && c.shop ? (
           c.shop.decor ? (
-            <div className="mb-3 pt-2">
+            <div className="mb-3 pt-3">
               <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
             </div>
           ) : (
-            <ul className="mb-0.5">{navLink(shopHref(c.slug), view === "shop", "Shop", "bag", null, undefined, undefined, !!news.shop && view !== "shop")}</ul>
+            // a touch bigger than the rows around it (Dec 2026): the bag in the accent colour, so the Shop stands out
+            <ul className="mb-1">
+              <li>
+                <SoftLink href={shopHref(c.slug)} scroll={false} onClick={onNavigate} aria-current={view === "shop" ? "page" : undefined} className={cx("flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[16px] font-semibold transition", view === "shop" ? "bg-raised text-ink" : "text-ink hover:bg-raised/60")}>
+                  <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"><Icon name="bag" size={14} /></span>
+                  <span className="min-w-0 truncate">Shop</span>
+                  {!!news.shop && view !== "shop" && <span aria-label="New items" className="ml-auto size-2 shrink-0 rounded-full bg-danger" />}
+                </SoftLink>
+              </li>
+            </ul>
           )
         ) : null}
         <ul className="space-y-0.5">
