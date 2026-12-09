@@ -56,6 +56,7 @@ import { TypingLine } from "@/components/domain/chat/TypingLine";
 import { useTyping } from "@/lib/hooks/useTyping";
 import { RequestActions, useAfterRequest } from "@/components/domain/messages/RequestActions";
 import { EmojiText } from "@/components/ui/CustomEmoji";
+import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { shiftHeld } from "@/lib/shiftKey";
 
 type Local = MessageDTO & { pending?: boolean; failed?: boolean };
@@ -588,10 +589,19 @@ export default function ConversationPage() {
                   ) : editingId === m.id ? (
                     <MessageEditor className="w-[min(32rem,80vw)]" initial={m.body} onCancel={() => setEditingId(null)} onSave={(body) => saveEdit(m, body)} />
                   ) : (m.sticker || m.stickerUrl) && !m.body && !m.images?.length ? (
-                    <div id={`msg-${m.id}`} className={cx("flex flex-col px-1", m.mine ? "items-end" : "items-start")}>
+                    // a sticker on its own, no bubble: lined up with the bubbles' edge, its time tucked beside it (WhatsApp-style)
+                    <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse")}>
                       {/* sending: the sticker shows at once, dimmed, then solid once it's sent */}
                       <span className={cx("transition-opacity", m.pending && "opacity-45")}><StickerView id={m.sticker} url={m.stickerUrl} size={84} /></span>
-                      <span className="flex items-center justify-end gap-1 font-mono text-[12px] text-ink-muted">{m.failed ? "Not sent" : formatClock(m.createdAt)}{m.pending && <Icon name="clock" size={11} aria-label="Sending" />}</span>
+                      <BareTime m={m} />
+                    </div>
+                  ) : !m.replyTo && !m.images?.length && !m.mentions?.length && m.body && isEmojiOnly(m.body) ? (
+                    // only emoji: big, no bubble (like WhatsApp and Discord), the time tucked beside it
+                    <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse")}>
+                      <span className={cx("inline-block text-[2.6rem] leading-[1.1] transition-opacity", m.pending && "opacity-45")}>
+                        <EmojiText text={m.body} jumbo />
+                      </span>
+                      <BareTime m={m} />
                     </div>
                   ) : (
                     <>
@@ -859,5 +869,16 @@ export default function ConversationPage() {
       <ReportDialog open={reportMsg !== null} onClose={() => setReportMsg(null)} targetType="message" targetId={reportMsg ?? ""} subject="this message" />
       {sheetFor && <MessageSheet open onClose={() => setSheetFor(null)} onReact={detail.canSend ? (k) => void react(sheetFor, k) : undefined} items={actionsFor(sheetFor)} copyText={sheetFor.body || undefined} />}
     </div>
+  );
+}
+
+/** The time beside a sticker or big emoji (no bubble around it): small, at its foot, "Not sent" or a clock while sending. */
+function BareTime({ m }: { m: { failed?: boolean; pending?: boolean; createdAt: string; editedAt?: string | null } }) {
+  return (
+    <span className="mb-1 flex shrink-0 items-center gap-1 text-[12px] text-ink-muted tabular-nums">
+      {m.editedAt && <EditedTag at={m.editedAt} />}
+      {m.failed ? "Not sent" : formatClock(m.createdAt)}
+      {m.pending && <Icon name="clock" size={11} aria-label="Sending" />}
+    </span>
   );
 }

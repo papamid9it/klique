@@ -1,13 +1,12 @@
 import "server-only";
 import type { CommunityReviewDTO, ReviewCountDTO } from "@/lib/types";
 import { forbidden } from "../http/errors";
-import { Event } from "../models/Event";
 import { MembershipRequest } from "../models/MembershipRequest";
 import type { ICommunity } from "../models/Community";
 import type { IUser } from "../models/User";
 import { can, type SpaceAccess } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
-import { pendingEventsPage } from "./events.service";
+import { countReviewable, pendingEventsPage } from "./events.service";
 import { resolveSpaceFor } from "./spaces.service";
 
 /**
@@ -23,7 +22,9 @@ export async function reviewCounts(viewer: IUser | null, community: Pick<ICommun
   const requests = reviewsRequests(access, viewer);
   if (!events && !requests) return null;
   const [e, r] = await Promise.all([
-    events ? Event.countDocuments({ communityId: community._id, review: "pending", cancelled: false }) : 0,
+    // the same events, and the same per-event check, as the list (Dec 2026: the badge counted events in groups this
+    // person can't decide on, and ones that had already happened, so it said 1 over an empty list)
+    events && viewer ? countReviewable(viewer, community._id) : 0,
     requests && community.privacy === "private" ? MembershipRequest.countDocuments({ communityId: community._id, subcommunityId: null, status: "pending" }) : 0,
   ]);
   return { events: e, requests: r, canRequests: requests };

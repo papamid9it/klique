@@ -14,6 +14,7 @@ import { Membership } from "../models/Membership";
 import { MembershipRequest } from "../models/MembershipRequest";
 import { notFound } from "../http/errors";
 import { sid } from "./helpers";
+import { awaitingReview } from "./review-filter";
 import { eventEnded } from "@/lib/event-time";
 import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED } from "@/lib/gifts";
 
@@ -126,7 +127,7 @@ export async function pendingForMe(viewer: IUser): Promise<PendingDTO> {
     running.length ? MembershipRequest.find({ communityId: { $in: running.map((m) => m.communityId) }, subcommunityId: null, status: "pending" }).sort({ createdAt: 1 }).limit(20).lean<{ _id: Types.ObjectId; communityId: Types.ObjectId; userId: Types.ObjectId; message: string }[]>() : [],
     running.length ? Community.find({ _id: { $in: running.map((m) => m.communityId) } }).select("slug name").lean<{ _id: Types.ObjectId; slug: string; name: string }[]>() : [],
     [] as { _id: Types.ObjectId; title: string }[],
-    running.length ? Event.find({ communityId: { $in: running.map((m) => m.communityId) }, subcommunityId: null, review: "pending", cancelled: false }).sort({ createdAt: 1 }).limit(20).select("title hostId communityId").lean<{ _id: Types.ObjectId; title: string; hostId: Types.ObjectId; communityId: Types.ObjectId }[]>() : [],
+    running.length ? Event.find({ communityId: { $in: running.map((m) => m.communityId) }, subcommunityId: null, ...awaitingReview() }).sort({ createdAt: 1 }).limit(20).select("title hostId communityId").lean<{ _id: Types.ObjectId; title: string; hostId: Types.ObjectId; communityId: Types.ObjectId }[]>() : [],
   ]);
   const briefs = await loadBriefs([...crewAsks.map((a) => a.userId), ...communityAsks.map((a) => a.userId), ...toReview.map((e) => e.hostId)]);
   const crewById = new Map(hosting.map((c) => [sid(c._id), c]));

@@ -1,5 +1,6 @@
 import { searchFilter } from "./search-terms";
 import { Types, type QueryFilter } from "mongoose";
+import { awaitingReview } from "./review-filter";
 import { EVENT_FALLBACK_MS, eventEnded, notOverFilter } from "@/lib/event-time";
 import { assertCanHostInSpace, assertCanHostPublic, canHostInSpace, isSiteAdmin } from "../policies/hosting";
 import { deleteUploads } from "./media.service";
@@ -297,7 +298,7 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
       const ban = eventBanOf(row);
       if (ban) throw new ApiError(403, eventBanMessage(ban, resolved.space.community.name), { code: "event_ban" });
       // at most 3 waiting at once: the admins look at those before more come in
-      if ((await Event.countDocuments({ hostId: viewer._id, communityId: resolved.space.community._id, review: "pending", cancelled: false })) >= MAX_PENDING_SUGGESTIONS) {
+      if ((await Event.countDocuments({ hostId: viewer._id, communityId: resolved.space.community._id, ...awaitingReview() })) >= MAX_PENDING_SUGGESTIONS) {
         throw new ApiError(429, `You have ${MAX_PENDING_SUGGESTIONS} events waiting for approval here. Wait for the admins to look at them first.`, { code: "event_pending_limit" });
       }
       await limitShared(`event-submit:${sid(viewer._id)}:${sid(resolved.space.community._id)}`, 5, 24 * 60 * 60 * 1000, "You can suggest up to 5 events a day here. Try again tomorrow.");
@@ -492,10 +493,24 @@ export async function declineAllFrom(viewer: IUser, id: string, reason: string):
  * A page of members' events waiting in a community (and its groups) for this person, oldest first: `after` is the
  * last one already shown. Only those they may decide on are sent, so a page can hold fewer than `limit`.
  */
+/** How many waiting events in a community this person may decide on (the badge): the same check as the list's. */
+export async function countReviewable(viewer: IUser, communityId: Types.ObjectId): Promise<number> {
+  const rows = await Event.find({ communityId, ...awaitingReview() }).select("communityId subcommunityId").limit(500).lean<Pick<IEvent, "communityId" | "subcommunityId">[]>();
+  // one permission check per place (the community, or each group), not per event
+  const allowed = new Map<string, boolean>();
+  let n = 0;
+  for (const e of rows) {
+    const key = String(e.subcommunityId ?? "");
+    if (!allowed.has(key)) allowed.set(key, await canReviewEvent(e, viewer));
+    if (allowed.get(key)) n++;
+  }
+  return n;
+}
+
 export async function pendingEventsPage(viewer: IUser, communityId: Types.ObjectId, opts: { limit?: number; after?: string | null } = {}): Promise<{ events: EventDTO[]; nextCursor: string | null }> {
   const limit = opts.limit ?? 20;
   const after = opts.after && Types.ObjectId.isValid(opts.after) ? new Types.ObjectId(opts.after) : null;
-  const rows = await Event.find({ communityId, review: "pending", cancelled: false, ...(after ? { _id: { $gt: after } } : {}) }).sort({ _id: 1 }).limit(limit + 1).lean<IEvent[]>();
+  const rows = await Event.find({ communityId, ...awaitingReview(), ...(after ? { _id: { $gt: after } } : {}) }).sort({ _id: 1 }).limit(limit + 1).lean<IEvent[]>();
   const page = rows.slice(0, limit);
   const mine: IEvent[] = [];
   for (const e of page) if (await canReviewEvent(e, viewer)) mine.push(e);
@@ -504,7 +519,7 @@ export async function pendingEventsPage(viewer: IUser, communityId: Types.Object
 
 /** Members' events waiting in a community (and its groups) for this owner or admin, oldest first. */
 export async function pendingEvents(viewer: IUser, communityId: Types.ObjectId): Promise<EventDTO[]> {
-  const rows = await Event.find({ communityId, review: "pending", cancelled: false }).sort({ createdAt: 1 }).limit(100).lean<IEvent[]>();
+  const rows = await Event.find({ communityId, ...awaitingReview() }).sort({ createdAt: 1 }).limit(100).lean<IEvent[]>();
   const mine: IEvent[] = [];
   for (const e of rows) if (await canReviewEvent(e, viewer)) mine.push(e);
   return toEvents(mine, viewer);
