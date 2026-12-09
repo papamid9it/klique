@@ -536,8 +536,8 @@ export function ProfilePanelSkeleton() {
   return (
     <div className="flex flex-col gap-5 pb-6" aria-hidden="true">
       <Skeleton className="h-24 w-full rounded-none" />
-      <div className="-mt-14 px-5">
-        <span className="inline-block rounded-full bg-canvas p-1.5">
+      <div className="-mt-12 px-5">
+        <span className="inline-block rounded-full bg-canvas p-1">
           <Skeleton className="size-[84px] rounded-full" />
         </span>
         <Skeleton className="mt-2 h-6 w-36 rounded-[7px]" />

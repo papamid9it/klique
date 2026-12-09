@@ -14,6 +14,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
 import { ProfilePanelSkeleton } from "@/components/ui/Skeleton";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { cx } from "@/components/ui/cx";
 import { FriendService } from "@/app/services/FriendService";
 import { errorMessage } from "@/app/ApiCore";
 import { emitAppEvent } from "@/lib/appEvents";
@@ -62,10 +63,11 @@ export function ConversationInfo({
 
   return (
     <div className="flex flex-col gap-5 pb-6">
-      {/* their own banner (picture or colour), the same as on their profile */}
-      <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="relative h-24" />
-      <div className="-mt-14 px-5">
-        <span className="inline-block rounded-full bg-canvas p-1.5">
+      {/* their own banner (picture or colour), the same as on their profile; none set: a quiet dark band, not the
+          generated gradient (Dec 2026: it read as a grey smear in the panel) */}
+      {p.bannerUrl || p.bannerColor ? <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="relative h-24" /> : <div aria-hidden="true" className="h-24 bg-raised" />}
+      <div className="-mt-12 px-5">
+        <span className="inline-block rounded-full bg-canvas p-1">
           <Avatar name={p.displayName} src={p.avatarUrl} frame={p.avatarFrame} size={84} />
         </span>
         <h2 className="mt-2 text-xl font-semibold tracking-[-0.03em] break-words"><UserName name={p.displayName} effect={p.nameEffect} /></h2>
@@ -77,9 +79,15 @@ export function ConversationInfo({
           </p>
         )}
         {/* Friends, the full profile, and ⋯ for Block and Report (Dec 2026, the desktop polish: no big buttons at the bottom) */}
-        <div className="mt-3 flex items-center gap-2">
-          {/* small buttons, one ⋯ (Remove friend lives in it, not in a second menu) */}
-          {!view.isSelf && <FriendButton size="sm" noMenu handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />}
+        {/* they asked to be friends: Accept and Decline share a row of their own, always fitting the panel */}
+        {!view.isSelf && view.friendship.state === "incoming" && (
+          <div className="mt-4 [&>div]:grid [&>div]:w-full [&>div]:grid-cols-2 [&_button]:w-full">
+            <FriendButton size="sm" noMenu handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />
+          </div>
+        )}
+        <div className={cx("flex flex-wrap items-center gap-2", view.friendship.state === "incoming" ? "mt-2" : "mt-4")}>
+          {/* small buttons, one ⋯ (Remove friend lives in it, not in a second menu); they wrap rather than spill out */}
+          {!view.isSelf && view.friendship.state !== "incoming" && <FriendButton size="sm" noMenu handle={p.handle} status={view.friendship} onChange={(friendship) => profile.setData((d) => (d ? { ...d, friendship } : d))} />}
           <Button size="sm" onClick={() => card.openFull(p.handle)}>
             View profile
           </Button>
@@ -166,7 +174,10 @@ export function ConversationInfo({
           </section>
         </>
       ) : (
-        <p className="px-5 text-sm text-ink-muted">This profile is private.</p>
+        <p className="mx-5 flex items-start gap-2 rounded-control bg-raised px-3 py-2.5 text-[13px] text-ink-muted">
+          <Icon name="lock" size={14} className="mt-0.5 shrink-0" />
+          <span>{view.friendship.state === "incoming" ? "This profile is private. Accept their request to see more." : "This profile is private. Friends can see more."}</span>
+        </p>
       )}
 
     </div>
