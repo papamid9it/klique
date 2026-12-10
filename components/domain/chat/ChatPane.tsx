@@ -337,8 +337,7 @@ export function ChatPane({
               ) : (
                 intro ? intro(!items.length, items.length) : <ChannelIntro channel={channel} empty={!items.length} />
               )}
-              {/* the messages fade in once instead of popping over the loading shapes */}
-              <ul ref={content} className="kq-fade-in">
+              <ul ref={content}>
                 {items.map((m, i) => {
                   const prev = items[i - 1];
                   const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
