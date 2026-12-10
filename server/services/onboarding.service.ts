@@ -76,6 +76,12 @@ export async function setOnboardingInterests(viewer: IUser, interests: string[])
   return onboardingState({ ...viewer, interests: unique } as IUser);
 }
 
+/** The Home tour ("Tap + to join your first community") is done or skipped: never again, on any device. */
+export async function finishJoinTip(viewer: IUser): Promise<{ done: true }> {
+  await User.updateOne({ _id: viewer._id, joinTip: "pending" }, { $set: { joinTip: "done" } });
+  return { done: true };
+}
+
 export async function completeOnboarding(viewer: IUser): Promise<OnboardingDTO> {
   if ((viewer.interests ?? []).length < MIN_INTERESTS) throw badRequest(`Pick at least ${MIN_INTERESTS} categories first.`);
   const state = await onboardingState(viewer);

@@ -51,7 +51,7 @@ export default function NewCommunityPage() {
         </Link>
       </div>
       {made && <BringYourGroup made={made} onDone={() => router.push(`/communities/${made.slug}`)} />}
-      <CommunityWizard
+      {!made && <CommunityWizard
         onCancel={leave}
         onSubmit={async (input) => {
           const res = await CommunityService.create(input);
@@ -60,7 +60,7 @@ export default function NewCommunityPage() {
           toast("Community created", "success");
           setMade({ slug: res.data.slug, name: res.data.name });
         }}
-      />
+      />}
     </div>
   );
 }

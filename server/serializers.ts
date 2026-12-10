@@ -123,6 +123,8 @@ export const toMe = (u: IUser, unreadMessages = 0, unreadNotifications = 0): Use
   email: u.email,
   emailVerified: !!u.emailVerifiedAt,
   onboarded: !!u.onboardedAt,
+  // the first-time "join your first community" tour on Home: only new accounts, once (Dec 2026)
+  joinTip: u.joinTip === "pending",
   hasPassword: u.hasPassword !== false,
   googleLinked: !!u.googleId,
   mood: u.mood,

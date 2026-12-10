@@ -38,6 +38,7 @@ import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { ShopButton, shopHref } from "@/components/domain/money/Shop";
 import { EditTabsModal } from "@/components/domain/space/CommunityTabs";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
+import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
 export { orderChannels };
 
 /** "CHAT ROOM" or "chat room" → "Chat room": section names read like the rest of the app (Dec 2026); only how they're shown */
@@ -167,11 +168,14 @@ export function ChannelList({
 
   // waiting for this viewer to approve: shown as a badge, like an unread count
   const toReview = c.review ? c.review.events + (c.review.canRequests ? c.review.requests : 0) : 0;
+  const [qrOpen, setQrOpen] = useState(false);
   const headerMenu: MenuEntry[] = [
     // owners and admins: members and growth, events to approve, money
     ...(c.viewer.canManage ? ([{ label: "Dashboard", icon: "sliders", onSelect: () => go(`${base}?view=dashboard`) }] as MenuEntry[]) : []),
     { label: "About this community", icon: "info", onSelect: onAbout },
     { label: "Invite people", icon: "userplus", onSelect: inviteCommunity },
+    // its QR code (Dec 2026): anyone for a public community, members for a private one
+    ...(c.privacy !== "private" || c.viewer.isMember ? ([{ label: "QR code", icon: "link", onSelect: () => setQrOpen(true) }] as MenuEntry[]) : []),
     // your own notification settings here ("Suppress @everyone and @here", an on/off switch)
     ...(c.viewer.isMember ? ([{ label: "Notification settings", icon: "bell", onSelect: () => setNotifyOpen(true) }] as MenuEntry[]) : []),
     ...(manage ? ([{ label: "Edit tabs", icon: "check", onSelect: () => setTabsOpen(true) }, { label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),
@@ -240,6 +244,7 @@ export function ChannelList({
         />
       )}
       {notifyOpen && <CommunityNotifyModal c={c} open onClose={() => setNotifyOpen(false)} onChanged={onChanged} />}
+      {qrOpen && <CommunityQrModal open onClose={() => setQrOpen(false)} community={{ slug: c.slug, name: c.name, coverImage: c.coverImage ?? null }} />}
       {categoryModal && (
         <CategoryModal
           slug={c.slug}

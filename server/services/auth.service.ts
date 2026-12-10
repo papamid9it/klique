@@ -35,6 +35,7 @@ export async function signup(input: z.infer<typeof signupSchema>): Promise<AuthR
   if (Object.keys(errors).length) throw new ApiError(409, Object.values(errors)[0], { errors, code: "duplicate" });
 
   const user = await User.create({
+    joinTip: "pending",
     email: input.email,
     passwordHash: await hashPassword(input.password),
     displayName: input.displayName,

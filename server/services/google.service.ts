@@ -153,6 +153,7 @@ export async function signInWithGoogle(p: GoogleProfile): Promise<{ user: IUser;
   }
 
   const created = await User.create({
+    joinTip: "pending",
     email: p.email,
     googleId: p.sub,
     hasPassword: false,

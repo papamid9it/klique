@@ -112,6 +112,11 @@ export interface ICommunity {
    * renamed), a phone number for buyers to call or message (optional), and when it was first opened (the first month
    * is free when Admin → Plans says the Shop needs Pro).
    */
+  /** who agreed to the community rules and terms when making it, and when (Dec 2026: the setup's ticked box) */
+  termsAt?: Date | null;
+  termsBy?: Types.ObjectId | null;
+  /** a private community's QR code key (Dec 2026): in its QR link; "New code" changes it and old codes stop working */
+  qrCode?: string | null;
   shop?: {
     on: boolean;
     name: string;
@@ -150,6 +155,9 @@ const CommunitySchema = new Schema<ICommunity>(
     privacy: { type: String, enum: ["public", "private"], default: "public" },
     coverImage: { type: String, default: null },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    termsAt: { type: Date, default: null },
+    termsBy: { type: Schema.Types.ObjectId, default: null },
+    qrCode: { type: String, default: null },
     shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },

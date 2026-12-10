@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyChatCard } from "./EmptyChatCard";
 import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
 import { isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
@@ -19,7 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/States";
+import { ErrorState } from "@/components/ui/States";
 import { formatDateShort, formatTime } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { cx } from "@/components/ui/cx";
@@ -335,7 +336,8 @@ export function ChatPane({
                   )}
                 </div>
               ) : (
-                intro ? intro(!items.length, items.length) : <ChannelIntro channel={channel} empty={!items.length} />
+                // the big room welcome at the top is gone (Dec 2026): an empty room gets the small card instead
+                intro ? intro(!items.length, items.length) : !items.length ? <EmptyChatCard text={`Be the first to say something in #${channel.name}.`} onWave={isMember && channel.canPost && user ? () => void chat.send({ body: "👋" }, user) : undefined} /> : null
               )}
               <ul ref={content}>
                 {items.map((m, i) => {
@@ -464,30 +466,6 @@ function PinnedBar({ source, tick, items, onJump, onUnpin }: { source: ChatSourc
   );
 }
 
-function ChannelIntro({ channel, empty }: { channel: ChannelDTO; empty: boolean }) {
-  return (
-    <div className="px-4 pt-8 pb-2 sm:px-6">
-      <span className="mb-3 inline-flex size-14 items-center justify-center rounded-full bg-raised text-accent-text">
-        <Icon name={channel.type === "announcement" ? "megaphone" : channel.visibility === "all" ? "hash" : "lock"} size={26} />
-      </span>
-      <h2 className="text-2xl font-semibold tracking-[-0.03em]">
-        {channel.type === "announcement" ? "" : "Welcome to #"}
-        {channel.name}
-      </h2>
-      <p className="mt-1 text-sm text-ink-muted">
-        {channel.topic || (channel.visibility === "invite" ? "A private channel. Only invited people and admins can see it." : channel.type === "announcement" ? "Official updates from the admins." : "This is the start of the conversation.")}
-        {empty && channel.canPost ? " Be the first to say something." : ""}
-      </p>
-      {empty && !channel.canPost && (
-        <div className="mt-6">
-          <EmptyState icon="message" title="Nothing here yet" compact>
-            {channel.type === "announcement" ? "Announcements from the admins will show up here." : "Messages will show up here."}
-          </EmptyState>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /* ----------------------------- composer ----------------------------- */
 

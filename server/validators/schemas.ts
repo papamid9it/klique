@@ -156,6 +156,8 @@ export const communityCreateSchema = z.object({
   chatOn: z.boolean().optional(),
   eventsOn: z.boolean().optional(),
   kliquesOn: z.boolean().optional(),
+  /** the setup's ticked box: the community rules and terms (Dec 2026); older apps don't send it */
+  agreeTerms: z.boolean().optional(),
 });
 
 /** a points minimum to join or post (lib/points); 0 turns it off */

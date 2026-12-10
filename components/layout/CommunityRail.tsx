@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { softNavigate } from "@/lib/nav";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CommunityService } from "@/app/services/CommunityService";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { SpaceService } from "@/app/services/SpaceService";
@@ -11,7 +11,9 @@ import { errorMessage } from "@/app/ApiCore";
 import { absoluteUrl } from "@/components/domain/ShareButton";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { ContextMenu, type MenuEntry } from "@/components/ui/Dropdown";
+import { ContextMenu, Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
+import { JoinCommunitiesModal } from "@/components/domain/JoinCommunitiesModal";
+import { OnboardingService } from "@/app/services/OnboardingService";
 import { PinService } from "@/app/services/PinService";
 import { KLIQUE_SLUG } from "@/lib/constants";
 import { CountBadge } from "@/components/ui/CountBadge";
@@ -31,8 +33,15 @@ import { prefetchCommunity } from "./prefetchCommunity";
  * `horizontal` is the compact strip used inside the mobile drawer.
  */
 export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSlug: string | null; horizontal?: boolean; onNavigate?: () => void }) {
-  const { status, user } = useAuth();
+  const { status, user, refresh: refreshMe } = useAuth();
   const authed = status === "authed";
+  // the + menu's join list, and the first-time tour pointing at + (done for good once skipped or used, any device)
+  const [joining, setJoining] = useState(false);
+  const [tourSkipped, setTourSkipped] = useState(false);
+  const skipTour = () => {
+    setTourSkipped(true);
+    void OnboardingService.joinTip().then(() => refreshMe(), () => {});
+  };
   const { data, loading, reload, setData } = useApi(authed ? () => CommunityService.mine() : null, [authed, user?.id], { key: "my-communities" });
 
   const pathname = usePathname();
@@ -177,20 +186,44 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
     );
   });
 
+  // +: join a community, make one (Dec 2026); the first-time tour points at it (UserMe.joinTip, new accounts, once)
+  const tour = !!user?.joinTip && !tourSkipped && !horizontal;
   const add = (
-    <li className={cx("flex justify-center", horizontal ? "shrink-0 self-start" : "w-full")}>
-      <Link href="/communities" onClick={onNavigate} title="Find communities" aria-label="Find communities" className={cx("flex items-center justify-center rounded-full border border-dashed border-line text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12")}>
-        <Icon name="plus" size={18} />
-      </Link>
+    <li className={cx("relative flex justify-center", horizontal ? "shrink-0 self-start" : "w-full", tour && "z-[60]")}>
+      <Dropdown
+        label="Add a community"
+        align="left"
+        items={[
+          { label: "Join a community", icon: "search", onSelect: () => (setJoining(true), onNavigate?.()) },
+          { label: "Create a community", icon: "plus", onSelect: () => (softNavigate("/communities/new"), onNavigate?.()) },
+          { label: "Find communities", icon: "users", onSelect: () => (softNavigate("/communities"), onNavigate?.()) },
+        ]}
+        trigger={({ props }) => (
+          <button {...props} title="Add a community" aria-label="Add a community" className={cx("flex items-center justify-center rounded-full border border-dashed text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12", tour ? "border-transparent bg-accent text-black ring-4 ring-accent/40" : "border-line")}>
+            <Icon name="plus" size={18} />
+          </button>
+        )}
+      />
+      {tour && (
+        <div role="status" className="absolute top-1/2 left-full ml-3 w-60 -translate-y-1/2 rounded-[18px] bg-accent p-3.5 text-black shadow-xl">
+          <p className="text-[15px] font-extrabold">Tap + to join your first community</p>
+          <button type="button" onClick={skipTour} className="mt-1 text-[13px] font-bold underline">Skip</button>
+        </div>
+      )}
     </li>
   );
 
   return (
+    <>
+    {/* the tour: everything but + dimmed */}
+    {tour && <div aria-hidden="true" onClick={skipTour} className="fixed inset-0 z-50 bg-black/60" />}
+    {joining && <JoinCommunitiesModal open onClose={() => (setJoining(false), setTourSkipped(true))} />}
     <nav ref={navRef} aria-label="Your communities" className={horizontal ? "border-b border-line px-3 py-3" : "w-full"}>
       <ul className={horizontal ? "flex gap-2 overflow-x-auto no-bar" : "flex w-full flex-col items-center gap-2.5"}>
         {tiles}
         {add}
       </ul>
     </nav>
+    </>
   );
 }

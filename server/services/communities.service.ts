@@ -267,6 +267,8 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
   await rateLimitShared(`community-create:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   const slug = await uniqueCommunitySlug(input.name);
   const doc = await Community.create({
+    // agreed to the community rules and terms in the setup (like a shop's Seller Terms)
+    ...(input.agreeTerms ? { termsAt: new Date(), termsBy: viewer._id } : {}),
     slug,
     name: input.name,
     description: input.description,

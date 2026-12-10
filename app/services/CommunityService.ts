@@ -42,6 +42,8 @@ export interface CommunityInput {
   /** the board and the community's own kliques, on or off */
   boardsOn?: boolean;
   kliquesOn?: boolean;
+  /** the setup's ticked box: the community rules and terms (Dec 2026) */
+  agreeTerms?: boolean;
   /** Community tabs (Dec 2026): Chat and Events on or off (Posts is feedPolicy, Kliques kliquesOn) */
   chatOn?: boolean;
   eventsOn?: boolean;
@@ -62,6 +64,11 @@ export interface CommunityInput {
 }
 
 export const CommunityService = {
+  /** a community's QR code link (Dec 2026); a private one's owner and admins can make a new code */
+  qr: (slug: string) => api.get<Envelope<{ url: string; private: boolean; canRenew: boolean }>>(`/api/communities/${slug}/qr`),
+  renewQr: (slug: string) => api.post<Envelope<{ url: string; private: boolean; canRenew: boolean }>>(`/api/communities/${slug}/qr`),
+  /** a scanned or opened QR code: the community's join card (a private one needs the code) */
+  scanQr: (slug: string, key?: string | null) => api.get<Envelope<{ community: CommunityCardDTO; private: boolean }>>(`/api/c/${encodeURIComponent(slug)}`, key ? { k: key } : undefined),
   list: (params: CommunityListParams = {}) => api.get<Envelope<Paginated<CommunityCardDTO>>>("/api/communities", { ...params }, { ttl: 30 }),
   /** the switcher rail: communities you belong to, with unread + mention counts */
   mine: () => api.get<Envelope<MyCommunityDTO[]>>("/api/me/communities", undefined, { ttl: 20 }),

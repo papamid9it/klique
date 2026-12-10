@@ -122,6 +122,8 @@ export interface UserMe extends UserProfile {
   emailVerified: boolean;
   /** has been through /welcome (picked categories, joined communities) */
   onboarded: boolean;
+  /** a new account that hasn't had the "join your first community" tour on Home yet (it shows once, any device) */
+  joinTip?: boolean;
   /** false for Google-only accounts: they can add a password without entering a current one */
   hasPassword: boolean;
   googleLinked: boolean;

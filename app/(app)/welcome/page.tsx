@@ -64,8 +64,9 @@ export default function WelcomePage() {
     setBusy(true);
     try {
       setData((await OnboardingService.interests(chosen)).data);
-      setStep(2);
-      window.scrollTo({ top: 0 });
+      // no "join communities" step any more (Dec 2026): Home shows how, with the + button, the first time
+      await finish("/");
+      return;
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
@@ -110,7 +111,7 @@ export default function WelcomePage() {
           </span>
         </p>
       )}
-      <p className="eyebrow">Step {step} of 2</p>
+      {/* one step now (Dec 2026): joining communities is shown on Home the first time */}
       {step === 1 ? (
         <>
           <h1 className="display mt-2 text-[clamp(2rem,6vw,3rem)]">What are you into?</h1>

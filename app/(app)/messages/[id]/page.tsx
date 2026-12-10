@@ -26,6 +26,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
 import { EmojiPicker } from "@/components/domain/chat/EmojiPicker";
+import { EmptyChatCard } from "@/components/domain/chat/EmptyChatCard";
 import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -570,7 +571,8 @@ export default function ConversationPage() {
             </Button>
           </div>
         )}
-        {messages.length === 0 && <p className="py-10 text-center text-sm text-ink-muted">No messages yet. Say hi to {other.displayName}.</p>}
+        {/* nothing yet: the small card with a 👋 (it goes in the box, ready to send) */}
+        {messages.length === 0 && <EmptyChatCard text={`Say hi to ${other.displayName.split(" ")[0]} to start the conversation.`} onWave={detail.canSend ? () => (setDraft("👋"), requestAnimationFrame(() => draftArea.current?.focus())) : undefined} />}
         {messages.map((m, i) => {
           const day = formatDayLocal(m.createdAt);
           const showDay = day !== lastDay;

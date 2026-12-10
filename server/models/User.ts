@@ -85,6 +85,11 @@ export interface IUser {
   extraLimits?: Partial<Record<"kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin", { n: number; until: Date }>>;
   /** finished joining: picked 3+ categories and joined 2+ communities (null: they're sent to /welcome) */
   onboardedAt?: Date | null;
+  /**
+   * the first-time "join your first community" tour on Home (Dec 2026): "pending" for accounts made since, "done" once
+   * they've been through it or skipped it; older accounts have none and never see it
+   */
+  joinTip?: "pending" | "done";
   /** a bot's own account (models/BotApp): it can't sign in, take DMs or friend requests; shown with a BOT tag */
   bot?: { appId: Types.ObjectId } | null;
   /** date of birth: set once by the person (dobSetAt), changed after that only by a site admin (policies/adult) */
@@ -153,6 +158,7 @@ const UserSchema = new Schema<IUser>(
     suspendedAt: { type: Date, default: null },
     extraLimits: { type: Schema.Types.Mixed, default: undefined },
     onboardedAt: { type: Date, default: null },
+    joinTip: { type: String, enum: ["pending", "done"], default: undefined },
     bot: { type: new Schema({ appId: { type: Schema.Types.ObjectId, required: true } }, { _id: false }), default: null },
     dob: { type: Date, default: null },
     dobSetAt: { type: Date, default: null },
