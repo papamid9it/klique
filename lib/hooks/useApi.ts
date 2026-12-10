@@ -66,6 +66,20 @@ export function mutateApi<T>(key: string, update: (prev: T) => T) {
   broadcast(key, next, {});
 }
 
+/**
+ * Fetch something into the cache in the background, before anyone opens it (Dec 2026: new notifications), so the
+ * page opens with it already there. Every mounted component showing that key takes it at once too. Quiet on failure.
+ */
+export function warmApi<T>(key: string, fetcher: () => Promise<Envelope<T>>) {
+  void fetcher().then(
+    (res) => {
+      cachePut(key, res.data);
+      broadcast(key, res.data, {});
+    },
+    () => {},
+  );
+}
+
 export interface CacheOptions {
   /**
    * Identity of this request (include every input that changes the result). With a key, the last result is

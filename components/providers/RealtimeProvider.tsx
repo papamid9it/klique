@@ -4,7 +4,8 @@ import type { Realtime, RealtimeChannel } from "ably";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CommunityService } from "@/app/services/CommunityService";
 import { RealtimeService } from "@/app/services/RealtimeService";
-import { useApi } from "@/lib/hooks/useApi";
+import { useApi, warmApi } from "@/lib/hooks/useApi";
+import { InboxService } from "@/app/services/InboxService";
 import type { RealtimeEvent, RealtimeTokenDTO } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 
@@ -126,16 +127,22 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
 
   // a new DM or notification: refresh the unread counts in the sidebar
   const lastMe = useRef(0);
+  const notes = useRef(false);
   useEffect(
     () =>
       on((e) => {
         // a new DM, or anything for the bell: refresh the unread counts in the sidebar
         // (several at once become one refresh, a moment after the last)
         if (e.type !== "dm" && !(e.type === "notify" && e.inbox)) return;
+        if (e.type === "notify") notes.current = true;
         if (lastMe.current) window.clearTimeout(lastMe.current);
         lastMe.current = window.setTimeout(() => {
           lastMe.current = 0;
           void refresh();
+          // the notifications list too, in the background (Dec 2026, like Instagram): opening it shows the new ones
+          // already at the top, with nothing to wait for
+          if (notes.current) warmApi("inbox:all", () => InboxService.list({}));
+          notes.current = false;
         }, 400);
       }),
     [on, refresh],

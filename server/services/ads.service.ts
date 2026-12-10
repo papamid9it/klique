@@ -2,6 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import type { AdDTO, AdInput, AdminAdDTO, AdSlot } from "@/lib/types";
 import { isInterestId } from "@/lib/constants";
+import { ALL_AD_PLACEMENTS } from "@/lib/ads";
 import { parseScope, scopesOverlap, WORLD } from "@/lib/places";
 import { badRequest, notFound } from "../http/errors";
 import { Ad, AD_SLOTS, type IAd } from "../models/Ad";
@@ -52,6 +53,12 @@ function pickWeighted<T extends { weight: number }>(rows: T[], n: number): T[] {
   return out;
 }
 
+/** whether a spot takes this kind of ad (lib/ads ALL_AD_PLACEMENTS); unknown spots take any */
+const slotTakes = (slot: string, kind: string) => {
+  const p = ALL_AD_PLACEMENTS.find((x) => x.id === slot);
+  return !p || (p.kinds as readonly string[]).includes(kind);
+};
+
 export async function serveAds(
   viewer: IUser | null,
   q: { slot: AdSlot; where?: string; interest?: string; search?: string; exclude?: string; count: number },
@@ -72,8 +79,9 @@ export async function serveAds(
   const joined = viewer && comms.length ? new Set((await Membership.find({ userId: viewer._id, communityId: { $in: comms.map((c) => c._id) }, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>()).map((m) => sid(m.communityId))) : new Set<string>();
   const commById = new Map(comms.filter((c) => !joined.has(sid(c._id))).map((c) => [sid(c._id), c]));
   eligible = eligible.filter((a) =>
-    // the communities lists take only communities; other spots take any kind bought for them (lib/ads placementsFor)
-    q.slot === "communities" && a.kind !== "community" ? false : a.kind === "brand" ? true : a.kind === "community" ? !!a.communityId && commById.has(sid(a.communityId)) : !!a.eventId && visible.has(sid(a.eventId)) && sid(a.eventId) !== q.exclude,
+    // the communities lists take only communities, and For you only events (Dec 2026, lib/ads placementsFor); an older
+    // ad bought for For you as a community still shows in its other spots. Other spots take any kind bought for them
+    (q.slot === "communities" || q.slot === "for-you") && !slotTakes(q.slot, a.kind) ? false : a.kind === "brand" ? true : a.kind === "community" ? !!a.communityId && commById.has(sid(a.communityId)) : !!a.eventId && visible.has(sid(a.eventId)) && sid(a.eventId) !== q.exclude,
   );
 
   // one ad per community: two ads for the same community never sit side by side

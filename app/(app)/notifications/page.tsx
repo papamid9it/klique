@@ -184,7 +184,8 @@ function NotificationsContent() {
             </p>
           </div>
         ) : (
-          <div className={cx("space-y-6 transition-opacity", refreshing && "opacity-60")} aria-busy={refreshing || undefined}>
+          <div className="space-y-6" aria-busy={refreshing || undefined}>
+            {/* checking for new ones happens quietly (Dec 2026, like Instagram): the list stays as it is, new ones just appear */}
             {groups.map((g) => (
               <section key={g.label} aria-label={g.label}>
                 <h2 className="eyebrow mb-2">{g.label}</h2>
