@@ -1,4 +1,5 @@
 import { cx } from "./cx";
+import { ChatBgLayer } from "./ChatBgLayer";
 
 export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return <div aria-hidden="true" className={cx("skeleton", className)} style={style} />;
@@ -116,7 +117,9 @@ export function ChatSkeleton({ header = true, rows = 6, room }: { header?: boole
         </div>
       )}
       {/* the Bubbles chats (Dec 2026): others grey on the left (a face and name on the first of a run), yours lime on the right */}
-      <div className="flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-4 py-5 sm:px-6">
+      <div className="relative isolate flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-4 py-5 sm:px-6">
+        {/* your chat background, if you set one (the shapes pulse on top of it) */}
+        <ChatBgLayer />
         {BUBBLES.slice(0, Math.max(rows, 4)).map((b, i, all) => {
           const first = i === 0 || all[i - 1].mine !== b.mine;
           const last = i === all.length - 1 || all[i + 1].mine !== b.mine;
