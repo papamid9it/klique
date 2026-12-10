@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
+import { EmojiPicker } from "@/components/domain/chat/EmojiPicker";
 import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -114,6 +115,16 @@ export default function ConversationPage() {
   // the profile on the right (wide screens): shown unless they hid it, remembered (Dec 2026, the desktop polish)
   const [sidePanel, setSidePanel] = useState(true);
   const chatBg = useChatBackground();
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const insertEmoji = (t: string) => {
+    const el = draftArea.current;
+    const at = el?.selectionStart ?? draft.length;
+    const end = el?.selectionEnd ?? at;
+    const pad = at > 0 && !/\s$/.test(draft.slice(0, at)) ? " " : "";
+    setDraft(draft.slice(0, at) + pad + t + " " + draft.slice(end));
+    setEmojiOpen(false);
+    requestAnimationFrame(() => el?.focus());
+  };
   useEffect(() => {
     try {
       if (localStorage.getItem("klique.dmPanel") === "off") setSidePanel(false);
@@ -764,12 +775,19 @@ export default function ConversationPage() {
               maxLength={LIMITS.messageBody}
               placeholder="Message"
               aria-label="Message"
-              className="max-h-40 min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
+              className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
               style={{ fieldSizing: "content" } as React.CSSProperties}
             />
+            {/* custom emoji, as in community chats (yours from your communities, Pro) */}
+            <span className="relative">
+              <button type="button" onClick={() => setEmojiOpen((o) => !o)} aria-label="Custom emoji" aria-expanded={emojiOpen} title="Custom emoji" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+                <Icon name="smile" size={20} />
+              </button>
+              {emojiOpen && <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} className="absolute right-0 bottom-full mb-2" />}
+            </span>
             <span className="relative">
               <button type="button" onClick={() => setStickerOpen((o) => !o)} aria-label="Stickers" aria-expanded={stickerOpen} title="Stickers" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
-                <Icon name="sticker" size={21} />
+                <Icon name="sticker" size={20} />
               </button>
               {stickerOpen && <StickerPicker onPick={setSticker} onClose={() => setStickerOpen(false)} className="absolute right-0 bottom-full mb-2" />}
             </span>

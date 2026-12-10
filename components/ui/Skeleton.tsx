@@ -38,7 +38,7 @@ export const gridCols = (min: number) => ({ gridTemplateColumns: `repeat(auto-fi
 /** Kliques as photo cards, in the same grid as the real ones. */
 export function KliqueGridSkeleton({ count = 10 }: { count?: number }) {
   return (
-    <div className="grid gap-4" style={gridCols(240)} role="status" aria-label="Loading">
+    <div className="kq-delay-in grid gap-4" style={gridCols(240)} role="status" aria-label="Loading">
       {Array.from({ length: count }, (_, i) => (
         <KliqueCardSkeleton key={i} />
       ))}
@@ -65,7 +65,7 @@ export function RowSkeleton({ rows = 4 }: { rows?: number }) {
 /** Cards in the real grid: `min` is the narrowest card (events 260, communities 280). */
 export function CardGridSkeleton({ count = 8, min = 260, gap = "gap-4" }: { count?: number; min?: number; gap?: string }) {
   return (
-    <div className={cx("grid", gap)} style={gridCols(min)} role="status" aria-label="Loading">
+    <div className={cx("kq-delay-in grid", gap)} style={gridCols(min)} role="status" aria-label="Loading">
       {Array.from({ length: count }).map((_, i) => (
         <EventCardSkeleton key={i} />
       ))}
@@ -117,7 +117,7 @@ export function ChatSkeleton({ header = true, rows = 6, room }: { header?: boole
         </div>
       )}
       {/* the Bubbles chats (Dec 2026): others grey on the left (a face and name on the first of a run), yours lime on the right */}
-      <div className="relative isolate flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-4 py-5 sm:px-6">
+      <div className="relative isolate flex min-h-0 flex-1 flex-col justify-end gap-1.5 overflow-hidden px-4 py-5 sm:px-6 kq-delay-kids">
         {/* your chat background, if you set one (the shapes pulse on top of it) */}
         <ChatBgLayer />
         {BUBBLES.slice(0, Math.max(rows, 4)).map((b, i, all) => {
@@ -495,7 +495,7 @@ export function HomeSkeleton() {
 /** A one-column feed of posts (a community's Posts, Home on phones), centred like the real one. */
 export function FeedSkeleton({ posts = 3 }: { posts?: number }) {
   return (
-    <div className="mx-auto w-full max-w-[720px] space-y-4" role="status" aria-label="Loading posts">
+    <div className="kq-delay-in mx-auto w-full max-w-[720px] space-y-4" role="status" aria-label="Loading posts">
       {Array.from({ length: posts }, (_, i) => (
         <div key={i} className="space-y-3 rounded-card border border-line bg-surface p-4" aria-hidden="true">
           <div className="flex items-center gap-2.5">
@@ -519,7 +519,7 @@ export function FeedSkeleton({ posts = 3 }: { posts?: number }) {
 /** A list of rows: a picture, a line and a smaller one (notifications, search results, saved). */
 export function ListRowsSkeleton({ rows = 8 }: { rows?: number }) {
   return (
-    <div className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface" role="status" aria-label="Loading">
+    <div className="kq-delay-in divide-y divide-line overflow-hidden rounded-card border border-line bg-surface" role="status" aria-label="Loading">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-center gap-3 px-4 py-3" aria-hidden="true">
           <Skeleton className="size-10 shrink-0 rounded-full" />

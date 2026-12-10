@@ -272,7 +272,7 @@ export function ChatPane({
           {loading ? (
             look === "bubbles" ? (
               // the Bubbles look (design C): others grey on the left with a face by the last of a run, yours lime on the right
-              <div className="flex h-full flex-col justify-end gap-1.5 px-4 py-6 sm:px-6" role="status" aria-label="Loading messages">
+              <div className="kq-delay-in flex h-full flex-col justify-end gap-1.5 px-4 py-6 sm:px-6" role="status" aria-label="Loading messages">
                 {[
                   { mine: false, w: "w-48", h: "h-10" },
                   { mine: false, w: "w-64", h: "h-16" },
@@ -304,7 +304,7 @@ export function ChatPane({
                 ))}
               </div>
             ) : (
-            <div className="space-y-5 px-6 py-6" role="status" aria-label="Loading messages">
+            <div className="kq-delay-in space-y-5 px-6 py-6" role="status" aria-label="Loading messages">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="flex gap-3">
                   <Skeleton className="size-10 shrink-0 rounded-full" />
@@ -337,7 +337,8 @@ export function ChatPane({
               ) : (
                 intro ? intro(!items.length, items.length) : <ChannelIntro channel={channel} empty={!items.length} />
               )}
-              <ul ref={content}>
+              {/* the messages fade in once instead of popping over the loading shapes */}
+              <ul ref={content} className="kq-fade-in">
                 {items.map((m, i) => {
                   const prev = items[i - 1];
                   const newDay = !prev || dayKey(prev.createdAt) !== dayKey(m.createdAt);
