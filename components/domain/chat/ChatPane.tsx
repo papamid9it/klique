@@ -1,5 +1,6 @@
 "use client";
 
+import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
 import { isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -104,6 +105,8 @@ export function ChatPane({
   /** what a member who can't post here is told (default: the announcement / no-posting line) */
   closedNote?: string;
 }) {
+  const chatBg = useChatBackground();
+  const bg = look === "rail" ? null : chatBg;
   const { user } = useAuth();
   const toast = useToast();
   const [src] = useState(() => source ?? channelSource(space!, channel.slug, channel.id));
@@ -263,7 +266,8 @@ export function ChatPane({
     <div className="flex min-h-0 flex-1 flex-col">
       {picked && <SelectBar count={picked.size} busy={deletingMany} onCancel={() => setPicked(null)} onDelete={() => void deletePicked()} />}
       <PinnedBar source={src} tick={pinTick} items={items} onJump={jump} onUnpin={(id) => void chat.pin(id, false).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} />
-      <div className="relative min-h-0 flex-1">
+      {/* your chat background (Settings → Chat background, this browser only), never behind a board post's replies */}
+      <div className="relative min-h-0 flex-1" style={bg ? chatBackgroundStyle(bg) : undefined}>
         <div ref={scroller} onScroll={onScroll} className="kq-calm h-full overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
           {loading ? (
             look === "bubbles" ? (
@@ -344,11 +348,18 @@ export function ChatPane({
                   return (
                     <div key={m.id} role="presentation">
                       {newDay && (
+                        bg ? (
+                          // on a picture: a small dark pill, so it reads
+                          <li role="separator" aria-label={dayLabel(m.createdAt)} className="mt-5 flex justify-center">
+                            <span className="rounded-full bg-black/55 px-3 py-0.5 text-[12px] font-semibold text-white">{dayLabel(m.createdAt)}</span>
+                          </li>
+                        ) : (
                         <li role="separator" aria-label={dayLabel(m.createdAt)} className="mx-4 mt-5 flex items-center gap-3 text-[12px] font-semibold tracking-wide text-ink-muted uppercase sm:mx-6">
                           <span className="h-px flex-1 bg-line" />
                           {dayLabel(m.createdAt)}
                           <span className="h-px flex-1 bg-line" />
                         </li>
+                        )
                       )}
                       <Message nextVoice={next && !next.deleted && next.images?.length === 1 && isChatVoice(next.images[0]) ? next.images[0] : null} look={look} tail={tail} m={m} canStartThread={channel.canPost} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} showHead={showHead} mine={!!user && m.author.id === user.id} meId={user?.id ?? null} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onPin={(msg, pinned) => void chat.pin(msg.id, pinned).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onOpenThread={onOpenThread} onCardPress={src.pressButton && isMember ? pressCard : undefined} onThread={onOpenThread && space && !space.sub && isMember && !channel.thread ? (msg) => onOpenThread(msg.thread ? msg.thread.slug : draftThread({ space, channelSlug: channel.slug, messageId: msg.id, author: msg.author.displayName, body: msg.body })) : undefined} />
                     </div>

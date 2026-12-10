@@ -40,6 +40,12 @@ import { EditTabsModal } from "@/components/domain/space/CommunityTabs";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 export { orderChannels };
 
+/** "CHAT ROOM" or "chat room" → "Chat room": section names read like the rest of the app (Dec 2026); only how they're shown */
+const sentenceCase = (s: string) => {
+  const t = s.trim();
+  return t ? t[0].toUpperCase() + t.slice(1).toLowerCase() : t;
+};
+
 async function copy(text: string, toast: (m: string, t?: "success" | "error") => void, done = "Link copied") {
   try {
     await navigator.clipboard.writeText(text);
@@ -424,7 +430,7 @@ export function ChannelList({
   const groupSection = (data.groups.length > 0 || canAddGroup) && (
     <section className="mt-3" aria-label="Your groups">
       <div className="flex items-center pr-1">
-        <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
+        <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">
           <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", groupsFolded && "-rotate-90")} />
           <span className="truncate">{data.groups.some((g) => g.preview) ? "Groups" : "Your groups"}</span>
         </button>
@@ -450,7 +456,7 @@ export function ChannelList({
   const crewSection = (list: MyCrewDTO[]) =>
     list.length > 0 && (
       <section className="mt-3" aria-label="Your kliques">
-        <button type="button" onClick={() => toggle("your-kliques")} aria-expanded={!collapsed.has("your-kliques")} className="flex w-full min-w-0 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
+        <button type="button" onClick={() => toggle("your-kliques")} aria-expanded={!collapsed.has("your-kliques")} className="flex w-full min-w-0 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">
           <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", collapsed.has("your-kliques") && "-rotate-90")} />
           <span className="truncate">Your kliques</span>
         </button>
@@ -540,7 +546,7 @@ export function ChannelList({
           {crewSection(crews.filter((x) => x.sub === g.slug))}
           <div className="my-3 h-px bg-line" />
           <div className="flex items-center pr-1">
-            <p className="flex-1 px-2 py-1 text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">Channels</p>
+            <p className="flex-1 px-2 py-1 text-[13.5px] font-semibold text-ink-muted">Channels</p>
             {gManage && (
               <Dropdown
                 items={addMenu(null, g.slug)}
@@ -577,7 +583,7 @@ export function ChannelList({
     c.boardsOn && (boards.length > 0 || manage) ? (
       <section className="mt-3" aria-label="Boards">
         <div className="flex items-center pr-1">
-          <button type="button" onClick={() => toggle("boards")} aria-expanded={!collapsed.has("boards")} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink">
+          <button type="button" onClick={() => toggle("boards")} aria-expanded={!collapsed.has("boards")} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">
             <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", collapsed.has("boards") && "-rotate-90")} />
             <span className="truncate">Boards</span>
           </button>
@@ -754,13 +760,13 @@ export function ChannelList({
                     type="button"
                     onClick={() => toggle(category.id)}
                     aria-expanded={!isCollapsed}
-                    className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase hover:text-ink"
+                    className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink"
                   >
                     <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", isCollapsed && "-rotate-90")} />
-                    <span className="truncate">{category.name}</span>
+                    <span className="truncate">{sentenceCase(category.name)}</span>
                   </button>
                 ) : (
-                  <p className="flex-1 px-2 py-1 text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">Channels</p>
+                  <p className="flex-1 px-2 py-1 text-[13.5px] font-semibold text-ink-muted">Channels</p>
                 )}
                 {chMgr && (
                   <>

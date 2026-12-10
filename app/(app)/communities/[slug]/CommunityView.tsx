@@ -57,6 +57,7 @@ import { SlideOver } from "@/components/ui/SlideOver";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 
 import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { communityAheadWeb } from "@/lib/instantWeb";
 import { mutateApi, useApi } from "@/lib/hooks/useApi";
 import ApiClient from "@/app/ApiCore";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
@@ -136,6 +137,20 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const boards = useMemo(() => boardsApi.data ?? [], [boardsApi.data]);
   // your posts under each board: a reply moves them up and adds to "new"
   useRealtimeEvent(() => void boardsApi.reload(), { filter: (e) => e.type === "topic" && e.communityId === c?.id, debounceMs: 1500 });
+  // the instant website (Dec 2026): while you're in it, its Shop, Events and Kliques are loaded quietly ahead, and a
+  // live change there reloads just that part (lib/instantWeb: at most every 10 seconds; no new live channels)
+  useEffect(() => {
+    if (c && c.viewer.isMember && !c.locked) communityAheadWeb(c);
+  }, [c?.slug, c?.viewer.isMember]); // eslint-disable-line react-hooks/exhaustive-deps
+  useRealtimeEvent(
+    (e) => {
+      if (!c || !c.viewer.isMember) return;
+      if (e.type === "notify" && e.category === "shop") communityAheadWeb(c, "shop");
+      else if (e.type === "notify" && e.category === "events") communityAheadWeb(c, "events");
+      else if (e.type === "crew") communityAheadWeb(c, "kliques");
+    },
+    { filter: (e) => (e.type === "notify" && (e.category === "shop" || e.category === "events")) || (e.type === "crew" && !e.chat), debounceMs: 1500 },
+  );
   // opening or leaving a post reads it: refresh so its "new" count goes
   const openPost = sp.get("t");
   const reloadBoards = boardsApi.reload;

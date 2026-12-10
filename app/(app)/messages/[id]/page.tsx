@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
+import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { LIMITS } from "@/lib/constants";
@@ -112,6 +113,7 @@ export default function ConversationPage() {
   const [infoOpen, setInfoOpen] = useState(false);
   // the profile on the right (wide screens): shown unless they hid it, remembered (Dec 2026, the desktop polish)
   const [sidePanel, setSidePanel] = useState(true);
+  const chatBg = useChatBackground();
   useEffect(() => {
     try {
       if (localStorage.getItem("klique.dmPanel") === "off") setSidePanel(false);
@@ -548,7 +550,8 @@ export default function ConversationPage() {
         </div>
       )}
       {picked && <SelectBar count={picked.size} busy={deletingMany} onCancel={() => setPicked(null)} onDelete={() => void deletePicked()} />}
-      <div className="kq-calm min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite">
+      {/* your chat background (Settings → Chat background, this browser only) */}
+      <div className="kq-calm min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite" style={chatBg ? chatBackgroundStyle(chatBg) : undefined}>
         {hasMore && (
           <div className="mb-3 flex justify-center">
             <Button size="sm" onClick={() => void loadEarlier()} loading={loadingMore}>
@@ -568,7 +571,7 @@ export default function ConversationPage() {
           const tail = !near(m, messages[i + 1]);
           return (
             <div key={m.id} className="kq-live">
-              {showDay && <p className="eyebrow my-4 text-center">{day}</p>}
+              {showDay && (chatBg ? <p className="my-4 flex justify-center"><span className="rounded-full bg-black/55 px-3 py-0.5 text-[12px] font-semibold text-white">{day}</span></p> : <p className="eyebrow my-4 text-center">{day}</p>)}
               <PressRow
                 onLong={() => !picked && !m.pending && !m.failed && !m.deleted && editingId !== m.id && setSheetFor(m)}
                 // selecting: a tap ticks or unticks your message (and nothing else happens)

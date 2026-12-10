@@ -2,7 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import { SHOP_REPLY_MAX, SHOP_REVIEW_MAX, SHOP_REVIEWS_PAGE } from "@/lib/shop";
 import type { ShopReviewDTO, ShopReviewsDTO } from "@/lib/types";
-import { badRequest, conflict, forbidden, notFound } from "../http/errors";
+import { badRequest, forbidden, notFound } from "../http/errors";
 import { limitShared } from "../http/rate-limit";
 import { Message } from "../models/Message";
 import { ShopItem, ShopPurchase, ShopReview, type IShopItem, type IShopReview } from "../models/ShopItem";
@@ -51,11 +51,11 @@ async function findItem(communityId: Types.ObjectId, id: string, staff: boolean)
 /** How the viewer came to have it ("unlocked" or "asked"), or why they can't review it. */
 async function standing(viewer: IUser | null, item: IShopItem, staff: boolean): Promise<{ via: "unlocked" | "asked" | null; whyNot: string | null }> {
   if (!viewer) return { via: null, whyNot: "Sign in to write a review." };
-  if (staff) return { via: null, whyNot: "You look after this shop, so you can't review its items." };
+  if (staff) return { via: null, whyNot: "You can't review your own shop." };
   if (item.kind === "digital") {
-    return (await ShopPurchase.exists({ itemId: item._id, userId: viewer._id })) ? { via: "unlocked", whyNot: null } : { via: null, whyNot: "Unlock it to review it." };
+    return (await ShopPurchase.exists({ itemId: item._id, userId: viewer._id })) ? { via: "unlocked", whyNot: null } : { via: null, whyNot: "Only people who unlocked this can review it." };
   }
-  return (await Message.exists({ shopItemId: item._id, senderId: viewer._id })) ? { via: "asked", whyNot: null } : { via: null, whyNot: "Message the seller about it to review it." };
+  return (await Message.exists({ shopItemId: item._id, senderId: viewer._id })) ? { via: "asked", whyNot: null } : { via: null, whyNot: "Message the seller about this to review it." };
 }
 
 const toDto = (r: IShopReview, by: Map<string, import("@/lib/types").UserBrief>, viewer: IUser | null, via: "unlocked" | "asked"): ShopReviewDTO => ({
@@ -104,6 +104,9 @@ export async function itemReviews(viewer: IUser | null, slug: string, id: string
     canReview: !!stand.via,
     whyNot: stand.whyNot,
     canReply: canManage,
+    // who replies: the community behind the shop (its picture and name on a reply, Dec 2026)
+    seller: { name: c.name, image: c.coverImage ?? null },
+    kind: item.kind,
   };
 }
 
@@ -144,7 +147,7 @@ export async function deleteReview(viewer: IUser, slug: string, id: string) {
   return { deleted: true };
 }
 
-/** The seller answers a review, once (owner and admins). */
+/** The seller answers a review: one reply, which they can change (owner and admins; Dec 2026: Edit reply). */
 export async function replyToReview(viewer: IUser, slug: string, reviewId: string, text: string): Promise<{ reply: string; repliedAt: string }> {
   const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this shop's owner and admins can reply to reviews.");
@@ -152,10 +155,7 @@ export async function replyToReview(viewer: IUser, slug: string, reviewId: strin
   if (!reply) throw badRequest("Write a reply first.");
   if (!Types.ObjectId.isValid(reviewId)) throw notFound("That review is gone.");
   const now = new Date();
-  const res = await ShopReview.updateOne({ _id: reviewId, communityId: c._id, reply: null }, { $set: { reply, repliedAt: now } });
-  if (!res.matchedCount) {
-    if (await ShopReview.exists({ _id: reviewId, communityId: c._id })) throw conflict("This review already has a reply.");
-    throw notFound("That review is gone.");
-  }
+  const res = await ShopReview.updateOne({ _id: reviewId, communityId: c._id }, { $set: { reply, repliedAt: now } });
+  if (!res.matchedCount) throw notFound("That review is gone.");
   return { reply, repliedAt: now.toISOString() };
 }

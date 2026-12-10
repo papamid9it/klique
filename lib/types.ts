@@ -2669,8 +2669,12 @@ export interface ShopReviewsDTO {
   /** may write (or change) one: bought or asked about it, and not the seller; else why not */
   canReview: boolean;
   whyNot: string | null;
-  /** the owner and admins: reply once, and report */
+  /** the owner and admins: reply once (and change it), and report */
   canReply: boolean;
+  /** who a reply is from: the community behind the shop */
+  seller?: { name: string; image: string | null };
+  /** digital reviews are from people who really bought it here ("✓ Bought"); physical ones can't be confirmed */
+  kind?: "physical" | "digital";
 }
 
 export interface ShopFileDTO {

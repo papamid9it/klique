@@ -8,7 +8,7 @@ import { AuthService } from "@/app/services/AuthService";
 import { NotificationService } from "@/app/services/NotificationService";
 import { ProfileService } from "@/app/services/ProfileService";
 import type { UserMe } from "@/lib/types";
-import { setApiCacheScope } from "@/lib/hooks/useApi";
+import { clearPersistedApiCache, setApiCacheScope } from "@/lib/hooks/useApi";
 import { SignInPrompt } from "@/components/domain/SignInPrompt";
 
 type Status = "loading" | "authed" | "anon";
@@ -51,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isApiError(e) && e.status === 401) {
         setUserState(null);
         setStatus("anon");
+        // the session ended: nothing of theirs is kept on this computer (the desktop app's saved lists)
+        clearPersistedApiCache();
       } else {
         setStatus((s) => (s === "loading" ? "anon" : s));
       }
@@ -99,6 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AuthService.logout();
     } finally {
+      clearPersistedApiCache();
       setUserState(null);
       setStatus("anon");
       // the website: a full load of "/", which is the landing page again (signed out); the desktop app: its Home

@@ -21,6 +21,66 @@ export function setApiCacheScope(scope: string | null) {
   if (scope === cacheScope) return;
   cacheScope = scope;
   cache.clear();
+  if (scope) restorePersisted(scope);
+}
+
+/*
+ * The desktop app only (Dec 2026): the lists people go back to most (chats, notifications, communities, events, a
+ * community's shop and tabs) are also kept between launches, so the app opens with them at once after a restart
+ * or F5, like the phone app. Never in a normal browser (shared computers). Small (1.5 MB at most), a week at most,
+ * for the signed-in person only, and wiped on sign out (clearPersistedApiCache).
+ */
+const PERSIST_KEY = "klique.desktopCache";
+const PERSIST_MAX_CHARS = 1_500_000;
+const PERSIST_DAYS = 7;
+const inDesktopApp = () => typeof window !== "undefined" && !!(window as unknown as { kliqueDesktop?: unknown }).kliqueDesktop;
+const persistable = (key: string) => key === "dm-inbox" || key === "my-communities" || key.startsWith("inbox:") || /^(events|community|channels|boards|shop|space-events|kliques|crew-events):/.test(key);
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function schedulePersist() {
+  if (!inDesktopApp() || !cacheScope || persistTimer) return;
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    if (!cacheScope) return;
+    const entries: Record<string, unknown> = {};
+    let size = 0;
+    // newest last in the cache: walk from the newest, so the freshest fit
+    for (const [k, v] of [...cache.entries()].reverse()) {
+      if (!persistable(k)) continue;
+      const s = JSON.stringify(v);
+      if (size + s.length > PERSIST_MAX_CHARS) continue;
+      entries[k] = v;
+      size += s.length;
+    }
+    try {
+      localStorage.setItem(PERSIST_KEY, JSON.stringify({ scope: cacheScope, at: Date.now(), entries }));
+    } catch {
+      /* full or blocked: it just isn't kept */
+    }
+  }, 2000);
+}
+
+function restorePersisted(scope: string) {
+  if (!inDesktopApp()) return;
+  try {
+    const raw = localStorage.getItem(PERSIST_KEY);
+    if (!raw) return;
+    const p = JSON.parse(raw) as { scope?: string; at?: number; entries?: Record<string, unknown> };
+    if (p.scope !== scope || !p.entries || Date.now() - (p.at ?? 0) > PERSIST_DAYS * 86_400_000) return;
+    // oldest first, so the newest end up as the most recently used
+    for (const [k, v] of Object.entries(p.entries).reverse()) if (!cache.has(k)) cache.set(k, v);
+  } catch {
+    /* unreadable: start empty */
+  }
+}
+
+/** Signed out (or the session ended): nothing of theirs stays on this computer. */
+export function clearPersistedApiCache() {
+  try {
+    localStorage.removeItem(PERSIST_KEY);
+  } catch {
+    /* blocked */
+  }
 }
 
 function cacheGet<T>(key: string | undefined): T | undefined {
@@ -40,6 +100,7 @@ function cachePut(key: string | undefined, value: unknown) {
   cache.delete(key);
   cache.set(key, value);
   if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value!);
+  if (persistable(key)) schedulePersist();
 }
 
 /** Read and write the same cache from hooks that don't go through useApi/usePaged (e.g. chat). */
@@ -75,6 +136,18 @@ export function warmApi<T>(key: string, fetcher: () => Promise<Envelope<T>>) {
     (res) => {
       cachePut(key, res.data);
       broadcast(key, res.data, {});
+    },
+    () => {},
+  );
+}
+
+/** The same for a paged list (usePaged's first page), so the list opens with it. Quiet on failure. */
+export function warmPagedApi<T>(key: string, fetchFirst: () => Promise<Envelope<{ items: T[]; hasMore: boolean }>>) {
+  void fetchFirst().then(
+    (res) => {
+      const snap = { items: res.data.items, page: 1, hasMore: res.data.hasMore };
+      cachePut(key, snap);
+      broadcast(key, snap, {});
     },
     () => {},
   );
