@@ -118,6 +118,8 @@ export function VoiceNotePlayer({ url, onAccent, className, next }: { url: strin
     const a = new Audio();
     a.preload = "none";
     a.src = info.url;
+    // played once, then it stops (like WhatsApp)
+    a.loop = false;
     a.onplay = () => setOn(true);
     a.onpause = () => setOn(false);
     a.onwaiting = () => setLoading(true);
@@ -134,7 +136,8 @@ export function VoiceNotePlayer({ url, onAccent, className, next }: { url: strin
       // the next one, if the message after this is a voice note too (unless they've pressed something meanwhile)
       const nextUrl = nextRef.current;
       const token = chain;
-      if (nextUrl && players.has(nextUrl)) {
+      // never itself again: the one after it, and after the last voice note in a row it just stops
+      if (nextUrl && nextUrl !== info.url && players.has(nextUrl)) {
         softTone();
         window.setTimeout(() => token === chain && players.get(nextUrl)?.(), 350);
       }
