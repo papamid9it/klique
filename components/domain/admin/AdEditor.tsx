@@ -225,7 +225,7 @@ export function AdEditor({ ad, onClose, onSaved }: { ad: AdminAdDTO | "new"; onC
           <section className="space-y-3">
             <TextField label="Advertiser" value={f.advertiser} onChange={(e) => set("advertiser", e.target.value)} maxLength={80} placeholder="e.g. FlexRide" required />
             <TextField label="Headline" value={f.title} onChange={(e) => set("title", e.target.value)} maxLength={120} placeholder="e.g. 20% off your ride to the event" required />
-            <TextArea label="Text" value={f.body} onChange={(e) => set("body", e.target.value)} maxLength={200} rows={2} placeholder="e.g. Use code KLIQUE20 · Lagos & Abuja" />
+            <TextArea label="Text" value={f.body} onChange={(e) => set("body", e.target.value)} maxLength={200} rows={2} placeholder="e.g. Use code KLIQUE20 for 20% off" />
             <ImageField kind="photo" label="Picture" value={f.imageUrl} onChange={(v) => set("imageUrl", v)} hint="Wide pictures work best (16:9)." />
             <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
               <TextField label="Button" value={f.ctaLabel} onChange={(e) => set("ctaLabel", e.target.value)} maxLength={24} placeholder="Learn more" />

@@ -40,27 +40,21 @@ function RailButton({ icon, label, count, on, filled, onClick }: { icon: IconNam
   );
 }
 
-const clock = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec || 0));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
-/** A thin line of how far the reel's video has played, with the time; click or drag along it to go back or forward. */
+/** A thin line of how far the reel's video has played (no time beside it); click or drag along it to go back or forward. */
 function ReelLine({ video, line }: { video: React.RefObject<HTMLVideoElement | null>; line: React.RefObject<((v: HTMLVideoElement) => void) | null> }) {
   const track = useRef<HTMLDivElement>(null);
   const fill = useRef<HTMLDivElement>(null);
-  const time = useRef<HTMLSpanElement>(null);
   const dragging = useRef(false);
   const [held, setHeld] = useState(false);
-  const show = (frac: number, sec: number) => {
+  const show = (frac: number) => {
     if (fill.current) fill.current.style.transform = `scaleX(${frac})`;
     track.current?.setAttribute("aria-valuenow", String(Math.round(frac * 100)));
-    if (time.current) time.current.textContent = clock(sec);
   };
   useEffect(() => {
     line.current = (v) => {
       if (dragging.current || !v.duration) return;
-      show(v.currentTime / v.duration, v.currentTime < 0.5 ? v.duration : v.currentTime);
+      show(v.currentTime / v.duration);
     };
     if (video.current) line.current(video.current);
     return () => void (line.current = null);
@@ -73,12 +67,12 @@ function ReelLine({ video, line }: { video: React.RefObject<HTMLVideoElement | n
     const v = video.current;
     if (!v?.duration) return;
     const f = at(x);
-    show(f, f * v.duration);
+    show(f);
     if (seek) v.currentTime = f * v.duration;
   };
   return (
     // dragging along it never swipes an album
-    <div onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()} className="pointer-events-auto mt-2 flex items-center gap-3">
+    <div onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()} className="pointer-events-auto mt-2">
       <div
         ref={track}
         role="slider"
@@ -109,13 +103,12 @@ function ReelLine({ video, line }: { video: React.RefObject<HTMLVideoElement | n
           e.preventDefault();
           v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + (e.key === "ArrowLeft" ? -5 : 5)));
         }}
-        className="flex h-6 flex-1 cursor-pointer touch-none items-center"
+        className="flex h-6 w-full cursor-pointer touch-none items-center"
       >
         <div className={cx("w-full overflow-hidden rounded-full bg-white/30 transition-[height]", held ? "h-[5px]" : "h-[3px]")}>
           <div ref={fill} className="h-full w-full origin-left scale-x-0 rounded-full bg-white" />
         </div>
       </div>
-      <span ref={time} className="min-w-[38px] text-right text-[13px] font-semibold text-white/85 tabular-nums" />
     </div>
   );
 }
@@ -252,7 +245,7 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
             )}
             {p.caption.length > 90 && (
               <button type="button" onClick={() => setMore((m) => !m)} className="pointer-events-auto mt-0.5 text-[13px] font-semibold text-white/80 hover:text-white">
-                {more ? "Less" : "More"}
+                {more ? "See less" : "See more"}
               </button>
             )}
             {/* a video: how far it's played and the time, under the caption (Dec 2026, like TikTok); drag it to move */}

@@ -69,20 +69,12 @@ interface VideoHandle {
  * or pauses (with a quick icon), the corner button turns sound on or off for every video this visit, and a thin
  * line shows how far it's got. With autoplay turned off it waits for a tap; with data saver on nothing even loads.
  */
-const clock = (sec: number) => {
-  const s = Math.max(0, Math.floor(sec));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = String(s % 60).padStart(2, "0");
-  return h ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${m}:${r}`;
-};
 
 const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; active: boolean; withSound?: boolean; cover?: boolean; onShape: (w: number, h: number) => void; onReady: () => void }>(function FeedVideo({ url, poster, active, withSound, cover, onShape, onReady }, ref) {
   const v = useRef<HTMLVideoElement>(null);
   // the opened post's line (how far it's played, drag to move) and its time: set straight on the page as it plays, so
   // a playing video never re-renders anything
   const bar = useRef<HTMLSpanElement>(null);
-  const time = useRef<HTMLSpanElement>(null);
   const track = useRef<HTMLSpanElement>(null);
   const dragging = useRef(false);
   const saver = useDataSaver().on;
@@ -193,7 +185,6 @@ const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; 
     const f = Math.min(1, Math.max(0, (x - box.left) / box.width));
     el.currentTime = f * el.duration;
     if (bar.current) bar.current.style.transform = `scaleX(${f})`;
-    if (time.current) time.current.textContent = clock(f * el.duration);
     if (done && el.paused && !held) play();
   };
 
@@ -222,9 +213,7 @@ const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; 
           if (!withSound || dragging.current || !el.duration) return;
           if (bar.current) bar.current.style.transform = `scaleX(${el.currentTime / el.duration})`;
           track.current?.setAttribute("aria-valuenow", String(Math.round((el.currentTime / el.duration) * 100)));
-          if (time.current) time.current.textContent = clock(el.currentTime < 0.5 ? el.duration : el.currentTime);
         }}
-        onDurationChange={(e) => withSound && time.current && e.currentTarget.duration && (time.current.textContent = clock(e.currentTarget.duration))}
         className={cx("pointer-events-none relative size-full", cover ? "object-cover" : "object-contain")}
         aria-label="Video"
       >
@@ -258,7 +247,7 @@ const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; 
       >
         <Icon name={sound ? "volume" : "volumeoff"} size={15} />
       </button>
-      {/* the opened post only (not the feed): a line of how far it's played and the time, left of the sound button;
+      {/* the opened post only (not the feed): just a line of how far it's played (no time), left of the sound button;
           drag along it (or click a spot) to go back or forward */}
       {withSound && (
         <span className="absolute bottom-3 left-3 right-14 flex h-8 items-center gap-3 rounded-full bg-black/45 px-3 backdrop-blur">
@@ -296,7 +285,6 @@ const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; 
               <span ref={bar} className="block h-full origin-left scale-x-0 bg-white" />
             </span>
           </span>
-          <span ref={time} className="min-w-9 text-right text-[12.5px] font-semibold text-white tabular-nums" />
         </span>
       )}
     </>
