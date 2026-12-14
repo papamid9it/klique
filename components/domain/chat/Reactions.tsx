@@ -88,9 +88,9 @@ export function ReactionBar({ reactions, onToggle, canReact, mine, className, ch
           aria-pressed={r.mine}
           aria-label={`${r.kind}, ${r.count}${r.mine ? ", you reacted" : ""}`}
           style={{ borderRadius: 9999 }}
-          className={cx("inline-flex h-7 items-center gap-1 px-2.5 text-[13px] transition", r.mine ? "bg-[color-mix(in_oklab,var(--accent)_16%,var(--raised))] text-ink ring-1 ring-accent-text ring-inset" : "bg-raised text-ink hover:bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))]", !canReact && "cursor-default")}
+          className={cx("inline-flex h-6 items-center gap-1 px-2 text-[12px] transition", r.mine ? "bg-[color-mix(in_oklab,var(--accent)_16%,var(--raised))] text-ink ring-1 ring-accent-text ring-inset" : "bg-raised text-ink hover:bg-[color-mix(in_oklab,var(--ink)_10%,var(--raised))]", !canReact && "cursor-default")}
         >
-          <span key={`${r.count}-${r.mine}`} className="emoji-pop text-[15px] leading-none">
+          <span key={`${r.count}-${r.mine}`} className="emoji-pop text-[13px] leading-none">
             {reactionEmoji(r.kind)}
           </span>
           <span className="font-mono text-[12px]">{compactCount(r.count)}</span>
@@ -98,7 +98,7 @@ export function ReactionBar({ reactions, onToggle, canReact, mine, className, ch
       ))}
       {canReact && reactions.length > 0 && <ReactButton pill onPick={onToggle} align="left" />}
       {onWho && reactions.length > 0 && (
-        <button type="button" onClick={onWho} title="See who reacted" aria-label="See who reacted" className="inline-flex h-7 items-center rounded-full px-2 text-[12px] font-semibold text-ink-muted hover:bg-raised hover:text-ink">
+        <button type="button" onClick={onWho} title="See who reacted" aria-label="See who reacted" className="inline-flex h-6 items-center rounded-full px-2 text-[12px] font-semibold text-ink-muted hover:bg-raised hover:text-ink">
           Who?
         </button>
       )}
@@ -123,8 +123,8 @@ export function ReactButton({ onPick, className, align = "right", pill }: { onPi
   return (
     <span className={cx("relative inline-flex", className)}>
       {/* its own press doesn't count as "outside" (that would close the picker and the click reopen it) */}
-      <button ref={btn} type="button" onPointerDown={(e) => open && e.stopPropagation()} onClick={() => (open ? setOpen(false) : (setPos(place()), setOpen(true)))} aria-label="Add reaction" aria-expanded={open} style={pill ? { borderRadius: 9999 } : undefined} className={pill ? "inline-flex h-7 items-center gap-0.5 px-2 text-ink-muted ring-1 ring-line transition ring-inset hover:text-ink" : "inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink"}>
-        <Icon name="smile" size={pill ? 15 : 16} />
+      <button ref={btn} type="button" onPointerDown={(e) => open && e.stopPropagation()} onClick={() => (open ? setOpen(false) : (setPos(place()), setOpen(true)))} aria-label="Add reaction" aria-expanded={open} style={pill ? { borderRadius: 9999 } : undefined} className={pill ? "inline-flex h-6 items-center gap-0.5 px-2 text-ink-muted ring-1 ring-line transition ring-inset hover:text-ink" : "inline-flex size-8 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink"}>
+        <Icon name="smile" size={pill ? 13 : 16} />
         {pill && <span className="text-[13px] leading-none font-semibold">+</span>}
       </button>
       {open && pos && createPortal(<ReactionPicker onPick={onPick} onClose={() => setOpen(false)} style={pos} />, btn.current?.closest("dialog") ?? document.body)}

@@ -60,10 +60,16 @@ export function ProfileCard({ handle, onClose, onExpand }: { handle: string; onC
 
   if (loading) {
     return (
-      <div className="space-y-3 p-4" aria-busy="true">
-        <Skeleton className="h-16 rounded-card" />
-        <Skeleton className="h-5 w-1/2" />
-        <Skeleton className="h-10" />
+      // the card's own shape: banner, picture over it, name, @username, the counts and the buttons (nothing jumps)
+      <div aria-busy="true">
+        <Skeleton className="h-[60px] rounded-none" />
+        <div className="px-4 pb-4">
+          <span className="relative -mt-10 block size-20 rounded-full bg-surface"><Skeleton className="size-20 rounded-full" /></span>
+          <div className="mt-2 flex h-6 items-center"><Skeleton className="h-4 w-36" /></div>
+          <div className="mt-0.5 flex h-5 items-center"><Skeleton className="h-3 w-20" /></div>
+          <div className="mt-2 flex gap-5"><Skeleton className="h-[37px] w-14" /><Skeleton className="h-[37px] w-16" /></div>
+          <Skeleton className="mt-3 h-10 rounded-full" />
+        </div>
       </div>
     );
   }

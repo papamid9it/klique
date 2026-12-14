@@ -261,12 +261,16 @@ export function ProfileSkeleton() {
       <div className="shrink-0 border-b border-line md:w-[22rem] md:border-r md:border-b-0">
         <Skeleton className="h-32 rounded-none" />
         <div className="px-5 pb-5">
-          <span className="relative -mt-14 inline-block rounded-full bg-surface p-1.5">
+          {/* the same boxes as the real profile (picture 104, name text-2xl, @username, the counts, the buttons), so
+              nothing moves when it arrives */}
+          <span className="relative -mt-14 inline-block rounded-full">
             <Skeleton className="size-[104px] rounded-full" />
           </span>
-          <div className="mt-2 space-y-2">
-            <Skeleton className="h-6 w-44 rounded-[8px]" />
-            <Line className="w-24 opacity-70" />
+          <div className="mt-2 flex h-8 items-center"><Skeleton className="h-6 w-44 rounded-[8px]" /></div>
+          <div className="mt-0.5 flex h-5 items-center"><Line className="w-24 opacity-70" /></div>
+          <div className="mt-2 flex gap-5">
+            <Skeleton className="h-[37px] w-14 rounded-[8px]" />
+            <Skeleton className="h-[37px] w-16 rounded-[8px]" />
           </div>
           <Skeleton className="mt-4 h-9 w-full rounded-full" />
           <div className="mt-5 space-y-2.5 rounded-card border border-line p-4">
