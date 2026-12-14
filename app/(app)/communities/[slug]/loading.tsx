@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import { CommunitySkeleton } from "@/components/ui/Skeleton";
 
 /**
@@ -9,6 +9,5 @@ import { CommunitySkeleton } from "@/components/ui/Skeleton";
  */
 export default function Loading() {
   const slug = useParams<{ slug: string }>()?.slug;
-  const view = useSearchParams()?.get("view");
-  return <CommunitySkeleton slug={slug} view={view} />;
+  return <CommunitySkeleton slug={slug} />;
 }
