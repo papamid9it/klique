@@ -40,6 +40,86 @@ function RailButton({ icon, label, count, on, filled, onClick }: { icon: IconNam
   );
 }
 
+const clock = (sec: number) => {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** A thin line of how far the reel's video has played, with the time; click or drag along it to go back or forward. */
+function ReelLine({ video, line }: { video: React.RefObject<HTMLVideoElement | null>; line: React.RefObject<((v: HTMLVideoElement) => void) | null> }) {
+  const track = useRef<HTMLDivElement>(null);
+  const fill = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const dragging = useRef(false);
+  const [held, setHeld] = useState(false);
+  const show = (frac: number, sec: number) => {
+    if (fill.current) fill.current.style.transform = `scaleX(${frac})`;
+    track.current?.setAttribute("aria-valuenow", String(Math.round(frac * 100)));
+    if (time.current) time.current.textContent = clock(sec);
+  };
+  useEffect(() => {
+    line.current = (v) => {
+      if (dragging.current || !v.duration) return;
+      show(v.currentTime / v.duration, v.currentTime < 0.5 ? v.duration : v.currentTime);
+    };
+    if (video.current) line.current(video.current);
+    return () => void (line.current = null);
+  }, [line, video]);
+  const at = (x: number) => {
+    const r = track.current!.getBoundingClientRect();
+    return Math.min(1, Math.max(0, (x - r.left) / r.width));
+  };
+  const move = (x: number, seek: boolean) => {
+    const v = video.current;
+    if (!v?.duration) return;
+    const f = at(x);
+    show(f, f * v.duration);
+    if (seek) v.currentTime = f * v.duration;
+  };
+  return (
+    // dragging along it never swipes an album
+    <div onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.stopPropagation()} className="pointer-events-auto mt-2 flex items-center gap-3">
+      <div
+        ref={track}
+        role="slider"
+        aria-label="Video position"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={0}
+        tabIndex={0}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          dragging.current = true;
+          setHeld(true);
+          move(e.clientX, false);
+        }}
+        onPointerMove={(e) => dragging.current && move(e.clientX, false)}
+        onPointerUp={(e) => {
+          dragging.current = false;
+          setHeld(false);
+          move(e.clientX, true);
+        }}
+        onPointerCancel={() => {
+          dragging.current = false;
+          setHeld(false);
+        }}
+        onKeyDown={(e) => {
+          const v = video.current;
+          if (!v?.duration || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+          e.preventDefault();
+          v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + (e.key === "ArrowLeft" ? -5 : 5)));
+        }}
+        className="flex h-6 flex-1 cursor-pointer touch-none items-center"
+      >
+        <div className={cx("w-full overflow-hidden rounded-full bg-white/30 transition-[height]", held ? "h-[5px]" : "h-[3px]")}>
+          <div ref={fill} className="h-full w-full origin-left scale-x-0 rounded-full bg-white" />
+        </div>
+      </div>
+      <span ref={time} className="min-w-[38px] text-right text-[13px] font-semibold text-white/85 tabular-nums" />
+    </div>
+  );
+}
+
 function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComments, onReport }: { post: FeedPostDTO; active: boolean; /** one of the next two: its video gets ready */ next: boolean; /** comments or a report are open over it: it waits where it is */ held: boolean; muted: boolean; onMuted: () => void; onChange: (p: FeedPostDTO) => void; onComments: () => void; onReport: () => void }) {
   const toast = useToast();
   const vote = useVote(p, onChange);
@@ -48,6 +128,8 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
   const [more, setMore] = useState(false);
   const [paused, setPaused] = useState(false);
   const [hearts, setHearts] = useState(0);
+  /** the line under the caption: told where the video is */
+  const line = useRef<((v: HTMLVideoElement) => void) | null>(null);
   const item = p.media[Math.min(at, p.media.length - 1)];
   // an album moves with a finger, left or right; up and down is the next reel
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -119,6 +201,8 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
               preload={active || (next && !isDataSaver()) ? "auto" : "none"}
               onPlay={() => setPaused(false)}
               onPause={() => setPaused(true)}
+              onTimeUpdate={(e) => line.current?.(e.currentTarget)}
+              onDurationChange={(e) => line.current?.(e.currentTarget)}
               className="max-h-full max-w-full object-contain sm:max-h-[86dvh]"
             />
           ) : (
@@ -171,6 +255,8 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
                 {more ? "Less" : "More"}
               </button>
             )}
+            {/* a video: how far it's played and the time, under the caption (Dec 2026, like TikTok); drag it to move */}
+            {item.kind === "video" && <ReelLine key={item.url} video={video} line={line} />}
           </div>
         </div>
         <div className="absolute right-1.5 bottom-20 flex flex-col items-center gap-2.5 sm:static sm:self-end sm:pb-2">

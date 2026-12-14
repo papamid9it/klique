@@ -314,7 +314,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
 
   /* ---------------------------- states ---------------------------- */
 
-  if (loading) return <CommunitySkeleton view={sp.get("view")} panel={roomPanel} />;
+  if (loading) return <CommunitySkeleton view={sp.get("view")} panel={roomPanel} slug={slug} />;
   if (error || !c) {
     return (
       <Scroll>

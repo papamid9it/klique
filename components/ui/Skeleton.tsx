@@ -1,5 +1,7 @@
 import { cx } from "./cx";
 import { ChatBgLayer } from "./ChatBgLayer";
+import Link from "next/link";
+import { Icon } from "./Icon";
 
 export function Skeleton({ className, style }: { className?: string; style?: React.CSSProperties }) {
   return <div aria-hidden="true" className={cx("skeleton", className)} style={style} />;
@@ -146,24 +148,35 @@ export function ChatSkeleton({ header = true, rows = 6, room }: { header?: boole
 }
 
 /** A community's channel list: its name, the sections, then a category or two of channels. */
-export function ChannelListSkeleton() {
+export function ChannelListSkeleton({ slug }: { /** known: Chat, Posts, Events and Kliques work already (Dec 2026) */ slug?: string }) {
   return (
-    <div aria-hidden="true">
+    <div aria-hidden={slug ? undefined : true}>
       {/* the name at the top */}
       <div className="space-y-2.5 border-b border-line px-5 py-4">
         <Line className="h-2.5 w-24 opacity-70" />
         <Line className="h-5 w-36" />
       </div>
       <div className="space-y-5 p-2">
-        {/* Posts, Events, Kliques, Members */}
-        <div className="space-y-0.5">
-          {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="flex h-[33px] items-center gap-2.5 px-2.5">
-              <Skeleton className="size-4 shrink-0 rounded-[5px]" />
-              <Line className={widths[i]} />
-            </div>
-          ))}
-        </div>
+        {/* Chat, Posts, Events, Kliques: real and clickable while the rest loads (its area below shows the shapes) */}
+        {slug ? (
+          <nav aria-label="Community" className="space-y-0.5">
+            {([["", "hash", "Chat"], ["posts", "image", "Posts"], ["events", "calendar", "Events"], ["kliques", "pin", "Kliques"]] as const).map(([view, icon, label]) => (
+              <Link key={label} href={`/communities/${slug}${view ? `?view=${view}` : ""}`} scroll={false} className="flex h-[33px] items-center gap-2.5 rounded-control px-2.5 text-[15px] font-medium text-ink-muted hover:bg-raised/60 hover:text-ink">
+                <Icon name={icon} size={16} className="shrink-0" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        ) : (
+          <div className="space-y-0.5">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="flex h-[33px] items-center gap-2.5 px-2.5">
+                <Skeleton className="size-4 shrink-0 rounded-[5px]" />
+                <Line className={widths[i]} />
+              </div>
+            ))}
+          </div>
+        )}
         {[3, 3, 2].map((n, g) => (
           <div key={g} className="space-y-0.5">
             <Line className="mx-2 mb-2 h-2.5 w-20 opacity-70" />
@@ -290,7 +303,7 @@ export function ProfileSkeleton() {
  * 48px header, then a room's chat (with its right panel unless they hid it), Posts as a centred column, or Kliques /
  * Events as card grids beside About. Its route's loading screen uses it too (a room, the usual way in).
  */
-export function CommunitySkeleton({ view, panel = true }: { view?: string | null; panel?: boolean }) {
+export function CommunitySkeleton({ view, panel = true, slug }: { view?: string | null; panel?: boolean; slug?: string }) {
   const grid = view === "kliques" || view === "events" || view === "members";
   const slimHeader = (
     <div className="flex min-h-12 shrink-0 items-center gap-2.5 border-b border-line px-3 sm:px-4" aria-hidden="true">
@@ -302,7 +315,7 @@ export function CommunitySkeleton({ view, panel = true }: { view?: string | null
   return (
     <div className="flex h-dvh" role="status" aria-label="Loading community">
       <div className="hidden w-64 shrink-0 border-r border-line bg-surface/40 lg:block">
-        <ChannelListSkeleton />
+        <ChannelListSkeleton slug={slug} />
       </div>
       {!view ? (
         <>

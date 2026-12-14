@@ -12,7 +12,6 @@ import { absoluteUrl } from "@/components/domain/ShareButton";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { ContextMenu, Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
-import { JoinCommunitiesModal } from "@/components/domain/JoinCommunitiesModal";
 import { OnboardingService } from "@/app/services/OnboardingService";
 import { PinService } from "@/app/services/PinService";
 import { KLIQUE_SLUG } from "@/lib/constants";
@@ -35,8 +34,7 @@ import { prefetchCommunity } from "./prefetchCommunity";
 export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSlug: string | null; horizontal?: boolean; onNavigate?: () => void }) {
   const { status, user, refresh: refreshMe } = useAuth();
   const authed = status === "authed";
-  // the + menu's join list, and the first-time tour pointing at + (done for good once skipped or used, any device)
-  const [joining, setJoining] = useState(false);
+  // the first-time tour pointing at + (done for good once skipped or used, any device)
   const [tourSkipped, setTourSkipped] = useState(false);
   const skipTour = () => {
     setTourSkipped(true);
@@ -194,9 +192,9 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
         label="Add a community"
         align="left"
         items={[
-          { label: "Join a community", icon: "search", onSelect: () => (setJoining(true), onNavigate?.()) },
+          // the Communities page (Discover), where the old + went; the tour is done once they get there
+          { label: "Join a community", icon: "search", onSelect: () => { if (tour) skipTour(); softNavigate("/communities"); onNavigate?.(); } },
           { label: "Create a community", icon: "plus", onSelect: () => (softNavigate("/communities/new"), onNavigate?.()) },
-          { label: "Find communities", icon: "users", onSelect: () => (softNavigate("/communities"), onNavigate?.()) },
         ]}
         trigger={({ props }) => (
           <button {...props} title="Add a community" aria-label="Add a community" className={cx("flex items-center justify-center rounded-full border border-dashed text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12", tour ? "border-transparent bg-accent text-black ring-4 ring-accent/40" : "border-line")}>
@@ -217,7 +215,6 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
     <>
     {/* the tour: everything but + dimmed */}
     {tour && <div aria-hidden="true" onClick={skipTour} className="fixed inset-0 z-50 bg-black/60" />}
-    {joining && <JoinCommunitiesModal open onClose={() => (setJoining(false), setTourSkipped(true))} />}
     <nav ref={navRef} aria-label="Your communities" className={horizontal ? "border-b border-line px-3 py-3" : "w-full"}>
       <ul className={horizontal ? "flex gap-2 overflow-x-auto no-bar" : "flex w-full flex-col items-center gap-2.5"}>
         {tiles}

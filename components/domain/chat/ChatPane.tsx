@@ -337,7 +337,10 @@ export function ChatPane({
                 </div>
               ) : (
                 // the big room welcome at the top is gone (Dec 2026): an empty room gets the small card instead
-                intro ? intro(!items.length, items.length) : !items.length ? <EmptyChatCard text={`Be the first to say something in #${channel.name}.`} onWave={isMember && channel.canPost && user ? () => void chat.send({ body: "👋" }, user) : undefined} /> : null
+                intro ? intro(!items.length, items.length) : !items.length ? (
+                  // a room you can't write in just says there's nothing yet; announcement and admins-only rooms get no 👋
+                  <EmptyChatCard text={isMember && channel.canPost ? `Be the first to say something in #${channel.name}.` : null} onWave={isMember && channel.canPost && user && channel.type !== "announcement" && channel.visibility !== "managers" ? () => void chat.send({ body: "👋" }, user) : undefined} />
+                ) : null
               )}
               <ul ref={content}>
                 {items.map((m, i) => {
