@@ -1118,7 +1118,7 @@ export const payoutRequestSchema = z.object({
   address: z.string().trim().max(64).optional(),
 });
 export const payoutDecisionSchema = z.object({ decision: z.enum(["paid", "rejected"]), reference: z.string().trim().max(120).optional(), note: z.string().trim().max(300).optional() });
-export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested") });
+export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested"), csv: z.enum(["1"]).optional() });
 
 /** An owner or admin deciding on a member's event: a reason is needed to turn one down. */
 export const eventReviewSchema = z.object({ decision: z.enum(["approve", "reject", "reject_all"]), reason: z.string().trim().max(500).default("") });

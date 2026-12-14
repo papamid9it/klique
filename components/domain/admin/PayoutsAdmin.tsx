@@ -7,6 +7,7 @@ import { MoneyService } from "@/app/services/MoneyService";
 import { Badge, Panel } from "@/components/domain/admin/AdminParts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
+import { Icon } from "@/components/ui/Icon";
 import { TextField } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
@@ -128,6 +129,13 @@ export function PayoutsList({ status }: { status: "requested" | "paid" | "reject
       </EmptyState>
     );
   return (
+    <div className="space-y-3">
+      {/* the list being looked at, as a file Excel opens (bank details kept exactly as typed) */}
+      <div className="flex justify-end">
+        <Button size="sm" href={`/api/admin/payouts?status=${status}&csv=1`}>
+          <Icon name="download" size={14} /> Download for Excel
+        </Button>
+      </div>
     <Panel>
       <ul className="divide-y divide-line">
         {data.map((p) => (
@@ -135,6 +143,7 @@ export function PayoutsList({ status }: { status: "requested" | "paid" | "reject
         ))}
       </ul>
     </Panel>
+    </div>
   );
 }
 

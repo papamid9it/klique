@@ -366,6 +366,46 @@ export async function adminPayouts(status: IPayout["status"] | "all"): Promise<P
   return payoutDtos(rows, true);
 }
 
+/**
+ * Admin → Payouts → "Download for Excel" (Dec 2026): the list being looked at as a CSV that Excel opens as it is. A
+ * byte-order mark so ₦ and names come out right; account numbers, references and wallet addresses kept as text (Excel
+ * would drop leading zeros or show 1.23E+9); and a cell a person typed that starts with = + - @ gets a ' in front, so
+ * Excel never runs it as a formula.
+ */
+export async function adminPayoutsCsv(status: IPayout["status"] | "all"): Promise<string> {
+  const rows = await Payout.find(status === "all" ? {} : { status }).sort({ createdAt: status === "requested" ? 1 : -1 }).limit(5000).lean<IPayout[]>();
+  const list = await payoutDtos(rows, true);
+  const cell = (v: unknown) => {
+    let s = String(v ?? "");
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  // as text in Excel: ="0123456789" (only for plain numbers and codes; anything else is an ordinary, guarded cell)
+  const text = (v: string | null | undefined) => (v && /^[A-Za-z0-9 ._:/-]+$/.test(v) ? `"=""${v}"""` : cell(v));
+  const day = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : "");
+  const head = ["Date asked", "Name", "Handle", "For", "Amount (NGN)", "USD (wallet)", "Rate (NGN per USD)", "Bank or network", "Account number or wallet", "Account name", "Status", "Due on", "Decided on", "Transfer reference", "Note"];
+  const lines = list.map((p) =>
+    [
+      cell(day(p.createdAt)),
+      cell(p.requestedBy?.displayName),
+      cell(p.requestedBy ? `@${p.requestedBy.handle}` : ""),
+      cell(p.kind === "gifts" ? "Award earnings" : (p.community?.name ?? "")),
+      cell(p.amount),
+      cell(p.usd ?? ""),
+      cell(p.rate ?? ""),
+      cell(p.bank.bankName),
+      text(p.bank.accountNumber),
+      cell(p.bank.accountName),
+      cell(p.status === "requested" ? "Requested" : p.status === "paid" ? "Paid" : "Turned down"),
+      cell(day(p.dueOn)),
+      cell(day(p.decidedAt)),
+      text(p.reference),
+      cell(p.note),
+    ].join(","),
+  );
+  return "\uFEFF" + [head.map(cell).join(","), ...lines].join("\r\n");
+}
+
 /** A site admin sent the transfer (and notes its reference), or turns the request down (its payments go back to the balance). */
 export async function decidePayout(admin: IUser, id: string, decision: "paid" | "rejected", input: { reference?: string; note?: string }): Promise<PayoutDTO> {
   const p = Types.ObjectId.isValid(id) ? await Payout.findById(id).lean<IPayout>() : null;
