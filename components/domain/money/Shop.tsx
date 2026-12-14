@@ -7,6 +7,7 @@ import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { CommunityService } from "@/app/services/CommunityService";
 import { GiftService } from "@/app/services/GiftService";
+import { MoneyService } from "@/app/services/MoneyService";
 import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
 import { UploadService } from "@/app/services/UploadService";
 import { Panel } from "@/components/domain/admin/AdminParts";
@@ -522,6 +523,31 @@ function OrderList({ orders }: { orders: NonNullable<import("@/lib/types").ShopS
   );
 }
 
+/**
+ * At the top of Sales (Dec 2026): what the community has to cash out (shop sales with its other money) and "Get paid",
+ * which opens the community's own Payouts (the same balance, minimum and checks). Under the minimum it says how much
+ * more is needed. Hidden where there's no payout (Klique HQ) or the money can't be read.
+ */
+function ShopEarnings({ slug }: { slug: string }) {
+  const { data } = useApi(() => MoneyService.money(slug), [slug], { key: `money:${slug}` });
+  if (!data) return null;
+  const short = Math.max(0, data.minPayout - data.available);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-surface p-4">
+      <div>
+        <p className="text-[13px] text-ink-muted">Ready to cash out</p>
+        <p className="mt-1 text-[22px] font-bold">{ngn(data.available)}</p>
+        <p className="text-[12px] text-ink-muted">{short > 0 ? `${ngn(short)} more to cash out (the smallest payout is ${ngn(data.minPayout)})` : data.requested > 0 ? `${ngn(data.requested)} already on its way` : "Shop sales, donations and the rest, together"}</p>
+      </div>
+      {short > 0 ? (
+        <Button size="sm" variant="primary" disabled>Get paid</Button>
+      ) : (
+        <Button size="sm" variant="primary" href={`/communities/${slug}?settings=payouts`}>Get paid</Button>
+      )}
+    </div>
+  );
+}
+
 /** Sales: every order lately (the owner), newest first, with the totals for the last 30 days. */
 function Sales({ slug }: { slug: string }) {
   const stats = useApi(() => CommunityService.shopStats(slug), [slug], { key: `shop-stats:${slug}` });
@@ -529,6 +555,7 @@ function Sales({ slug }: { slug: string }) {
   if (!s) return stats.error ? <ErrorState message={stats.error} onRetry={stats.reload} /> : <RowSkeleton rows={4} />;
   return (
     <div className="space-y-4">
+      <ShopEarnings slug={slug} />
       {s.sales ? (
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-[20px] bg-surface p-4"><p className="text-[13px] text-ink-muted">Sales, 30 days</p><p className="mt-1 text-[22px] font-bold">{ngn(s.sales.last30.earned)}</p></div>

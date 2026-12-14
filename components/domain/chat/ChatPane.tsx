@@ -3,7 +3,7 @@
 import { EmptyChatCard } from "./EmptyChatCard";
 import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
-import { isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
+import { albumWord, isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { SelectBar } from "./SelectBar";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
@@ -505,7 +505,6 @@ function Composer({
   const attach = useAttachments();
   const fileInput = useRef<HTMLInputElement>(null);
   const docInput = useRef<HTMLInputElement>(null);
-  const videoInput = useRef<HTMLInputElement>(null);
   const { user, status } = useAuth();
   const toast = useToast();
   const [text, setText] = useState("");
@@ -544,7 +543,7 @@ function Composer({
     notify: toast,
     send: async (url) => {
       if (!user) return false;
-      const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
+      const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
       onClearReply();
       onSent();
       slow.sent();
@@ -640,7 +639,7 @@ function Composer({
     const images = attach.urls;
     const chosen = sticker;
     if ((!body && !images.length && !chosen) || !user || attach.uploading || slow.left > 0) return;
-    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
+    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
     setText("");
     typing.stopped();
     attach.clear();
@@ -837,15 +836,15 @@ function Composer({
         <VoiceRecordBar rec={voice} />
       ) : (
       <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
-        {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose pictures" />}
-        {attach.enabled && <input ref={videoInput} type="file" hidden accept="video/*" onChange={(e) => (void attach.addVideo(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a video" />}
+        {/* photos and videos together, up to 10: one message, shown as an album (Dec 2026) */}
+        {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,video/*" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose photos and videos" />}
         {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
           width={200}
           items={[
-            ...(attach.enabled ? [{ label: "Upload pictures", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVideo(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a video", icon: "video" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => videoInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
+            ...(attach.enabled ? [{ label: "Photos and videos", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVoice(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
             { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
           ]}
           trigger={({ props }) => (

@@ -52,8 +52,9 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
   if (isChatVoice(shown[0])) return <VoiceNotePlayer url={shown[0]} onAccent={onAccent} className={className} next={nextVoice} />;
   // a file (a PDF, a zip…): a row to open or download it
   if (isChatFile(shown[0])) return <ChatFile url={shown[0]} className={className} />;
-  // a video (Dec 2026, sent from the app): it plays right here, nothing loads until you press play
-  if (isChatVideo(shown[0])) {
+  // a video on its own (Dec 2026, sent from the app): it plays right here, nothing loads until you press play. With
+  // other photos and videos (an album) it's a tile that opens in the viewer.
+  if (shown.length === 1 && isChatVideo(shown[0])) {
     return (
       <video controls preload="none" playsInline poster={cdn(chatVideoPoster(shown[0]))} className={cx("mt-1 max-h-[420px] w-full max-w-[320px] rounded-[14px] bg-black", className)}>
         <source src={shown[0]} />
@@ -61,15 +62,25 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
     );
   }
   const single = shown.length === 1;
+  // the viewer gets each as what it is (a video plays there), and swipes through all of them
+  const open = (i: number) => view(shown.map((u) => (isChatVideo(u) ? { kind: "video" as const, url: u, poster: cdn(chatVideoPoster(u)) } : u)), i, { mine });
+  // five or more (an album, Dec 2026): the first four two by two, "+N" on the last of them, like WhatsApp
+  const extra = shown.length > 4 ? shown.length - 4 : 0;
 
   // one picture, or a tile of a mosaic: the space is held before it loads (like Discord)
   const item = (u: string, i: number, tileClass: string, style?: React.CSSProperties) =>
     saver && isGif(u) && !playing.has(u) ? (
       <GifPlaceholder key={u} onPlay={() => setPlaying((p) => new Set(p).add(u))} className={single ? "aspect-[4/3] w-80 max-w-full" : tileClass} />
     ) : (
-      <button key={u} type="button" onClick={() => view(shown, i, { mine })} aria-label={`Open picture ${i + 1} of ${shown.length} full screen`} className={cx("group/img relative block max-w-full cursor-zoom-in overflow-hidden bg-[#0d0d0d]", tileClass)} style={style}>
+      <button key={u} type="button" onClick={() => open(i)} aria-label={extra && i === 3 ? `${extra} more. Open all ${shown.length} full screen` : `Open ${isChatVideo(u) ? "video" : "picture"} ${i + 1} of ${shown.length} full screen`} className={cx("group/img relative block max-w-full cursor-zoom-in overflow-hidden bg-[#0d0d0d]", tileClass)} style={style}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={cdn(u, { w: single ? 720 : 360, h: single ? undefined : 360, fit: single ? undefined : "fill" })} alt="" loading="lazy" decoding="async" onError={() => setBroken((b) => new Set(b).add(u))} className={cx("size-full transition group-hover/img:brightness-110", single && !chatAspect(u) ? "object-contain" : "object-cover")} />
+        <img src={isChatVideo(u) ? cdn(chatVideoPoster(u), { w: 360, h: 360, fit: "fill" }) : cdn(u, { w: single ? 720 : 360, h: single ? undefined : 360, fit: single ? undefined : "fill" })} alt="" loading="lazy" decoding="async" onError={() => (isChatVideo(u) ? undefined : setBroken((b) => new Set(b).add(u)))} className={cx("size-full transition group-hover/img:brightness-110", single && !chatAspect(u) ? "object-contain" : "object-cover")} />
+        {isChatVideo(u) && !(extra && i === 3) && (
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center" aria-hidden="true">
+            <span className="inline-flex size-9 items-center justify-center rounded-full bg-black/50 text-white"><Icon name="play" size={16} /></span>
+          </span>
+        )}
+        {extra > 0 && i === 3 && <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45 text-[26px] font-extrabold text-white">+{extra}</span>}
       </button>
     );
 
@@ -84,11 +95,11 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
         {item(shown[2], 2, "size-full")}
       </div>
     );
-  // more: rows of two or three squares, a wide picture on top for 7 and 10
+  // four: two by two; five to ten: the first four two by two with "+N" (all of them in the viewer)
   let at = 0;
   return (
     <div className={cx("mt-1 flex max-w-md flex-col gap-1 overflow-hidden rounded-control", className)}>
-      {chatRows(shown.length).map((k, r) => {
+      {(extra ? [2, 2] : chatRows(shown.length)).map((k, r) => {
         const row = shown.slice(at, at + k).map((u, j) => item(u, at + j, k === 1 ? "aspect-[2/1] w-full" : "aspect-square w-full"));
         at += k;
         return (

@@ -59,6 +59,15 @@ export function chatRows(n: number): number[] {
  * Its still (the poster) sits beside it in storage, named after it.
  */
 export const isChatVideo = (url: string | null | undefined) => !!url && !isChatVoice(url) && (/\/videos\//.test(url) || /\.(mp4|mov|m4v|webm)(\?|#|$)/i.test(url));
+/**
+ * A message with several photos and videos (an album, Dec 2026): "3 photos", "2 videos" or "7 photos and videos"; null
+ * for one item (its own word is used then).
+ */
+export function albumWord(images: readonly string[] | null | undefined): string | null {
+  if (!images || images.length < 2) return null;
+  const videos = images.filter((u) => isChatVideo(u)).length;
+  return videos === images.length ? `${videos} videos` : videos ? `${images.length} photos and videos` : `${images.length} photos`;
+}
 
 /**
  * A voice note in a chat message (Dec 2026): it rides in the message's pictures on its own, as one of our voice
