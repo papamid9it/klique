@@ -33,6 +33,8 @@ export interface CommunitySetupDTO {
   invited: boolean;
   /** an event in the community */
   event: boolean;
+  /** the "well done" sheets the owner has already seen (any device): "invited" (5 people joined), "ready" (all four) */
+  seen?: string[];
 }
 
 /** A page of members; the first also says how many there are and how many are online now. */

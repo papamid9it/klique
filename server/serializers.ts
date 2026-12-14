@@ -240,7 +240,7 @@ async function setupOf(c: ICommunity, access: SpaceAccess): Promise<CommunitySet
     FeedPost.exists({ communityId: c._id, authorId: c.ownerId }),
     Event.exists({ communityId: c._id }),
   ]);
-  return { about: !!(c.description ?? "").trim(), welcome: !!(chat || post), invited: (c.memberCount ?? 0) >= 6, event: !!event };
+  return { about: !!(c.description ?? "").trim(), welcome: !!(chat || post), invited: (c.memberCount ?? 0) >= 6, event: !!event, seen: c.goalsSeen ?? [] };
 }
 
 export async function toCommunityDetail(

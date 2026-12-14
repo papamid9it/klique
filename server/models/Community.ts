@@ -117,6 +117,11 @@ export interface ICommunity {
   termsBy?: Types.ObjectId | null;
   /** a private community's QR code key (Dec 2026): in its QR link; "New code" changes it and old codes stop working */
   qrCode?: string | null;
+  /**
+   * The new owner's start card (Dec 2026): the "well done" sheets the owner has seen ("invited": 5 people joined,
+   * "ready": all four steps), so each shows once on any device.
+   */
+  goalsSeen?: string[];
   shop?: {
     on: boolean;
     name: string;
@@ -158,6 +163,7 @@ const CommunitySchema = new Schema<ICommunity>(
     termsAt: { type: Date, default: null },
     termsBy: { type: Schema.Types.ObjectId, default: null },
     qrCode: { type: String, default: null },
+    goalsSeen: { type: [String], default: undefined },
     shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },

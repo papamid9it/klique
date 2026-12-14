@@ -83,6 +83,8 @@ export const CommunityService = {
   create: (input: CommunityInput) => api.post<Envelope<CommunityDTO>>("/api/communities", input),
   /** you opened its Shop, Events or Kliques: their "something new" dot goes */
   seen: (slug: string, part: "shop" | "events" | "kliques") => api.post<Envelope<{ seen: string }>>(`/api/communities/${slug}/seen`, { part }),
+  /** the owner saw a start card "well done" sheet: it shows once, on any device (Dec 2026) */
+  startSeen: (slug: string, sheet: "invited" | "ready") => api.post<Envelope<{ seen: string }>>(`/api/communities/${slug}/start-seen`, { sheet }),
   /** a shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat) */
   askSeller: (slug: string, id: string) => api.post<Envelope<{ conversationId: string; sent: boolean }>>(`/api/communities/${slug}/shop/items/${id}/ask`),
   update: (slug: string, patch: Partial<CommunityInput> & { moveBoards?: Move; mainChannel?: string | null }) => api.patch<Envelope<CommunityDTO>>(`/api/communities/${slug}`, patch),

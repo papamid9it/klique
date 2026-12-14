@@ -36,7 +36,6 @@ import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { ShopButton, shopHref } from "@/components/domain/money/Shop";
-import { EditTabsModal } from "@/components/domain/space/CommunityTabs";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
 export { orderChannels };
@@ -127,8 +126,7 @@ export function ChannelList({
   const [categoryModal, setCategoryModal] = useState<{ category?: ChannelCategoryDTO } | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<ChannelCategoryDTO | null>(null);
   const [newGroup, setNewGroup] = useState(false);
-  // "Edit tabs": Chat, Events, Posts, Kliques
-  const [tabsOpen, setTabsOpen] = useState(false);
+  // (Dec 2026: "Edit tabs" left this menu: it's in Community settings, with Chat, Events, Posts and Kliques)
   const [notifyOpen, setNotifyOpen] = useState(false);
   const [boardModal, setBoardModal] = useState<{ board?: BoardDTO } | null>(null);
   const [deletingBoard, setDeletingBoard] = useState<BoardDTO | null>(null);
@@ -178,7 +176,7 @@ export function ChannelList({
     ...(c.privacy !== "private" || c.viewer.isMember ? ([{ label: "QR code", icon: "link", onSelect: () => setQrOpen(true) }] as MenuEntry[]) : []),
     // your own notification settings here ("Suppress @everyone and @here", an on/off switch)
     ...(c.viewer.isMember ? ([{ label: "Notification settings", icon: "bell", onSelect: () => setNotifyOpen(true) }] as MenuEntry[]) : []),
-    ...(manage ? ([{ label: "Edit tabs", icon: "check", onSelect: () => setTabsOpen(true) }, { label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),
+    ...(manage ? ([{ label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),
     ...(manage || c.canCreateGroup ? ([{ type: "sep" }] as MenuEntry[]) : []),
     ...(manage ? ([{ label: "Create board", icon: "topics", onSelect: () => setBoardModal({}) }] as MenuEntry[]) : []),
     ...(chMgr ? ([{ label: "Create channel", icon: "plus", onSelect: () => setCreating({ categoryId: null }) }, { label: "Create category", icon: "folder", onSelect: () => setCategoryModal({}) }] as MenuEntry[]) : []),
@@ -206,7 +204,6 @@ export function ChannelList({
 
   const modals = (
     <>
-      {tabsOpen && <EditTabsModal c={c} onClose={() => setTabsOpen(false)} onChanged={onChanged} />}
       {creating && (
         <CreateChannelModal
           space={{ slug: c.slug, sub: creating.sub ?? null }}
