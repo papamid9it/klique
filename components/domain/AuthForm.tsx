@@ -121,7 +121,7 @@ function LoginCard({ next, google, notice, reset }: { next: string; google: bool
         </form>
 
         <aside aria-label="About klique" className="hidden flex-col justify-center gap-6 rounded-r-[22px] border-l border-line bg-canvas/60 p-8 md:flex">
-          <p className="text-[19px] leading-snug font-semibold tracking-[-0.025em]">Find your people, then find something to do together.</p>
+          <p className="text-[19px] leading-snug font-semibold tracking-[-0.025em]">Find your klique, then find something to do together.</p>
           <ul className="space-y-5">
             {PERKS.map((p) => (
               <li key={p.title} className="flex gap-3">

@@ -1,6 +1,6 @@
 # klique.
 
-Find your people. Community and local-event discovery for **Lagos and Abuja** — skate, alté & indie, streetwear, photography, running, art, film and dance.
+Find your klique. Community and local-event discovery for **Lagos and Abuja** — skate, alté & indie, streetwear, photography, running, art, film and dance.
 
 Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · MongoDB via Mongoose.
 

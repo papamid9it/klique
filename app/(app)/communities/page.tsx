@@ -58,7 +58,7 @@ export default function CommunitiesPage() {
       <CommunitiesPanel section={section} />
       <PageBanner
         eyebrow="Communities"
-        title={section === "joined" ? "My communities" : section === "sponsored" ? "Sponsored communities" : "Find your people"}
+        title={section === "joined" ? "My communities" : section === "sponsored" ? "Sponsored communities" : "Find your klique"}
         action={
           <div className="flex flex-wrap items-center gap-2">
             {/* how much of your plan you've used: joined, and how many more you can make */}

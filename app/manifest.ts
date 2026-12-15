@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Klique",
     short_name: "Klique",
-    description: "Find your people and real-life events near you.",
+    description: "Find your klique and real-life events near you.",
     start_url: "/",
     scope: "/",
     display: "standalone",
