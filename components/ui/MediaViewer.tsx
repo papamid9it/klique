@@ -12,6 +12,8 @@ export interface ViewerItem {
   poster?: string | null;
   /** the viewer's own upload: only then can they download it (or make it a sticker) */
   mine?: boolean;
+  /** someone else's that may be saved anyway (chat photos and videos, Dec 2026: like WhatsApp) */
+  canDownload?: boolean;
 }
 
 export interface ViewerAction {
@@ -37,7 +39,7 @@ export function videoFullscreen(v: HTMLVideoElement | null) {
 }
 
 /** Save the file: a real download when the storage allows it, otherwise it opens in a new tab. */
-async function download(url: string) {
+export async function download(url: string) {
   const name = (url.split("#")[0].split("?")[0].split("/").pop() || "klique").replace(/[^\w.-]/g, "_");
   try {
     const res = await fetch(url.split("#")[0], { mode: "cors" });
@@ -247,7 +249,7 @@ export function MediaViewer({ items, start, onClose, actions }: { items: ViewerI
             <Icon name="expand" size={17} />
           </button>
         )}
-        {cur.mine && (
+        {(cur.mine || cur.canDownload) && (
           <button type="button" onClick={() => void download(cur.url)} aria-label="Download" title="Download" className={btn}>
             <Icon name="download" size={18} />
           </button>
@@ -272,7 +274,7 @@ export function MediaViewer({ items, start, onClose, actions }: { items: ViewerI
         }}
       >
         {cur.kind === "video" ? (
-          <video key={cur.url} ref={video} src={videoSrc(cur.url)} poster={cur.poster ?? videoPoster(cur.url) ?? undefined} controls autoPlay playsInline controlsList={cur.mine ? undefined : "nodownload"} disablePictureInPicture={!cur.mine} draggable={false} className="absolute inset-0 m-auto max-h-full max-w-full" />
+          <video key={cur.url} ref={video} src={videoSrc(cur.url)} poster={cur.poster ?? videoPoster(cur.url) ?? undefined} controls autoPlay playsInline controlsList={cur.mine || cur.canDownload ? undefined : "nodownload"} disablePictureInPicture={!cur.mine} draggable={false} className="absolute inset-0 m-auto max-h-full max-w-full" />
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img

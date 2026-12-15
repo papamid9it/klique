@@ -63,7 +63,8 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
   }
   const single = shown.length === 1;
   // the viewer gets each as what it is (a video plays there), and swipes through all of them
-  const open = (i: number) => view(shown.map((u) => (isChatVideo(u) ? { kind: "video" as const, url: u, poster: cdn(chatVideoPoster(u)) } : u)), i, { mine });
+  // anyone in the chat can save its photos and videos (Dec 2026, like WhatsApp; Jonah's call)
+  const open = (i: number) => view(shown.map((u) => (isChatVideo(u) ? { kind: "video" as const, url: u, poster: cdn(chatVideoPoster(u)), canDownload: true } : { kind: "image" as const, url: u, canDownload: true })), i, { mine });
   // five or more (an album, Dec 2026): the first four two by two, "+N" on the last of them, like WhatsApp
   const extra = shown.length > 4 ? shown.length - 4 : 0;
 

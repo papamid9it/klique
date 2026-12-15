@@ -1,6 +1,7 @@
 "use client";
 
-import { isChatVoice } from "@/lib/media-size";
+import { isChatFile, isChatVoice } from "@/lib/media-size";
+import { download } from "@/components/ui/MediaViewer";
 import { useLinksOff } from "./linksOff";
 import { SelectTick } from "./SelectBar";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
@@ -197,6 +198,10 @@ export const Message = memo(function Message({
     ...(onThread && !m.deleted && !m.pending && (m.thread || canStartThread) ? [{ label: m.thread ? "Open thread" : "Start thread", icon: "message" as const, onSelect: () => onThread(m) }] : []),
     ...(m.canPin && onPin ? [{ label: m.pinned ? "Unpin message" : "Pin message", icon: "pushpin" as const, onSelect: () => onPin(m, !m.pinned) }] : []),
     ...(m.canEdit && onEdit ? [{ label: "Edit message", icon: "edit" as const, onSelect: () => setEditing(true) }] : []),
+    // its photos and videos to this computer (Dec 2026, anyone's, like WhatsApp), one after another
+    ...(!m.deleted && m.images?.length && !isChatVoice(m.images[0]) && !isChatFile(m.images[0])
+      ? [{ label: m.images.length > 1 ? `Download ${m.images.length}` : "Download", icon: "download" as const, onSelect: () => void (async () => { for (const u of m.images) await download(u); })() }]
+      : []),
     ...(m.canDelete && onSelectStart ? [{ label: "Select", icon: "check" as const, onSelect: () => onSelectStart(m) }] : []),
     ...(m.canDelete ? [{ label: "Delete message", icon: "trash" as const, danger: true, onSelect: () => onDelete(m) }] : []),
     ...(!mine && onReport && !m.deleted ? [{ label: "Report message", icon: "flag" as const, onSelect: () => onReport(m) }] : []),
