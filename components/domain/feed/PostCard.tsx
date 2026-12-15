@@ -18,6 +18,7 @@ import { LongPost, TextCard } from "./TextPost";
 import { ExplicitCover } from "./ExplicitCover";
 import { ReportDialog } from "@/components/domain/ReportDialog";
 import { ConfirmModal } from "@/components/domain/space/parts";
+import { download } from "@/components/ui/MediaViewer";
 import { Modal } from "@/components/ui/Modal";
 import { MediaFitPicker } from "./MediaFitPicker";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -106,6 +107,8 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const [fitting, setFitting] = useState(false);
+  // the picture or video on screen (several in the post), for "Save this one"
+  const [shownAt, setShownAt] = useState(0);
   const [reporting, setReporting] = useState(false);
   const [joining, setJoining] = useState(false);
   const vote = useVote(p, onChange);
@@ -129,7 +132,15 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
   const menu = [
     { label: "Copy link", icon: "link" as const, onSelect: () => void navigator.clipboard?.writeText(absoluteUrl(postHref(p))).then(() => toast("Link copied", "success")) },
     // Download (like TikTok's): when its poster allows it, or it's yours; each picture or video opens to save
-    ...(p.canDownload !== false && p.media.length ? [{ label: p.media.length > 1 ? "Download all" : "Download", icon: "download" as const, onSelect: () => p.media.forEach((m) => window.open(m.url, "_blank", "noopener")) }] : []),
+    // several: "Save this one" (the one on screen) or all of them, one after another
+    ...(p.canDownload !== false && p.media.length > 1
+      ? [
+          { label: "Save this one", icon: "download" as const, onSelect: () => void download((p.media[shownAt] ?? p.media[0]).url) },
+          { label: `Save all ${p.media.length}`, icon: "download" as const, onSelect: () => void p.media.reduce((c, m) => c.then(() => download(m.url)), Promise.resolve()) },
+        ]
+      : p.canDownload !== false && p.media.length
+        ? [{ label: "Download", icon: "download" as const, onSelect: () => void download(p.media[0].url) }]
+        : []),
     // its poster: let others save it, or not
     ...(p.canEdit && p.media.length ? [{ label: p.allowDownload === false ? "Allow downloads" : "Turn off downloads", icon: "download" as const, onSelect: () => void FeedService.setDownload(p.community.slug, p.id, p.allowDownload === false).then((r) => (onChange(r.data), toast(r.data.allowDownload === false ? "Only you can download it now" : "People can download it now", "success")), (e) => toast(errorMessage(e), "error")) }] : []),
     { label: "Report post", icon: "flag" as const, danger: true, onSelect: () => setReporting(true) },
@@ -204,7 +215,7 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
       {(p.media.length > 0 || style === "card") && (
         <div className="mt-3">
           <ExplicitCover explicit={p.explicit} spoiler={p.spoiler}>
-            {p.media.length > 0 ? <FeedMedia media={p.media} fit={p.mediaFit} onOpen={p.explicit || !user || !reelsReady() ? onOpenComments : () => router.push(`/reels?start=${p.id}&from=${Date.now()}`)} onDoubleTap={() => p.myVote !== 1 && void vote(1)} /> : <TextCard post={p} onOpen={onOpenComments} onDoubleTap={() => p.myVote !== 1 && void vote(1)} />}
+            {p.media.length > 0 ? <FeedMedia media={p.media} fit={p.mediaFit} onIndex={setShownAt} onOpen={p.explicit || !user || !reelsReady() ? onOpenComments : () => router.push(`/reels?start=${p.id}&from=${Date.now()}`)} onDoubleTap={() => p.myVote !== 1 && void vote(1)} /> : <TextCard post={p} onOpen={onOpenComments} onDoubleTap={() => p.myVote !== 1 && void vote(1)} />}
           </ExplicitCover>
         </div>
       )}

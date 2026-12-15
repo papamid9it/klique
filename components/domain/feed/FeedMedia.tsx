@@ -301,11 +301,14 @@ const FeedVideo = forwardRef<VideoHandle, { url: string; poster: string | null; 
  * burst where you tapped, every time; in the viewer a tap plays or pauses a video and a double tap upvotes too.
  * `fill` fills its parent instead (the post viewer, on wide screens), and `withSound` starts videos with sound.
  */
-export function FeedMedia({ media, className, onOpen, onDoubleTap, fill, withSound, openLabel = "Open the post", zoomHint, fit = "cover" }: { /** how each picture sits in the frame (the post's choice) */ fit?: MediaFit; media: TopicMediaDTO[]; className?: string; /** a tap: gets which picture or video was tapped */ onOpen?: (index: number) => void; onDoubleTap?: () => void; fill?: boolean; withSound?: boolean; /** what a tap does, for screen readers */ openLabel?: string; /** show a small "zoom" sign on pictures (a tap opens them big) */ zoomHint?: boolean }) {
+export function FeedMedia({ media, className, onOpen, onDoubleTap, fill, withSound, openLabel = "Open the post", zoomHint, fit = "cover", onIndex }: { /** which one is on screen now (for "Save this one" in the post's menu) */ onIndex?: (index: number) => void; /** how each picture sits in the frame (the post's choice) */ fit?: MediaFit; media: TopicMediaDTO[]; className?: string; /** a tap: gets which picture or video was tapped */ onOpen?: (index: number) => void; onDoubleTap?: () => void; fill?: boolean; withSound?: boolean; /** what a tap does, for screen readers */ openLabel?: string; /** show a small "zoom" sign on pictures (a tap opens them big) */ zoomHint?: boolean }) {
   const first = media[0];
   const firstKey = first ? (first.kind === "video" ? (first.poster ?? videoPoster(first.url) ?? first.url) : first.url) : "";
   const [ratio, setRatio] = useState<number | null>(() => (media[0]?.frame || media[0]?.aspect ? postFrame(media[0]) : (shapes.get(firstKey) ?? null)));
   const [i, setI] = useState(0);
+  useEffect(() => {
+    onIndex?.(i);
+  }, [i, onIndex]);
   const [loaded, setLoaded] = useState<Set<number>>(new Set());
   const [broken, setBroken] = useState<Set<number>>(new Set());
   const [playing, setPlaying] = useState<Set<number>>(new Set());
