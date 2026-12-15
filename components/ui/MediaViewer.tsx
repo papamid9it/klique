@@ -219,6 +219,13 @@ export function MediaViewer({ items, start, onClose, actions }: { items: ViewerI
     }
   }
 
+  const [saving, setSaving] = useState<"busy" | "done" | null>(null);
+  async function save(url: string) {
+    setSaving("busy");
+    await download(url);
+    setSaving("done");
+    setTimeout(() => setSaving(null), 1800);
+  }
   const fade = Math.max(0.35, 1 - drag.y / 400);
   const extra = cur.mine ? (actions?.(cur) ?? []) : [];
   const btn = "inline-flex size-10 items-center justify-center rounded-full bg-white/10 text-white backdrop-blur transition hover:bg-white/20";
@@ -250,8 +257,9 @@ export function MediaViewer({ items, start, onClose, actions }: { items: ViewerI
           </button>
         )}
         {(cur.mine || cur.canDownload) && (
-          <button type="button" onClick={() => void download(cur.url)} aria-label="Download" title="Download" className={btn}>
-            <Icon name="download" size={18} />
+          // a spinner while it downloads, then a lime tick for a moment (Dec 2026)
+          <button type="button" disabled={!!saving} onClick={() => void save(cur.url)} aria-label={saving === "done" ? "Downloaded" : "Download"} title="Download" aria-live="polite" className={cx(btn, saving === "done" && "!bg-accent !text-black")}>
+            {saving === "busy" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" /> : <Icon name={saving === "done" ? "check" : "download"} size={18} />}
           </button>
         )}
         <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" className={btn}>
