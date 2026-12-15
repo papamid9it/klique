@@ -420,7 +420,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
     // the dashboard takes the channels' place, with a way back (like Discord's server settings)
     view === "dashboard" && !gSlug && c?.viewer.canManage ? (
       <DashboardNav c={c} onNavigate={onNavigate} />
-    ) : listData ? (
+    ) : listData && !(boardsApi.loading && !boardsApi.data) ? (
+      // shown once the boards are known too, so the Boards section doesn't pop in after the rooms
       <ChannelList community={c} data={listData} activeChannel={activeChannel?.slug ?? null} activeGroup={gSlug} view={view} boards={boards} activeBoard={activeBoard?.slug ?? null} activeTopic={view === "topics" ? sp.get("t") : null} onBoardsChanged={() => void boardsApi.reload()} onChanged={() => void reloadChannels()} onNavigate={onNavigate} onLeave={() => setLeaving(true)} onReport={() => setReporting(true)} onAbout={() => (onNavigate?.(), setAboutOpen(true))} crews={myCrews.data ?? []} activeCrew={crewOpen} />
     ) : channels.error ? (
       <div className="p-4">
