@@ -86,10 +86,10 @@ function PlayableVideo({ provider, thumb, src, href, title }: { provider: string
 /** A link's card, drawn from its preview. The picture keeps its frame (its own shape, or 1.91:1) before it loads, so nothing moves. */
 function PreviewCard({ url, data, near }: { url: string; data: LinkPreviewDTO; near: boolean }) {
   return (
-    <div className="max-w-md overflow-hidden rounded-card border border-line border-l-[3px] border-l-accent bg-surface p-3">
+    <div className="max-w-md overflow-hidden rounded-card border border-line bg-surface p-3">
       <p className="truncate text-[12px] font-semibold tracking-wide text-ink-muted uppercase">{data.siteName}</p>
       {data.title && (
-        <a href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="mt-1 line-clamp-2 block text-[15px] leading-snug font-semibold text-accent-text hover:underline">
+        <a href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="mt-1 line-clamp-2 block text-[15px] leading-snug font-bold text-ink hover:underline">
           {data.title}
         </a>
       )}
