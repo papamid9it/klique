@@ -364,12 +364,15 @@ function MoodPicker() {
 function PrefsSections({ me }: { me: UserMe }) {
   const { setUser } = useAuth();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // what you just picked shows at once (Dec 2026: the switch jumped back until the save came back, then over again,
+  // and every other switch locked meanwhile); a failed save puts it back
+  const [picked, setPicked] = useState<ProfileUpdate>({});
+  const pv = <K extends keyof ProfileUpdate>(k: K, fallback: NonNullable<ProfileUpdate[K]>) => (picked[k] ?? fallback) as NonNullable<ProfileUpdate[K]>;
 
   async function patch(p: ProfileUpdate, ok: string) {
-    setBusy(true);
     setError(null);
+    setPicked((x) => ({ ...x, ...p }));
     try {
       const res = await ProfileService.updateMe(p);
       setUser(res.data);
@@ -377,7 +380,11 @@ function PrefsSections({ me }: { me: UserMe }) {
     } catch (e) {
       setError(errorMessage(e));
     } finally {
-      setBusy(false);
+      setPicked((x) => {
+        const next = { ...x };
+        for (const k of Object.keys(p) as (keyof ProfileUpdate)[]) if (next[k] === p[k]) delete next[k];
+        return next;
+      });
     }
   }
 
@@ -385,10 +392,10 @@ function PrefsSections({ me }: { me: UserMe }) {
     <>
       <Block title="Who can see you" intro="Choose who can see your profile.">
         <div className="space-y-5">
-          <RadioCards<ProfileVisibility> name="Profile visibility" value={me.privacy.profileVisibility} options={PROFILE_VISIBILITY} disabled={busy} onChange={(v) => void patch({ profileVisibility: v }, "Privacy updated")} />
-          <Switch label="Show my RSVPs" hint="Let people see events you're going to: on your profile, and your friends see you among &quot;friends going&quot; on events." checked={me.privacy.attendancePublic} disabled={busy} onChange={(v) => void patch({ attendancePublic: v }, v ? "RSVPs are visible" : "RSVPs are private")} />
-          <Switch label="Show the list of communities I created" hint="Let people who can see your profile see the list of communities you started." checked={me.privacy.createdCommunitiesPublic} disabled={busy} onChange={(v) => void patch({ createdCommunitiesPublic: v }, v ? "Your communities are visible" : "Your communities are hidden")} />
-          <Switch label="Show my regulars count" hint="The total number of members across the communities you created, on your profile. It works even if you hide the list." checked={me.privacy.communityReachPublic} disabled={busy} onChange={(v) => void patch({ communityReachPublic: v }, v ? "Your community size is visible" : "Your community size is hidden")} />
+          <RadioCards<ProfileVisibility> name="Profile visibility" value={pv("profileVisibility", me.privacy.profileVisibility)} options={PROFILE_VISIBILITY} onChange={(v) => void patch({ profileVisibility: v }, "Privacy updated")} />
+          <Switch label="Show my RSVPs" hint="Let people see events you're going to: on your profile, and your friends see you among &quot;friends going&quot; on events." checked={pv("attendancePublic", me.privacy.attendancePublic)} onChange={(v) => void patch({ attendancePublic: v }, v ? "RSVPs are visible" : "RSVPs are private")} />
+          <Switch label="Show the list of communities I created" hint="Let people who can see your profile see the list of communities you started." checked={pv("createdCommunitiesPublic", me.privacy.createdCommunitiesPublic)} onChange={(v) => void patch({ createdCommunitiesPublic: v }, v ? "Your communities are visible" : "Your communities are hidden")} />
+          <Switch label="Show my regulars count" hint="The total number of members across the communities you created, on your profile. It works even if you hide the list." checked={pv("communityReachPublic", me.privacy.communityReachPublic)} onChange={(v) => void patch({ communityReachPublic: v }, v ? "Your community size is visible" : "Your community size is hidden")} />
           {error && (
             <p role="alert" className="text-sm font-medium text-danger">
               {error}
@@ -397,7 +404,7 @@ function PrefsSections({ me }: { me: UserMe }) {
         </div>
       </Block>
       <Block title="Direct messages" intro="Who can start a conversation with you. People you've already chatted with can still reply.">
-        <RadioCards<DmPolicy> name="Who can message me" value={me.dmPolicy} options={DM_POLICIES} disabled={busy} onChange={(v) => void patch({ dmPolicy: v }, "Message settings updated")} />
+        <RadioCards<DmPolicy> name="Who can message me" value={pv("dmPolicy", me.dmPolicy)} options={DM_POLICIES} onChange={(v) => void patch({ dmPolicy: v }, "Message settings updated")} />
       </Block>
     </>
   );
