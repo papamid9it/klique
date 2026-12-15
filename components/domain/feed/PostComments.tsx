@@ -170,7 +170,11 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   const { data, loading, setData, reload } = useApi(() => FeedService.comments(slug, post.id), [slug, post.id]);
   // someone else commented or reacted: the comments catch up at once
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "post" && e.postId === post.id, debounceMs: 600 });
-  const list = useMemo(() => data ?? [], [data]);
+  // reactions you've tapped that are still saving (Dec 2026): they win over a refreshed copy of the comments (your
+  // own reaction sets off a live reload mid-save, which used to flash the old state back), and the next fast tap
+  // builds on them, not on a screen that hasn't redrawn yet
+  const held = useRef(new Map<string, ReactionDTO[]>());
+  const list = useMemo(() => (data ?? []).map((x) => (held.current.has(x.id) ? { ...x, reactions: held.current.get(x.id)! } : x)), [data]);
   // your comments on their way: shown at once, sent behind (a failed one waits for "Not sent · Resend")
   type Outgoing = { c: FeedCommentDTO; input: Draft & { parentId?: string; clientKey: string }; state: "sending" | "failed" };
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
@@ -293,9 +297,16 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   async function react(c: FeedCommentDTO, kind: ReactionKind) {
     if (!requireAuth()) return;
     const set = (reactions: ReactionDTO[]) => setData((d) => (d ?? []).map((x) => (x.id === c.id ? { ...x, reactions } : x)));
-    const before = list.find((x) => x.id === c.id)?.reactions ?? c.reactions;
-    set(applyReaction(before, kind));
-    const err = await sendReaction(`feed-comment:${c.id}`, before, async () => (await FeedService.react(slug, post.id, c.id, kind)).data, set, set);
+    // the answer (or the put-back on failure) is the truth again: nothing held any more
+    const settle = (reactions: ReactionDTO[]) => {
+      held.current.delete(c.id);
+      set(reactions);
+    };
+    const before = held.current.get(c.id) ?? list.find((x) => x.id === c.id)?.reactions ?? c.reactions;
+    const next = applyReaction(before, kind);
+    held.current.set(c.id, next);
+    set(next);
+    const err = await sendReaction(`feed-comment:${c.id}`, before, async () => (await FeedService.react(slug, post.id, c.id, kind)).data, settle, settle);
     if (err) toast(errorMessage(err), "error");
   }
 

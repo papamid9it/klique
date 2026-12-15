@@ -197,9 +197,11 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
             <Link href="/terms/payments#causes" className="underline">Terms</Link>
           </span>
         </label>
+        {/* the owner can't give to their own community's cause (the server says no): said here, not after a click */}
+        {c.viewer.role === "owner" && <p className="text-right text-[13px] text-ink-muted">You can&apos;t give to your own community&apos;s cause. Share it with your members instead.</p>}
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          {short ? (
+          {c.viewer.role === "owner" ? null : short ? (
             <Button variant="primary" disabled={!wallet.data?.canBuyWeb || !!bad} onClick={() => void getHype()}>
               {wallet.data && !wallet.data.canBuyWeb ? "Buy Hype in the app" : `Get ${hype(Math.max(1, n - (balance ?? 0)))} more Hype`}
             </Button>
