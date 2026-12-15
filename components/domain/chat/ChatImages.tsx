@@ -56,7 +56,7 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
   // other photos and videos (an album) it's a tile that opens in the viewer.
   if (shown.length === 1 && isChatVideo(shown[0])) {
     return (
-      <video controls preload="none" playsInline poster={cdn(chatVideoPoster(shown[0]))} className={cx("mt-1 max-h-[420px] w-full max-w-[320px] rounded-[14px] bg-black", className)}>
+      <video controls preload="none" playsInline poster={cdn(chatVideoPoster(shown[0]))} className={cx("mt-1 max-h-[420px] w-full max-w-[320px] rounded-[14px] border border-line bg-black", className)}>
         <source src={shown[0]} />
       </video>
     );
@@ -86,11 +86,11 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
     );
 
   // one: its own shape (or a fixed 4:3 frame for older pictures)
-  if (single) return <div className={cx("mt-1 overflow-hidden rounded-control", className)}>{item(shown[0], 0, "", frameOf(shown[0]))}</div>;
+  if (single) return <div className={cx("mt-1 overflow-hidden rounded-control border border-line", className)}>{item(shown[0], 0, "", frameOf(shown[0]))}</div>;
   // three: one big on the left, two stacked on the right
   if (shown.length === 3)
     return (
-      <div className={cx("mt-1 grid aspect-[3/2] max-w-md grid-cols-3 grid-rows-2 gap-1 overflow-hidden rounded-control", className)}>
+      <div className={cx("mt-1 grid aspect-[3/2] max-w-md grid-cols-3 grid-rows-2 gap-1 overflow-hidden rounded-control border border-line", className)}>
         {item(shown[0], 0, "col-span-2 row-span-2 size-full")}
         {item(shown[1], 1, "size-full")}
         {item(shown[2], 2, "size-full")}
@@ -99,7 +99,7 @@ export function ChatImages({ images, className, mine, onAccent, nextVoice }: { /
   // four: two by two; five to ten: the first four two by two with "+N" (all of them in the viewer)
   let at = 0;
   return (
-    <div className={cx("mt-1 flex max-w-md flex-col gap-1 overflow-hidden rounded-control", className)}>
+    <div className={cx("mt-1 flex max-w-md flex-col gap-1 overflow-hidden rounded-control border border-line", className)}>
       {(extra ? [2, 2] : chatRows(shown.length)).map((k, r) => {
         const row = shown.slice(at, at + k).map((u, j) => item(u, at + j, k === 1 ? "aspect-[2/1] w-full" : "aspect-square w-full"));
         at += k;
