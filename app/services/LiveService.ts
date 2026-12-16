@@ -19,7 +19,7 @@ export const LiveService = {
   youtubeDisconnect: () => api.delete<Envelope<{ connected: boolean }>>("/api/me/youtube"),
   start: (slug: string, input: { provider: "twitch" | "youtube"; link?: string; title: string; eventId?: string | null }) => api.post<Envelope<LiveDTO>>(`/api/communities/${slug}/live`, input),
   /** the chat beside the stream */
-  chat: (slug: string) => api.get<Envelope<{ liveId: string; isMember: boolean; canModerate: boolean; channel: ChannelDTO }>>(`/api/communities/${slug}/live/chat`),
+  chat: (slug: string) => api.get<Envelope<{ liveId: string; isMember: boolean; canModerate: boolean; canPin?: boolean; channel: ChannelDTO }>>(`/api/communities/${slug}/live/chat`),
   /** moderating from the live chat: remove someone from the stream (or let them back), or time them out for 10 minutes */
   moderate: (slug: string, userId: string, action: "remove" | "allow" | "timeout") => api.post<Envelope<unknown>>(`/api/communities/${slug}/live/moderate`, { userId, action }),
   /** "still watching" (every 30 seconds): counts viewers; answers how many are on now */

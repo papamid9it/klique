@@ -171,7 +171,7 @@ function WatchModal({ c, live, onClose, onEnded }: { c: Pick<CommunityDTO, "slug
         <div className="flex h-12 shrink-0 items-center border-b border-line px-4 text-[15px] font-semibold">Live chat</div>
         <div className="flex min-h-0 flex-1 flex-col">
           {chat.data ? (
-            <LiveRoomChat key={chat.data.channel.id} slug={c.slug} channel={chat.data.channel} isMember={chat.data.isMember} canModerate={chat.data.canModerate} communityName={c.name} loading={!started} />
+            <LiveRoomChat key={chat.data.channel.id} slug={c.slug} channel={chat.data.channel} isMember={chat.data.isMember} canModerate={chat.data.canModerate} canPin={!!chat.data.canPin} communityName={c.name} loading={!started} />
           ) : chat.error ? (
             <p className="p-4 text-sm text-ink-muted">{chat.error}</p>
           ) : (

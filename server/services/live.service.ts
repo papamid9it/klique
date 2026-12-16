@@ -491,7 +491,9 @@ export async function liveChat(viewer: IUser | null, slug: string) {
   if (!s || (await stale(s))) throw notFound("Nobody's live here now.");
   if (viewer && (s.kickedIds ?? []).some((k) => sid(k) === sid(viewer._id))) throw forbidden("You were removed from this stream.");
   const { ensureLiveChat } = await import("./channels.service");
-  return { liveId: sid(s._id), isMember: access.isMember, canModerate: mayModerate(viewer, access, s), channel: await ensureLiveChat(viewer, access, s) };
+  // pinning a message for everyone watching: the community's owner and admins, and the Klique Team (Dec 2026)
+  const canPin = !!viewer && (access.role === "owner" || access.role === "admin" || isSiteAdmin(viewer));
+  return { liveId: sid(s._id), isMember: access.isMember, canModerate: mayModerate(viewer, access, s), canPin, channel: await ensureLiveChat(viewer, access, s) };
 }
 
 /** Who moderates a stream: its host, the people who run the community, and roles that delete messages, time out or remove members. */

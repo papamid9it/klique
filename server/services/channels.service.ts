@@ -77,6 +77,7 @@ import { assertNotTimedOut, assertPerm, can } from "../policies/access";
 import { standings } from "./roles.service";
 import { cardPreview, cardWords, type CardButton, type MessageCard } from "@/lib/cards";
 import { checkAutoMod } from "./automod.service";
+import { linksIn } from "@/lib/automod";
 import { normalizeEmoji } from "./emoji.service";
 import { EMOJI_TOKEN } from "@/lib/emoji-tokens";
 
@@ -740,6 +741,10 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     if ((live?.kickedIds ?? []).some((k) => sid(k) === sid(viewer._id))) throw forbidden("You were removed from this stream.");
     // over: the chat is kept a week to look at, but nobody writes in it any more
     if (!live || live.status === "ended") throw forbidden("This live has ended.");
+    // no links in a live's chat (Dec 2026: spam and scams spread fastest there). Only the community's owner and
+    // admins, and the Klique Team, may still post one (Jonah's call: not moderators, not other streamers)
+    const mayLink = access.role === "owner" || access.role === "admin" || isSiteAdmin(viewer);
+    if (!mayLink && input.body && linksIn(input.body).length) throw new ApiError(422, "Links aren't allowed in live chat.", { code: "no_links" });
   }
   // replies on a board post live in its chat: stopped from Boards means these too, not ordinary chat
   else if (channel.topicId) assertNotPostBanned(access);
@@ -1096,11 +1101,16 @@ export async function deleteMessage(viewer: IUser, space: Space, access: SpaceAc
 /** Owners and admins pin a message to the top of the channel, or take it down again. */
 export async function pinMessage(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, messageId: string, pinned: boolean): Promise<ChannelMessageDTO> {
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
-  if (!access.canManage) throw forbidden("Only owners and admins can pin messages.");
+  // a live stream's chat (Dec 2026): only the community's owner and admins and the Klique Team, one pin at a time
+  const live = !!channel.topicId && channel.slug.startsWith("live-");
+  const admin = access.role === "owner" || access.role === "admin" || isSiteAdmin(viewer);
+  if (live ? !admin : !access.canManage) throw forbidden("Only owners and admins can pin messages.");
   await rateLimitShared(`pin:${sid(viewer._id)}`, 30, 60_000);
   const msg = await ChannelMessage.findOne({ _id: messageId, channelId: channel._id, deletedAt: null }).lean<IChannelMessage>();
   if (!msg) throw notFound("We couldn't find that message.");
-  if (pinned && !msg.pinnedAt && (await ChannelMessage.countDocuments({ channelId: channel._id, pinnedAt: { $ne: null } })) >= MAX_PINS) {
+  // the new pin takes the old one's place
+  if (live && pinned) await ChannelMessage.updateMany({ channelId: channel._id, pinnedAt: { $ne: null }, _id: { $ne: msg._id } }, { $set: { pinnedAt: null, pinnedById: null } });
+  if (!live && pinned && !msg.pinnedAt && (await ChannelMessage.countDocuments({ channelId: channel._id, pinnedAt: { $ne: null } })) >= MAX_PINS) {
     throw forbidden(`A channel can have up to ${MAX_PINS} pinned messages. Unpin one first.`);
   }
   const set = pinned ? { pinnedAt: msg.pinnedAt ?? new Date(), pinnedById: msg.pinnedById ?? viewer._id } : { pinnedAt: null, pinnedById: null };

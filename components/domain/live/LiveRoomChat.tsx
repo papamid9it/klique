@@ -26,7 +26,7 @@ const MAX_LEN = 300;
  * as gold lines. Plain text only: no pictures, threads or link previews, and links don't open (nobody gets taken off
  * the stream). Members write; everyone else who can see the community reads along.
  */
-export function LiveRoomChat({ slug, channel, isMember, communityName, canModerate, loading }: { slug: string; channel: ChannelDTO; isMember: boolean; communityName: string; /** the person streaming and the community's moderators: time out, remove from the stream */ canModerate?: boolean; /** the stream hasn't started playing here yet: chatting waits for it */ loading?: boolean }) {
+export function LiveRoomChat({ slug, channel, isMember, communityName, canModerate, canPin = false, loading }: { /** the community's owner and admins (and the Klique Team): pin one message for everyone watching */ canPin?: boolean; slug: string; channel: ChannelDTO; isMember: boolean; communityName: string; /** the person streaming and the community's moderators: time out, remove from the stream */ canModerate?: boolean; /** the stream hasn't started playing here yet: chatting waits for it */ loading?: boolean }) {
   const toast = useToast();
   const confirm = useConfirm();
   const { user } = useAuth();
@@ -42,6 +42,24 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
   const pinned = useRef(true);
   const lastId = useRef<string | null>(null);
   const busy = useRef(false);
+  // the one pinned message (Dec 2026): set by the community's owner or admins, the same for everyone watching
+  const [pin, setPin] = useState<ChannelMessageDTO | null>(null);
+  const loadPin = useCallback(() => {
+    void ChannelService.pins({ slug }, channel.slug).then(
+      (r) => setPin(r.data[0] ?? null),
+      () => {},
+    );
+  }, [slug, channel.slug]);
+  useEffect(() => loadPin(), [loadPin]);
+  async function togglePin(m: ChannelMessageDTO, on: boolean) {
+    try {
+      await ChannelService.pin({ slug }, channel.slug, m.id, on);
+      setPin(on ? m : null);
+      toast(on ? "Pinned for everyone" : "Unpinned", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
 
   // mine: your own message, shown at once without moving "new since" (others' messages just before it still come in)
   const add = useCallback((items: ChannelMessageDTO[], mine = false) => {
@@ -94,7 +112,13 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
   }, [slug, channel.slug, add]);
 
   // something new here: fetch it now; without live updates, check every few seconds
-  useRealtimeEvent(() => void fetchNew(), { filter: (e) => e.type === "channel" && e.channelId === channel.id, debounceMs: 250 });
+  useRealtimeEvent(
+    () => {
+      void fetchNew();
+      loadPin();
+    },
+    { filter: (e) => e.type === "channel" && e.channelId === channel.id, debounceMs: 250 },
+  );
   useEffect(() => {
     // live updates reach members only (and only while connected): everyone else checks every 3 seconds, members every 8
     const t = setInterval(() => document.visibilityState === "visible" && void fetchNew(), connected && isMember ? 20_000 : 5_000);
@@ -165,6 +189,18 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
+      {pin ? (
+        <div className="m-2 mb-0 flex items-start gap-2.5 rounded-[14px] border border-line bg-raised/60 px-3 py-2.5">
+          <Icon name="pin" size={15} className="mt-0.5 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <p className="text-[12px] font-semibold text-ink-muted">Pinned by {pin.author.displayName}</p>
+            <p className="line-clamp-3 text-[14px] leading-[19px] break-words"><Linked text={pin.body} /></p>
+          </div>
+          {canPin ? (
+            <button type="button" onClick={() => void togglePin(pin, false)} className="shrink-0 rounded-full px-2 py-1 text-[12px] font-semibold text-ink-muted hover:bg-raised hover:text-ink">Unpin</button>
+          ) : null}
+        </div>
+      ) : null}
       <div ref={box} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-3 py-2" aria-live="polite" aria-relevant="additions">
         {loaded && msgs.length === 0 && <p className="px-1 py-3 text-[13px] text-ink-muted">Welcome to the live chat. Say hi. Be kind; the community&apos;s rules apply.</p>}
         <ul className="space-y-0.5">
@@ -193,6 +229,11 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
                 </p>
                 {!m.pending && !gift && (
                   <span className="absolute top-0.5 right-1 hidden gap-0.5 rounded-full bg-surface px-1 shadow-sm group-hover:flex">
+                    {canPin && !m.bot && (
+                      <button type="button" aria-label={pin?.id === m.id ? "Unpin" : "Pin for everyone"} title={pin?.id === m.id ? "Unpin" : "Pin for everyone"} onClick={() => void togglePin(m, pin?.id !== m.id)} className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:text-ink">
+                        <Icon name="pin" size={13} />
+                      </button>
+                    )}
                     {m.canDelete && (
                       <button type="button" aria-label="Delete message" title="Delete" onClick={() => void remove(m)} className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:text-danger">
                         <Icon name="trash" size={13} />
@@ -254,5 +295,23 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
       </div>
       {reporting && <ReportDialog open onClose={() => setReporting(null)} targetType="channelMessage" targetId={reporting.id} subject={`${reporting.author.displayName}'s message`} />}
     </div>
+  );
+}
+
+/** A pinned message's words, with its links (only admins can post links in a live chat) opening in a new tab. */
+function Linked({ text }: { text: string }) {
+  const parts = text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|\b[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?)/gi);
+  return (
+    <>
+      {parts.map((p, i) =>
+        i % 2 ? (
+          <a key={i} href={/^https?:/i.test(p) ? p : `https://${p}`} target="_blank" rel="noopener noreferrer nofollow ugc" className="font-semibold text-accent-text underline">
+            {p}
+          </a>
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </>
   );
 }
