@@ -68,6 +68,14 @@ export function LiveRow({ c, onChanged }: { c: CommunityDTO; onChanged: () => vo
 function WatchModal({ c, live, onClose, onEnded }: { c: Pick<CommunityDTO, "slug" | "name">; live: LiveDTO; onClose: () => void; onEnded: () => void }) {
   const { user } = useAuth();
   const toast = useToast();
+  // removed from it by the community's moderators: say so and close at once
+  useRealtimeEvent(
+    () => {
+      toast("You were removed from this live", "error");
+      onEnded();
+    },
+    { filter: (e) => e.type === "liveRemoved" && e.liveId === live.id },
+  );
   // it ended while you watched (or you were removed from it): say so and close
   useRealtimeEvent(
     () =>

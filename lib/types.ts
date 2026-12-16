@@ -1770,6 +1770,8 @@ export type RealtimeEvent =
   | { type: "resync" }
   /** your own account changed elsewhere (a plan given or ended): load yourself again (Dec 2026) */
   | { type: "account" }
+  /** you were removed from a live stream: its screen closes for you, with why (Dec 2026) */
+  | { type: "liveRemoved"; liveId: Id }
   /** someone started (`on`) or stopped typing in a chat (`where`: see TypingDTO) */
   | { type: "typing"; where: string; user: { id: Id; name: string }; on: boolean }
   /** something was deleted (a post, board post, event or klique): open lists drop it at once */

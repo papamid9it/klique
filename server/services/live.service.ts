@@ -544,6 +544,8 @@ export async function moderateLive(viewer: IUser, slug: string, input: { userId:
     const { emitChannel } = await import("./realtime");
     emitChannel(chat.communityId, chat._id);
   }
+  // their own screens close the stream at once, saying why (not at their next check)
+  publish([rtChannel.user(target)], { type: "liveRemoved", liveId: sid(s._id) });
   const { ModAction } = await import("../models/ModAction");
   await ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: "live.remove", targetType: "member", targetId: target, label: `${who?.displayName ?? "Someone"} from the live stream`, authorId: target }).catch(() => {});
   return { userId: input.userId, removed: true };

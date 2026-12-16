@@ -93,8 +93,13 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, channel.slug]);
 
+  const again = useRef(false);
   const fetchNew = useCallback(async () => {
-    if (busy.current) return;
+    // a ping while a check is on its way: look again straight after it (a message arriving then was missed until the next check)
+    if (busy.current) {
+      again.current = true;
+      return;
+    }
     busy.current = true;
     try {
       const r = await ChannelService.messages({ slug }, channel.slug, lastId.current ? { after: lastId.current } : {});
@@ -108,8 +113,14 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
       /* next time */
     } finally {
       busy.current = false;
+      if (again.current) {
+        again.current = false;
+        setTimeout(() => void fetchRef.current(), 0);
+      }
     }
   }, [slug, channel.slug, add]);
+  const fetchRef = useRef(fetchNew);
+  fetchRef.current = fetchNew;
 
   // something new here: fetch it now; without live updates, check every few seconds
   useRealtimeEvent(
@@ -146,7 +157,7 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
 
   async function send() {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending || loading) return;
     setSending(true);
     setText("");
     pinned.current = true;
@@ -267,9 +278,8 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
         </button>
       )}
       <div className="border-t border-line p-2.5">
-        {isMember && loading ? (
-          <p className="flex h-11 items-center rounded-full border border-line bg-surface px-4 text-sm text-ink-muted">Loading the stream…</p>
-        ) : isMember ? (
+        {/* type straight away; Send waits until the stream is playing (Dec 2026) */}
+        {isMember ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -285,7 +295,7 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
               aria-label="Message the live chat"
               className="h-10 min-w-0 flex-1 rounded-full border border-line bg-raised px-4 text-[14px] outline-none focus:border-ink-muted"
             />
-            <button type="submit" disabled={!text.trim() || sending} aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-canvas disabled:opacity-40">
+            <button type="submit" disabled={!text.trim() || sending || loading} aria-label={loading ? "Send, once the stream starts" : "Send"} title={loading ? "Sends once the stream starts" : undefined} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-ink text-canvas disabled:opacity-40">
               <Icon name="send" size={16} />
             </button>
           </form>
