@@ -57,6 +57,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { placeLabel, type Place } from "@/lib/places";
 import { DM_POLICIES, LIMITS, PROFILE_DESIGNS_ENABLED, PROFILE_VISIBILITY, type DmPolicy, type InterestId, type ProfileVisibility } from "@/lib/constants";
 import { useApi } from "@/lib/hooks/useApi";
+import { PayoutMethodTab } from "@/components/domain/money/PayoutMethod";
+import { CommunityService } from "@/app/services/CommunityService";
 import { MOODS } from "@/lib/moods";
 import type { UserMe } from "@/lib/types";
 import { DevelopersTab } from "@/components/domain/account/DevelopersTab";
@@ -64,7 +66,7 @@ import { ConnectionsTab } from "@/components/domain/live/Live";
 import { PerksTab } from "@/components/domain/account/PerksTab";
 import { ChatBackgroundSettings } from "@/components/domain/account/ChatBackgroundSettings";
 
-type Tab = "account" | "profile" | "gallery" | "socials" | "style" | "perks" | "plan" | "hype" | "earnings" | "developers" | "connections" | "privacy" | "blocked" | "notifications" | "appearance" | "chat-background";
+type Tab = "payout" | "account" | "profile" | "gallery" | "socials" | "style" | "perks" | "plan" | "hype" | "earnings" | "developers" | "connections" | "privacy" | "blocked" | "notifications" | "appearance" | "chat-background";
 const GROUPS: { title: string; items: { id: Tab; label: string; icon: "user" | "edit" | "image" | "link" | "asterisk" | "coin" | "code" | "shield" | "ban" | "sliders" | "bell" | "gift" }[] }[] = [
   {
     title: "User settings",
@@ -90,13 +92,15 @@ const GROUPS: { title: string; items: { id: Tab; label: string; icon: "user" | "
       // Hype and award earnings are off for now (lib/gifts HYPE_ENABLED, GIFT_EARNINGS_ENABLED)
       ...(HYPE_ENABLED ? [{ id: "hype" as const, label: "Hype", icon: "gift" as const }] : []),
       ...(GIFT_EARNINGS_ENABLED ? [{ id: "earnings" as const, label: "Earnings", icon: "coin" as const }] : []),
+      // where your communities' money is paid (Dec 2026): shown only to people who own a community
+      { id: "payout" as const, label: "Payout method", icon: "coin" as const },
     ],
   },
   { title: "App settings", items: [{ id: "notifications", label: "Notifications", icon: "bell" }, { id: "appearance", label: "Appearance", icon: "sliders" }, { id: "chat-background", label: "Chat background", icon: "image" }] },
 ];
-const TITLES: Record<Tab, string> = { "chat-background": "Chat background", account: "My Account", profile: "Profile", gallery: "Gallery", socials: "Socials", style: "Profile style", perks: "Your perks", plan: "Plan & points", hype: "Hype", earnings: "Earnings", developers: "Developers", connections: "Connections", privacy: "Privacy & Safety", blocked: "Blocked people", notifications: "Notifications", appearance: "Appearance" };
+const TITLES: Record<Tab, string> = { payout: "Payout method", "chat-background": "Chat background", account: "My Account", profile: "Profile", gallery: "Gallery", socials: "Socials", style: "Profile style", perks: "Your perks", plan: "Plan & points", hype: "Hype", earnings: "Earnings", developers: "Developers", connections: "Connections", privacy: "Privacy & Safety", blocked: "Blocked people", notifications: "Notifications", appearance: "Appearance" };
 /** old anchors (#messages, #safety, #mood…) still land somewhere sensible */
-const HASH: Record<string, Tab> = { account: "account", profile: "profile", gallery: "gallery", socials: "socials", photos: "gallery", media: "gallery", ...(PROFILE_DESIGNS_ENABLED ? { style: "style" as const, design: "style" as const } : {}), perks: "perks", plan: "plan", developers: "developers", bots: "developers", connections: "connections", twitch: "connections", subscription: "plan", ...(HYPE_ENABLED ? { hype: "hype" as const, gifts: "hype" as const, wallet: "hype" as const } : {}), ...(GIFT_EARNINGS_ENABLED ? { earnings: "earnings" as const } : {}), points: "plan", rank: "plan", privacy: "privacy", messages: "privacy", safety: "privacy", blocked: "blocked", blocks: "blocked", appearance: "appearance", mood: "appearance", notifications: "notifications", "chat-background": "chat-background", wallpaper: "chat-background" };
+const HASH: Record<string, Tab> = { payout: "payout", account: "account", profile: "profile", gallery: "gallery", socials: "socials", photos: "gallery", media: "gallery", ...(PROFILE_DESIGNS_ENABLED ? { style: "style" as const, design: "style" as const } : {}), perks: "perks", plan: "plan", developers: "developers", bots: "developers", connections: "connections", twitch: "connections", subscription: "plan", ...(HYPE_ENABLED ? { hype: "hype" as const, gifts: "hype" as const, wallet: "hype" as const } : {}), ...(GIFT_EARNINGS_ENABLED ? { earnings: "earnings" as const } : {}), points: "plan", rank: "plan", privacy: "privacy", messages: "privacy", safety: "privacy", blocked: "blocked", blocks: "blocked", appearance: "appearance", mood: "appearance", notifications: "notifications", "chat-background": "chat-background", wallpaper: "chat-background" };
 
 /** A titled block inside a tab: small caps heading, optional intro, then the content. */
 function Block({ title, intro, children }: { title: string; intro?: string; children: React.ReactNode }) {
@@ -745,6 +749,9 @@ export default function SettingsPage() {
   const [tab, setTab] = useState<Tab>("account");
   // phones show the list of categories first, then one category at a time
   const [menu, setMenu] = useState(true);
+  // Payout method: only for people who own a community
+  const myCommunities = useApi(user ? () => CommunityService.mine() : null, [user?.id], { key: "my-communities" });
+  const ownsOne = (myCommunities.data ?? []).some((c) => c.role === "owner");
 
   // another section: unsaved changes in this one ask first (Keep editing / Discard)
   const select = useCallback(async (t: Tab) => {
@@ -808,7 +815,7 @@ export default function SettingsPage() {
 
   const list = (
     <nav aria-label="Settings" className="space-y-5">
-      {GROUPS.map((g) => (
+      {GROUPS.map((g) => ({ ...g, items: g.items.filter((it) => it.id !== "payout" || ownsOne) })).map((g) => (
         <div key={g.title}>
           <p className="eyebrow mb-1.5 px-2.5">{g.title}</p>
           <ul className="space-y-0.5">
@@ -877,6 +884,7 @@ export default function SettingsPage() {
             {tab === "plan" && <PlanTab />}
             {tab === "hype" && HYPE_ENABLED && <HypeTab />}
             {tab === "earnings" && GIFT_EARNINGS_ENABLED && <EarningsTab />}
+            {tab === "payout" && ownsOne && <PayoutMethodTab />}
             {tab === "developers" && <DevelopersTab />}
             {tab === "connections" && <ConnectionsTab />}
             {tab === "privacy" && (

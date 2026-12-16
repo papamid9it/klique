@@ -2,20 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { errorMessage, isApiError } from "@/app/ApiCore";
+import { errorMessage } from "@/app/ApiCore";
 import { MoneyService } from "@/app/services/MoneyService";
 import { Panel, StatCard } from "@/components/domain/admin/AdminParts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/domain/admin/AdminParts";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextField } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { relativeStamp } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { CommunityMoneyDTO } from "@/lib/types";
-import { CRYPTO_NETWORKS } from "@/lib/gifts";
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const useMoney = (slug: string) => useApi(() => MoneyService.money(slug), [slug], { key: `money:${slug}` });
@@ -42,93 +40,46 @@ function GoalBar({ raised, goal, className }: { raised: number; goal: number; cl
 
 /** The payout form: the saved account, or a new one (its name comes from the bank when payments are set up). */
 function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoneyDTO; onDone: (d: CommunityMoneyDTO) => void }) {
+  // paid to your own payout method (Settings → Payout method, Dec 2026): one for all the communities you own
   const toast = useToast();
-  const banks = useApi(() => MoneyService.banks(), [], { key: "banks" });
-  const [useSaved, setUseSaved] = useState(!!data.bank && (data.payoutTo === "crypto") === data.bank.bankCode.startsWith("crypto:"));
-  const [bankCode, setBankCode] = useState("");
-  const [bankName, setBankName] = useState("");
-  const [accountNumber, setAccountNumber] = useState("");
-  const [accountName, setAccountName] = useState("");
-  // an owner outside Nigeria: USDT to their wallet (the server decides by where they live, as award payouts do)
-  const crypto = data.payoutTo === "crypto";
-  const savedFits = !!data.bank && crypto === data.bank.bankCode.startsWith("crypto:");
-  const [network, setNetwork] = useState<string>(CRYPTO_NETWORKS[0].id);
-  const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const list = banks.data ?? [];
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  const usable = !!data.bank && (data.payoutTo !== "crypto" || data.bank.bankCode.startsWith("crypto:"));
+  async function ask() {
     setBusy(true);
-    setErrors({});
     try {
-      const res = await MoneyService.requestPayout(slug, useSaved ? { useSaved: true } : crypto ? { network, address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
+      const res = await MoneyService.requestPayout(slug, { useSaved: true });
       toast(`Payout of ${naira(data.available)} requested. We'll tell you when it's sent.`, "success");
       onDone(res.data);
     } catch (err) {
-      if (isApiError(err) && err.errors) setErrors(err.errors);
       toast(errorMessage(err), "error");
     } finally {
       setBusy(false);
     }
   }
-
+  if (!usable || !data.bank) {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm text-ink-muted">Add where to be paid first. It&apos;s one payout method for all the communities you own.</p>
+        <Button href="/settings#payout" variant="primary">Set up payout method</Button>
+      </div>
+    );
+  }
   return (
-    <form onSubmit={submit} className="space-y-3">
-      {savedFits && data.bank && (
-        <label className="flex items-center gap-2.5 text-sm">
-          <input type="checkbox" checked={useSaved} onChange={(e) => setUseSaved(e.target.checked)} className="size-4 accent-[var(--accent-text)]" />
-          <span>
-            Pay to {data.bank.accountName} · {data.bank.bankName} {data.bank.accountNumber}
-          </span>
-        </label>
-      )}
-      {!useSaved && crypto && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField label="Network" value={network} onChange={(e) => setNetwork(e.target.value)} error={errors.network}>
-            {CRYPTO_NETWORKS.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.name}
-              </option>
-            ))}
-          </SelectField>
-          <TextField label="Wallet address" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={64} placeholder={CRYPTO_NETWORKS.find((n) => n.id === network)?.example} error={errors.address} />
-          <p className="text-xs text-ink-muted sm:col-span-2">Outside Nigeria, payouts are sent in USDT at today&apos;s rate. Check the network: a wrong one loses the money.</p>
+    <div className="space-y-3">
+      <div className="flex items-center gap-3 rounded-card border border-line bg-surface p-3">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs text-ink-muted">Paid to</p>
+          <p className="truncate text-sm font-semibold">
+            {data.bank.bankName} {data.bank.accountNumber}
+          </p>
         </div>
-      )}
-      {!useSaved && !crypto && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {list.length ? (
-            <SelectField
-              label="Bank"
-              value={bankCode}
-              onChange={(e) => {
-                setBankCode(e.target.value);
-                setBankName(list.find((b) => b.code === e.target.value)?.name ?? "");
-              }}
-              error={errors.bankCode}
-            >
-              <option value="">Pick your bank</option>
-              {list.map((b) => (
-                <option key={b.code} value={b.code}>
-                  {b.name}
-                </option>
-              ))}
-            </SelectField>
-          ) : (
-            <TextField label="Bank" value={bankName} onChange={(e) => setBankName(e.target.value)} maxLength={80} error={errors.bankCode} />
-          )}
-          <TextField label="Account number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} error={errors.accountNumber} />
-          {!list.length && <TextField label="Name on the account" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />}
-        </div>
-      )}
-      {!useSaved && !crypto && list.length > 0 && <p className="text-xs text-ink-muted">We check the account name with your bank before anything is sent.</p>}
-      <Button type="submit" variant="primary" loading={busy} disabled={data.available < data.minPayout}>
+        <Link href="/settings#payout" className="text-sm font-semibold hover:underline">Change</Link>
+      </div>
+      <Button variant="primary" loading={busy} disabled={data.available < data.minPayout} onClick={() => void ask()}>
         Ask for {naira(data.available)}
       </Button>
       {data.available < data.minPayout && <p className="text-xs text-ink-muted">The smallest payout is {naira(data.minPayout)}.</p>}
-    </form>
+    </div>
   );
 }
 

@@ -14,7 +14,7 @@ import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
 import { Membership } from "../models/Membership";
 import { DonationButton, Payment, Payout, type IDonationButton, type IPayment, type IPayout, type PayoutBank } from "../models/Money";
-import type { IUser } from "../models/User";
+import { User, type IUser } from "../models/User";
 import { canViewEvent } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
 import { loadBriefs, GHOST } from "../serializers";
@@ -251,7 +251,9 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
     Payout.find({ communityId: community._id }).sort({ createdAt: -1 }).limit(20).lean<IPayout[]>(),
   ]);
   const t = new Map(totals.map((x) => [x._id, x.n]));
-  const bank = community.payoutBank;
+  // the owner's own payout method (Dec 2026: one for all their communities, in their own settings); a community that
+  // still has one of its own from before gives it to the owner the first time it's needed
+  const bank = access.role === "owner" ? await ownerPayoutMethod(viewer, community) : null;
   // the money itself (what's in, payouts, the bank) is for the owner only; admins still manage the causes' buttons
   const owner = access.role === "owner" || isSiteAdmin(viewer);
   const { Subcommunity } = await import("../models/Subcommunity");
@@ -313,31 +315,16 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   if (await Payout.exists({ communityId: community._id, status: "requested" })) throw conflict("There's already a payout waiting. You can ask again once it's paid.");
   const config = await getMoneyConfig();
 
-  // an owner in Nigeria is paid to a Nigerian bank; anyone else in USDT to their crypto wallet (as award payouts)
+  // paid to the owner's own payout method (Settings → Payout method); details sent with the request (an older app)
+  // become that method
   const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
+  const saved = await ownerPayoutMethod(viewer, community);
   let bank: PayoutBank;
-  const saved = community.payoutBank;
-  if (input.useSaved && saved && abroad === saved.bankCode.startsWith("crypto:")) bank = saved;
-  else if (abroad) {
-    const net = cryptoNetwork(input.network);
-    if (!net) throw new ApiError(422, "Pick the network: USDT on TRON (TRC-20) or USDT on BNB Chain (BEP-20).", { errors: { network: "Required" } });
-    const address = (input.address ?? "").trim();
-    if (!net.pattern.test(address)) throw new ApiError(422, `That doesn't look like a ${net.name} address. Copy it again from your wallet (it starts with ${net.example}).`, { errors: { address: "Check it" } });
-    bank = { bankCode: `crypto:${net.id}`, bankName: net.name, accountNumber: address, accountName: "Crypto wallet" };
-    await Community.updateOne({ _id: community._id }, { $set: { payoutBank: bank } });
-  } else {
-    if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
-    if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
-    let accountName = (input.accountName ?? "").trim();
-    // the bank says whose account it is (with Paystack connected), so a typo can't send money to a stranger
-    if (providerConnected("paystack") && input.bankCode) {
-      const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${input.accountNumber}&bank_code=${encodeURIComponent(input.bankCode)}`).catch(() => null);
-      if (!r) throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
-      accountName = r.account_name;
-    }
-    if (!accountName) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
-    bank = { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName };
-    await Community.updateOne({ _id: community._id }, { $set: { payoutBank: bank } });
+  if ((input.useSaved || (!input.accountNumber && !input.address)) && saved && (!abroad || saved.bankCode.startsWith("crypto:"))) bank = saved;
+  else if (!input.accountNumber && !input.address) throw new ApiError(422, abroad ? "Add your crypto wallet in Settings → Payout method first." : "Add your bank in Settings → Payout method first.", { code: "payout_method_needed" });
+  else {
+    bank = await buildPayoutBank(viewer, input);
+    await User.updateOne({ _id: viewer._id }, { $set: { payoutMethod: bank } });
   }
 
   // claim every paid payment not paid out yet (and those a turned-down payout let go)
@@ -430,4 +417,56 @@ export async function decidePayout(admin: IUser, id: string, decision: "paid" | 
     { actorId: admin._id, category: "admin", ref: `payout:${sid(p._id)}` },
   );
   return (await payoutDtos([done], true))[0];
+}
+
+/**
+ * A person's payout method from what they typed (Dec 2026, Settings → Payout method): in Nigeria a Nigerian bank (the
+ * bank confirms whose account it is, with Paystack connected), anywhere else USDT to a crypto wallet.
+ */
+export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payoutRequestSchema>): Promise<PayoutBank> {
+  const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
+  // outside Nigeria: crypto only; in Nigeria: a Nigerian bank, or crypto if they'd rather
+  if (abroad || input.network || input.address) {
+    const net = cryptoNetwork(input.network);
+    if (!net) throw new ApiError(422, "Pick the network: USDT on TRON (TRC-20) or USDT on BNB Chain (BEP-20).", { errors: { network: "Required" } });
+    const address = (input.address ?? "").trim();
+    if (!net.pattern.test(address)) throw new ApiError(422, `That doesn't look like a ${net.name} address. Copy it again from your wallet (it starts with ${net.example}).`, { errors: { address: "Check it" } });
+    return { bankCode: `crypto:${net.id}`, bankName: net.name, accountNumber: address, accountName: "Crypto wallet" };
+  }
+  if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
+  if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
+  let accountName = (input.accountName ?? "").trim();
+  // the bank says whose account it is (with Paystack connected), so a typo can't send money to a stranger
+  if (providerConnected("paystack") && input.bankCode) {
+    const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${input.accountNumber}&bank_code=${encodeURIComponent(input.bankCode)}`).catch(() => null);
+    if (!r) throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
+    accountName = r.account_name;
+  }
+  if (!accountName) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
+  return { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName };
+}
+
+/** The owner's payout method; a community's older one of its own stands in until they save one. */
+async function ownerPayoutMethod(viewer: IUser, community: Pick<ICommunity, "_id" | "payoutBank">): Promise<PayoutBank | null> {
+  const me = await User.findById(viewer._id).select("payoutMethod").lean<{ payoutMethod?: PayoutBank | null }>();
+  // the community's own older details are used until the owner saves a method of their own (nothing is copied)
+  return me?.payoutMethod ?? community.payoutBank ?? null;
+}
+
+/** Your payout method, for Settings → Payout method: where it goes, the number hidden but its end. */
+export async function myPayoutMethod(viewer: IUser) {
+  const me = await User.findById(viewer._id).select("payoutMethod country").lean<{ payoutMethod?: PayoutBank | null; country?: string }>();
+  const abroad = !!me?.country && me.country.toUpperCase() !== "NG";
+  // none of their own yet: details one of their communities saved before fill it in (until they save their own)
+  let bank = me?.payoutMethod ?? null;
+  if (!bank) bank = (await Community.findOne({ ownerId: viewer._id, payoutBank: { $ne: null } }).select("payoutBank").lean<{ payoutBank?: PayoutBank | null }>())?.payoutBank ?? null;
+  const usable = bank && (!abroad || bank.bankCode.startsWith("crypto:")) ? bank : null;
+  return { payoutTo: abroad ? ("crypto" as const) : ("bank" as const), method: usable ? { bankName: usable.bankName, accountName: usable.accountName, bankCode: usable.bankCode, accountNumber: mask(usable.accountNumber) } : null };
+}
+
+export async function setMyPayoutMethod(viewer: IUser, input: z.infer<typeof payoutRequestSchema>) {
+  await rateLimitShared(`payout-method:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
+  const bank = await buildPayoutBank(viewer, input);
+  await User.updateOne({ _id: viewer._id }, { $set: { payoutMethod: bank } });
+  return myPayoutMethod(viewer);
 }

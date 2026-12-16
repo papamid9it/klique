@@ -430,7 +430,8 @@ export async function transferOwnership(viewer: IUser, space: Space, access: Spa
   await Membership.updateOne({ _id: target._id }, { role: "owner" });
   await Membership.updateOne({ userId: viewer._id, ...spaceFilter(space) }, { role: "admin" });
   if (space.sub) await Subcommunity.updateOne({ _id: space.sub._id }, { ownerId: target.userId });
-  else await Community.updateOne({ _id: space.community._id }, { ownerId: target.userId });
+  // the old owner's bank details saved on the community go with them: the new owner is paid to their own payout method
+  else await Community.updateOne({ _id: space.community._id }, { ownerId: target.userId, payoutBank: null });
   // the new owner hears about it (the old one stays on as an admin)
   const name = space.sub?.name ?? space.community.name;
   const href = space.sub ? `/communities/${space.community.slug}?g=${space.sub.slug}` : `/communities/${space.community.slug}`;
