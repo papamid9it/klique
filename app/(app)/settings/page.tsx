@@ -381,6 +381,7 @@ function PrefsSections({ me }: { me: UserMe }) {
       toast(ok, "success");
     } catch (e) {
       setError(errorMessage(e));
+      toast(errorMessage(e), "error");
     } finally {
       setPicked((x) => {
         const next = { ...x };
@@ -673,6 +674,7 @@ function StyleTab({ me, go }: { me: UserMe; go: (t: Tab) => void }) {
       toast("Banner saved", "success");
     } catch (err) {
       setError(errorMessage(err));
+      toast(errorMessage(err), "error");
     } finally {
       setBusy(false);
     }
