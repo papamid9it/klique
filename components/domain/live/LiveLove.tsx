@@ -92,7 +92,7 @@ export function LiveLove({ slug, liveId, initial, canLove, member }: { slug: str
         /* private window */
       }
     }
-    if (!timer.current) timer.current = window.setTimeout(flush, 700);
+    if (!timer.current) timer.current = window.setTimeout(flush, 800);
   };
 
   return (

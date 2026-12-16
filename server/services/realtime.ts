@@ -48,6 +48,13 @@ export function publish(channels: string[], event: RealtimeEvent) {
   }
 }
 
+/** The same, waited for (inside work already running after the response, where `after` can't be used again). */
+export async function publishNow(channels: string[], event: RealtimeEvent) {
+  const c = client();
+  if (!c || channels.length === 0) return;
+  await Promise.all(channels.map((name) => c.channels.get(name).publish("e", event).catch((err: unknown) => console.warn("[realtime] publish failed:", (err as Error)?.message))));
+}
+
 export const emitChannel = (communityId: Types.ObjectId | string, channelId: Types.ObjectId | string) =>
   publish([rtChannel.community(communityId)], { type: "channel", communityId: String(communityId), channelId: String(channelId) });
 

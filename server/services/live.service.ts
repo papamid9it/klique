@@ -17,7 +17,8 @@ import { standingOf } from "../policies/standing";
 import { GHOST, loadBriefs } from "../serializers";
 import { sid } from "./helpers";
 import { notify } from "./push.service";
-import { publish, rtChannel } from "./realtime";
+import { publish, publishNow, rtChannel } from "./realtime";
+import { after } from "next/server";
 import { resolveSpaceFor } from "./spaces.service";
 import { ensureLiveSubscriptions, twitchIsLive, twitchLinkOf, twitchLiveState, twitchSetTitle } from "./twitch.service";
 
@@ -46,6 +47,15 @@ export async function canGoLive(viewer: IUser | null, community: ICommunity, acc
 }
 
 /** Over by now: a Twitch stream that never started, or a YouTube one a day old. Ended on the spot. */
+/** Of these streams, the ones still really on (a stream whose phone stopped checking in is ended here too). */
+export async function stillLive<T extends { _id: Types.ObjectId }>(rows: T[]): Promise<T[]> {
+  if (!rows.length) return rows;
+  const full = await LiveStream.find({ _id: { $in: rows.map((r) => r._id) } }).lean<ILiveStream[]>();
+  const on = new Set<string>();
+  for (const s of full) if (!(await stale(s))) on.add(sid(s._id));
+  return rows.filter((r) => on.has(sid(r._id)));
+}
+
 async function stale(s: ILiveStream): Promise<boolean> {
   // a camera stream on YouTube whose phone stopped checking in (the app closed or crashed): over, not live for a day
   // (only streams that keep that time: ones started before it was kept fall back to the day)
@@ -61,7 +71,8 @@ async function stale(s: ILiveStream): Promise<boolean> {
 }
 
 /** a phone that hasn't checked in for this long has stopped streaming */
-const PHONE_GONE_MS = 5 * 60 * 1000;
+// the phone checks in about every 30 seconds while streaming: 2 minutes of silence means the app closed or crashed
+const PHONE_GONE_MS = 2 * 60 * 1000;
 
 /**
  * Over: everyone's page hears it, and the YouTube broadcast Klique made for it is finished on YouTube too. However it ended (End, Twitch going off, the phone gone, a day passing).
@@ -73,6 +84,9 @@ function ended(s: Pick<ILiveStream, "communityId" | "status" | "provider" | "ytB
 
 /** when each phone last checked in, per server (written at most every 20 seconds) */
 const seenWrite = new Map<string, number>();
+/** when each stream last sent a heart signal, and the ones with one more queued (this server only: a rough limit) */
+const loveSentAt = new Map<string, number>();
+const loveQueued = new Set<string>();
 /** The host's go-live screen asked for the stream: their phone is still there (see PHONE_GONE_MS). */
 async function phoneSeen(s: ILiveStream, viewer: IUser | null) {
   if (!viewer) return;
@@ -137,7 +151,26 @@ export async function loveStream(viewer: IUser, slug: string, input: { liveId: s
   const n = Math.max(1, Math.min(20, Math.floor(input.count ?? 1)));
   const s = await LiveStream.findOneAndUpdate({ _id: new Types.ObjectId(input.liveId), communityId: space.community._id, status: "live", kickedIds: { $ne: viewer._id } }, { $inc: { loves: n } }, { returnDocument: "after" }).select("_id loves").lean<{ _id: Types.ObjectId; loves?: number }>();
   if (!s) throw notFound("That stream has ended.");
-  publish([rtChannel.community(space.community._id)], { type: "liveLove", liveId: sid(s._id), loves: s.loves ?? 0, by: sid(viewer._id) });
+  // at most one heart signal per stream a second (Dec 2026: kept light however many are tapping): the first goes now;
+  // taps within the second are carried by one more signal at its end, with the total
+  const key = sid(s._id);
+  const channel = rtChannel.community(space.community._id);
+  const last = loveSentAt.get(key) ?? 0;
+  if (Date.now() - last >= 1000) {
+    loveSentAt.set(key, Date.now());
+    publish([channel], { type: "liveLove", liveId: key, loves: s.loves ?? 0, by: sid(viewer._id) });
+  } else if (!loveQueued.has(key)) {
+    loveQueued.add(key);
+    const wait = Math.max(0, 1000 - (Date.now() - last));
+    after(async () => {
+      await new Promise((r) => setTimeout(r, wait));
+      loveQueued.delete(key);
+      loveSentAt.set(key, Date.now());
+      const now = await LiveStream.findById(s._id).select("loves").lean<{ loves?: number }>();
+      await publishNow([channel], { type: "liveLove", liveId: key, loves: now?.loves ?? s.loves ?? 0, by: "" });
+    });
+  }
+  if (loveSentAt.size > 5000) loveSentAt.clear();
   return { loves: s.loves ?? 0 };
 }
 

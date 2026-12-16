@@ -34,14 +34,18 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   if (!parentRole.size) return [];
 
   const ids = [...parentRole.keys()];
-  const [communities, channels, reads, guest, lives] = await Promise.all([
+  // eslint-disable-next-line prefer-const
+  let [communities, channels, reads, guest, lives] = await Promise.all([
     Community.find({ _id: { $in: ids } }).lean<ICommunity[]>(),
     Channel.find({ communityId: { $in: ids }, topicId: null, parentChannelId: null }).select("communityId subcommunityId name visibility overrides categoryOverrides lastMessageId lastMessageAt").lean<IChannel[]>(),
     ChannelRead.find({ userId: viewer._id, communityId: { $in: ids } }).lean<IChannelRead[]>(),
     ChannelMember.find({ userId: viewer._id, communityId: { $in: ids } }).select("channelId").lean<{ channelId: Types.ObjectId }[]>(),
     // who's live right now (a ring and LIVE on the community in your lists)
-    LiveStream.find({ communityId: { $in: ids }, status: "live" }).select("communityId hostId").lean<{ communityId: Types.ObjectId; hostId: Types.ObjectId }[]>(),
+    LiveStream.find({ communityId: { $in: ids }, status: "live" }).select("_id communityId hostId").lean<{ _id: Types.ObjectId; communityId: Types.ObjectId; hostId: Types.ObjectId }[]>(),
   ]);
+  // only streams that are really still on: one whose phone went quiet (closed without ending) is ended here (Dec 2026:
+  // Home kept showing LIVE long after)
+  lives = await (await import("./live.service")).stillLive(lives);
   const liveIn = new Set(lives.map((l) => sid(l.communityId)));
   const readBy = new Map(reads.map((r) => [sid(r.channelId), r.lastReadMessageId ? sid(r.lastReadMessageId) : null]));
   const mutedChannels = new Set(reads.filter((r) => r.muted).map((r) => sid(r.channelId)));
