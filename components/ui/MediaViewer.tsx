@@ -62,7 +62,20 @@ export async function download(url: string) {
  * dragging the picture out); your own uploads keep Download, except where the caller says not (galleries). It's a modal <dialog> of its own, so it opens on top of other modal dialogs (a profile pop-up, a
  * post): the browser puts modal dialogs above everything else and makes the rest of the page unclickable.
  */
-export function MediaViewer({ items, start, onClose, actions }: { items: ViewerItem[]; start: number; onClose: () => void; actions?: (item: ViewerItem) => ViewerAction[] }) {
+export function MediaViewer({ items, start, onClose: closeProp, actions }: { items: ViewerItem[]; start: number; onClose: () => void; actions?: (item: ViewerItem) => ViewerAction[] }) {
+  // the phone's or browser's Back closes the viewer first (Dec 2026), and only the viewer: a window under it (See more)
+  // stays open for the next Back. Closing it any other way takes its step off the history too, so Back never stalls.
+  const closeRef = useRef(closeProp);
+  closeRef.current = closeProp;
+  useEffect(() => {
+    window.history.pushState({ ...window.history.state, kqViewer: true }, "", window.location.href);
+    const onPop = () => {
+      if (!window.history.state?.kqViewer) closeRef.current();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const onClose = useCallback(() => (window.history.state?.kqViewer ? window.history.back() : closeRef.current()), []);
   const [i, setI] = useState(Math.min(Math.max(0, start), items.length - 1));
   const [t, setT] = useState<T>(ID);
   const [drag, setDrag] = useState({ x: 0, y: 0 });

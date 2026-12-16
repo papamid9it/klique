@@ -112,7 +112,10 @@ function AllMedia({ load, counts, first, onClose: close }: { load: Load; counts:
   closeRef.current = close;
   useEffect(() => {
     window.history.pushState({ ...window.history.state, kqMedia: true }, "", window.location.href);
-    const onPop = () => closeRef.current();
+    // only when Back has gone past this window's own step (not when it only closed a viewer opened over it)
+    const onPop = () => {
+      if (!window.history.state?.kqMedia) closeRef.current();
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
