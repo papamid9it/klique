@@ -37,6 +37,18 @@ export async function assertCanCreateCommunity(viewer: IUser) {
   if (owned >= max) throw limit(`You own ${owned} ${owned === 1 ? "community" : "communities"}; ${PLAN_NAMES[plan]} allows ${max}.${keep}${more(plan)}`);
 }
 
+/**
+ * Throws when someone being handed a community (Make owner) already owns as many as their plan allows: owning one
+ * through a hand-over counts the same as making one (Dec 2026, it used to get round the limit).
+ */
+export async function assertCanTakeCommunity(next: IUser) {
+  if (isSiteAdmin(next)) return;
+  const { plan, c } = await planAndConfig(next);
+  const max = c.communitiesCreate[plan] + extraOf(next, "communityCreate");
+  const owned = await Community.countDocuments({ ownerId: next._id, official: { $ne: true } });
+  if (owned >= max) throw limit(`${next.displayName} has reached their community limit: they own ${owned}, and ${PLAN_NAMES[plan]} allows ${max}. Pick someone else, or they can hand one of theirs over first.`);
+}
+
 /** Throws when they're already in as many communities as their plan allows (Klique HQ doesn't count). */
 export async function assertCanJoinCommunity(viewer: IUser, communityId: Types.ObjectId) {
   if (isSiteAdmin(viewer)) return;

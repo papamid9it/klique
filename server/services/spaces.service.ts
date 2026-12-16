@@ -48,7 +48,7 @@ import { escapeRegex, newInviteCode, recountMembers, sid } from "./helpers";
 import { limitShared, rateLimitShared } from "../http/rate-limit";
 import { notify } from "./push.service";
 import { leaveSpaceCrews } from "./crews.service";
-import { assertCanJoinCommunity } from "./space-limits";
+import { assertCanJoinCommunity, assertCanTakeCommunity } from "./space-limits";
 import { checkAnswers } from "./screening.service";
 import { timeoutOf } from "../policies/access";
 import { ModAction } from "../models/ModAction";
@@ -421,6 +421,11 @@ export async function transferOwnership(viewer: IUser, space: Space, access: Spa
   if (!space.sub && space.community.audience && space.community.audience !== "everyone") {
     const next = await User.findById(target.userId).select("gender").lean<Pick<IUser, "gender">>();
     if (audienceRefusal(space.community.audience, next?.gender)) throw forbidden(`This community is for ${space.community.audience} only, so its owner has to be too.`);
+  }
+  // a community counts toward the new owner's plan limit (groups have no per-person limit)
+  if (!space.sub) {
+    const next = await User.findById(target.userId).lean<IUser>();
+    if (next) await assertCanTakeCommunity(next);
   }
   await Membership.updateOne({ _id: target._id }, { role: "owner" });
   await Membership.updateOne({ userId: viewer._id, ...spaceFilter(space) }, { role: "admin" });
