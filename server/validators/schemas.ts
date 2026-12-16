@@ -300,6 +300,8 @@ export const topicListQuery = pageQuery.extend({
   tag: z.preprocess(blankToUndef, z.string().trim().toLowerCase().max(40).optional()),
   /** only the posts you follow (yours are followed for you) */
   following: z.preprocess((v) => v === "true" || v === "1" || v === true, z.boolean()).optional(),
+  /** only your own posts (Dec 2026: the board's "Mine") */
+  mine: z.preprocess((v) => v === "true" || v === "1" || v === true, z.boolean()).optional(),
 });
 /** http(s) links, or the bundled sample files under /mock/ */
 const mediaUrl = z.string().trim().max(2000).refine((v) => /^https?:\/\//i.test(v) || /^\/mock\/[\w.-]+$/.test(v), "Use a full link (https://…)");

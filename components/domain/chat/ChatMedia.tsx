@@ -28,15 +28,19 @@ function Tile({ item, onOpen }: { item: ChatMediaItemDTO; onOpen: () => void }) 
   return <PictureTile item={item} onOpen={onOpen} />;
 }
 
+/** pictures already looked at this visit (opened, or swiped past in the viewer): shown sharp, no blur, afterwards */
+const seen = new Set<string>();
+const markSeen = (urls: string[]) => urls.forEach((u) => seen.add(u));
+
 /** A picture or video square: a blurred tiny copy at once, the sharp one fading in over it (Dec 2026). */
 function PictureTile({ item, onOpen }: { item: ChatMediaItemDTO; onOpen: () => void }) {
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => seen.has(item.url));
   const video = isChatVideo(item.url);
   const src = video ? chatVideoPoster(item.url) : item.url;
   return (
     <button type="button" onClick={onOpen} aria-label={video ? "Open video" : "Open picture"} className="group relative block aspect-square overflow-hidden rounded-[10px] bg-raised">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       {/* the blur only until the sharp one is in (already in the browser's cache: straight away, no blur) */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       {!loaded && <img src={cdn(src, { w: 24, h: 24, fit: "fill" })} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover blur-md" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img ref={(el) => void (el?.complete && el.naturalWidth && !loaded && setLoaded(true))} src={cdn(src, { w: 240, h: 240, fit: "fill" })} alt="" loading="lazy" onLoad={() => setLoaded(true)} className={cx("relative size-full object-cover group-hover:brightness-110", loaded ? "opacity-100" : "opacity-0 transition-opacity duration-200")} />
@@ -82,7 +86,7 @@ export function ChatMedia({ load, cacheKey, className }: { load: Load; cacheKey:
       {items.length > 0 ? (
         <div className="grid grid-cols-3 gap-1.5">
           {items.map((it, i) => (
-            <Tile key={`${it.messageId}:${i}`} item={it} onOpen={() => view(isChatVideo(it.url) ? [it.url] : pictures, Math.max(0, pictures.indexOf(it.url)))} />
+            <Tile key={`${it.messageId}:${i}`} item={it} onOpen={() => (markSeen(isChatVideo(it.url) ? [it.url] : pictures), view(isChatVideo(it.url) ? [it.url] : pictures, Math.max(0, pictures.indexOf(it.url))))} />
           ))}
         </div>
       ) : (
@@ -101,8 +105,18 @@ export function ChatMedia({ load, cacheKey, className }: { load: Load; cacheKey:
 }
 
 /** Everything shared: the Media tab (a grid) and the Links tab (a list), a page at a time. */
-function AllMedia({ load, counts, first, onClose }: { load: Load; counts: { media: number; links: number }; first: ChatMediaPageDTO; onClose: () => void }) {
+function AllMedia({ load, counts, first, onClose: close }: { load: Load; counts: { media: number; links: number }; first: ChatMediaPageDTO; onClose: () => void }) {
   const view = useMediaViewer();
+  // the phone's or browser's Back closes this window first (Dec 2026), not the page behind it
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useEffect(() => {
+    window.history.pushState({ ...window.history.state, kqMedia: true }, "", window.location.href);
+    const onPop = () => closeRef.current();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const onClose = () => (window.history.state?.kqMedia ? window.history.back() : close());
   const [kind, setKind] = useState<ChatMediaKind>(counts.media ? "media" : "links");
   const [pages, setPages] = useState<Record<ChatMediaKind, { items: ChatMediaItemDTO[]; next: string | null } | null>>({ media: { items: first.items, next: first.next }, links: null });
   const [busy, setBusy] = useState(false);
@@ -150,7 +164,7 @@ function AllMedia({ load, counts, first, onClose }: { load: Load; counts: { medi
         ) : kind === "media" ? (
           <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
             {page.items.map((it, i) => (
-              <Tile key={`${it.messageId}:${i}`} item={it} onOpen={() => view(isChatVideo(it.url) ? [it.url] : pictures, Math.max(0, pictures.indexOf(it.url)))} />
+              <Tile key={`${it.messageId}:${i}`} item={it} onOpen={() => (markSeen(isChatVideo(it.url) ? [it.url] : pictures), view(isChatVideo(it.url) ? [it.url] : pictures, Math.max(0, pictures.indexOf(it.url))))} />
             ))}
           </div>
         ) : (

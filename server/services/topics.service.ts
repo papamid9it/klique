@@ -179,6 +179,8 @@ export async function listTopics(viewer: IUser | null, space: Space, access: Spa
     if (/^[a-f0-9]{24}$/.test(q.tag)) match.tagId = new Types.ObjectId(q.tag);
     else match.tags = q.tag;
   }
+  // "Mine": only your own posts (signed out: none)
+  if (q.mine) match.authorId = viewer ? viewer._id : null;
   // "Following": only the posts you follow (signed out: none)
   if (q.following) {
     const ids = viewer ? (await TopicFollow.find({ userId: viewer._id }).select("topicId").lean<{ topicId: Types.ObjectId }[]>()).map((x) => x.topicId) : [];

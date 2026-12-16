@@ -172,8 +172,7 @@ export function ChannelList({
     ...(c.viewer.canManage ? ([{ label: "Dashboard", icon: "sliders", onSelect: () => go(`${base}?view=dashboard`) }] as MenuEntry[]) : []),
     { label: "About this community", icon: "info", onSelect: onAbout },
     { label: "Invite people", icon: "userplus", onSelect: inviteCommunity },
-    // its QR code (Dec 2026): anyone for a public community, members for a private one
-    ...(c.privacy !== "private" || c.viewer.isMember ? ([{ label: "QR code", icon: "link", onSelect: () => setQrOpen(true) }] as MenuEntry[]) : []),
+    // (its QR code is on About now, Dec 2026)
     // your own notification settings here ("Suppress @everyone and @here", an on/off switch)
     ...(c.viewer.isMember ? ([{ label: "Notification settings", icon: "bell", onSelect: () => setNotifyOpen(true) }] as MenuEntry[]) : []),
     ...(manage ? ([{ label: "Community settings", icon: "sliders", onSelect: () => go(`${base}?settings=overview`) }] as MenuEntry[]) : (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p)) ? ([{ label: "Moderation", icon: "shield", onSelect: () => go(`${base}?settings=members`) }] as MenuEntry[]) : []),

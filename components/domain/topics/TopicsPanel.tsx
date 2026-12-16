@@ -42,12 +42,15 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
   const [q, setQ] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   // All posts, or only the ones you follow (yours are followed for you), as in the phone app
-  const [following, setFollowing] = useState(false);
+  // All posts, the ones you follow, or only your own ("Mine", Dec 2026)
+  const [which, setWhich] = useState<"all" | "following" | "mine">("all");
+  const following = which === "following";
+  const mine = which === "mine";
   const dq = useDebounced(q.trim(), 350);
   const [creating, setCreating] = useState(false);
-  const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<TopicDTO>((page) => TopicService.list(slug, { board: board.slug, sort, q: dq || undefined, tag: tag ?? undefined, following: following || undefined, page }), [slug, board.slug, sort, dq, tag, following], {
+  const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<TopicDTO>((page) => TopicService.list(slug, { board: board.slug, sort, q: dq || undefined, tag: tag ?? undefined, following: following || undefined, mine: mine || undefined, page }), [slug, board.slug, sort, dq, tag, following, mine], {
     keepPrevious: true,
-    key: `topics:${slug}:${board.slug}:${sort}:${dq}:${tag ?? ""}:${following ? "f" : ""}`,
+    key: `topics:${slug}:${board.slug}:${sort}:${dq}:${tag ?? ""}:${following ? "f" : mine ? "m" : ""}`,
   });
   // someone else replies to a post on this board: refresh, so in "Active" it moves up
   useRealtimeEvent(() => void reload(), { filter: (e) => sort === "active" && e.type === "topic" && items.some((x) => x.id === e.topicId), debounceMs: 1500 });
@@ -77,8 +80,8 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
       </div>
       {isMember && (
         <div role="tablist" aria-label="Which posts" className="flex border-b border-line">
-          {[{ on: false, label: "All posts" }, { on: true, label: "Following" }].map((x) => (
-            <button key={x.label} type="button" role="tab" aria-selected={following === x.on} onClick={() => setFollowing(x.on)} className={cx("-mb-px h-10 flex-1 border-b-2 text-sm font-semibold transition sm:flex-none sm:px-6", following === x.on ? "border-ink text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
+          {([{ on: "all", label: "All posts" }, { on: "following", label: "Following" }, { on: "mine", label: "Mine" }] as const).map((x) => (
+            <button key={x.label} type="button" role="tab" aria-selected={which === x.on} onClick={() => setWhich(x.on)} className={cx("-mb-px h-10 flex-1 border-b-2 text-sm font-semibold transition sm:flex-none sm:px-6", which === x.on ? "border-ink text-ink" : "border-transparent text-ink-muted hover:text-ink")}>
               {x.label}
             </button>
           ))}
@@ -135,6 +138,8 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
         <TopicsSkeleton />
       ) : error ? (
         <ErrorState message={error} onRetry={() => void reload()} />
+      ) : items.length === 0 && mine && !dq && !tag ? (
+        <EmptyState icon="topics" title="You haven’t posted here yet">Your posts on {board.name} show here.</EmptyState>
       ) : items.length === 0 && following && !dq && !tag ? (
         <EmptyState icon="topics" title="You’re not following any posts here">Follow a post to keep it here and hear about new replies. Your own posts show here too.</EmptyState>
       ) : items.length === 0 ? (
