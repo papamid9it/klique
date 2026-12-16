@@ -102,7 +102,7 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
   const base = `klique/${spec.folder}/${month}/${randomBytes(12).toString("base64url")}`;
   const keys = files.map((f) => `${base}${VARIANT_SUFFIX[f.variant]}.${EXT[f.type]}`);
   // noted, so the nightly sweep can clear it if it's never used (a form cancelled after picking a picture)
-  await UploadLog.create({ _id: base, keys }).catch((err: unknown) => console.warn("[uploads] couldn't note upload:", (err as Error)?.message));
+  await UploadLog.create({ _id: base, keys, userId: String(viewer._id) }).catch((err: unknown) => console.warn("[uploads] couldn't note upload:", (err as Error)?.message));
   const items = await Promise.all(
     files.map(async (f) => {
       const key = `${base}${VARIANT_SUFFIX[f.variant]}.${EXT[f.type]}`;
@@ -111,4 +111,27 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
     }),
   );
   return { kind, resource: spec.resource, items };
+}
+
+/**
+ * A file picked and then dropped before it was sent (removed from the message box, or the chat left with it unsent):
+ * deleted now rather than at the nightly sweep. Only by the person who uploaded it, only within a day, only its own
+ * exact keys, and never one a message already uses.
+ */
+export async function discardUpload(viewer: IUser, url: string): Promise<{ discarded: boolean }> {
+  const { parseUpload } = await import("./media.service");
+  const parsed = parseUpload(url);
+  if (!parsed) return { discarded: false };
+  const log = await UploadLog.findOne({ _id: parsed.base, userId: String(viewer._id), createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }).lean();
+  if (!log) return { discarded: false };
+  const { ChannelMessage } = await import("../models/Channel");
+  const { Message } = await import("../models/Message");
+  const { CrewMessage } = await import("../models/Crew");
+  const like = new RegExp(parsed.base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const used = await Promise.all([ChannelMessage.exists({ images: like }), Message.exists({ images: like }), CrewMessage.exists({ images: like })]);
+  if (used.some(Boolean)) return { discarded: false };
+  const { deleteObject } = await import("./r2");
+  await Promise.all(log.keys.map((k) => deleteObject(k).catch(() => undefined)));
+  await UploadLog.deleteOne({ _id: log._id });
+  return { discarded: true };
 }

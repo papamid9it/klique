@@ -16,7 +16,8 @@ import { EventService } from "@/app/services/EventService";
 import { DateChip } from "@/components/domain/EventCard";
 import { PersonRow } from "@/components/domain/PersonRow";
 import { ReportDialog } from "@/components/domain/ReportDialog";
-import { ShareButton } from "@/components/domain/ShareButton";
+import { absoluteUrl, ShareButton } from "@/components/domain/ShareButton";
+import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
 import { ReminderPrompt } from "@/components/domain/events/ReminderPrompt";
 import { SponsoredBox, useAds } from "@/components/domain/ads/Sponsored";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -255,6 +256,7 @@ function HostMenu({ event, onEdit, onCancel, onDelete }: { event: EventDTO; onEd
 
 function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDTO) => void }) {
   const router = useRouter();
+  const [qrOpen, setQrOpen] = useState(false);
   const toast = useToast();
   const viewMedia = useMediaViewer();
   const { busy, rsvp, cancelRsvp, toggleSave } = useEventActions(event, onChange);
@@ -550,6 +552,13 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
           )}
           <div className="flex flex-wrap gap-2">
             {!event.review && <ShareButton path={`/events/${event.id}`} text={`${event.title} — ${formatDateShort(event.startsAt, event.timeZone)}`} />}
+            {/* its QR code (Dec 2026): for posters and flyers; a private event's link still asks for access */}
+            {!event.review && (
+              <button type="button" onClick={() => setQrOpen(true)} aria-label="QR code" title="QR code" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-raised px-4 text-[14px] font-semibold hover:bg-line">
+                <Icon name="link" size={15} /> QR code
+              </button>
+            )}
+            {qrOpen && <CommunityQrModal open onClose={() => setQrOpen(false)} community={{ slug: event.id, name: event.title, coverImage: event.coverImage ?? null }} link={absoluteUrl(`/events/${event.id}`)} />}
             {event.viewer.canEdit || isHost ? (
               <HostMenu event={event} onEdit={() => setEditing(true)} onCancel={() => setCancelling(true)} onDelete={() => setDeleting(true)} />
             ) : (

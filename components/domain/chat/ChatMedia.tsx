@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { useMediaViewer } from "@/components/providers/MediaViewerProvider";
 import { Button } from "@/components/ui/Button";
@@ -25,11 +25,20 @@ function Tile({ item, onOpen }: { item: ChatMediaItemDTO; onOpen: () => void }) 
       </a>
     );
   }
+  return <PictureTile item={item} onOpen={onOpen} />;
+}
+
+/** A picture or video square: a blurred tiny copy at once, the sharp one fading in over it (Dec 2026). */
+function PictureTile({ item, onOpen }: { item: ChatMediaItemDTO; onOpen: () => void }) {
+  const [loaded, setLoaded] = useState(false);
   const video = isChatVideo(item.url);
+  const src = video ? chatVideoPoster(item.url) : item.url;
   return (
     <button type="button" onClick={onOpen} aria-label={video ? "Open video" : "Open picture"} className="group relative block aspect-square overflow-hidden rounded-[10px] bg-raised">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={cdn(video ? chatVideoPoster(item.url) : item.url, { w: 240, h: 240, fit: "fill" })} alt="" loading="lazy" className="size-full object-cover transition group-hover:brightness-110" />
+      <img src={cdn(src, { w: 24, h: 24, fit: "fill" })} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover blur-md" />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={cdn(src, { w: 240, h: 240, fit: "fill" })} alt="" loading="lazy" onLoad={() => setLoaded(true)} className={cx("relative size-full object-cover transition duration-200 group-hover:brightness-110", loaded ? "opacity-100" : "opacity-0")} />
       {video && (
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex size-8 items-center justify-center rounded-full bg-black/55 text-white">
@@ -59,7 +68,7 @@ export function ChatMedia({ load, cacheKey, className }: { load: Load; cacheKey:
   }, [cacheKey]);
   const counts = first?.counts ?? { media: 0, links: 0 };
   if (!first || (!counts.media && !counts.links)) return null;
-  const items = first.items.slice(0, 4);
+  const items = first.items.slice(0, 6);
   const pictures = first.items.filter((i) => !isChatFile(i.url) && !isChatVideo(i.url)).map((i) => i.url);
   return (
     <section className={cx("space-y-2.5", className)}>
@@ -70,7 +79,7 @@ export function ChatMedia({ load, cacheKey, className }: { load: Load; cacheKey:
         </button>
       </div>
       {items.length > 0 ? (
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           {items.map((it, i) => (
             <Tile key={`${it.messageId}:${i}`} item={it} onOpen={() => view(isChatVideo(it.url) ? [it.url] : pictures, Math.max(0, pictures.indexOf(it.url)))} />
           ))}
@@ -100,8 +109,10 @@ function AllMedia({ load, counts, first, onClose }: { load: Load; counts: { medi
       .then((r) => setPages((p) => ({ ...p, [kind]: { items: r.data.items, next: r.data.next } })), (e) => setError(errorMessage(e)))
       .finally(() => setBusy(false));
   }, [kind, pages, load]);
+  // more as you scroll down (Dec 2026): a marker at the end of the list loads the next page when it comes into view
+  const endRef = useRef<HTMLDivElement>(null);
   const more = async () => {
-    if (!page?.next) return;
+    if (!page?.next || busy) return;
     setBusy(true);
     try {
       const r = await load({ kind, before: page.next });
@@ -161,6 +172,7 @@ function AllMedia({ load, counts, first, onClose }: { load: Load; counts: { medi
             })}
           </ul>
         )}
+        <EndOfList target={endRef} onSeen={() => void more()} active={!!page?.next && !busy} />
         {page?.next && (
           <div className="mt-4 flex justify-center">
             <Button size="sm" loading={busy} onClick={() => void more()}>
@@ -171,4 +183,18 @@ function AllMedia({ load, counts, first, onClose }: { load: Load; counts: { medi
       </div>
     </Modal>
   );
+}
+
+/** An invisible line at the end of a list: seen (scrolled to), it asks for the next page. */
+function EndOfList({ target, onSeen, active }: { target: RefObject<HTMLDivElement | null>; onSeen: () => void; active: boolean }) {
+  const seen = useRef(onSeen);
+  seen.current = onSeen;
+  useEffect(() => {
+    const el = target.current;
+    if (!el || !active) return;
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && seen.current(), { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [target, active]);
+  return <div ref={target} aria-hidden="true" className="h-px" />;
 }

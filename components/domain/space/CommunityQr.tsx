@@ -14,15 +14,16 @@ import { qrMatrix } from "@/lib/qr";
  * A community's QR code (Dec 2026): a big code with its picture in the middle, its name and link, Save image and Share.
  * A private community's code holds a key (people who scan it ask to join); its owner and admins can make a new one.
  */
-export function CommunityQrModal({ open, onClose, community }: { open: boolean; onClose: () => void; community: { slug: string; name: string; coverImage: string | null } }) {
+export function CommunityQrModal({ open, onClose, community, link }: { open: boolean; onClose: () => void; community: { slug: string; name: string; coverImage: string | null }; /** any other page's own link (an event, Dec 2026): its code as it is, nothing asked of the server */ link?: string }) {
   const toast = useToast();
   const [info, setInfo] = useState<{ url: string; private: boolean; canRenew: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
   useEffect(() => {
     if (!open) return;
+    if (link) return void setInfo({ url: link, private: false, canRenew: false });
     void CommunityService.qr(community.slug).then((r) => setInfo(r.data), (e) => toast(errorMessage(e), "error"));
-  }, [open, community.slug, toast]);
+  }, [open, community.slug, toast, link]);
   const cells = useMemo(() => (info ? qrMatrix(info.url) : null), [info]);
 
   /** The code as a PNG (white, with a margin), drawn from the squares. */

@@ -284,6 +284,8 @@ export async function setFollow(viewer: IUser, space: Space, access: SpaceAccess
   assertCommunity(space);
   assertCanView(access, "this topic");
   const t = await loadTopic(space, topicId);
+  // your own post you always follow (Jonah's call, Dec 2026): you hear about every reply to it
+  if (!on && sid(t.authorId) === sid(viewer._id)) throw forbidden("You always follow your own posts.");
   if (on) await TopicFollow.updateOne({ topicId: t._id, userId: viewer._id }, { $setOnInsert: { topicId: t._id, userId: viewer._id } }, { upsert: true });
   else await TopicFollow.deleteOne({ topicId: t._id, userId: viewer._id });
   return { following: on };

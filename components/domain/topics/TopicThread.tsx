@@ -298,7 +298,7 @@ function PostIntro({ t, empty, count, full }: { t: TopicDTO; empty: boolean; /**
 
 /** Follow a post to hear about new replies (posting or replying follows it for you). */
 function FollowButton({ topic: t, slug, onChange }: { topic: TopicDTO; slug: string; onChange: (t: TopicDTO) => void }) {
-  const { requireAuth } = useAuth();
+  const { requireAuth, user } = useAuth();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   async function toggle() {
@@ -315,6 +315,14 @@ function FollowButton({ topic: t, slug, onChange }: { topic: TopicDTO; slug: str
     } finally {
       setBusy(false);
     }
+  }
+  // your own post: you always follow it, so a quiet "Following" label, nothing to press (Dec 2026)
+  if (user && t.author.id === user.id) {
+    return (
+      <span title="You hear about every reply to your own post" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent/15 px-2.5 text-[13px] font-semibold text-accent-text">
+        <Icon name="bell" size={14} /> Following
+      </span>
+    );
   }
   return (
     <button

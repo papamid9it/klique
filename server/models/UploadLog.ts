@@ -8,6 +8,8 @@ import { Schema, model, models, type Model } from "mongoose";
 export interface IUploadLog {
   _id: string;
   keys: string[];
+  /** who asked for it (Dec 2026): only they may throw it away straight off (a picture removed before sending) */
+  userId?: string | null;
   createdAt: Date;
 }
 
@@ -16,6 +18,7 @@ const UploadLogSchema = new Schema<IUploadLog>(
     // the upload's base key ("klique/photos/2026-11/abc")
     _id: { type: String, required: true },
     keys: { type: [String], default: [] },
+    userId: { type: String, default: null },
     createdAt: { type: Date, default: () => new Date(), index: true },
   },
   { versionKey: false },

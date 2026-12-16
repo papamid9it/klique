@@ -74,6 +74,7 @@ export function TopicFormModal({ slug, communityName, board, topic, postTags: gi
   const [clientKey] = useState(newClientKey);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (busy) return;
     setBusy(true);
     setErrs({});
     try {
@@ -91,7 +92,9 @@ export function TopicFormModal({ slug, communityName, board, topic, postTags: gi
 
   return (
     <Modal open onClose={onClose} size="lg" title={topic ? "Edit post" : "New post"} description={topic ? undefined : `Start a conversation in ${communityName}. It gets its own chat for replies.`}>
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} aria-busy={busy}>
+        {/* posting: everything is locked until it's done (Dec 2026); a failure unlocks it with what you typed */}
+        <fieldset disabled={busy} className="m-0 min-w-0 space-y-4 border-0 p-0">
         <TextField label="Title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.topicTitle} required autoFocus placeholder="What's it about?" error={errs.title} />
         <FormatButton area={bodyArea} value={body} onChange={setBody} />
         <TextArea ref={bodyArea} label={media.length ? "Text (optional)" : "Text"} required={!media.length} value={body} onChange={(e) => setBody(e.target.value)} maxLength={LIMITS.topicBody} counter={LIMITS.topicBody} placeholder="Add the details, a question, a plan…" error={errs.body} />
@@ -178,6 +181,7 @@ export function TopicFormModal({ slug, communityName, board, topic, postTags: gi
             {topic ? "Save changes" : "Post"}
           </Button>
         </div>
+      </fieldset>
       </form>
     </Modal>
   );
