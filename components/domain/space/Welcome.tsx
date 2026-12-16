@@ -30,6 +30,17 @@ interface Welcome {
   me: { roleIds: string[]; needsRules: boolean; pending: boolean };
 }
 
+/** "1. Be kind\n2. …": the rules with their numbers, numbered as you type (Dec 2026) so nobody types their own */
+const numbered = (rules: string[]) => (rules.length ? rules.map((r, i) => `${i + 1}. ${r}`).join("\n") : "1. ");
+const stripNumber = (line: string) => line.replace(/^\s*\d+\s*[.)]\s?/, "");
+const ruleLines = (text: string) => text.split("\n").map((l) => stripNumber(l).trim()).filter(Boolean);
+function renumber(next: string, prev: string) {
+  let rows = next.split("\n");
+  // deleting into a number (its space gone) takes that line away, so a line can still be removed
+  if (next.length < prev.length) rows = rows.filter((l, i) => !(/^\s*\d+[.)]$/.test(l) && i > 0));
+  return rows.map((l, i) => `${i + 1}. ${stripNumber(l)}`).join("\n");
+}
+
 /**
  * What a new member sees once: the owner's message, the rules (tick to accept, when required before posting), roles
  * to give yourself, and channels to start in. Closing it without accepting is fine; posting just waits.
@@ -130,7 +141,6 @@ export function WelcomeModal({ slug, name, onClose, onDone }: { slug: string; na
   );
 }
 
-const lines = (s: string) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 /** Community settings → Welcome (owners and admins). */
 export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
@@ -144,12 +154,12 @@ export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
   useEffect(() => {
     if (!data) return;
     setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText });
-    setRulesText(data.rules.join("\n"));
+    setRulesText(numbered(data.rules));
   }, [data]);
   if ((loading && !data) || (data && !w)) return <Skeleton className="h-80 w-full rounded-card" />;
   if (error || !data || !w) return <ErrorState message={error} onRetry={reload} />;
   const list = (channels.data?.channels ?? []).filter((c) => c.type !== "voice");
-  const body = { ...w, rules: lines(rulesText).slice(0, 20), channels: w.channels.map((c) => ({ channelId: c.id, note: c.note })) };
+  const body = { ...w, rules: ruleLines(rulesText).slice(0, 20), channels: w.channels.map((c) => ({ channelId: c.id, note: c.note })) };
   const dirty = JSON.stringify(body) !== JSON.stringify({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels.map((c) => ({ channelId: c.id, note: c.note })), greetChannelId: data.greetChannelId, greetText: data.greetText });
   const set = (patch: Partial<typeof w>) => setW({ ...w, ...patch });
 
@@ -181,7 +191,7 @@ export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
           <TextArea label="Welcome message" value={w.message} onChange={(e) => set({ message: e.target.value })} rows={4} maxLength={1000} counter={1000} placeholder={`Welcome to ${name}! We skate Freedom Park every Sunday…`} />
         </SettingsBlock>
         <SettingsBlock title="Rules">
-          <TextArea label="One rule per line" value={rulesText} onChange={(e) => setRulesText(e.target.value)} rows={5} placeholder={"Be kind.\nNo selling without asking an admin.\nNo spam."} hint="Up to 20." />
+          <TextArea label="One rule per line" value={rulesText} onChange={(e) => setRulesText(renumber(e.target.value, rulesText))} rows={5} placeholder={"1. Be kind.\n2. No selling without asking an admin.\n3. No spam."} hint="Up to 20." />
           <div className="mt-3">
             <Switch checked={w.requireAccept} onChange={(v) => set({ requireAccept: v })} label="New members must accept the rules before posting" hint="Until they do, they can read but not post or react. Owners and admins don't need to." />
           </div>
@@ -251,7 +261,7 @@ export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
           </div>
         )}
       </SettingsBlock>
-      <SaveBar dirty={dirty} busy={busy} onReset={() => data && (setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText }), setRulesText(data.rules.join("\n")))} onSave={() => void save()} />
+      <SaveBar dirty={dirty} busy={busy} onReset={() => data && (setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText }), setRulesText(numbered(data.rules)))} onSave={() => void save()} />
       {preview && <WelcomeModal slug={slug} name={name} onClose={() => setPreview(false)} onDone={() => setPreview(false)} />}
     </>
   );
