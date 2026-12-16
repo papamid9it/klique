@@ -1,3 +1,4 @@
+import { accountChanged } from "./realtime";
 import "server-only";
 import { decodeJwt } from "jose";
 import type { Types } from "mongoose";
@@ -180,6 +181,7 @@ async function applyStoreSub(userId: Types.ObjectId, sub: StoreSub, first = fals
   } else if (+sub.until > now) {
     await User.updateOne({ _id: userId }, { $set: kept ? { planUntil: kept } : { plan: sub.plan, planUntil: sub.until } });
   }
+  accountChanged(userId);
 
   if (first && !wasActive && sub.state !== "ended") {
     notify([userId], { title: `You're on ${PLAN_NAMES[sub.plan]}`, body: `Thanks! It renews every month. Cancel any time in your ${sub.platform === "apple" ? "App Store" : "Google Play"} subscriptions.`, data: { href: "/plans" } }, { category: "points", ref: `plan-store:${sub.ref}` });

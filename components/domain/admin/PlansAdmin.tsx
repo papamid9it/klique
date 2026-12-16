@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AdminUserPicker } from "@/components/domain/admin/AdminUserPicker";
 import { errorMessage } from "@/app/ApiCore";
 import { SubscriptionService } from "@/app/services/SubscriptionService";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -121,7 +122,7 @@ export function PlansAdmin() {
         <h3 className="text-base font-semibold">Give someone free days</h3>
         <p className="text-sm text-ink-muted">Prizes, refunds, partners. Added on top of any time they already have. It&apos;s in the audit log.</p>
         <div className="grid gap-3 sm:grid-cols-[1fr_9rem_7rem_auto] sm:items-end">
-          <TextField label="Who" value={who} onChange={(e) => setWho(e.target.value)} placeholder="@handle" />
+          <AdminUserPicker label="Who" value={who} onChange={setWho} />
           <SelectField label="Plan" value={plan} onChange={(e) => setPlan(e.target.value as "lite" | "pro")}>
             <option value="lite">Lite</option>
             <option value="pro">Pro</option>

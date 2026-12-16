@@ -205,6 +205,8 @@ function ProfileForm({ me, onDraft }: { me: UserMe; onDraft?: (d: ProfileDraft) 
       setUser(res.data);
       toast("Profile saved", "success");
     } catch (err) {
+      // a toast too, so it's seen wherever you've scrolled to (the message also stays by the Save button)
+      toast(errorMessage(err), "error");
       setError(errorMessage(err));
       const fe = (err as { errors?: Record<string, string> }).errors;
       if (fe) setFieldErrors(fe);

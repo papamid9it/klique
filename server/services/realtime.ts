@@ -22,6 +22,11 @@ export const rtChannel = {
   group: (id: Types.ObjectId | string) => `group:${String(id)}`,
 };
 
+/** Their own account changed (a plan given, bought or ended): their open apps load it again at once. */
+export function accountChanged(userId: Types.ObjectId | string) {
+  publish([rtChannel.user(userId)], { type: "account" });
+}
+
 /** Fire-and-forget: never slows or fails the request that caused it. */
 export function publish(channels: string[], event: RealtimeEvent) {
   const c = client();

@@ -8,6 +8,7 @@ import { Membership } from "../models/Membership";
 import { Rsvp } from "../models/Rsvp";
 import { User, type IUser } from "../models/User";
 import { ageOn, isAdult } from "../policies/adult";
+import { isSiteAdmin } from "../policies/hosting";
 import { MIN_SIGNUP_AGE, tooYoungText } from "@/lib/constants";
 import { toBrief, toCommunityCards, toMe, toProfile } from "../serializers";
 import { shownMedia } from "./profile-media.service";
@@ -51,6 +52,14 @@ export async function updateMe(viewer: IUser, patch: z.infer<typeof profileUpdat
     if ((ageOn(new Date(`${patch.dob}T00:00:00Z`)) ?? 0) < MIN_SIGNUP_AGE) throw new ApiError(422, tooYoungText(), { errors: { dob: tooYoungText() }, code: "too_young" });
     set.dob = new Date(`${patch.dob}T00:00:00Z`);
     set.dobSetAt = new Date();
+  }
+  // an animated (GIF) profile picture or banner is a Lite and Pro thing (Dec 2026). Only a NEW one is checked: one
+  // already up stays when a plan ends (going down a plan never takes away what you have)
+  const isGifUrl = (u: string | null | undefined) => !!u && /\.gif$/i.test(u.split("#")[0].split("?")[0]);
+  const newGif = (next: string | null | undefined, now: string | null | undefined) => isGifUrl(next) && !sameFile(next ?? "", now ?? "");
+  if ((patch.avatarUrl !== undefined && newGif(patch.avatarUrl, viewer.avatarUrl)) || (patch.bannerUrl !== undefined && newGif(patch.bannerUrl, viewer.bannerUrl))) {
+    const { planOf } = await import("./subscriptions.service");
+    if (planOf(viewer) === "free" && !isSiteAdmin(viewer)) throw new ApiError(403, "Animated (GIF) profile pictures and banners come with Lite and Pro. Pick a still photo, or upgrade.", { code: "plan_limit" });
   }
   if (patch.avatarUrl !== undefined) set.avatarUrl = patch.avatarUrl || null;
   if (patch.bannerUrl !== undefined) set.bannerUrl = patch.bannerUrl || null;

@@ -5,6 +5,9 @@ import { underAge } from "@/lib/constants";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { warmApi } from "@/lib/hooks/useApi";
+import { SubscriptionService } from "@/app/services/SubscriptionService";
 import { MobileNav } from "./MobileNav";
 import { HeaderIcons } from "./HeaderIcons";
 import { MobileTopBar } from "./MobileTopBar";
@@ -34,7 +37,15 @@ const SKIP =
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, status } = useAuth();
+  const { user, status, refresh } = useAuth();
+  // your account changed elsewhere (a plan given by the Klique Team, bought on the phone, or ended): shown at once
+  useRealtimeEvent(
+    () => {
+      void refresh();
+      warmApi("my-plan", () => SubscriptionService.mine());
+    },
+    { filter: (e) => e.type === "account", debounceMs: 500 },
+  );
   // Not finished joining (new, or an older account that never did it): /welcome first, once.
   // in the desktop app: the red dot on its icons
   const unread = status === "authed" && user ? (user.unreadNotifications ?? 0) + (user.unreadMessages ?? 0) : 0;

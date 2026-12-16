@@ -1,3 +1,4 @@
+import { accountChanged } from "./realtime";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Types } from "mongoose";
@@ -207,6 +208,7 @@ export async function fulfilCheckout(reference: string, paid: Paid) {
     const me = await User.findById(c.userId).select("plan planUntil").lean<Pick<IUser, "plan" | "planUntil">>();
     const next = planAfterPurchase({ plan: me?.plan ?? "free", until: me?.planUntil ?? null }, c.plan, new Date());
     await User.updateOne({ _id: c.userId }, { $set: { plan: next.plan, planUntil: next.until } });
+    accountChanged(c.userId);
     await Subscription.updateOne({ userId: c.userId }, { $set: { plan: next.plan, status: "non_renewing", source: c.provider, currentPeriodEnd: next.until, amount: c.amount, cancelledAt: null } }, { upsert: true });
     if (before?.source === "paystack" && before.paystack?.subscriptionCode && before.paystack.emailToken && (before.status === "active" || before.status === "attention")) {
       await paystack("/subscription/disable", { method: "POST", body: { code: before.paystack.subscriptionCode, token: before.paystack.emailToken } }).catch((e) => console.warn("[plans] couldn't stop the old subscription:", (e as Error).message));
@@ -217,6 +219,7 @@ export async function fulfilCheckout(reference: string, paid: Paid) {
   const paidAt = paid.paid_at ? new Date(paid.paid_at) : new Date();
   const until = new Date(+paidAt + MONTH_MS + GRACE_MS);
   await User.updateOne({ _id: c.userId }, { $set: { plan: c.plan, planUntil: until } });
+  accountChanged(c.userId);
   await Subscription.updateOne(
     { userId: c.userId },
     {
@@ -263,6 +266,7 @@ export async function applyPlanPurchase(userId: Types.ObjectId, ref: string, bou
     throw e;
   }
   await User.updateOne({ _id: userId }, { $set: { plan: next.plan, planUntil: next.until } });
+  accountChanged(userId);
   await Subscription.updateOne({ userId }, { $set: { plan: next.plan, status: "non_renewing", source: "store", currentPeriodEnd: next.until, cancelledAt: null } }, { upsert: true });
   notify([userId], { title: `You're on ${PLAN_NAMES[next.plan]}`, body: "Thanks! It lasts 30 days and doesn't renew by itself.", data: { href: "/settings?tab=plan" } });
 }
@@ -414,6 +418,8 @@ export async function grantPlanDays(userId: Types.ObjectId, plan: PaidPlan, days
   else await User.updateOne({ _id: userId }, { $set: { planUntil: until } }); // Pro runs a little longer instead
   await Subscription.updateOne({ userId }, { $setOnInsert: { plan, status: "non_renewing", source, amount: 0, currentPeriodEnd: until } }, { upsert: true });
   await Subscription.updateOne({ userId, source: { $ne: "paystack" } }, { $set: { currentPeriodEnd: until } });
+  // their open apps show the new plan at once (not at the next app open)
+  accountChanged(userId);
   return until;
 }
 
@@ -457,6 +463,7 @@ export async function runPlanLifecycle(now = new Date()): Promise<number> {
   const ended = await User.find({ plan: { $in: ["lite", "pro"] }, planUntil: { $lte: now } }).select("_id plan").limit(1000).lean<{ _id: Types.ObjectId; plan: PaidPlan }[]>();
   for (const u of ended) {
     await User.updateOne({ _id: u._id, planUntil: { $lte: now } }, { $set: { plan: "free" } });
+    accountChanged(u._id);
     await Subscription.updateOne({ userId: u._id }, { $set: { status: "ended" } });
     notify([u._id], { title: `Your ${PLAN_NAMES[u.plan]} plan has ended`, body: "You're on Free now. Your kliques and photos stay; pick a plan any time to get the extras back.", data: { href: "/settings?tab=plan" } }, { category: "points", ref: `plan-ended:${sid(u._id)}` });
   }

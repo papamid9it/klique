@@ -91,7 +91,7 @@ export function ProfileCard({ handle, onClose, onExpand }: { handle: string; onC
         <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="h-[60px]" />
       </button>
       <div className="relative px-4 pb-4">
-        <button type="button" onClick={onExpand} aria-label={`Open ${p.displayName}'s full profile`} className="relative -mt-10 block rounded-full">
+        <button type="button" onClick={onExpand} aria-label={`Open ${p.displayName}'s full profile`} className="relative -mt-10 block rounded-full ring-4 ring-surface">
           <Avatar name={p.displayName} src={p.avatarUrl} frame={p.avatarFrame} size={80} />
           <PresenceDot presence={p.presence} self={view.isSelf} className="right-0 bottom-0 size-[18px]" />
         </button>

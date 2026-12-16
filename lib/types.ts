@@ -1768,6 +1768,8 @@ export type RealtimeEvent =
   | { type: "stickers" }
   /** the connection came back after a gap: refetch whatever is on screen */
   | { type: "resync" }
+  /** your own account changed elsewhere (a plan given or ended): load yourself again (Dec 2026) */
+  | { type: "account" }
   /** someone started (`on`) or stopped typing in a chat (`where`: see TypingDTO) */
   | { type: "typing"; where: string; user: { id: Id; name: string }; on: boolean }
   /** something was deleted (a post, board post, event or klique): open lists drop it at once */

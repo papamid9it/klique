@@ -151,7 +151,7 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
         <ProfileEffect id={p.profileEffect} />
         <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="h-32" />
         <div className="relative px-5 pb-5">
-          <span className="relative -mt-14 inline-block rounded-full">
+          <span className="relative -mt-14 inline-block rounded-full ring-4 ring-surface">
             <ZoomAvatar url={p.avatarUrl} name={p.displayName}>
               <Avatar name={p.displayName} src={p.avatarUrl} frame={p.avatarFrame} size={104} />
             </ZoomAvatar>

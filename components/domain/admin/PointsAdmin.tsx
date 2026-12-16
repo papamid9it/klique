@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AdminUserPicker } from "@/components/domain/admin/AdminUserPicker";
 import { errorMessage } from "@/app/ApiCore";
 import { PointsService } from "@/app/services/PointsService";
 import { Badge, Panel, StatCard } from "@/components/domain/admin/AdminParts";
@@ -237,7 +238,7 @@ export function PointsPeople({ initial }: { initial?: string }) {
   return (
     <div className="space-y-4">
       <form onSubmit={find} className="flex max-w-md items-end gap-2">
-        <TextField label="Person" placeholder="@handle" value={who} onChange={(e) => setWho(e.target.value)} />
+        <AdminUserPicker label="Person" value={who} onChange={setWho} />
         <Button type="submit" loading={finding} className="mb-0.5">
           Find
         </Button>
