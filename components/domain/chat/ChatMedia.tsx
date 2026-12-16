@@ -89,6 +89,11 @@ export function ChatMedia({ load, cacheKey, className }: { load: Load; cacheKey:
           {counts.links} {counts.links === 1 ? "link" : "links"}
         </button>
       )}
+      {/* a clear button under them (Dec 2026: the small "See all" at the top was easy to miss): everything, in a window */}
+      <button type="button" onClick={() => setOpen(true)} className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-raised text-[13.5px] font-bold hover:bg-line">
+        See more
+        <Icon name="chevron-right" size={14} />
+      </button>
       {open && <AllMedia load={load} counts={counts} first={first} onClose={() => setOpen(false)} />}
     </section>
   );
