@@ -430,11 +430,11 @@ export function ChannelList({
   const canAddGroup = c.canCreateGroup && data.groups.length < LIMITS.groupsPerCommunity;
   const groupsFolded = collapsed.has("your-groups");
   const groupSection = (data.groups.length > 0 || canAddGroup) && (
-    <section className="mt-3" aria-label="Your groups">
+    <section className="mt-3" aria-label="Groups">
       <div className="flex items-center pr-1">
         <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">
           <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", groupsFolded && "-rotate-90")} />
-          <span className="truncate">{data.groups.some((g) => g.preview) ? "Groups" : "Your groups"}</span>
+          <span className="truncate">Groups</span>
         </button>
         {canAddGroup && (
           <button type="button" onClick={() => setNewGroup(true)} aria-label="New group" title="New group" className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
