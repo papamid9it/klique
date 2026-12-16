@@ -73,8 +73,9 @@ export const toUsd = (naira: number, rate: number) => Math.floor((naira / rate) 
 
 /** How people outside Nigeria are paid: USDT to their own wallet (a site admin sends it). */
 export const CRYPTO_NETWORKS = [
-  { id: "usdt-trc20", name: "USDT on TRON (TRC-20)", short: "USDT · TRON", example: "T…", pattern: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ },
+  // BEP-20 first: the one picked to start with (Dec 2026)
   { id: "usdt-bep20", name: "USDT on BNB Chain (BEP-20)", short: "USDT · BNB Chain", example: "0x…", pattern: /^0x[0-9a-fA-F]{40}$/ },
+  { id: "usdt-trc20", name: "USDT on TRON (TRC-20)", short: "USDT · TRON", example: "T…", pattern: /^T[1-9A-HJ-NP-Za-km-z]{33}$/ },
 ] as const;
 export type CryptoNetwork = (typeof CRYPTO_NETWORKS)[number]["id"];
 export const cryptoNetwork = (id: string | null | undefined) => CRYPTO_NETWORKS.find((n) => n.id === id || `crypto:${n.id}` === id) ?? null;

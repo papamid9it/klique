@@ -78,6 +78,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
       <Button variant="primary" loading={busy} disabled={data.available < data.minPayout} onClick={() => void ask()}>
         Ask for {naira(data.available)}
       </Button>
+      <p className="text-xs text-ink-muted">{data.bank.bankCode?.startsWith("crypto:") ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."}</p>
       {data.available < data.minPayout && <p className="text-xs text-ink-muted">The smallest payout is {naira(data.minPayout)}.</p>}
     </div>
   );
@@ -86,6 +87,9 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
 const STATUS: Record<string, { label: string; tone: "good" | "neutral" | "bad" }> = { requested: { label: "Waiting", tone: "neutral" }, paid: { label: "Paid", tone: "good" }, rejected: { label: "Turned down", tone: "bad" } };
 
 /** Settings → Payouts: the balance, asking for it to be paid to a bank (the owner), and every payout so far. */
+/** the parts of "Ready to pay out", by where the money came from */
+const AVAILABLE_PARTS = [["donation", "Causes and donations"], ["contribution", "Contributions"], ["shop", "Shop sales"], ["group", "Paid groups"]] as const;
+
 export function PayoutsSettings({ slug }: { slug: string }) {
   const { data, loading, error, reload, setData } = useMoney(slug);
   const now = useNow();
@@ -95,10 +99,20 @@ export function PayoutsSettings({ slug }: { slug: string }) {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Available" value={naira(data.available)} hint="After Klique's fee" icon="coin" />
+        <StatCard label="Ready to pay out" value={naira(data.available)} hint="All your community's money, after Klique's 10%" icon="coin" />
         <StatCard label="Requested" value={naira(data.requested)} hint="Waiting to be sent" icon="clock" />
         <StatCard label="Paid out" value={naira(data.paidOut)} hint="So far" icon="check" />
       </div>
+      {data.availableBy && data.available > 0 && (
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-card border border-line bg-surface p-4 text-[13px] sm:grid-cols-4">
+          {AVAILABLE_PARTS.map(([k, label]) => (
+            <li key={k} className="flex justify-between gap-2 sm:flex-col sm:justify-start">
+              <span className="text-ink-muted">{label}</span>
+              <span className="font-semibold">{naira(data.availableBy![k])}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {(data.paidGroups ?? []).length > 0 && (
         <Panel title="Paid groups">
           <ul className="divide-y divide-line">
@@ -149,7 +163,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         )}
       </Panel>
       <p className="text-xs text-ink-muted">
-        Klique keeps {data.fees.donationPercent}% of donations, {data.fees.contributionPercent}% of contributions, and 10% of shop sales and paid groups.{" "}
+        {data.fees.donationPercent === data.fees.contributionPercent ? `Klique keeps ${data.fees.donationPercent}% of all community payments: causes, contributions, shop sales and paid groups.` : `Klique keeps ${data.fees.donationPercent}% of causes, ${data.fees.contributionPercent}% of contributions, and 10% of shop sales and paid groups.`}{" "}
         <Link href="/terms/payments" className="font-semibold text-ink underline">
           Payment terms
         </Link>
@@ -175,7 +189,7 @@ export function MoneySummary({ slug }: { slug: string }) {
       }
     >
       <div className="grid gap-3 p-4 sm:grid-cols-3">
-        <StatCard label="Available" value={naira(data.available)} hint={data.requested ? `${naira(data.requested)} requested` : "After Klique's fee"} icon="coin" />
+        <StatCard label="Ready to pay out" value={naira(data.available)} hint={data.requested ? `${naira(data.requested)} requested` : "After Klique's fee"} icon="coin" />
         <StatCard label="Causes" value={naira(data.totals.donations)} hint={`${data.buttons.filter((b) => b.active).length} running`} icon="heart" />
         <StatCard label="Contributions" value={naira(data.totals.contributions)} hint={`${naira(data.totals.last30)} in 30 days, all kinds`} icon="ticket" />
       </div>

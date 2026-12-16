@@ -308,6 +308,7 @@ export function EarningsTab() {
                   {!list.length && <TextField label="Name on the account" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />}
                 </div>
               )}
+              <p className="text-xs text-ink-muted">{(useSaved && data.bank ? data.bank.bankCode?.startsWith("crypto:") : abroad) ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."}</p>
               <div className="flex gap-2">
                 <Button variant="ghost" onClick={() => setAsking(false)}>
                   Cancel

@@ -95,7 +95,19 @@ export default function PaymentTermsPage() {
         </p>
       </Section>
 
-      <Section n={4} title="Problems">
+      <Section n={4} title="Community payments and payouts" id="payouts">
+        <p>
+          <strong>Klique keeps 10% of community payments</strong>: gifts to causes, donations, contributions, shop sales and paid groups. The share is shown before you pay and is fixed at that moment. The rest is the community&apos;s, and its owner can ask for it to be paid out.
+        </p>
+        <ul className="list-disc space-y-1.5 pl-5">
+          <li>A community&apos;s owner sets one payout method for all the communities they own: a Nigerian bank account (in Nigeria) or a USDT wallet. Outside Nigeria, payouts are in USDT only, at the day&apos;s rate. BEP-20 (BNB Smart Chain) is the default network.</li>
+          <li><strong>Fees are yours.</strong> Bank transfer charges, and the crypto network (gas) fee, are taken from your payout.</li>
+          <li><strong>Wrong details are your responsibility.</strong> Check your bank details, wallet address and network before you save them. Money sent to a wrong address, or on a network your wallet doesn&apos;t support, usually can&apos;t be got back, and klique can&apos;t replace it.</li>
+          <li>Saving a payout method means you agree to these terms; we record when you agreed. klique can hold a payout while it checks it, or when something looks wrong.</li>
+        </ul>
+      </Section>
+
+      <Section n={5} title="Problems">
         <p>If a payment went wrong (charged twice, or charged and nothing showed), contact us with the receipt or order number and we&apos;ll put it right. For a purchase in the phone app, you can also ask Apple or Google for a refund under their rules.</p>
         <Contact />
       </Section>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { MoneyService } from "@/app/services/MoneyService";
@@ -33,6 +34,7 @@ export function PayoutMethodTab() {
   const [address, setAddress] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [agree, setAgree] = useState(false);
   useEffect(() => {
     if (!m) return;
     setKind(abroad || m.method?.bankCode.startsWith("crypto:") ? "crypto" : "bank");
@@ -44,10 +46,14 @@ export function PayoutMethodTab() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!agree) {
+      toast("Tick that you agree the fees come out of your payout.", "error");
+      return;
+    }
     setBusy(true);
     setErrors({});
     try {
-      const res = await MoneyService.setPayoutMethod(crypto ? { network, address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
+      const res = await MoneyService.setPayoutMethod(crypto ? { network, address: address.trim(), agreeTerms: true } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined, agreeTerms: true });
       q.setData(res.data);
       setEditing(false);
       toast("Payout method saved", "success");
@@ -124,6 +130,14 @@ export function PayoutMethodTab() {
                 {list.length > 0 && <p className="text-xs text-ink-muted sm:col-span-2">The name on the account comes from your bank, so a wrong number can&apos;t pay a stranger.</p>}
               </div>
             )}
+            <p className="text-xs text-ink-muted">{crypto ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."} Klique keeps 10% of community payments.</p>
+            <label className="flex items-start gap-2 text-[13px]">
+              <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent-text)]" />
+              <span>
+                I agree that {crypto ? "network fees" : "transfer charges"} come out of my payout, and that {crypto ? "a wrong network or wallet address" : "wrong bank details"} is my responsibility.{" "}
+                <Link href="/terms/payments#payouts" className="underline">Terms</Link>
+              </span>
+            </label>
             <div className="flex gap-2">
               <Button type="submit" variant="primary" loading={busy}>Save</Button>
               {m.method && <Button type="button" onClick={() => setEditing(false)}>Keep the one I have</Button>}

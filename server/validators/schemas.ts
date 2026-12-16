@@ -1118,6 +1118,8 @@ export const payoutRequestSchema = z.object({
   /** outside Nigeria: USDT to a wallet (lib/gifts CRYPTO_NETWORKS) */
   network: z.enum(["usdt-trc20", "usdt-bep20"]).optional(),
   address: z.string().trim().max(64).optional(),
+  /** Settings → Payout method: agreed that fees (network gas, bank transfer charges) come out of the payout */
+  agreeTerms: z.boolean().optional(),
 });
 export const payoutDecisionSchema = z.object({ decision: z.enum(["paid", "rejected"]), reference: z.string().trim().max(120).optional(), note: z.string().trim().max(300).optional() });
 export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested"), csv: z.enum(["1"]).optional() });

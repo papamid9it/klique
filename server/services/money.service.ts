@@ -228,13 +228,16 @@ export async function refundContribution(viewer: IUser, paymentId: string): Prom
 /* ------------------------------ balance and payouts ------------------------------ */
 
 async function balanceOf(communityId: Types.ObjectId) {
-  const rows = await Payment.aggregate<{ _id: string; net: number }>([
+  const rows = await Payment.aggregate<{ _id: { status: string; kind: string }; net: number }>([
     { $match: { communityId, status: "paid" } },
     { $lookup: { from: "payouts", localField: "payoutId", foreignField: "_id", as: "payout" } },
-    { $group: { _id: { $ifNull: [{ $arrayElemAt: ["$payout.status", 0] }, "none"] }, net: { $sum: "$net" } } },
+    { $group: { _id: { status: { $ifNull: [{ $arrayElemAt: ["$payout.status", 0] }, "none"] }, kind: "$kind" }, net: { $sum: "$net" } } },
   ]);
-  const by = new Map(rows.map((r) => [r._id, r.net]));
-  return { available: (by.get("none") ?? 0) + (by.get("rejected") ?? 0), requested: by.get("requested") ?? 0, paidOut: by.get("paid") ?? 0 };
+  const sum = (status: string) => rows.filter((r) => r._id.status === status).reduce((n, r) => n + r.net, 0);
+  // one balance and one minimum for all of a community's money; the parts it came from, for the breakdown
+  const availableBy = { donation: 0, contribution: 0, shop: 0, group: 0 };
+  for (const r of rows) if ((r._id.status === "none" || r._id.status === "rejected") && r._id.kind in availableBy) availableBy[r._id.kind as keyof typeof availableBy] += r.net;
+  return { available: sum("none") + sum("rejected"), requested: sum("requested"), paidOut: sum("paid"), availableBy };
 }
 
 /** The community's money, for its owner and admins: balance, buttons, recent payments, payouts. */
@@ -466,7 +469,10 @@ export async function myPayoutMethod(viewer: IUser) {
 
 export async function setMyPayoutMethod(viewer: IUser, input: z.infer<typeof payoutRequestSchema>) {
   await rateLimitShared(`payout-method:${sid(viewer._id)}`, 10, 60 * 60 * 1000);
+  // the fees are theirs (network gas for crypto, bank transfer charges), and a wrong network or address is on them:
+  // agreed each time it's saved, and when it's kept
+  if (input.agreeTerms !== true) throw new ApiError(422, "Tick that you agree the fees come out of your payout.", { errors: { agreeTerms: "Required" } });
   const bank = await buildPayoutBank(viewer, input);
-  await User.updateOne({ _id: viewer._id }, { $set: { payoutMethod: bank } });
+  await User.updateOne({ _id: viewer._id }, { $set: { payoutMethod: bank, payoutTermsAt: new Date() } });
   return myPayoutMethod(viewer);
 }

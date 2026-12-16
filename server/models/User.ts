@@ -75,6 +75,8 @@ export interface IUser {
   payoutBank?: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
   /** where community money (causes, contributions, shop, paid groups) is paid: one for all their communities (Dec 2026); award earnings keep payoutBank */
   payoutMethod?: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
+  /** when they agreed the payout terms (fees come out of the payout; a wrong network or address is theirs) */
+  payoutTermsAt?: Date | null;
   /** set by a site admin: the account can't sign in or use the API */
   /** chats and communities they pinned to the top of their lists */
   pins?: { chats?: Types.ObjectId[]; communities?: Types.ObjectId[] };
@@ -157,6 +159,7 @@ const UserSchema = new Schema<IUser>(
     freeHype: { type: Number, default: 0, min: 0 },
     payoutBank: { type: Schema.Types.Mixed, default: null },
     payoutMethod: { type: Schema.Types.Mixed, default: null },
+    payoutTermsAt: { type: Date, default: null },
     pins: { type: { chats: [Schema.Types.ObjectId], communities: [Schema.Types.ObjectId], _id: false }, default: undefined },
     suspendedAt: { type: Date, default: null },
     extraLimits: { type: Schema.Types.Mixed, default: undefined },

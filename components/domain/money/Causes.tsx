@@ -124,7 +124,7 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
   const key = useRef(newKey());
   const n = Math.floor(Number(amount.replace(/[^\d]/g, "")) || 0);
   const balance = info.data?.balance ?? null;
-  const fee = info.data?.feePercent ?? 20;
+  const fee = info.data?.feePercent ?? 10;
   const short = balance !== null && n > balance;
   const bad = n < 1 ? "Give at least 1 Hype." : n > MAX_CAUSE_GIFT ? `Up to ${hype(MAX_CAUSE_GIFT)} Hype at once.` : null;
 
@@ -237,7 +237,7 @@ export function CausesSettings({ c }: { c: CommunityDTO }) {
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] leading-relaxed text-ink-muted">
-        {data.toKlique ? "Klique HQ's causes support Klique itself: everything given is Klique's, with nothing to pay out." : `Members give Hype to what you're raising for. Your community gets ${100 - data.feePercent}% of it, paid to your bank with your other payouts.`} Up to {data.max} causes; the main one shows in the community&apos;s left panel and beside its posts. Gifts can&apos;t be refunded.
+        {data.toKlique ? "Klique HQ's causes support Klique itself: everything given is Klique's, with nothing to pay out." : `Members give Hype to what you're raising for. Klique keeps ${data.feePercent}%; your community gets ${100 - data.feePercent}%, paid with your other payouts.`} Up to {data.max} causes; the main one shows in the community&apos;s left panel and beside its posts. Gifts can&apos;t be refunded.
       </p>
       {!data.unlocked ? (
         <EmptyState icon="lock" title="Not open yet">

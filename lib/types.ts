@@ -1579,6 +1579,8 @@ export interface CommunityMoneyDTO {
   /** waiting in a payout request */
   requested: number;
   paidOut: number;
+  /** what makes up `available`, by where it came from (causes and donations, contributions, shop, paid groups) */
+  availableBy?: { donation: number; contribution: number; shop: number; group: number };
   /** shop: digital items sold for Hype; groups: paid groups joined (both after Klique's share) */
   totals: { donations: number; contributions: number; last30: number; shop?: number; groups?: number };
   buttons: DonationButtonDTO[];

@@ -20,7 +20,7 @@ export interface MoneyConfig {
   causeMinDays: number;
 }
 
-export const DEFAULT_MONEY_CONFIG: MoneyConfig = { donationFeePercent: 8, contributionFeePercent: 10, minPayout: 1000, causeFeePercent: 20, causeNairaPerHype: 10, causeMinMembers: 50, causeMinDays: 30 };
+export const DEFAULT_MONEY_CONFIG: MoneyConfig = { donationFeePercent: 10, contributionFeePercent: 10, minPayout: 5000, causeFeePercent: 10, causeNairaPerHype: 10, causeMinMembers: 50, causeMinDays: 30 };
 
 /** a community can have up to this many causes running, and one gift to a cause is at most this much Hype */
 export const MAX_CAUSES = 3;
