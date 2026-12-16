@@ -36,9 +36,10 @@ function PictureTile({ item, onOpen }: { item: ChatMediaItemDTO; onOpen: () => v
   return (
     <button type="button" onClick={onOpen} aria-label={video ? "Open video" : "Open picture"} className="group relative block aspect-square overflow-hidden rounded-[10px] bg-raised">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={cdn(src, { w: 24, h: 24, fit: "fill" })} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover blur-md" />
+      {/* the blur only until the sharp one is in (already in the browser's cache: straight away, no blur) */}
+      {!loaded && <img src={cdn(src, { w: 24, h: 24, fit: "fill" })} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover blur-md" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={cdn(src, { w: 240, h: 240, fit: "fill" })} alt="" loading="lazy" onLoad={() => setLoaded(true)} className={cx("relative size-full object-cover transition duration-200 group-hover:brightness-110", loaded ? "opacity-100" : "opacity-0")} />
+      <img ref={(el) => void (el?.complete && el.naturalWidth && !loaded && setLoaded(true))} src={cdn(src, { w: 240, h: 240, fit: "fill" })} alt="" loading="lazy" onLoad={() => setLoaded(true)} className={cx("relative size-full object-cover group-hover:brightness-110", loaded ? "opacity-100" : "opacity-0 transition-opacity duration-200")} />
       {video && (
         <span className="absolute inset-0 flex items-center justify-center">
           <span className="flex size-8 items-center justify-center rounded-full bg-black/55 text-white">

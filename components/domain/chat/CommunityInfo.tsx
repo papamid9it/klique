@@ -6,6 +6,8 @@ import { ChannelService } from "@/app/services/ChannelService";
 import { MemberCount } from "@/components/domain/CommunityRow";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { ShareButton } from "@/components/domain/ShareButton";
+import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
+import { useState } from "react";
 import { RoleBadge } from "@/components/domain/space/parts";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +28,7 @@ export function CommunityInfo({ community: c, onJoined, onNavigate }: { communit
   const base = `/communities/${c.slug}`;
   const staff = useApi(() => ChannelService.staff({ slug: c.slug }), [c.slug, c.viewer.role], { key: `staff:${c.slug}:${c.viewer.role}` });
   const v = c.viewer;
+  const [qrOpen, setQrOpen] = useState(false);
 
   return (
     <div className="flex flex-col gap-6">
@@ -70,6 +73,13 @@ export function CommunityInfo({ community: c, onJoined, onNavigate }: { communit
             <JoinButton size="md" community={c} onChange={(next) => onJoined(next as CommunityDTO)} />
           )}
           <ShareButton path={base} text={`${c.name} on klique`} label="Share" />
+          {/* its QR code (Dec 2026): anyone for a public community, members for a private one */}
+          {(c.privacy !== "private" || v.isMember) && (
+            <Button size="sm" onClick={() => setQrOpen(true)}>
+              <Icon name="link" size={13} /> QR code
+            </Button>
+          )}
+          {qrOpen && <CommunityQrModal open onClose={() => setQrOpen(false)} community={{ slug: c.slug, name: c.name, coverImage: c.coverImage ?? null }} />}
           {c.viewer.role === "owner" && c.privacy === "public" && !c.official && (
             <Button size="sm" href={`/ads/new?community=${c.slug}`} onClick={onNavigate}>
               <Icon name="megaphone" size={15} /> Promote
