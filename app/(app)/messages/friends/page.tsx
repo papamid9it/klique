@@ -139,6 +139,7 @@ export default function FriendsPage() {
           </Link>
           <h1 className="flex items-center gap-2 text-[15px] font-semibold">
             <Icon name="users" size={18} className="text-ink-muted" /> Friends
+            {friends.data ? <span className="rounded-full bg-raised px-2 py-0.5 text-[12px] font-bold text-ink">{friends.data.length}</span> : null}
           </h1>
           <div role="tablist" aria-label="Friends sections" className="flex items-center gap-1">
             {tabs.map((t) => (
