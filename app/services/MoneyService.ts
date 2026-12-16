@@ -1,4 +1,5 @@
 export type PayoutMethodDTO = { payoutTo: "bank" | "crypto"; method: { bankName: string; accountName: string; bankCode: string; accountNumber: string } | null };
+export type AccountLookupDTO = { status: "found"; accountName: string } | { status: "not_found" } | { status: "unavailable" };
 import ApiClient from "@/app/ApiCore";
 import type { MoneyConfig } from "@/lib/money";
 import type { CommunityMoneyDTO, Envelope, PaymentDTO, PayoutDTO } from "@/lib/types";
@@ -16,6 +17,8 @@ export const MoneyService = {
   banks: () => api.get<Envelope<{ code: string; name: string }[]>>("/api/banks"),
   /** your payout method for community money (one for all your communities) */
   payoutMethod: () => api.get<Envelope<PayoutMethodDTO>>("/api/me/payout-method"),
+  /** whose account this is, as the bank has it ("unavailable": the bank can't be asked right now, so the name is typed) */
+  resolveAccount: (bankCode: string, accountNumber: string) => api.get<Envelope<AccountLookupDTO>>("/api/me/payout-method/resolve", { bankCode, accountNumber }),
   setPayoutMethod: (input: { bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string; network?: string; address?: string; agreeTerms?: boolean }) => api.put<Envelope<PayoutMethodDTO>>("/api/me/payout-method", input),
   requestPayout: (slug: string, input: { useSaved?: boolean; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string; network?: string; address?: string }) => api.post<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/payouts`, input),
 

@@ -1554,7 +1554,7 @@ export interface PayoutDTO {
   id: Id;
   amount: number;
   status: "requested" | "paid" | "rejected";
-  bank: { bankName: string; accountName: string; accountNumber: string; bankCode: string };
+  bank: { bankName: string; accountName: string; accountNumber: string; bankCode: string; nameChecked?: boolean };
   /** outside Nigeria: the US dollars (USDT) to send to the wallet in `bank`, and the rate it was locked at */
   usd?: number | null;
   rate?: number | null;

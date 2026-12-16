@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
-import { MoneyService } from "@/app/services/MoneyService";
+import { MoneyService, type AccountLookupDTO } from "@/app/services/MoneyService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { SelectField, TextField } from "@/components/ui/Field";
@@ -35,17 +35,45 @@ export function PayoutMethodTab() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [agree, setAgree] = useState(false);
+  // the name on a Nigerian account comes from the bank once the 10 digits are in; when the bank can't be asked
+  // (no bank list, or it didn't answer), it's typed and an admin checks it before paying
+  const [lookup, setLookup] = useState<AccountLookupDTO | "checking" | null>(null);
+  const [recheck, setRecheck] = useState(0);
+  const crypto = abroad || kind === "crypto";
+  useEffect(() => {
+    setLookup(null);
+    if (crypto || !/^\d{10}$/.test(accountNumber)) return;
+    if (!list.length) return setLookup({ status: "unavailable" });
+    if (!bankCode) return;
+    // a short wait so a quick bank change doesn't ask twice; an answer for an older bank/number is dropped
+    let live = true;
+    setLookup("checking");
+    const timer = setTimeout(() => {
+      MoneyService.resolveAccount(bankCode, accountNumber).then((r) => live && setLookup(r.data), () => live && setLookup({ status: "unavailable" }));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [crypto, bankCode, accountNumber, list.length, recheck]);
+  const found = lookup && lookup !== "checking" && lookup.status === "found" ? lookup.accountName : null;
+  const typedName = lookup !== "checking" && lookup?.status === "unavailable";
+  const notFound = lookup !== "checking" && lookup?.status === "not_found";
+  const nameReady = crypto || !!found || (typedName && !!accountName.trim());
   useEffect(() => {
     if (!m) return;
     setKind(abroad || m.method?.bankCode.startsWith("crypto:") ? "crypto" : "bank");
     if (!m.method) setEditing(true);
   }, [m, abroad]);
   if (!m) return <Skeleton className="h-48 w-full rounded-card" />;
-  const crypto = abroad || kind === "crypto";
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
+    if (!nameReady) {
+      toast(notFound ? "That account number isn't at this bank." : "Wait for the account name to show.", "error");
+      return;
+    }
     if (!agree) {
       toast("Tick that you agree the fees come out of your payout.", "error");
       return;
@@ -53,7 +81,7 @@ export function PayoutMethodTab() {
     setBusy(true);
     setErrors({});
     try {
-      const res = await MoneyService.setPayoutMethod(crypto ? { network, address: address.trim(), agreeTerms: true } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined, agreeTerms: true });
+      const res = await MoneyService.setPayoutMethod(crypto ? { network, address: address.trim(), agreeTerms: true } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: typedName ? accountName.trim() : undefined, agreeTerms: true });
       q.setData(res.data);
       setEditing(false);
       toast("Payout method saved", "success");
@@ -125,9 +153,35 @@ export function PayoutMethodTab() {
                 ) : (
                   <TextField label="Bank" value={bankName} onChange={(e) => setBankName(e.target.value)} maxLength={80} error={errors.bankCode} />
                 )}
-                <TextField label="Account number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} error={errors.accountNumber} />
-                {!list.length && <TextField label="Name on the account" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />}
-                {list.length > 0 && <p className="text-xs text-ink-muted sm:col-span-2">The name on the account comes from your bank, so a wrong number can&apos;t pay a stranger.</p>}
+                <div className="flex items-end gap-2">
+                  <div className="min-w-0 flex-1">
+                    <TextField label="Account number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} error={errors.accountNumber} />
+                  </div>
+                  {list.length > 0 && (
+                    <Button type="button" size="sm" className="mb-0.5" disabled={!bankCode || !/^\d{10}$/.test(accountNumber) || lookup === "checking"} onClick={() => setRecheck((n) => n + 1)}>
+                      Check name
+                    </Button>
+                  )}
+                </div>
+                {/* Account name: from the bank (read only), or typed when the bank can't be asked */}
+                {typedName ? (
+                  <div className="sm:col-span-2">
+                    <TextField label="Account name" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />
+                  </div>
+                ) : (
+                  <div className="sm:col-span-2">
+                    <p className="mb-1 text-[13px] font-medium">Account name</p>
+                    <div className="flex h-11 items-center gap-2 rounded-xl border border-line bg-canvas px-3 text-[14px]" aria-live="polite">
+                      {lookup === "checking" ? (
+                        <span className="size-4 animate-spin rounded-full border-2 border-ink-muted border-t-transparent" aria-hidden="true" />
+                      ) : found ? (
+                        <span className="font-bold text-success" aria-hidden="true">✓</span>
+                      ) : null}
+                      <span className={cx("min-w-0 flex-1 truncate", found ? "font-semibold" : "text-ink-muted")}>{lookup === "checking" ? "Checking with your bank…" : (found ?? "")}</span>
+                    </div>
+                    {notFound && <p className="mt-1 text-xs font-semibold text-danger">That account number isn&apos;t at this bank.</p>}
+                  </div>
+                )}
               </div>
             )}
             <p className="text-xs text-ink-muted">{crypto ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."} Klique keeps 10% of community payments.</p>
@@ -139,7 +193,7 @@ export function PayoutMethodTab() {
               </span>
             </label>
             <div className="flex gap-2">
-              <Button type="submit" variant="primary" loading={busy}>Save</Button>
+              <Button type="submit" variant="primary" loading={busy} disabled={!nameReady}>Save</Button>
               {m.method && <Button type="button" onClick={() => setEditing(false)}>Keep the one I have</Button>}
             </div>
           </fieldset>

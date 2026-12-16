@@ -77,7 +77,10 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
               <dt className="text-ink-muted">Account</dt>
               <dd className="font-mono font-semibold select-all">{p.bank.accountNumber}</dd>
               <dt className="text-ink-muted">Name</dt>
-              <dd className="font-semibold">{p.bank.accountName}</dd>
+              <dd className="font-semibold">
+                {p.bank.accountName}
+                {p.bank.nameChecked === false && <span className="ml-2 rounded-full bg-danger/10 px-2 py-0.5 text-[11px] font-semibold text-danger">Name not checked</span>}
+              </dd>
             </>
           )}
         </dl>

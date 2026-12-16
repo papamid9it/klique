@@ -537,7 +537,7 @@ function ShopEarnings({ slug }: { slug: string }) {
       <div>
         <p className="text-[13px] text-ink-muted">Ready to cash out</p>
         <p className="mt-1 text-[22px] font-bold">{ngn(data.available)}</p>
-        <p className="text-[12px] text-ink-muted">{short > 0 ? `${ngn(short)} more to cash out. It counts all your community's money: shop, causes, donations, contributions and paid groups (smallest payout ${ngn(data.minPayout)})` : data.requested > 0 ? `${ngn(data.requested)} already on its way` : "Shop sales, donations and the rest, together"}</p>
+        <p className="text-[12px] text-ink-muted">{short > 0 ? `${ngn(short)} more to cash out` : data.requested > 0 ? `${ngn(data.requested)} on its way` : "Shop, causes and groups together"}</p>
       </div>
       {short > 0 ? (
         <Button size="sm" variant="primary" disabled>Get paid</Button>
@@ -565,7 +565,7 @@ function Sales({ slug }: { slug: string }) {
       <Panel title="Orders">
         {s.orders?.length ? <OrderList orders={s.orders} /> : <p className="p-4 text-sm text-ink-muted">No orders yet. Digital items people unlock show here; physical ones are sold to you directly (Message, WhatsApp or Call).</p>}
       </Panel>
-      <p className="text-xs text-ink-muted">Sales are after Klique&apos;s 10% share and are paid out with your community&apos;s other money in Payouts.</p>
+      <p className="text-xs text-ink-muted">Sales are after Klique&apos;s 10%.</p>
     </div>
   );
 }

@@ -125,6 +125,8 @@ export interface PayoutBank {
   bankName: string;
   accountNumber: string;
   accountName: string;
+  /** false when the bank couldn't confirm the name (Paystack off or down) and the owner typed it: admins check it first */
+  nameChecked?: boolean;
 }
 
 /**
@@ -157,7 +159,7 @@ export interface IPayout {
   createdAt: Date;
 }
 
-const bankSchema = new Schema<PayoutBank>({ bankCode: { type: String, default: "" }, bankName: { type: String, required: true, maxlength: 80 }, accountNumber: { type: String, required: true, maxlength: 64 }, accountName: { type: String, required: true, maxlength: 120 } }, { _id: false });
+const bankSchema = new Schema<PayoutBank>({ bankCode: { type: String, default: "" }, bankName: { type: String, required: true, maxlength: 80 }, accountNumber: { type: String, required: true, maxlength: 64 }, accountName: { type: String, required: true, maxlength: 120 }, nameChecked: { type: Boolean } }, { _id: false });
 
 const PayoutSchema = new Schema<IPayout>(
   {

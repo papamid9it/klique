@@ -59,7 +59,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
   if (!usable || !data.bank) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-ink-muted">Add where to be paid first. It&apos;s one payout method for all the communities you own.</p>
+        <p className="text-sm text-ink-muted">Add where to be paid first.</p>
         <Button href="/settings#payout" variant="primary">Set up payout method</Button>
       </div>
     );
@@ -99,7 +99,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Ready to pay out" value={naira(data.available)} hint="All your community's money, after Klique's 10%" icon="coin" />
+        <StatCard label="Ready to pay out" value={naira(data.available)} hint="After Klique's 10%" icon="coin" />
         <StatCard label="Requested" value={naira(data.requested)} hint="Waiting to be sent" icon="clock" />
         <StatCard label="Paid out" value={naira(data.paidOut)} hint="So far" icon="check" />
       </div>
@@ -163,7 +163,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         )}
       </Panel>
       <p className="text-xs text-ink-muted">
-        {data.fees.donationPercent === data.fees.contributionPercent ? `Klique keeps ${data.fees.donationPercent}% of all community payments: causes, contributions, shop sales and paid groups.` : `Klique keeps ${data.fees.donationPercent}% of causes, ${data.fees.contributionPercent}% of contributions, and 10% of shop sales and paid groups.`}{" "}
+        {data.fees.donationPercent === data.fees.contributionPercent ? `Klique keeps ${data.fees.donationPercent}%.` : `Klique keeps ${data.fees.donationPercent}% of causes, ${data.fees.contributionPercent}% of contributions, 10% of the rest.`}{" "}
         <Link href="/terms/payments" className="font-semibold text-ink underline">
           Payment terms
         </Link>

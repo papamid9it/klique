@@ -97,7 +97,7 @@ async function payoutDtos(rows: IPayout[], full = false): Promise<PayoutDTO[]> {
     usd: r.usd ?? null,
     rate: r.rate ?? null,
     status: r.status,
-    bank: { bankName: r.bank.bankName, accountName: r.bank.accountName, bankCode: r.bank.bankCode, accountNumber: full ? r.bank.accountNumber : mask(r.bank.accountNumber) },
+    bank: { bankName: r.bank.bankName, accountName: r.bank.accountName, bankCode: r.bank.bankCode, ...(r.bank.nameChecked === false ? { nameChecked: false } : {}), accountNumber: full ? r.bank.accountNumber : mask(r.bank.accountNumber) },
     reference: r.reference,
     note: r.note,
     createdAt: r.createdAt.toISOString(),
@@ -438,15 +438,35 @@ export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payou
   }
   if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
   if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
-  let accountName = (input.accountName ?? "").trim();
-  // the bank says whose account it is (with Paystack connected), so a typo can't send money to a stranger
-  if (providerConnected("paystack") && input.bankCode) {
-    const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${input.accountNumber}&bank_code=${encodeURIComponent(input.bankCode)}`).catch(() => null);
-    if (!r) throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
-    accountName = r.account_name;
+  const typed = (input.accountName ?? "").trim();
+  // the bank says whose account it is (with Paystack connected), so a typo can't send money to a stranger; when the
+  // bank can't be asked (Paystack off or down) the typed name is kept, marked unchecked for the admin who pays it
+  const r = await lookUpAccount(input.bankCode, input.accountNumber);
+  if (r.status === "not_found") throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
+  if (r.status === "found") return { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName: r.accountName };
+  if (!typed) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
+  return { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName: typed, nameChecked: false };
+}
+
+type AccountLookup = { status: "found"; accountName: string } | { status: "not_found" } | { status: "unavailable" };
+
+/** Ask the bank (through Paystack) whose account this is. "unavailable": Paystack isn't set up or didn't answer. */
+async function lookUpAccount(bankCode: string | undefined, accountNumber: string): Promise<AccountLookup> {
+  if (!providerConnected("paystack") || !bankCode || bankCode.startsWith("crypto:")) return { status: "unavailable" };
+  try {
+    const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${accountNumber}&bank_code=${encodeURIComponent(bankCode)}`);
+    return r?.account_name ? { status: "found", accountName: r.account_name } : { status: "not_found" };
+  } catch (e) {
+    // Paystack answered "no such account" (its own message), or didn't answer at all
+    return e instanceof ApiError && e.message.startsWith("Paystack:") ? { status: "not_found" } : { status: "unavailable" };
   }
-  if (!accountName) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
-  return { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName };
+}
+
+/** Settings → Payout method: the name on a Nigerian account, as the bank has it, before it's saved. */
+export async function resolvePayoutAccount(viewer: IUser, input: { bankCode?: string; accountNumber?: string }): Promise<AccountLookup> {
+  if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
+  await rateLimitShared(`payout-resolve:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
+  return lookUpAccount(input.bankCode, input.accountNumber);
 }
 
 /** The owner's payout method; a community's older one of its own stands in until they save one. */
