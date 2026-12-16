@@ -96,7 +96,7 @@ export function ProfileCard({ handle, onClose, onExpand }: { handle: string; onC
           <PresenceDot presence={p.presence} self={view.isSelf} className="right-0 bottom-0 size-[18px]" />
         </button>
         <h2 className="mt-2 text-lg leading-tight font-semibold tracking-[-0.02em] break-words">
-          <UserName name={p.displayName} effect={p.nameEffect} /> <PlanBadge plan={p.badge} size={17} className="ml-1" />
+          <UserName name={p.displayName} effect={p.nameEffect} /><PlanBadge plan={p.badge} size={17} className="ml-[2px]" />
         </h2>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] text-ink-muted">
           <span className="font-mono text-xs">@{p.handle}</span>

@@ -181,7 +181,7 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
           <p className={cx("flex min-w-0 items-center gap-1.5 text-ink-muted", showCommunity ? "text-[12px]" : "text-[13.5px]")}>
             <ProfileTrigger handle={p.author.handle} className={cx("truncate hover:underline", !showCommunity && "font-semibold text-ink")}>
               <UserName name={p.author.displayName} effect={p.author.nameEffect} />
-              {p.author.badge && <PlanBadge plan={p.author.badge} size={13} className="ml-1" />}
+              {p.author.badge && <PlanBadge plan={p.author.badge} size={13} className="ml-[2px]" />}
             </ProfileTrigger>
             <span aria-hidden="true">·</span>
             <time dateTime={p.createdAt} className="shrink-0 text-[12px]">

@@ -319,7 +319,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
         <p className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] text-ink-muted">
           <ProfileTrigger handle={c.author.handle} className="font-semibold text-ink hover:underline">
             <UserName name={c.author.displayName} effect={c.author.nameEffect} />
-            {c.author.badge && <PlanBadge plan={c.author.badge} size={13} className="ml-1" />}
+            {c.author.badge && <PlanBadge plan={c.author.badge} size={13} className="ml-[2px]" />}
           </ProfileTrigger>
           <EditedTag at={c.editedAt} />
         </p>

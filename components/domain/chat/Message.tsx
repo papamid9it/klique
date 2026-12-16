@@ -311,11 +311,11 @@ export const Message = memo(function Message({
         ) : null}
         <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", mine ? "items-end" : "items-start")}>
           {showHead && !mine && faces ? (
-            <p className="mb-1 flex max-w-full items-baseline gap-1.5 px-1">
+            <p className="mb-1 flex max-w-full items-baseline gap-[2px] px-1">
               {name}
               {(m.bot || m.author.bot) && <BotTag />}
               {!m.bot && <PlanBadge plan={m.author.badge} size={12} className="self-center" />}
-              <time dateTime={m.createdAt} className="shrink-0 font-mono text-[11px] text-ink-muted">{formatClock(m.createdAt)}</time>
+              <time dateTime={m.createdAt} className="ml-1 shrink-0 font-mono text-[11px] text-ink-muted">{formatClock(m.createdAt)}</time>
             </p>
           ) : null}
           {m.pinned ? <p className="mb-1 px-1">{pinnedTag}</p> : null}
@@ -417,7 +417,7 @@ export const Message = memo(function Message({
       </div>
       <div className="min-w-0 flex-1 pb-0.5">
         {showHead && (
-          <p className="flex items-baseline gap-2">
+          <p className="flex items-baseline gap-[2px]">
             {m.bot ? (
               // a webhook (bot): its name and a BOT tag, no profile behind it
               <span className="inline-flex min-w-0 items-center gap-1.5 self-center">
@@ -431,7 +431,7 @@ export const Message = memo(function Message({
             )}
             {!m.bot && m.author.bot && <BotTag />}
             {!m.bot && <PlanBadge plan={m.author.badge} size={13} className="self-center" />}
-            <time dateTime={m.createdAt} className="font-mono text-[12px] text-ink-muted">
+            <time dateTime={m.createdAt} className="ml-1.5 font-mono text-[12px] text-ink-muted">
               {formatClock(m.createdAt)}
             </time>
             {m.pending && (
