@@ -8,9 +8,9 @@ import { compactCount } from "@/lib/format";
 
 const LOVE = "#FF3040";
 
-const Heart = ({ size }: { size: number }) => (
+const Heart = ({ size, outline }: { size: number; /** not loved yet: just its outline */ outline?: boolean }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 20.5s-8-4.9-8-10.7A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8c0 5.8-8 10.7-8 10.7z" fill={LOVE} />
+    <path d="M12 20.5s-8-4.9-8-10.7A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8c0 5.8-8 10.7-8 10.7z" fill={outline ? "none" : LOVE} stroke={outline ? "currentColor" : "none"} strokeWidth={2} strokeLinejoin="round" />
   </svg>
 );
 
@@ -26,13 +26,23 @@ export function LiveLove({ slug, liveId, initial, canLove, member }: { slug: str
   const pending = useRef(0);
   const server = useRef(initial);
   const timer = useRef<number | null>(null);
-  const float = (n: number) => setHearts((h) => [...h.slice(-12), ...Array.from({ length: Math.min(6, n) }, () => ({ k: Date.now() + Math.random(), x: Math.round((Math.random() - 0.5) * 26) }))]);
+  // the heart is red once you've loved this stream (remembered in this browser while it runs); for whoever can't love
+  // (the streamer) it's red once anyone has (Dec 2026)
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    try {
+      setSent(localStorage.getItem(`klique.loved.${liveId}`) === "1");
+    } catch {
+      /* private window */
+    }
+  }, [liveId]);
+  const float = (n: number) => setHearts((h) => [...h.slice(-12), ...Array.from({ length: Math.min(8, n) }, () => ({ k: Date.now() + Math.random(), x: Math.round((Math.random() - 0.5) * 26) }))]);
 
   useRealtimeEvent(
     (e) => {
       if (e.type !== "liveLove" || e.liveId !== liveId) return;
       // someone else's love: a heart for them too
-      if (e.by !== user?.id && e.loves > server.current) float(1);
+      if (e.by !== user?.id && e.loves > server.current) float(Math.min(8, e.loves - server.current));
       server.current = Math.max(server.current, e.loves);
       setLoves((n) => Math.max(n, e.loves + pending.current));
     },
@@ -74,6 +84,14 @@ export function LiveLove({ slug, liveId, initial, canLove, member }: { slug: str
     pending.current += 1;
     setLoves((n) => n + 1);
     float(1);
+    if (!sent) {
+      setSent(true);
+      try {
+        localStorage.setItem(`klique.loved.${liveId}`, "1");
+      } catch {
+        /* private window */
+      }
+    }
     if (!timer.current) timer.current = window.setTimeout(flush, 700);
   };
 
@@ -97,7 +115,7 @@ export function LiveLove({ slug, liveId, initial, canLove, member }: { slug: str
         aria-label={`Love the stream, ${loves} ${loves === 1 ? "love" : "loves"}`}
         className="inline-flex h-9 items-center gap-1.5 rounded-full bg-raised px-3.5 text-[13px] font-extrabold transition hover:bg-line active:scale-95 disabled:opacity-60"
       >
-        <Heart size={17} />
+        <Heart size={17} outline={!(canLove ? sent : loves > 0)} />
         {loves > 0 && compactCount(loves)}
       </button>
     </span>
