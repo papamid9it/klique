@@ -537,7 +537,7 @@ function ShopEarnings({ slug }: { slug: string }) {
       <div>
         <p className="text-[13px] text-ink-muted">Ready to cash out</p>
         <p className="mt-1 text-[22px] font-bold">{ngn(data.available)}</p>
-        <p className="text-[12px] text-ink-muted">{short > 0 ? `${ngn(short)} more to cash out (the smallest payout is ${ngn(data.minPayout)})` : data.requested > 0 ? `${ngn(data.requested)} already on its way` : "Shop sales, donations and the rest, together"}</p>
+        <p className="text-[12px] text-ink-muted">{short > 0 ? `${ngn(short)} more to cash out. It counts all your community's money: shop, causes, donations, contributions and paid groups (smallest payout ${ngn(data.minPayout)})` : data.requested > 0 ? `${ngn(data.requested)} already on its way` : "Shop sales, donations and the rest, together"}</p>
       </div>
       {short > 0 ? (
         <Button size="sm" variant="primary" disabled>Get paid</Button>
