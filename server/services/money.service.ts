@@ -21,7 +21,7 @@ import { loadBriefs, GHOST } from "../serializers";
 import type { moneyConfigSchema, payoutRequestSchema } from "../validators/schemas";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
-import { paystack } from "./promotions.service";
+import { flutterwave, paystack } from "./promotions.service";
 import { notify } from "./push.service";
 import { resolveSpaceFor } from "./spaces.service";
 
@@ -32,6 +32,8 @@ import { resolveSpaceFor } from "./spaces.service";
  * site admin sends the bank transfer and marks it paid. A contribution can be refunded (minus the fee) until then;
  * donations can't be refunded. The money only ever moves on Paystack's word: a payment counts once Paystack confirms
  * it in full (the redirect back, or the webhook), never because the browser says so.
+ *
+ * Bank account names and the bank list for payouts come from Flutterwave (see lookUpAccount and listBanks).
  */
 
 const CONFIG_KEY = "moneyConfig";
@@ -295,19 +297,19 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
   };
 }
 
-/** Nigerian banks for the payout form (from Paystack; empty when payments aren't set up). Cached for a day. */
+/** Nigerian banks for the payout form (from Flutterwave; empty when payments aren't set up). Cached for a day. */
 let banksCache: { at: number; list: { code: string; name: string }[] } | null = null;
 export async function listBanks(): Promise<{ code: string; name: string }[]> {
-  if (!(await communityPayoutsOn()) || !providerConnected("paystack")) return [];
+  if (!(await communityPayoutsOn()) || !providerConnected("flutterwave")) return [];
   if (banksCache && Date.now() - banksCache.at < 24 * 60 * 60 * 1000) return banksCache.list;
-  const rows = await paystack<{ code: string; name: string; active?: boolean }[]>("/bank?country=nigeria&perPage=200");
-  const list = rows.filter((b) => b.active !== false).map((b) => ({ code: b.code, name: b.name }));
+  const rows = await flutterwave<{ code: string; name: string }[]>("/banks/NG");
+  const list = (rows ?? []).map((b) => ({ code: b.code, name: b.name })).sort((a, b) => a.name.localeCompare(b.name));
   banksCache = { at: Date.now(), list };
   return list;
 }
 
 /**
- * The owner asks for everything in the balance to be paid to a bank account. With Paystack set up the account
+ * The owner asks for everything in the balance to be paid to a bank account. With Flutterwave set up the account
  * name comes from the bank itself (so a typo can't send money to a stranger). One request at a time.
  */
 export async function requestPayout(viewer: IUser, slug: string, input: z.infer<typeof payoutRequestSchema>): Promise<CommunityMoneyDTO> {
@@ -424,7 +426,7 @@ export async function decidePayout(admin: IUser, id: string, decision: "paid" | 
 
 /**
  * A person's payout method from what they typed (Dec 2026, Settings → Payout method): in Nigeria a Nigerian bank (the
- * bank confirms whose account it is, with Paystack connected), anywhere else USDT to a crypto wallet.
+ * bank confirms whose account it is, with Flutterwave connected), anywhere else USDT to a crypto wallet.
  */
 export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payoutRequestSchema>): Promise<PayoutBank> {
   const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
@@ -439,8 +441,8 @@ export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payou
   if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
   if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
   const typed = (input.accountName ?? "").trim();
-  // the bank says whose account it is (with Paystack connected), so a typo can't send money to a stranger; when the
-  // bank can't be asked (Paystack off or down) the typed name is kept, marked unchecked for the admin who pays it
+  // the bank says whose account it is (with Flutterwave connected), so a typo can't send money to a stranger; when the
+  // bank can't be asked (Flutterwave off or down) the typed name is kept, marked unchecked for the admin who pays it
   const r = await lookUpAccount(input.bankCode, input.accountNumber);
   if (r.status === "not_found") throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
   if (r.status === "found") return { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName: r.accountName };
@@ -450,15 +452,15 @@ export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payou
 
 type AccountLookup = { status: "found"; accountName: string } | { status: "not_found" } | { status: "unavailable" };
 
-/** Ask the bank (through Paystack) whose account this is. "unavailable": Paystack isn't set up or didn't answer. */
+/** Ask the bank (through Flutterwave) whose account this is. "unavailable": Flutterwave isn't set up or didn't answer. */
 async function lookUpAccount(bankCode: string | undefined, accountNumber: string): Promise<AccountLookup> {
-  if (!providerConnected("paystack") || !bankCode || bankCode.startsWith("crypto:")) return { status: "unavailable" };
+  if (!providerConnected("flutterwave") || !bankCode || bankCode.startsWith("crypto:")) return { status: "unavailable" };
   try {
-    const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${accountNumber}&bank_code=${encodeURIComponent(bankCode)}`);
+    const r = await flutterwave<{ account_name: string }>("/accounts/resolve", { method: "POST", body: { account_number: accountNumber, account_bank: bankCode } });
     return r?.account_name ? { status: "found", accountName: r.account_name } : { status: "not_found" };
   } catch (e) {
-    // Paystack answered "no such account" (its own message), or didn't answer at all
-    return e instanceof ApiError && e.message.startsWith("Paystack:") ? { status: "not_found" } : { status: "unavailable" };
+    // Flutterwave answered "that account number is invalid" (its own message), or didn't answer at all
+    return e instanceof ApiError && e.message.startsWith("Flutterwave:") && /invalid/i.test(e.message) ? { status: "not_found" } : { status: "unavailable" };
   }
 }
 

@@ -11,7 +11,7 @@ import { Event, type IEvent } from "../models/Event";
 import { Promotion, type IPromotion } from "../models/Promotion";
 import type { IUser } from "../models/User";
 import { sid } from "./helpers";
-
+import {flutterwaveConfig} from "../env";
 /**
  * Hosts paying to promote their own event. Flow: the host picks how long and how far → we create a pending
  * Promotion and a Paystack checkout → Paystack sends them back (and also calls our webhook) → we verify the
@@ -257,4 +257,17 @@ export async function startReviewedRun(ad: IAd) {
   const p = await Promotion.findById(ad.promotionId).lean<IPromotion>();
   const now = new Date();
   await Ad.updateOne({ _id: ad._id }, { pendingReview: false, startsAt: now, endsAt: new Date(+now + (p?.days ?? 7) * DAY_MS) });
+}
+
+export async function flutterwave<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T> {
+  const cfg = flutterwaveConfig();
+  if (!cfg) throw new ApiError(503, "Flutterwave: not connected");
+  const res = await fetch(`${cfg.baseUrl}/v3${path}`, {
+    method: init?.method ?? "GET",
+    headers: { Authorization: `Bearer ${cfg.secretKey}`, "Content-Type": "application/json" },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.status !== "success") throw new ApiError(res.status === 401 ? 502 : 400, `Flutterwave: ${json?.message ?? "request failed"}`);
+  return json.data as T;
 }
