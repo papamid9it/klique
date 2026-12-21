@@ -150,7 +150,7 @@ async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>
   let place: string | null = null;
   if (input.reach !== "world") {
     const s = parseScope(input.place);
-    if (!s || s.level !== input.reach) throw badRequest(input.reach === "city" ? "Pick the city your ad shows in." : "Pick the country your ad shows in.");
+    if (!s || s.level !== input.reach) throw badRequest(input.reach === "city" ? "Pick the city your ad shows in." : input.reach === "region" ? "Pick the state your ad shows in." : "Pick the country your ad shows in.");
     place = input.place!;
   }
   const startOn = input.startOn ? new Date(input.startOn) : null;

@@ -404,6 +404,12 @@ export function HomeFeed({
                 )}
               </Fragment>
             ))}
+            {/* a running ad still shows on a feed with no posts yet: after what's on, never first */}
+            {ads[0] && (
+              <li>
+                <SponsoredCard ad={ads[0]} />
+              </li>
+            )}
           </ul>
         </section>
       );
@@ -411,9 +417,12 @@ export function HomeFeed({
     // what fills the page may still be on its way: not "nothing" yet
     if (fillersLoading) return <RowSkeleton rows={3} />;
     return (
-      <EmptyState icon="image" title="No posts yet" action={<Button href="/communities" variant="primary">Find communities</Button>}>
-        Pictures and videos from your communities show up here. Join a few, or turn on Posts in one you run.
-      </EmptyState>
+      <div className="space-y-5">
+        <EmptyState icon="image" title="No posts yet" action={<Button href="/communities" variant="primary">Find communities</Button>}>
+          Pictures and videos from your communities show up here. Join a few, or turn on Posts in one you run.
+        </EmptyState>
+        {ads[0] && <SponsoredCard ad={ads[0]} />}
+      </div>
     );
   }
 

@@ -1000,7 +1000,7 @@ export const adCampaignSchema = z.object({
   placements: z.array(z.string()).min(1, "Pick at least one placement").max(10),
   /** an event's ad: who it reaches, as well as where. Empty: the event's own interest */
   interests: z.array(interestId).max(MAX_AD_INTERESTS, `Pick up to ${MAX_AD_INTERESTS} interests.`).optional(),
-  reach: z.enum(["city", "country", "world"]),
+  reach: z.enum(["city", "region", "country", "world"]),
   place: z.string().trim().max(120).nullable().optional(),
   days: z.number().int().min(1).max(365),
   startOn: isoDate.nullable().optional().transform((d) => (d ? d.toISOString() : null)),
@@ -1009,7 +1009,7 @@ export const adCampaignSchema = z.object({
 const naira = z.number().int().min(0).max(100_000_000);
 export const adPricingSchema = z.object({
   perDay: z.partialRecord(z.enum(["home-feed", "home-rail", "events-list", "event-page", "search"]), naira).optional(),
-  reach: z.partialRecord(z.enum(["city", "country", "world"]), z.number().min(0.1).max(100)).optional(),
+  reach: z.partialRecord(z.enum(["city", "region", "country", "world"]), z.number().min(0.1).max(100)).optional(),
   minDays: z.number().int().min(1).max(365).optional(),
   maxDays: z.number().int().min(1).max(365).optional(),
   interestExtra: z.number().min(0).max(5).optional(),

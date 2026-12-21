@@ -2248,7 +2248,7 @@ export interface AdCampaignDTO {
   placements: string[];
   /** an event's ad: the interests it targets */
   interests: string[];
-  reach: "city" | "country" | "world";
+  reach: "city" | "region" | "country" | "world";
   place: string | null;
   placeLabel: string;
   days: number;
@@ -2285,7 +2285,7 @@ export interface AdCampaignInput {
   url?: string;
   placements: string[];
   interests?: string[];
-  reach: "city" | "country" | "world";
+  reach: "city" | "region" | "country" | "world";
   place?: string | null;
   days: number;
   startOn?: string | null;

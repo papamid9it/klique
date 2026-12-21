@@ -64,16 +64,20 @@ export function UpgradePrompt({ message, onClose }: { message: string | null; on
   const limit = message ? limitOf(message) : null;
   const now: PlanId = sub?.plan ?? "free";
   const next: PaidPlan | null = now === "free" ? "lite" : now === "lite" ? "pro" : null;
+  // Lite and Pro can be clicked (Dec 2026: they looked like buttons but did nothing): the one picked is the one bought
+  const [chosen, setChosen] = useState<PaidPlan | null>(null);
+  const target: PaidPlan | null = chosen ?? next;
+  const above = (p: PlanId): p is PaidPlan => p !== "free" && (now === "free" || (now === "lite" && p === "pro"));
   const value = (p: PlanId) => {
     if (!sub || !limit) return null;
     const v = (sub.config[limit] as Record<PlanId, number | null>)[p];
     return v === null ? "No limit" : String(v);
   };
   async function buy() {
-    if (!next) return;
+    if (!target) return;
     setBusy(true);
     try {
-      const res = await SubscriptionService.checkout(next, payWith.provider);
+      const res = await SubscriptionService.checkout(target, payWith.provider);
       window.location.assign(res.data.authorizationUrl);
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -92,21 +96,28 @@ export function UpgradePrompt({ message, onClose }: { message: string | null; on
           !sub ? <Skeleton className="h-20" /> : (
             <div className="grid grid-cols-3 gap-2">
               {ORDER.map((p) => (
-                <div key={p} className={cx("rounded-control py-2.5 text-center", p === next ? "border-2 border-ink py-[9px]" : "border border-line", p === now ? "bg-raised" : "bg-surface")}>
+                <button
+                  key={p}
+                  type="button"
+                  disabled={!above(p) || busy}
+                  aria-pressed={above(p) ? p === target : undefined}
+                  onClick={() => above(p) && setChosen(p)}
+                  className={cx("rounded-control py-2.5 text-center", p === target ? "border-2 border-ink py-[9px]" : "border border-line", p === now ? "bg-raised" : "bg-surface", above(p) ? "cursor-pointer hover:border-ink" : "cursor-default")}
+                >
                   <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">{PLAN_NAMES[p]}{p === now ? " · you" : ""}</p>
                   <p className="text-xl font-bold">{value(p)}</p>
                   <p className="text-[12px] text-ink-muted">{p === "free" ? WHAT[limit].unit : `${naira(sub.config.prices[p])}/mo`}</p>
-                </div>
+                </button>
               ))}
             </div>
           )
         )}
         <div className="space-y-2">
-          {sub && next && sub.canBuy && !sub.renews && !sub.siteAdmin && (
+          {sub && target && sub.canBuy && !sub.renews && !sub.siteAdmin && (
             <>
               {payWith.picker}
               <Button variant="primary" className="w-full" loading={busy} onClick={() => void buy()}>
-                Get {PLAN_NAMES[next]} · {naira(sub.config.prices[next])} a month
+                Get {PLAN_NAMES[target]} · {naira(sub.config.prices[target])} a month
               </Button>
             </>
           )}

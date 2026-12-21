@@ -21,7 +21,7 @@ import { AD_REACHES, defaultPlacements, placementsFor, MAX_AD_INTERESTS, adInter
 import { getInterest, KLIQUE_SLUG, visibleCategories } from "@/lib/constants";
 import { formatPrice } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
-import { cityName, countryName } from "@/lib/places";
+import { cityName, citiesIn, COUNTRIES, countryName, getCityEntry, parseScope, REGION_KIND, regionName, regionsOf } from "@/lib/places";
 import type { AdCampaignInput } from "@/lib/types";
 
 type Kind = "event" | "community" | "brand";
@@ -64,6 +64,8 @@ function NewAdForm() {
   const [adInterests, setAdInterests] = useState<string[]>([]);
   const [placements, setPlacements] = useState<AdPlacement[]>(() => defaultPlacements(sp.get("event") ? "event" : "community"));
   const [reach, setReach] = useState<AdReach>("city");
+  // the place picked for it (Dec 2026: it used to be fixed to the promoted thing's own city and country); unset: that
+  const [pick, setPick] = useState<{ country?: string; region?: string; city?: string }>({});
   const [days, setDays] = useState("7");
   const [startOn, setStartOn] = useState("");
   const [busy, setBusy] = useState(false);
@@ -89,6 +91,8 @@ function NewAdForm() {
     setPlacements(o.placements as AdPlacement[]);
     setAdInterests(o.interests ?? []);
     setReach(o.reach);
+    const s = parseScope(o.place);
+    setPick(s && s.level !== "world" && s.level !== "continent" ? { country: s.country, ...(s.level === "region" ? { region: s.region } : {}), ...(s.level === "city" ? { city: s.city, region: getCityEntry(s.country, s.city)?.region } : {}) } : {});
     setDays(String(o.days));
     setStartOn(editId ? toDateInput(o.startOn) : "");
   }, [o, editId]);
@@ -103,8 +107,15 @@ function NewAdForm() {
 
   // where it shows: the place of what's promoted, or where you live for your own ad
   const home = kind === "event" && pickedEvent ? { country: pickedEvent.country, city: pickedEvent.city } : kind === "community" && pickedCommunity.data ? { country: pickedCommunity.data.country, city: pickedCommunity.data.city } : { country: user?.country ?? "NG", city: user?.city ?? "lagos" };
-  const place = reach === "city" ? `city:${home.country}:${home.city}` : reach === "country" ? `country:${home.country}` : null;
-  const placeName = reach === "city" ? cityName(home.country, home.city) : reach === "country" ? countryName(home.country) : "everywhere";
+  const tCountry = pick.country ?? home.country;
+  const sameCountry = tCountry === home.country;
+  const states = regionsOf(tCountry);
+  const tRegion = pick.region ?? (sameCountry ? (getCityEntry(home.country, home.city)?.region ?? "") : "");
+  const cities = citiesIn(tCountry, tRegion || undefined);
+  const tCity = pick.city ?? (sameCountry && (!tRegion || getCityEntry(home.country, home.city)?.region === tRegion) ? home.city : (cities[0]?.slug ?? ""));
+  const place = reach === "city" ? (tCity ? `city:${tCountry}:${tCity}` : null) : reach === "region" ? (tRegion ? `region:${tCountry}:${tRegion}` : null) : reach === "country" ? `country:${tCountry}` : null;
+  const placeName = reach === "city" ? cityName(tCountry, tCity) : reach === "region" ? regionName(tCountry, tRegion) : reach === "country" ? countryName(tCountry) : "everywhere";
+  const stateWord = REGION_KIND[tCountry] ?? "State";
 
   const p = pricing.data;
   const nDays = Math.max(0, Math.round(Number(days) || 0));
@@ -257,15 +268,48 @@ function NewAdForm() {
           <legend className="mb-1 text-base font-semibold">Who sees it</legend>
           <p className="mb-3 text-sm text-ink-muted">Based on {kind === "brand" ? "where you live" : "where it is"}. Wider reach costs more.</p>
           <div className="grid gap-2 sm:grid-cols-3">
-            {AD_REACHES.map((r) => (
+            {AD_REACHES.filter((r) => r.id !== "region" || states.length > 0).map((r) => (
               <label key={r.id} className={cx("flex cursor-pointer flex-col gap-1 rounded-control border bg-surface p-3 transition", reach === r.id ? "border-accent-text" : "border-line")}>
                 <input type="radio" name="reach" className="sr-only" checked={reach === r.id} onChange={() => setReach(r.id)} />
-                <span className="text-sm font-semibold">{r.id === "city" ? cityName(home.country, home.city) : r.id === "country" ? countryName(home.country) : "Everywhere"}</span>
+                <span className="text-sm font-semibold">{r.id === "region" ? `One ${stateWord.toLowerCase()}` : r.label}</span>
                 <span className="text-xs text-ink-muted">{r.hint}</span>
                 {p && p.reach[r.id] !== 1 && <span className="font-mono text-[12px] text-ink-muted">×{p.reach[r.id]}</span>}
               </label>
             ))}
           </div>
+          {reach !== "world" && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <SelectField label="Country" value={tCountry} onChange={(e) => setPick({ country: e.target.value })}>
+                {COUNTRIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
+              </SelectField>
+              {(reach === "region" || reach === "city") && states.length > 0 && (
+                <SelectField label={stateWord} value={tRegion} onChange={(e) => setPick({ country: tCountry, region: e.target.value })}>
+                  {reach === "city" && <option value="">Any</option>}
+                  {reach === "region" && !tRegion && <option value="">Pick one</option>}
+                  {states.map((x) => (
+                    <option key={x.slug} value={x.slug}>
+                      {x.name}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+              {reach === "city" && (
+                <SelectField label="City" value={tCity} onChange={(e) => setPick({ country: tCountry, region: pick.region ?? tRegion, city: e.target.value })}>
+                  {!cities.some((x) => x.slug === tCity) && tCity && <option value={tCity}>{cityName(tCountry, tCity)}</option>}
+                  {!tCity && <option value="">Pick one</option>}
+                  {cities.map((x) => (
+                    <option key={x.slug} value={x.slug}>
+                      {x.name}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+            </div>
+          )}
         </fieldset>
 
         <div className="grid gap-4 sm:grid-cols-2">

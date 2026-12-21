@@ -44,6 +44,7 @@ export const AD_PLACEMENTS = ALL_AD_PLACEMENTS;
 
 export const AD_REACHES = [
   { id: "city", label: "One city", hint: "People looking at events in that city." },
+  { id: "region", label: "One state", hint: "Everyone in that state (or region)." },
   { id: "country", label: "Whole country", hint: "Everyone browsing that country." },
   { id: "world", label: "Everywhere", hint: "Everyone, wherever they are." },
 ] as const;
@@ -67,7 +68,7 @@ export const MAX_AD_INTERESTS = 5;
 export const DEFAULT_AD_PRICING: AdPricing = {
   currency: "NGN",
   perDay: { "home-feed": 10000, "for-you": 6000, communities: 5000, "events-list": 5000, "event-page": 3000, "community-page": 4000, search: 3000, "home-rail": 6000 },
-  reach: { city: 1, country: 2, world: 3 },
+  reach: { city: 1, region: 1.5, country: 2, world: 3 },
   minDays: 1,
   maxDays: 30,
   interestExtra: 0.3,

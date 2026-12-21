@@ -45,6 +45,8 @@ export const newFeedSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 /** Planned this far ahead every time, so more posts loading never changes what's above them. */
 const PLANNED_POSTS = 1000;
+/** the first ad (when one is running) comes after this many posts */
+export const FIRST_AD_AFTER = 3;
 
 /** Where every card and row goes, in post order. `avoid`: post numbers that already have something after them. */
 /** `eventsInOrder`: the events come already arranged (the server's Home lists): use them as they are, not shuffled. */
@@ -68,6 +70,15 @@ export function mixFeed(posts: number, kliques: CrewCardDTO[], events: EventDTO[
   let adNo = 0;
   let last: FeedSlot["kind"] | null = null;
   let n = 0;
+  // a running ad shows early (Dec 2026: with one card in five an ad, it could sit 40+ posts down, and a short feed
+  // never showed one): the first ad comes after the 3rd post, or after the last one when there are fewer; never first.
+  // Later ones come now and then, as before
+  if (ads > 0 && posts > 0) {
+    n = FIRST_AD_AFTER;
+    while (busy(n)) n++;
+    slots.set(Math.min(n, posts), { kind: "ad", ad: adNo++ % ads });
+    last = "ad";
+  }
   while (n <= PLANNED_POSTS) {
     n += GAP_MIN + Math.floor(random() * (GAP_MAX - GAP_MIN + 1));
     while (busy(n)) n++;
@@ -102,7 +113,13 @@ export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO
   // which ad starts differs per seed, so a new visit doesn't always open on the same one
   let adNo = ads ? Math.floor(random() * ads) : 0;
   const has = (k: FeedSlot["kind"]) => (k === "ad" ? ads > 0 : left[k].length > 0);
-  let at = REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
+  // a running ad comes after the 3rd reel, or after the last one when there are fewer (never first); the rest as before
+  let first = 0;
+  if (ads > 0 && reels > 0) {
+    first = Math.min(FIRST_AD_AFTER, reels) - 1;
+    slots.set(first, { kind: "ad", ad: adNo++ % ads });
+  }
+  let at = first + REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
   while (at <= PLANNED_POSTS && at < reels) {
     const roll = random();
     const wanted = roll < REEL_CHANCE.ad ? "ad" : roll < REEL_CHANCE.ad + REEL_CHANCE.event ? "event" : "klique";
