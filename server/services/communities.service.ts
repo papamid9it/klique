@@ -169,22 +169,29 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
     liveOf(viewer, space.community, access),
     canGoLive(viewer, space.community, access),
   ]);
-  const dto = await toCommunityDetail(space.community, access, { subcommunityCount, upcomingEventCount });
+  // the details, what's new for you and how many are online, all at once (each is a trip to the database)
+  const showOnline = access.canView && !space.community.onlineHidden && space.community.memberCount > 0;
+  const [dto, news, onlineCount] = await Promise.all([
+    toCommunityDetail(space.community, access, { subcommunityCount, upcomingEventCount }),
+    viewer && access.isMember && membership ? newsFor(space.community, membership, viewer._id) : Promise.resolve(undefined),
+    // how many are online now (unless the owner hid it): the invite card, like Discord's, and a chat room's header.
+    // Who's online on Klique is kept for a minute (shared by every invite card), then how many of them are in this one
+    showOnline
+      ? remember("online-users", "all", 60, async () => (await User.find({ lastSeenAt: { $gte: new Date(Date.now() - ONLINE_WINDOW_MS) }, presence: { $ne: "invisible" } }).select("_id").limit(5000).lean<{ _id: Types.ObjectId }[]>()).map((u) => String(u._id))).then((online: string[]) =>
+          online.length ? Membership.countDocuments({ communityId: space.community._id, subcommunityId: null, status: "active", userId: { $in: online.map((id) => new Types.ObjectId(id)) } }) : 0,
+        )
+      : Promise.resolve(undefined),
+  ]);
   if (viewer && access.isMember) {
     dto.suppressEveryone = !!membership?.suppressEveryone;
     dto.liveNotify = !membership?.liveMuted;
-    if (membership) dto.news = await newsFor(space.community, membership, viewer._id);
+    if (news !== undefined) dto.news = news;
   }
   if (review) dto.review = review;
   if (causes) Object.assign(dto, causes);
   dto.live = live;
   if (goLive) dto.canGoLive = true;
-  // how many are online now (unless the owner hid it): the invite card, like Discord's, and a chat room's header
-  if (access.canView && !space.community.onlineHidden && space.community.memberCount > 0) {
-    // who's online on Klique, kept for a minute (shared by every invite card), then how many of them are in this one
-    const online: string[] = await remember("online-users", "all", 60, async () => (await User.find({ lastSeenAt: { $gte: new Date(Date.now() - ONLINE_WINDOW_MS) }, presence: { $ne: "invisible" } }).select("_id").limit(5000).lean<{ _id: Types.ObjectId }[]>()).map((u) => String(u._id)));
-    dto.onlineCount = online.length ? await Membership.countDocuments({ communityId: space.community._id, subcommunityId: null, status: "active", userId: { $in: online.map((id) => new Types.ObjectId(id)) } }) : 0;
-  }
+  if (onlineCount !== undefined) dto.onlineCount = onlineCount;
   // in trouble with Klique: a suspension shows to everyone, a restriction only to the people who run it
   const standing = standingOf(space.community);
   if (standing && (standing.state === "suspended" || access.canManage)) dto.standing = { state: standing.state, until: standing.until ? new Date(standing.until).toISOString() : null, reason: standing.reason };

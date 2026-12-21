@@ -703,15 +703,17 @@ export async function listMessages(viewer: IUser | null, space: Space, access: S
   if (hidden.length) base.authorId = { $nin: hidden };
 
   if (q.after) {
-    const rows = await ChannelMessage.find({ ...base, _id: { $gt: new Types.ObjectId(q.after) } })
-      .sort({ _id: 1 })
-      .limit(NEW_LIMIT + 1)
-      .lean<IChannelMessage[]>();
-    // a live chat: what was deleted lately too (only the last half hour of messages is looked at)
+    // a live chat: what was deleted lately too (only the last half hour of messages is looked at), asked for alongside
     const live = !!channel.topicId && channel.slug.startsWith("live-");
-    const removed = live
-      ? await ChannelMessage.find({ channelId: channel._id, _id: { $gte: Types.ObjectId.createFromTime(Math.floor((Date.now() - 30 * 60_000) / 1000)) }, deletedAt: { $gte: new Date(Date.now() - 3 * 60_000) } }).select("_id").limit(200).lean<{ _id: Types.ObjectId }[]>()
-      : [];
+    const [rows, removed] = await Promise.all([
+      ChannelMessage.find({ ...base, _id: { $gt: new Types.ObjectId(q.after) } })
+        .sort({ _id: 1 })
+        .limit(NEW_LIMIT + 1)
+        .lean<IChannelMessage[]>(),
+      live
+        ? ChannelMessage.find({ channelId: channel._id, _id: { $gte: Types.ObjectId.createFromTime(Math.floor((Date.now() - 30 * 60_000) / 1000)) }, deletedAt: { $gte: new Date(Date.now() - 3 * 60_000) } }).select("_id").limit(200).lean<{ _id: Types.ObjectId }[]>()
+        : Promise.resolve([] as { _id: Types.ObjectId }[]),
+    ]);
     return { items: await toMessages(rows.slice(0, NEW_LIMIT), viewer, access, space), hasMore: rows.length > NEW_LIMIT, ...(removed.length ? { removed: removed.map((r) => sid(r._id)) } : {}) };
   }
 

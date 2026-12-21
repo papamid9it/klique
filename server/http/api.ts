@@ -159,10 +159,14 @@ export function withApi<P = Record<string, never>, A extends AuthMode = "optiona
       const tok = tokenFromRequest(req);
 
       if (mutating) assertTrustedOrigin(req, tok?.via === "bearer");
-      if (opts.limit) await rateLimitShared(`${opts.limit.name}:${ip}`, opts.limit.max, opts.limit.windowMs);
+      // the rate limit (a trip to Redis) is checked alongside the database work below, and still before the handler runs
+      const limited = opts.limit ? rateLimitShared(`${opts.limit.name}:${ip}`, opts.limit.max, opts.limit.windowMs) : null;
+      limited?.catch(() => undefined);
 
       await connectDb();
-      await getCategories(); // the admin's category list, for validators and helpers (cached)
+      // the admin's category list, for validators and helpers (cached): fetched alongside who's asking, not before
+      const categories = getCategories();
+      categories.catch(() => undefined);
 
       let viewer: IUser | null = null;
       if (opts.auth !== "none" && tok) {
@@ -192,6 +196,8 @@ export function withApi<P = Record<string, never>, A extends AuthMode = "optiona
         }
       }
       if (opts.auth === "required" && !viewer) throw unauthorized();
+      await categories;
+      if (limited) await limited;
 
       const params = (await routeCtx.params) as P;
       const out = await handler({ req, params, viewer: viewer as ApiContext<P, A>["viewer"], ip });

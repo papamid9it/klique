@@ -733,14 +733,15 @@ export async function homeFeed(viewer: IUser, page: number, at?: number): Promis
   // later pages rank as of page 1 and leave out what was posted since, so the pages line up
   const now = at && at <= Date.now() && at > Date.now() - 24 * HOUR ? at : Date.now();
   const notHidden = { hiddenAt: null, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) };
-  const [pool, suggestions] = await Promise.all([
+  // (what you saw on an earlier visit is asked for at the same time)
+  const [pool, suggestions, seen] = await Promise.all([
     open.length ? FeedPost.find({ communityId: { $in: open.map((c) => c._id) }, createdAt: { $gte: new Date(now - 60 * 24 * HOUR), $lte: new Date(now) }, ...notHidden }).select(RANK_FIELDS).sort({ createdAt: -1 }).limit(400).lean<IFeedPost[]>() : [],
     elsewhere.length ? FeedPost.find({ communityId: { $in: elsewhere.map((c) => c._id) }, createdAt: { $gte: new Date(now - 14 * 24 * HOUR), $lte: new Date(now) }, ...notHidden }).select(RANK_FIELDS).sort({ createdAt: -1 }).limit(200).lean<IFeedPost[]>() : [],
+    seenBefore(viewer._id, "home", now),
   ]);
   // ties broken by id, so every page sees the same order and pages never overlap
   const idOrder = (a: IFeedPost, b: IFeedPost) => (sid(b._id) > sid(a._id) ? 1 : sid(b._id) < sid(a._id) ? -1 : 0);
   // shown on an earlier visit: further down (what's new comes first); your interests: a little higher
-  const seen = await seenBefore(viewer._id, "home", now);
   const adjust = (p: IFeedPost) => (seen.has(sid(p._id)) ? SEEN_SINK : 1) * (liked.has(sid(p.communityId)) ? INTEREST_LIFT : 1);
   const homeRank = (p: IFeedPost, lift?: number) => liftedRank(p, now, lifted, lift) * adjust(p);
   pool.sort((a, b) => homeRank(b) - homeRank(a) || idOrder(a, b));

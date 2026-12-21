@@ -13,6 +13,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { LIMITS } from "@/lib/constants";
 import { useApi } from "@/lib/hooks/useApi";
 import { useCategories } from "@/lib/hooks/useCategories";
 
@@ -47,7 +48,9 @@ export default function WelcomePage() {
     else if (user?.onboarded) router.replace(goingTo.current);
   }, [status, user?.onboarded, router]);
 
-  if (status !== "authed" || loading || (!data && !error)) {
+  // step 1 needs only the categories and what they picked before (on their account): it shows without waiting for
+  // the suggestions, which load alongside (Dec 2026, speed)
+  if (status !== "authed" || (step === 2 && loading && !data)) {
     return (
       <Frame>
         <Skeleton className="h-10 w-2/3" />
@@ -55,9 +58,10 @@ export default function WelcomePage() {
       </Frame>
     );
   }
-  if (error || !data) return <Frame><ErrorState message={error} onRetry={() => void reload()} /></Frame>;
+  if (step === 2 && (error || !data)) return <Frame><ErrorState message={error} onRetry={() => void reload()} /></Frame>;
 
-  const chosen = picked ?? data.interests.filter((i) => categories.some((c) => c.id === i));
+  const min = data?.minInterests ?? LIMITS.minInterests;
+  const chosen = picked ?? (data?.interests ?? user?.interests ?? []).filter((i) => categories.some((c) => c.id === i));
   const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
 
   async function next() {
@@ -107,7 +111,7 @@ export default function WelcomePage() {
         <p role="status" className="mb-5 flex items-start gap-2 rounded-card border border-accent-text/40 bg-accent/10 px-4 py-3 text-sm">
           <Icon name="info" size={16} className="mt-0.5 shrink-0" />
           <span>
-            <span className="font-semibold">Almost there.</span> Pick at least {data.minInterests} interests first. Then everything opens up.
+            <span className="font-semibold">Almost there.</span> Pick at least {min} interests first. Then everything opens up.
           </span>
         </p>
       )}
@@ -115,7 +119,7 @@ export default function WelcomePage() {
       {step === 1 ? (
         <>
           <h1 className="display mt-2 text-[clamp(2rem,6vw,3rem)]">What are you into?</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">Pick at least {data.minInterests}. We&apos;ll show you communities for them next, starting with ones in your city.</p>
+          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">Pick at least {min}. We&apos;ll show you communities for them next, starting with ones in your city.</p>
           <ul className="mt-7 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {categories.map((c) => {
               const on = chosen.includes(c.id);
@@ -136,8 +140,8 @@ export default function WelcomePage() {
             })}
           </ul>
           <Bar>
-            <p className="mr-auto text-sm text-ink-muted">{chosen.length < data.minInterests ? `${data.minInterests - chosen.length} more to go` : `${chosen.length} picked`}</p>
-            <Button variant="primary" size="lg" onClick={() => (chosen.length < data.minInterests ? tooEarly(`Pick at least ${data.minInterests} to continue (${data.minInterests - chosen.length} more).`) : void next())} loading={busy} className={cx(chosen.length < data.minInterests && "opacity-60")}>
+            <p className="mr-auto text-sm text-ink-muted">{chosen.length < min ? `${min - chosen.length} more to go` : `${chosen.length} picked`}</p>
+            <Button variant="primary" size="lg" onClick={() => (chosen.length < min ? tooEarly(`Pick at least ${min} to continue (${min - chosen.length} more).`) : void next())} loading={busy} className={cx(chosen.length < min && "opacity-60")}>
               Continue <Icon name="arrow-left" size={16} className="rotate-180" />
             </Button>
           </Bar>
@@ -147,11 +151,11 @@ export default function WelcomePage() {
           <h1 className="display mt-2 text-[clamp(2rem,6vw,3rem)]">Find your communities</h1>
           <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
             Optional. Join any you like, or skip for now. Their events and chats fill your homepage, along with Klique&apos;s own events.
-            {data.widened && " There aren't many in your categories yet, so here are some others too."}
+            {data!.widened && " There aren't many in your categories yet, so here are some others too."}
           </p>
-          {data.suggestions.length ? (
+          {data!.suggestions.length ? (
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onClickCapture={onLink}>
-              {data.suggestions.map((c) => (
+              {data!.suggestions.map((c) => (
                 <CommunityCard key={c.id} community={c} onChange={() => void reload()} />
               ))}
             </div>
@@ -162,10 +166,10 @@ export default function WelcomePage() {
             <Button onClick={() => setStep(1)}>
               <Icon name="arrow-left" size={16} /> Back
             </Button>
-            <p className="mr-auto ml-1 text-sm text-ink-muted">{data.joined ? `${data.joined} joined` : ""}</p>
+            <p className="mr-auto ml-1 text-sm text-ink-muted">{data!.joined ? `${data!.joined} joined` : ""}</p>
             <Button size="lg" onClick={() => void finish("/communities/new")} disabled={busy}>Build your community</Button>
             <Button variant="primary" size="lg" onClick={() => void finish()} loading={busy}>
-              {data.joined ? "Go to Klique" : "Skip for now"} <Icon name="arrow-left" size={16} className="rotate-180" />
+              {data!.joined ? "Go to Klique" : "Skip for now"} <Icon name="arrow-left" size={16} className="rotate-180" />
             </Button>
           </Bar>
         </>

@@ -20,15 +20,6 @@ export const MIN_INTERESTS = LIMITS.minInterests;
 const WIDEN_BELOW = 4;
 const SUGGEST = 12;
 
-/** Top-level communities they're in, Klique aside. */
-async function joinedIds(viewer: IUser): Promise<Types.ObjectId[]> {
-  const k = await kliqueId();
-  const rows = await Membership.find({ userId: viewer._id, subcommunityId: null, status: "active", ...(k ? { communityId: { $ne: k } } : {}) })
-    .select("communityId")
-    .lean<{ communityId: Types.ObjectId }[]>();
-  return rows.map((r) => r.communityId);
-}
-
 /** Closest first: same city, then same country, then anywhere; busiest first within each. */
 function byPlace(viewer: IUser) {
   const rank = (c: ICommunity) => (c.country === (viewer.country ?? "NG") ? (c.city === viewer.city ? 0 : 1) : 2);
@@ -36,15 +27,23 @@ function byPlace(viewer: IUser) {
 }
 
 export async function onboardingState(viewer: IUser): Promise<OnboardingDTO> {
-  const k = await kliqueId();
-  const joined = await joinedIds(viewer);
+  // Klique HQ, where they are, and where they're banned: one trip to the database for all three (Dec 2026, speed)
+  const [k, rows] = await Promise.all([
+    kliqueId(),
+    Membership.find({ userId: viewer._id, subcommunityId: null, status: { $in: ["active", "banned"] } }).select("communityId status").lean<{ communityId: Types.ObjectId; status: string }[]>(),
+  ]);
+  const joined = rows.filter((m) => m.status === "active" && (!k || String(m.communityId) !== String(k))).map((m) => m.communityId);
   const notThese = { _id: { $nin: [...joined, ...(k ? [k] : [])] } };
   // public communities they could join right now (banned ones excluded)
-  const banned = (await Membership.find({ userId: viewer._id, subcommunityId: null, status: "banned" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>()).map((m) => m.communityId);
+  const banned = rows.filter((m) => m.status === "banned").map((m) => m.communityId);
   const open = { privacy: "public" as const, official: { $ne: true }, $and: [notThese, { _id: { $nin: banned } }] };
 
   const interests = viewer.interests ?? [];
-  const matching = interests.length ? await Community.find({ ...open, interest: { $in: interests } }).limit(200).lean<ICommunity[]>() : [];
+  // the ones in their categories, and the ones they've already joined, at the same time
+  const [matching, already] = await Promise.all([
+    interests.length ? Community.find({ ...open, interest: { $in: interests } }).limit(200).lean<ICommunity[]>() : Promise.resolve([] as ICommunity[]),
+    joined.length ? Community.find({ _id: { $in: joined } }).lean<ICommunity[]>() : Promise.resolve([] as ICommunity[]),
+  ]);
   let picks = matching.sort(byPlace(viewer)).slice(0, SUGGEST);
   let widened = false;
   // too few in their categories: widen to any public community
@@ -53,8 +52,7 @@ export async function onboardingState(viewer: IUser): Promise<OnboardingDTO> {
     if (more.length) widened = picks.length < 2;
     picks = [...picks, ...more.sort(byPlace(viewer))].slice(0, SUGGEST);
   }
-  // also show the ones they've already joined (so the count makes sense), first
-  const already = joined.length ? await Community.find({ _id: { $in: joined } }).lean<ICommunity[]>() : [];
+  // the ones they've already joined show first (so the count makes sense)
   const cards: CommunityCardDTO[] = await toCommunityCards([...already, ...picks], viewer);
 
   return {
@@ -72,8 +70,9 @@ export async function onboardingState(viewer: IUser): Promise<OnboardingDTO> {
 export async function setOnboardingInterests(viewer: IUser, interests: string[]): Promise<OnboardingDTO> {
   const unique = [...new Set(interests)];
   if (unique.length < MIN_INTERESTS) throw badRequest(`Pick at least ${MIN_INTERESTS}.`);
-  await User.updateOne({ _id: viewer._id }, { $set: { interests: unique } });
-  return onboardingState({ ...viewer, interests: unique } as IUser);
+  // saved and the suggestions worked out at the same time
+  const [, state] = await Promise.all([User.updateOne({ _id: viewer._id }, { $set: { interests: unique } }), onboardingState({ ...viewer, interests: unique } as IUser)]);
+  return state;
 }
 
 /** The Home tour ("Tap + to join your first community") is done or skipped: never again, on any device. */
@@ -84,8 +83,6 @@ export async function finishJoinTip(viewer: IUser): Promise<{ done: true }> {
 
 export async function completeOnboarding(viewer: IUser): Promise<OnboardingDTO> {
   if ((viewer.interests ?? []).length < MIN_INTERESTS) throw badRequest(`Pick at least ${MIN_INTERESTS} categories first.`);
-  const state = await onboardingState(viewer);
-  const now = new Date();
-  await User.updateOne({ _id: viewer._id, onboardedAt: null }, { $set: { onboardedAt: now } });
+  const [state] = await Promise.all([onboardingState(viewer), User.updateOne({ _id: viewer._id, onboardedAt: null }, { $set: { onboardedAt: new Date() } })]);
   return { ...state, done: true };
 }
