@@ -52,6 +52,8 @@ const PLANNED_POSTS = 1000;
  */
 export const FEED_AD_FIRST = 1;
 export const FEED_AD_EVERY = 6;
+/** how many ads come before post number `n` + 1 (the ads a grid has shown above the post tapped at index `n`) */
+export const adsBefore = (n: number) => (n >= FEED_AD_FIRST ? Math.floor((n - FEED_AD_FIRST) / FEED_AD_EVERY) + 1 : 0);
 /** the post numbers an ad comes after, up to `upTo` */
 const adPositions = (upTo: number) => Array.from({ length: Math.max(0, Math.floor((upTo - FEED_AD_FIRST) / FEED_AD_EVERY) + 1) }, (_, i) => FEED_AD_FIRST + i * FEED_AD_EVERY);
 
@@ -107,12 +109,13 @@ const REEL_CHANCE = { event: 0.6, klique: 0.4 };
  * What goes between reels: ads at their fixed places, taking turns (a different one each time, then round again) for
  * as long as you scroll; now and then an event or a klique, each once. It stays put for one `seed`, like Home's.
  */
-export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO[], ads: number, seed: number) {
+export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO[], ads: number, seed: number, firstAd = 0) {
   const slots = new Map<number, FeedSlot>();
   const random = randomFrom(seed);
   const left = { klique: shuffled(kliques, seed), event: shuffled(events, seed) };
-  // which ad starts differs per seed, so a new visit doesn't always open on the same one
-  let adNo = ads ? Math.floor(random() * ads) : 0;
+  // ads in the order they came (the server's fair pick already differs per visit), from `firstAd`: opened from a grid,
+  // the same ad as that grid's next sponsored tile, so a slot shows one ad in both (Dec 2026, like Snapchat)
+  let adNo = firstAd;
   // ads at their fixed places (after reel 1, 7, 13…; a shorter feed: after its last), keyed by the reel they follow
   const adAt = ads > 0 && reels > 0 ? adPositions(Math.max(reels, FEED_AD_FIRST)).map((n) => Math.min(n, reels) - 1) : [];
   for (const i of adAt) slots.set(i, { kind: "ad", ad: adNo++ % ads });
