@@ -27,11 +27,12 @@ export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclu
  * The website's Home ad (Dec 2026): what's bought for "Homepage" (events), then "Communities lists", then the Feed,
  * one of them. Home has no posts for people signed in, so this is where those show on the website.
  */
-export function useHomepageAd(enabled = true): AdDTO | null {
+export function useHomepageAd(enabled = true, opts: { communities?: boolean } = {}): AdDTO | null {
+  const withCommunities = opts.communities !== false;
   const [forYou] = useAds("for-you", { count: 1 }, enabled);
-  const [community] = useAds("communities", { count: 1 }, enabled);
+  const [community] = useAds("communities", { count: 1 }, enabled && withCommunities);
   const [feed] = useAds("home-feed", { count: 1 }, enabled);
-  return forYou ?? community ?? feed ?? null;
+  return forYou ?? (withCommunities ? community : undefined) ?? feed ?? null;
 }
 
 /** Same, plus whether the answer is in: for a spot that would otherwise swap from one thing to another. */
@@ -203,6 +204,36 @@ export function SponsoredBox({ ad, image = true }: { ad: AdDTO; image?: boolean 
       </AdLink>
       {report.dialog}
     </section>
+  );
+}
+
+/**
+ * A sponsored community as one row of a list (Dec 2026: Home's "Communities for you" on the website), like the rows
+ * around it: its name, a small "Sponsored" line with Ad · Report, and its button. Views and taps count as for any ad.
+ */
+export function SponsoredCommunityListRow({ ad, className }: { ad: AdDTO; className?: string }) {
+  const report = useReport(ad);
+  const seen = useSeen<HTMLLIElement>(ad.id);
+  const c = ad.community;
+  if (!c) return null;
+  return (
+    <li ref={seen} className={className}>
+      <span className="min-w-0 flex-1">
+        <AdLink ad={ad} className="block truncate text-sm font-semibold hover:underline" label={`${c.name}, sponsored community`}>
+          {c.name}
+        </AdLink>
+        <span className="flex items-center gap-1.5 font-mono text-[11px] tracking-[.06em] text-ink-muted uppercase">
+          Sponsored
+          <button type="button" onClick={report.open} className="rounded-full px-1 normal-case tracking-normal hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${c.name}`}>
+            · Ad · Report
+          </button>
+        </span>
+      </span>
+      <AdLink ad={ad} className="inline-flex h-9 shrink-0 items-center rounded-full bg-raised px-4 text-[13px] font-extrabold text-ink hover:opacity-90">
+        {ad.ctaLabel}
+      </AdLink>
+      {report.dialog}
+    </li>
   );
 }
 

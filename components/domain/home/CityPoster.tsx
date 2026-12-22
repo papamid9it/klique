@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { EventService } from "@/app/services/EventService";
 import { DesktopPrompt } from "@/components/domain/DesktopPrompt";
@@ -17,7 +17,7 @@ import { eventPhoto } from "@/lib/fake";
 import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
-import { SponsoredBox, useAds } from "@/components/domain/ads/Sponsored";
+import { SponsoredBox, SponsoredCommunityListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
 import type { AdDTO, CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
 
 /** a small section label */
@@ -58,8 +58,15 @@ export function CityPoster({
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
-  // the side panel's ad: under 1280px there's no side panel, so it comes with the desktop app and plans below
-  const [railAd] = useAds("home-rail");
+  // one ad on Home (Dec 2026: never the same one twice): the side panel's, or else the Homepage one. Under 1280px
+  // there's no side panel, so it comes with the desktop app and plans below
+  const [sideAd] = useAds("home-rail");
+  const railAd = sideAd ?? (ad?.kind === "community" ? null : ad) ?? null;
+  // a sponsored community (lib/ads "Communities lists") is one row of Communities for you, second (Dec 2026); the same
+  // community isn't listed twice
+  const [listAd] = useAds("communities", { count: 1 });
+  const sponsoredC = listAd?.community ?? null;
+  const forYouList = suggested.filter((c) => c.id !== sponsoredC?.id).slice(0, sponsoredC ? 3 : 4);
   const top = events[0];
   // the next four after the featured one, by date
   const next = events
@@ -175,15 +182,17 @@ export function CityPoster({
 
       {/* communities for you · kliques (yours are on the rail now) */}
       <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-6">
-        {suggested.length > 0 && (
+        {(suggested.length > 0 || !!sponsoredC) && (
         <section aria-labelledby="poster-for-you" className="min-w-0">
           <h2 id="poster-for-you" className={`${LABEL} mb-2`}>
             Communities for you
           </h2>
-          {suggested.length ? (
+          {forYouList.length || sponsoredC ? (
             <ul>
-              {suggested.slice(0, 4).map((c) => (
-                <li key={c.id} className={ROW}>
+              {forYouList.map((c, i) => (
+                <Fragment key={c.id}>
+                {i === 1 && listAd && sponsoredC ? <SponsoredCommunityListRow ad={listAd} className={ROW} /> : null}
+                <li className={ROW}>
                   <Link href={`/communities/${c.slug}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">
                     {c.name}
                   </Link>
@@ -193,17 +202,13 @@ export function CityPoster({
                     <JoinButton community={joined[c.id] ?? c} onChange={(n) => setJoined((j) => ({ ...j, [c.id]: n }))} />
                   </span>
                 </li>
+                </Fragment>
               ))}
+              {/* fewer than two suggestions: the sponsored one comes last */}
+              {forYouList.length < 2 && listAd && sponsoredC ? <SponsoredCommunityListRow ad={listAd} className={ROW} /> : null}
             </ul>
           ) : null}
         </section>
-        )}
-
-        {/* the Homepage ad (lib/ads), beside Communities for you: never above the events */}
-        {ad && (
-          <div className="min-w-0 *:!rounded-card">
-            <SponsoredBox ad={ad} />
-          </div>
         )}
 
         {/* big screens: in the right panel instead */}
@@ -255,7 +260,11 @@ function PosterKliques({ className }: { className?: string }) {
  * "built for your city" line pinned at the bottom. Narrower screens show these under the poster instead.
  */
 export function CityPosterRail() {
-  const [railAd] = useAds("home-rail");
+  // one ad: the side panel's, or else the Homepage one (lib/ads)
+  const [sideAd] = useAds("home-rail");
+  // (a sponsored community is a row of Communities for you instead, so it isn't shown twice)
+  const homeAd = useHomepageAd(!sideAd, { communities: false });
+  const railAd = sideAd ?? homeAd;
   return (
     <aside aria-label="Kliques and more" className="sticky top-0 hidden h-dvh flex-col border-l border-line xl:flex">
       <div className="no-bar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-7 pb-4 [&>*]:shrink-0">
