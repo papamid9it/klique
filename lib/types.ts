@@ -388,6 +388,8 @@ export interface SubcommunityDTO {
   description: string;
   visibility: SubVisibility;
   memberCount: number | null;
+  /** its own picture (Dec 2026); null: its letter icon */
+  imageUrl?: string | null;
   locked: boolean;
   /** points (lib/points) needed to be added, and to post; 0 when anyone can */
   minPointsJoin: number;
@@ -1206,6 +1208,8 @@ export interface ChannelGroupDTO {
   id: Id;
   slug: string;
   name: string;
+  /** its own picture (Dec 2026); null: its icon */
+  imageUrl?: string | null;
   visibility: SubVisibility;
   role: Role | null;
   channels: ChannelDTO[];

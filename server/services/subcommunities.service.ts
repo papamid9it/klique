@@ -1,4 +1,7 @@
 import type { z } from "zod";
+import { r2Config } from "../env";
+import { keyFromUrl } from "./r2";
+import { deleteUploads } from "./media.service";
 import type { SubcommunityDTO, UserBrief } from "@/lib/types";
 import { LIMITS } from "@/lib/constants";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -150,7 +153,16 @@ export async function updateSubcommunity(
     await assertCanPrice(viewer, space.community);
     set.billing = patch.billing;
   }
+  // its picture (Dec 2026): uploads to Klique only; the one it replaces is deleted (by its exact address, if nothing
+  // else uses it)
+  let oldPicture: string | null = null;
+  if (patch.imageUrl !== undefined && patch.imageUrl !== (space.sub!.imageUrl ?? null)) {
+    if (patch.imageUrl && r2Config() && !keyFromUrl(patch.imageUrl)) throw badRequest("Upload the group's picture here. Links to other sites can't be used.");
+    set.imageUrl = patch.imageUrl;
+    oldPicture = space.sub!.imageUrl ?? null;
+  }
   await Subcommunity.updateOne({ _id: space.sub!._id }, set);
+  if (oldPicture) deleteUploads([oldPicture]);
   return getSubcommunity(viewer, slug, subSlug);
 }
 

@@ -290,6 +290,7 @@ export async function listChannels(viewer: IUser | null, space: Space, access: S
           id: sid(sub._id),
           slug: sub.slug,
           name: sub.name,
+          imageUrl: sub.imageUrl ?? null,
           visibility: sub.visibility,
           role: gAccess.role,
           ...((sub.price ?? 0) > 0 ? { price: sub.price } : {}),
@@ -301,10 +302,10 @@ export async function listChannels(viewer: IUser | null, space: Space, access: S
     if (access.isMember) {
       const shown = new Set(groups.map((g) => g.id));
       const banned = new Set((await Membership.find({ userId: viewer._id, communityId, subcommunityId: { $ne: null }, status: "banned" }).select("subcommunityId").lean<{ subcommunityId: Types.ObjectId }[]>()).map((m) => sid(m.subcommunityId)));
-      const paid = await Subcommunity.find({ communityId, price: { $gt: 0 } }).sort({ createdAt: 1 }).select("slug name visibility price").lean<ISubcommunity[]>();
+      const paid = await Subcommunity.find({ communityId, price: { $gt: 0 } }).sort({ createdAt: 1 }).select("slug name visibility price imageUrl").lean<ISubcommunity[]>();
       for (const sub of paid) {
         if (shown.has(sid(sub._id)) || banned.has(sid(sub._id))) continue;
-        groups.push({ id: sid(sub._id), slug: sub.slug, name: sub.name, visibility: sub.visibility, role: null, channels: [], price: sub.price, preview: true });
+        groups.push({ id: sid(sub._id), slug: sub.slug, name: sub.name, imageUrl: sub.imageUrl ?? null, visibility: sub.visibility, role: null, channels: [], price: sub.price, preview: true });
       }
     }
   }

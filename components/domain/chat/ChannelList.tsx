@@ -1,5 +1,6 @@
 "use client";
 
+import { cdn } from "@/lib/cdn";
 import { LiveRow } from "@/components/domain/live/Live";
 import { SetupChecklist } from "@/components/domain/space/SetupChecklist";
 import { CauseButtons } from "@/components/domain/money/Causes";
@@ -397,7 +398,7 @@ export function ChannelList({
 
   /** `unread`: new messages behind it (a group), shown like a channel's: bold, with a badge instead of the count */
   // compact one-line rows (Dec 2026, the desktop polish, like Discord's); `tag`: a small price on the right (a paid group)
-  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number, dot?: boolean, tag?: string) => {
+  const navLink = (href: string, on: boolean, label: string, icon: IconName, count?: number | null, unread?: { n: number; mentions: number }, waiting?: number, dot?: boolean, tag?: string, img?: string | null) => {
     const fresh = !on && !!unread && (unread.n > 0 || unread.mentions > 0);
     return (
       <li key={label}>
@@ -408,7 +409,13 @@ export function ChannelList({
           aria-current={on ? "page" : undefined}
           className={cx("flex h-[33px] items-center gap-2.5 rounded-control px-2.5 text-[15px] transition", on ? "bg-raised font-medium text-ink" : fresh ? "font-semibold text-ink hover:bg-raised/60" : "font-medium text-ink-muted hover:bg-raised/60 hover:text-ink")}
         >
-          <Icon name={icon} size={16} className="shrink-0" />
+          {/* a group's own picture, round (Dec 2026); else its icon */}
+          {img ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={cdn(img, { w: 64 })} alt="" aria-hidden="true" className="size-5 shrink-0 rounded-full object-cover" />
+          ) : (
+            <Icon name={icon} size={16} className="shrink-0" />
+          )}
           <span className="min-w-0 truncate">{label}</span>
           {tag && <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full border border-line px-1.5 py-px text-[11.5px] font-semibold text-ink-muted tabular-nums"><Icon name="coin" size={11} />{tag}</span>}
           {/* something new here since you last looked */}
@@ -445,7 +452,7 @@ export function ChannelList({
         <ul className="space-y-0.5">
           {data.groups.map((g) => (
             <Fragment key={g.id}>
-              {navLink(`${base}?g=${g.slug}`, false, g.name.toLowerCase(), g.preview ? "lock" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined, undefined, undefined, g.preview ? (g.price ?? 0).toLocaleString("en-NG") : undefined)}
+              {navLink(`${base}?g=${g.slug}`, false, g.name.toLowerCase(), g.preview ? "lock" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined, undefined, undefined, g.preview ? (g.price ?? 0).toLocaleString("en-NG") : undefined, g.imageUrl)}
             </Fragment>
           ))}
         </ul>

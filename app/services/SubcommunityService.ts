@@ -7,6 +7,8 @@ const api = new ApiClient();
 export interface SubcommunityInput {
   name: string;
   description?: string;
+  /** its picture (an upload), or null to remove it */
+  imageUrl?: string | null;
   /** points needed to be added and to post (0: anyone) */
   minPointsJoin?: number;
   minPointsPost?: number;

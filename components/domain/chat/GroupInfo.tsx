@@ -36,6 +36,7 @@ export function GroupInfo({ group: g, onNavigate }: { group: SubcommunityDTO; on
           </Chip>
           {v.role && <RoleBadge role={v.role} />}
         </div>
+        {g.imageUrl ? <Avatar name={g.name} src={g.imageUrl} size={72} className="mt-4" /> : null}
         <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] break-words">{g.name}</h2>
         {/* a monthly group you pay for: when it renews, and auto-renew */}
         <GroupRenewal g={g} className="mt-3" />

@@ -8,6 +8,8 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
+import { ImageField } from "@/components/ui/ImageField";
+import { Avatar } from "@/components/ui/Avatar";
 import { SaveBar, SettingsBlock, SettingsShell, type SettingsGroup } from "@/components/ui/SettingsShell";
 import { LIMITS } from "@/lib/constants";
 import type { SubcommunityDTO } from "@/lib/types";
@@ -27,18 +29,20 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
   const canDelete = g.viewer.role === "owner" || !!g.viewer.canModerate;
   const [name, setName] = useState(g.name);
   const [description, setDescription] = useState(g.description);
+  // its picture (Dec 2026): uploaded, then moved and zoomed in a round frame; empty: its letter icon
+  const [image, setImage] = useState(g.imageUrl ?? "");
   // its price (the community's owner only)
   const [price, setPrice] = useState(g.price ?? 0);
   const [billing, setBilling] = useState<"once" | "monthly">(g.billing ?? "once");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const dirty = name !== g.name || description !== g.description || (!!g.canPrice && (price !== (g.price ?? 0) || billing !== (g.billing ?? "once")));
+  const dirty = name !== g.name || description !== g.description || image !== (g.imageUrl ?? "") || (!!g.canPrice && (price !== (g.price ?? 0) || billing !== (g.billing ?? "once")));
   const active = ((Object.keys(TITLES) as GroupTab[]).includes(tab as GroupTab) ? tab : "overview") as GroupTab;
 
   async function save() {
     setBusy(true);
     try {
-      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim(), ...(g.canPrice ? { price, billing } : {}) });
+      const res = await SubcommunityService.update(parent, g.slug, { name: name.trim(), description: description.trim(), ...(image !== (g.imageUrl ?? "") ? { imageUrl: image || null } : {}), ...(g.canPrice ? { price, billing } : {}) });
       toast("Group updated", "success");
       if (res.data.slug !== g.slug) router.replace(`/communities/${parent}?g=${res.data.slug}&settings=overview`);
       else await onChanged();
@@ -66,6 +70,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
       {active === "overview" && (
         <>
           <div className="space-y-5">
+            <ImageField kind="avatar" shape="round" label="Group picture (optional)" value={image} onChange={setImage} noLinks fallback={<Avatar name={name || g.name} size={64} />} reposition={{ aspect: 1, round: true, title: "Position the group's picture", description: "Drag to move it and zoom to fit the circle." }} hint="Shown round wherever the group appears. None: its letter." />
             <TextField label="Group name" value={name} onChange={(e) => setName(e.target.value)} maxLength={LIMITS.communityName} required />
             <TextArea label="Description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={LIMITS.communityDescription} counter={LIMITS.communityDescription} />
             <p className="flex items-center gap-2 text-xs text-ink-muted">

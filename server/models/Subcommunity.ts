@@ -15,6 +15,8 @@ export interface ISubcommunity {
   visibility: "parent" | "private";
   ownerId: Types.ObjectId;
   memberCount: number;
+  /** its own picture (Dec 2026), uploaded to Klique; none: its letter icon */
+  imageUrl?: string | null;
   /** a paid group (Dec 2026): Hype to join, set by the community's owner; 0 or none: added by its admins as usual */
   price?: number;
   /** a paid group's price is for good ("once", the default) or every month ("monthly", auto-renewed: Dec 2026) */
@@ -38,6 +40,7 @@ const SubcommunitySchema = new Schema<ISubcommunity>(
     visibility: { type: String, enum: ["parent", "private"], default: "parent" },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     memberCount: { type: Number, default: 0 },
+    imageUrl: { type: String, default: null },
     price: { type: Number, default: 0, min: 0 },
     billing: { type: String, enum: ["once", "monthly"], default: "once" },
     hypeEarned: { type: Number, default: 0 },

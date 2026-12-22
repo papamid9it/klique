@@ -1,5 +1,6 @@
 "use client";
 
+import { Avatar } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -36,9 +37,13 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
   };
   return (
     <section className="mx-auto max-w-md rounded-card bg-surface p-6 text-center">
-      <span className="mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-full bg-raised text-accent-text">
-        <Icon name="coin" size={24} />
-      </span>
+      {group.imageUrl ? (
+        <span className="mx-auto mb-4 inline-flex"><Avatar name={group.name} src={group.imageUrl} size={56} /></span>
+      ) : (
+        <span className="mx-auto mb-4 inline-flex size-14 items-center justify-center rounded-full bg-raised text-accent-text">
+          <Icon name="coin" size={24} />
+        </span>
+      )}
       <p className="eyebrow">Paid group · {group.parent.name}</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{group.name}</h1>
       {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted">{group.description}</p>}

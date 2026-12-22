@@ -227,6 +227,8 @@ export const subUpdateSchema = z.object({
   description: optText(LIMITS.communityDescription),
   price: groupPrice.optional(),
   billing: z.enum(["once", "monthly"]).optional(),
+  /** its picture (an upload to Klique, checked by the service), or null to remove it */
+  imageUrl: z.union([z.string().trim().url().max(2000), z.null()]).optional(),
 });
 
 export const groupAddSchema = z.object({ userIds: z.array(objectId).min(1, "Pick at least one person").max(50) });
