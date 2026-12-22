@@ -497,7 +497,7 @@ export function ChannelList({
     );
 
   /** Discord's server header: the name is the menu button. */
-  const headerButton = (name: string, locked: boolean, menu: MenuEntry[], label: string, adult = false, verified = false) => (
+  const headerButton = (name: string, locked: boolean, menu: MenuEntry[], label: string, adult = false, verified = false, pic?: string | null) => (
     <Dropdown
       items={menu}
       label={label}
@@ -506,6 +506,9 @@ export function ChannelList({
       trigger={({ open, props }) => (
         <button {...props} aria-label={label} className={cx("flex h-11 w-full items-center gap-2 rounded-control px-2.5 text-left transition hover:bg-raised", open && "bg-raised")}>
           <span className="flex min-w-0 flex-1 items-center gap-1.5 text-[17px] font-semibold tracking-[-0.02em]">
+            {/* a group's own picture, round (Dec 2026) */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {pic && <img src={cdn(pic, { w: 64 })} alt="" aria-hidden="true" className="mr-0.5 size-6 shrink-0 rounded-full object-cover" />}
             <span className="truncate">{name}</span>
             <VerifiedCheck on={verified} size={15} />
             {locked && <Icon name="lock" size={13} className="shrink-0 text-ink-muted" />}
@@ -547,7 +550,7 @@ export function ChannelList({
           <SoftLink href={base} onClick={onNavigate} className="eyebrow mb-0.5 inline-flex items-center gap-1 px-2.5 hover:text-ink">
             <Icon name="arrow-left" size={11} /> {c.name}
           </SoftLink>
-          {headerButton(g.name, g.visibility === "private", gMenu, "Group menu")}
+          {headerButton(g.name, g.visibility === "private", gMenu, "Group menu", false, false, g.imageUrl)}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
           <ul className="space-y-0.5">{gNav.filter((n) => n.show).map((n) => navLink(`${gBase}&view=${n.id}`, view === n.id, n.label, n.icon))}</ul>

@@ -308,7 +308,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
     const d = channels.data;
     if (!d) return null;
     if (!gSlug || !g || !gReadable || d.groups.some((x) => x.slug === gSlug) || !groupChannels.data) return d;
-    const preview: ChannelGroupDTO = { id: g.id, slug: g.slug, name: g.name, visibility: g.visibility, role: null, channels: groupChannels.data.channels };
+    const preview: ChannelGroupDTO = { id: g.id, slug: g.slug, name: g.name, imageUrl: g.imageUrl ?? null, visibility: g.visibility, role: null, channels: groupChannels.data.channels };
     return { ...d, groups: [...d.groups, preview] };
   }, [channels.data, gSlug, g, gReadable, groupChannels.data]);
 
@@ -577,7 +577,10 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           {!view && activeChannel && !crewOpen ? (
             // a chat room (design C, Dec 2026, as in the app): the room's picture, "# room", who's online
             <>
-              {c.coverImage ? <img src={cdn(c.coverImage, { w: 96 })} alt="" className="size-9 shrink-0 rounded-[12px] object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-raised text-ink-muted"><Icon name={headerIcon} size={17} /></span>}
+              {/* in a group: the group's own picture, round (Dec 2026); else the community's */}
+              {g ? (
+                g.imageUrl ? <img src={cdn(g.imageUrl, { w: 96 })} alt="" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-raised text-ink-muted"><Icon name="folder" size={17} /></span>
+              ) : c.coverImage ? <img src={cdn(c.coverImage, { w: 96 })} alt="" className="size-9 shrink-0 rounded-[12px] object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-[12px] bg-raised text-ink-muted"><Icon name={headerIcon} size={17} /></span>}
               <div className="min-w-0 flex-1" title={activeChannel.topic || undefined}>
                 <h2 className="truncate text-[15px] font-bold tracking-[-0.01em]">{activeChannel.type === "announcement" ? "" : "# "}{headerTitle}</h2>
                 <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">

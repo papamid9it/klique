@@ -34,6 +34,7 @@ import { WelcomePanel } from "./Welcome";
 import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
 import { CommunityTabsEditor } from "./CommunityTabs";
+import { BoardsManager } from "@/components/domain/topics/BoardsManager";
 
 export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board";
 const TITLES: Record<CommunityTab, string> = {
@@ -271,6 +272,12 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
             label="Board"
             hint="Topics members start and reply to. Off: the board is hidden and nobody can post there."
           />
+        </SettingsBlock>
+      )}
+
+      {active === "board" && c.boardsOn && (
+        <SettingsBlock title="Boards" intro="Each board is its own list of posts, like Updates or Questions. Edit its name, description and who can post, or delete it.">
+          <BoardsManager slug={c.slug} />
         </SettingsBlock>
       )}
 
