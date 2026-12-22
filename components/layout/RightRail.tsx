@@ -62,7 +62,6 @@ export function RightRail() {
 
       <PlansCard />
       </div>
-      <RailFooter className="shrink-0 px-6 pt-3 pb-7" />
     </aside>
   );
 }
@@ -114,18 +113,6 @@ export function PlansCard() {
 
 const PLANS_CARD_KEY = "klique.plansCard";
 
-/** "klique. is built for your city · Change the mood". */
-export function RailFooter({ className = "" }: { className?: string }) {
-  return (
-    <p className={`eyebrow leading-relaxed normal-case ${className}`}>
-      klique. is built for your city{" "}
-      <Link href="/settings#appearance" className="underline underline-offset-2 hover:text-ink">
-        Change the mood
-      </Link>
-      .
-    </p>
-  );
-}
 
 /** "Search scenes, people, events" at the top of Home's right panel: Enter opens the search page. */
 export function RailSearch({ placeholder = "Search scenes, people, events" }: { /** a shorter one where the box is narrow */ placeholder?: string }) {

@@ -8,7 +8,7 @@ import { DesktopPrompt } from "@/components/domain/DesktopPrompt";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { HeaderIcons } from "@/components/layout/HeaderIcons";
 import { ScopeButton } from "@/components/domain/places/ScopeButton";
-import { PlansCard, RailFooter, RailSearch } from "@/components/layout/RightRail";
+import { PlansCard, RailSearch } from "@/components/layout/RightRail";
 import { crewHref } from "@/components/domain/crews/parts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -255,7 +255,6 @@ export function CityPoster({
         <DesktopPrompt />
         <PlansCard />
       </div>
-      <RailFooter className="mt-6 xl:hidden" />
     </div>
   );
 }
@@ -316,7 +315,6 @@ export function CityPosterRail() {
           <PlansCard />
         </div>
       </div>
-      <RailFooter className="shrink-0 px-6 pt-3 pb-7" />
     </aside>
   );
 }

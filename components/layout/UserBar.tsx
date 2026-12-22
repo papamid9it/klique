@@ -32,7 +32,7 @@ export function UserBar() {
             </button>
           )}
         />
-        <Link href="/settings#mood" title="Change the mood" aria-label="Change the mood" className="inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">
+        <Link href="/settings#mood" title="Change the mood" aria-label="Change the mood" className="ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">
           <Icon name="sliders" size={18} />
         </Link>
         <Link href="/settings" title="Settings" aria-label="Settings" className="inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">
