@@ -19,6 +19,10 @@ import type { AdDTO, AdSlot } from "@/lib/types";
  * scene and search words only. Three shapes: a card (event grids), a row (events list) and a box (side columns).
  */
 
+/** the "Sponsored" / "Promoted" word on every ad (Dec 2026): Klique's lime, so ads are easy to tell apart (the website
+ *  is dark only, where lime reads well). "Ad · Report" stays grey. */
+export const AD_WORD = "text-[#c8f560]";
+
 /** Fetch the ad(s) for one spot; empty while loading or when nothing fits, so the page never waits on ads. */
 export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true, opts: { rotate?: boolean } = {}) {
   return useAdSlot(slot, ctx, enabled, opts).ads;
@@ -104,7 +108,7 @@ function Label({ ad, onReport }: { ad: AdDTO; onReport: () => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <p className="eyebrow min-w-0 truncate">
-        {ad.event ? "Promoted" : "Sponsored"}
+        <span className={AD_WORD}>{ad.event ? "Promoted" : "Sponsored"}</span>
         {ad.advertiser ? ` · ${ad.advertiser}` : ""}
       </p>
       <button type="button" onClick={onReport} className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[12px] text-ink-muted hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || "this advertiser"}`}>
@@ -261,7 +265,7 @@ export function SponsoredEventTile({ ad }: { ad: AdDTO }) {
             {e.title}
           </AdLink>
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[12.5px] text-ink-muted">
-            <span className="shrink-0 font-mono text-[11px] tracking-[.06em] uppercase">Promoted</span>
+            <span className={cx("shrink-0 font-mono text-[11px] tracking-[.06em] uppercase", AD_WORD)}>Promoted</span>
             <span className="min-w-0 truncate">· {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}</span>
             <button type="button" onClick={report.open} className="ml-auto shrink-0 rounded-full px-1 font-mono text-[11px] hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || e.title}`}>
               Ad · Report
@@ -301,7 +305,7 @@ export function SponsoredListRow({ ad, className, thumb = true }: { ad: AdDTO; c
           {name}
         </AdLink>
         <span className="flex min-w-0 items-center gap-1 font-mono text-[11px] tracking-[.06em] text-ink-muted uppercase">
-          <span className="shrink-0">{ad.event ? "Promoted" : "Sponsored"}</span>
+          <span className={cx("shrink-0", AD_WORD)}>{ad.event ? "Promoted" : "Sponsored"}</span>
           {!c && (subline(ad) || ad.body) ? <span className="min-w-0 truncate normal-case tracking-normal">· {subline(ad) || ad.body}</span> : null}
           <button type="button" onClick={report.open} className="shrink-0 rounded-full px-1 normal-case tracking-normal hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || name}`}>
             · Ad · Report

@@ -8,6 +8,20 @@ import { ALL_AD_PLACEMENTS as AD_PLACEMENTS, AD_REACHES, type AdPlacement, type 
  */
 export type CampaignStatus = "pending" | "changes" | "rejected" | "approved" | "paid" | "cancelled";
 
+/** A change to a paid ad, waiting for review (see `revision`). */
+export interface AdRevision {
+  advertiser: string;
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  videoUrl: string | null;
+  ctaLabel: string;
+  url: string;
+  interests: string[];
+  anyone: boolean;
+  at: Date;
+}
+
 export interface IAdCampaign {
   _id: Types.ObjectId;
   userId: Types.ObjectId;
@@ -28,6 +42,11 @@ export interface IAdCampaign {
   interests?: string[];
   /** "Anyone" picked: everyone in the place, whatever they're into (Dec 2026) */
   anyone?: boolean;
+  /**
+   * A change to a running (or scheduled) ad, waiting for an admin (Dec 2026): its words, picture, link and who it's for.
+   * No new payment: where, how wide and how long stay as paid. The ad runs as it was until it's approved. One at a time.
+   */
+  revision?: AdRevision | null;
   reach: AdReach;
   /** for city/country reach: "city:NG:lagos" or "country:NG" */
   place: string | null;
@@ -75,6 +94,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     placements: { type: [String], enum: AD_PLACEMENTS.map((p) => p.id), default: [] },
     interests: { type: [String], default: [] },
     anyone: { type: Boolean, default: false },
+    revision: { type: Schema.Types.Mixed, default: null },
     reach: { type: String, enum: AD_REACHES.map((r) => r.id), default: "city" },
     place: { type: String, default: null },
     days: { type: Number, required: true, min: 1, max: 365 },

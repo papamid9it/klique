@@ -79,19 +79,24 @@ function NewAdForm() {
 
   // editing or running again: start from that ad
   const o = original.data;
+  // changing a paid ad that's running (or about to): its words, picture, link and who it's for, with no new payment;
+  // what was paid for (what it promotes, where, how wide, how long) is locked (Dec 2026)
+  const running = !!editId && o?.status === "paid";
   useEffect(() => {
     if (!o) return;
+    // a change already waiting: start from that
+    const v = editId && o.revision ? { ...o, ...o.revision } : o;
     setKind(o.kind);
     setEventId(o.event?.id ?? "");
     setCommunitySlug(o.community?.slug ?? "");
-    setAdvertiser(o.kind === "brand" ? o.advertiser : "");
-    setTitle(o.kind === "event" ? "" : o.title);
-    setBody(o.kind === "event" ? "" : o.body);
-    setImageUrl(o.kind === "brand" ? (o.imageUrl ?? "") : "");
-    setCtaLabel(o.ctaLabel);
-    setUrl(o.kind === "brand" ? o.url : "");
+    setAdvertiser(o.kind === "brand" ? v.advertiser : "");
+    setTitle(o.kind === "event" ? "" : v.title);
+    setBody(o.kind === "event" ? "" : v.body);
+    setImageUrl(o.kind === "brand" ? (v.imageUrl ?? "") : "");
+    setCtaLabel(v.ctaLabel);
+    setUrl(o.kind === "brand" ? v.url : "");
     setPlacements(o.placements as AdPlacement[]);
-    setWho({ anyone: !(o.interests ?? []).length, ids: o.interests ?? [] });
+    setWho({ anyone: !(v.interests ?? []).length, ids: v.interests ?? [] });
     setReach(o.reach);
     const s = parseScope(o.place);
     setPick(s && s.level !== "world" && s.level !== "continent" ? { country: s.country, ...(s.level === "region" ? { region: s.region } : {}), ...(s.level === "city" ? { city: s.city, region: getCityEntry(s.country, s.city)?.region } : {}) } : {});
@@ -126,9 +131,11 @@ function NewAdForm() {
   const startInterest = kind === "event" ? (pickedEvent?.interest ?? "") : kind === "community" ? (pickedCommunity.data?.interest ?? "") : "";
   const whoNow = who ?? (startInterest ? { anyone: false, ids: [startInterest] } : { anyone: true, ids: [] });
   const interestsChosen = whoNow.anyone ? [] : whoNow.ids;
+  // a running ad: up to as many interests as were paid for
+  const maxInterests = running && o ? Math.max(1, o.interests.length) : MAX_AD_INTERESTS;
   const nInterests = Math.max(1, interestsChosen.length);
   const toggleInterest = (id: string) => {
-    const ids = interestsChosen.includes(id) ? interestsChosen.filter((x) => x !== id) : interestsChosen.length < MAX_AD_INTERESTS ? [...interestsChosen, id] : interestsChosen;
+    const ids = interestsChosen.includes(id) ? interestsChosen.filter((x) => x !== id) : interestsChosen.length < maxInterests ? [...interestsChosen, id] : interestsChosen;
     setWho(ids.length ? { anyone: false, ids } : { anyone: true, ids: [] });
   };
   const whoName = whoNow.anyone ? "Anyone" : interestsChosen.map((id) => getInterest(id).name).join(", ");
@@ -186,7 +193,12 @@ function NewAdForm() {
   return (
     <form onSubmit={submit} className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem]" noValidate>
       <div className="min-w-0 space-y-7">
-        <fieldset className="space-y-2">
+        {running && (
+          <p className="rounded-card border border-line bg-surface p-4 text-sm text-ink-muted">
+            Your ad is running. You can change its words, picture, link and who it&apos;s for, at no extra cost. Where it shows, how wide and how long were paid for and stay as they are. It keeps running as it is until the Klique team approves the change.
+          </p>
+        )}
+        <fieldset className="space-y-2 disabled:opacity-60" disabled={running}>
           <legend className="mb-2 text-base font-semibold">What do you want to promote?</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {KINDS.map((k) => (
@@ -201,7 +213,7 @@ function NewAdForm() {
         </fieldset>
 
         {kind === "event" && (
-          <SelectField label="Event" value={eventId} onChange={(e) => { setEventId(e.target.value); setWho(null); }} hint={eventChoices.length ? "Upcoming events you host." : "Events you host in a public community show up here. A private community's, a group's and an 18+ community's events can't be advertised."}>
+          <SelectField label="Event" disabled={running} value={eventId} onChange={(e) => { setEventId(e.target.value); setWho(null); }} hint={eventChoices.length ? "Upcoming events you host." : "Events you host in a public community show up here. A private community's, a group's and an 18+ community's events can't be advertised."}>
             <option value="">Pick an event</option>
             {eventChoices.map((e) => (
               <option key={e.id} value={e.id}>
@@ -212,7 +224,7 @@ function NewAdForm() {
         )}
         {kind === "community" && (
           <div className="space-y-4">
-            <SelectField label="Community" value={communitySlug} onChange={(e) => { setCommunitySlug(e.target.value); setWho(null); }} hint={communities.length ? "Public communities you own or run." : "You don't run a public community yet."}>
+            <SelectField label="Community" disabled={running} value={communitySlug} onChange={(e) => { setCommunitySlug(e.target.value); setWho(null); }} hint={communities.length ? "Public communities you own or run." : "You don't run a public community yet."}>
               <option value="">Pick a community</option>
               {communities.map((c) => (
                 <option key={c.slug} value={c.slug}>
@@ -237,7 +249,7 @@ function NewAdForm() {
           </div>
         )}
 
-        <fieldset>
+        <fieldset className="disabled:opacity-60" disabled={running}>
           <legend className="mb-1 text-base font-semibold">Where on Klique</legend>
           <p className="mb-3 text-sm text-ink-muted">Pick one or more. Prices are per day.</p>
           <div className="space-y-2">
@@ -260,7 +272,7 @@ function NewAdForm() {
         {(kind !== "event" || pickedEvent) && (
           <fieldset>
             <legend className="mb-1 text-base font-semibold">Who it&apos;s for</legend>
-            <p className="mb-2 text-xs text-ink-muted">Anyone in the place you choose below, or people into up to {MAX_AD_INTERESTS} things.{p && p.interestExtra > 0 ? ` Each interest after the first adds ${Math.round(p.interestExtra * 100)}%.` : ""}</p>
+            <p className="mb-2 text-xs text-ink-muted">Anyone in the place you choose below, or people into up to {maxInterests} {maxInterests === 1 ? "thing" : "things"}.{p && p.interestExtra > 0 ? ` Each interest after the first adds ${Math.round(p.interestExtra * 100)}%.` : ""}</p>
             <div className="flex flex-wrap gap-1.5">
               <button type="button" aria-pressed={whoNow.anyone} onClick={() => setWho({ anyone: true, ids: [] })} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition", whoNow.anyone ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
                 Anyone
@@ -268,7 +280,7 @@ function NewAdForm() {
               {[...interestsChosen.filter((id) => !visibleCategories().some((c) => c.id === id)).map((id) => getInterest(id)), ...visibleCategories()].map((c) => {
                 const on = interestsChosen.includes(c.id);
                 return (
-                  <button key={c.id} type="button" aria-pressed={on} disabled={!on && interestsChosen.length >= MAX_AD_INTERESTS} onClick={() => toggleInterest(c.id)} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40", on ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
+                  <button key={c.id} type="button" aria-pressed={on} disabled={!on && interestsChosen.length >= maxInterests} onClick={() => toggleInterest(c.id)} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40", on ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
                     {c.name}
                   </button>
                 );
@@ -276,7 +288,7 @@ function NewAdForm() {
             </div>
           </fieldset>
         )}
-        <fieldset>
+        <fieldset className="disabled:opacity-60" disabled={running}>
           <legend className="mb-1 text-base font-semibold">Who sees it</legend>
           <p className="mb-3 text-sm text-ink-muted">Based on {kind === "brand" ? "where you live" : "where it is"}. Wider reach costs more.</p>
           <div className="grid gap-2 sm:grid-cols-3">
@@ -324,15 +336,16 @@ function NewAdForm() {
           )}
         </fieldset>
 
-        <div className="grid gap-4 sm:grid-cols-2">
+        <fieldset className="m-0 grid gap-4 border-0 p-0 disabled:opacity-60 sm:grid-cols-2" disabled={running}>
           <TextField label="How many days" type="number" inputMode="numeric" min={p?.minDays ?? 1} max={p?.maxDays ?? 30} value={days} onChange={(e) => setDays(e.target.value)} hint={p ? `${p.minDays} to ${p.maxDays} days.` : undefined} />
           <TextField label="Start on (optional)" type="date" value={startOn} onChange={(e) => setStartOn(e.target.value)} hint="Leave empty to start as soon as it's paid." />
-        </div>
+        </fieldset>
       </div>
 
       <aside className="space-y-4 lg:sticky lg:top-6 lg:self-start">
         <CampaignPreview c={preview} />
         <div className="space-y-2 rounded-card border border-line bg-surface p-4">
+          {!running && (<>
           <p className="flex justify-between text-sm">
             <span className="text-ink-muted">Per day</span>
             <span className="font-mono">{formatPrice(perDay, "NGN")}</span>
@@ -348,8 +361,9 @@ function NewAdForm() {
             <span>Total</span>
             <span className="font-mono">{formatPrice(total, "NGN")}</span>
           </p>
+          </>)}
           <p className="text-xs text-ink-muted">
-            Shown {placeName === "everywhere" ? "everywhere" : `in ${placeName}`} · {whoName}. {ownKlique ? "Klique's own events are free and start straight away." : "You only pay after an admin approves it."}
+            Shown {placeName === "everywhere" ? "everywhere" : `in ${placeName}`} · {whoName}. {running ? "Already paid: no extra cost for this change." : ownKlique ? "Klique's own events are free and start straight away." : "You only pay after an admin approves it."}
           </p>
           {formError && (
             <p role="alert" className="text-sm font-medium text-danger">
@@ -357,7 +371,7 @@ function NewAdForm() {
             </p>
           )}
           <Button type="submit" variant="primary" className="w-full" loading={busy} disabled={!placements.length || !nDays}>
-            {ownKlique ? "Start ad" : editId ? "Send changes for review" : "Send for review"}
+            {ownKlique ? "Start ad" : running ? "Send change for review" : editId ? "Send changes for review" : "Send for review"}
           </Button>
           <Button href="/ads" variant="ghost" className="w-full">
             Cancel

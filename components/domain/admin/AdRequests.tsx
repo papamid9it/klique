@@ -37,7 +37,7 @@ export function AdRequests() {
       const res = await CampaignService.review(c.id, action, note);
       // it leaves this list (unless we're looking at all of them)
       setData((list) => (tab === "all" ? (list ?? []).map((x) => (x.id === c.id ? res.data : x)) : (list ?? []).filter((x) => x.id !== c.id)));
-      toast(action === "approve" ? "Approved. They've been asked to pay." : action === "changes" ? "Sent back for changes" : action === "reject" ? "Rejected" : "Marked paid. The ad is booked.", "success");
+      toast(c.revision && action !== "mark-paid" ? (action === "approve" ? "Change approved. It's live." : "Change turned down. The ad runs as it was.") : action === "approve" ? "Approved. They've been asked to pay." : action === "changes" ? "Sent back for changes" : action === "reject" ? "Rejected" : "Marked paid. The ad is booked.", "success");
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
@@ -100,6 +100,25 @@ export function AdRequests() {
                 )}
                 {c.status === "paid" && <p className="text-sm">{phaseLine(c, now)} · {c.impressions} views · {c.clicks} taps · paid {c.paymentMethod === "manual" ? "by transfer" : c.paymentMethod === "apple" ? "with Apple" : c.paymentMethod === "google" ? "with Google Play" : "by card"}</p>}
                 {c.reviewNote && <p className="text-xs text-ink-muted">Note: {c.reviewNote}</p>}
+                {/* a change to a running ad (Dec 2026): no new payment; it shows as it was until approved */}
+                {c.revision && (
+                  <div className="space-y-2 rounded-card border border-line bg-canvas p-3">
+                    <p className="text-sm font-semibold">Change waiting for approval (no new payment)</p>
+                    <CampaignPreview c={{ ...c, ...c.revision }} />
+                    <p className="text-xs text-ink-muted">
+                      Who it&apos;s for: {c.revision.anyone ? "Anyone" : c.revision.interests.join(", ") || "Anyone"}
+                      {c.kind === "brand" && c.revision.url ? ` · Link: ${c.revision.url}` : ""}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="primary" loading={busy === c.id} onClick={() => void act(c, "approve")}>
+                        <Icon name="check" size={14} /> Approve change
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setAsk({ c, action: "reject" })}>
+                        Turn down change
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2 pt-1">
                   {c.status === "pending" && (
                     <>

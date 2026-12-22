@@ -2239,6 +2239,8 @@ export interface AdCampaignDTO {
   amount: number;
   currency: string;
   reviewNote: string;
+  /** a change to the running ad, waiting for an admin (no new payment); the ad shows as it was until then */
+  revision?: { advertiser: string; title: string; body: string; imageUrl: string | null; videoUrl: string | null; ctaLabel: string; url: string; interests: string[]; anyone: boolean; at: ISODate } | null;
   paymentMethod: "paystack" | "flutterwave" | "opay" | "manual" | "apple" | "google" | null;
   paidAt: ISODate | null;
   startsAt: ISODate | null;

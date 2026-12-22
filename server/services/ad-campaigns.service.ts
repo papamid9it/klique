@@ -11,7 +11,7 @@ import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimitShared } from "../http/rate-limit";
 import { Ad, type IAd } from "../models/Ad";
-import { AdCampaign, type IAdCampaign } from "../models/AdCampaign";
+import { AdCampaign, type AdRevision, type IAdCampaign } from "../models/AdCampaign";
 import { AppSetting } from "../models/AppSetting";
 import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
@@ -109,6 +109,7 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       amount: c.amount,
       currency: c.currency,
       reviewNote: c.reviewNote,
+      revision: c.revision ? { advertiser: c.revision.advertiser, title: c.revision.title, body: c.revision.body, imageUrl: c.revision.imageUrl, videoUrl: c.revision.videoUrl, ctaLabel: c.revision.ctaLabel, url: c.revision.url, interests: c.revision.interests, anyone: c.revision.anyone, at: new Date(c.revision.at).toISOString() } : null,
       paymentMethod: c.paymentMethod,
       paidAt: c.paidAt?.toISOString() ?? null,
       startsAt: c.startsAt?.toISOString() ?? null,
@@ -258,10 +259,55 @@ export async function getMyCampaign(viewer: IUser, id: string): Promise<AdCampai
   return (await toDtos([await myCampaign(viewer, id)]))[0];
 }
 
-/** Edit an ad that hasn't been paid for yet; it goes back to the admins for review. */
+/**
+ * Change a paid ad that's running or about to (Dec 2026): its words, picture, link and who it's for, with no new
+ * payment. Where it shows, how wide and how long stay as paid (more of those is a new ad: Run it again). It goes to the
+ * admins; the ad keeps running as it was until they approve. One change waits at a time: sending another replaces it.
+ */
+async function reviseRunningCampaign(viewer: IUser, c: IAdCampaign, input: z.infer<typeof adCampaignSchema>): Promise<AdCampaignDTO> {
+  if (c.endsAt && +c.endsAt <= Date.now()) throw conflict("This ad has ended. Use Run it again for a new one.");
+  if (input.kind !== c.kind) throw badRequest("An ad can't change what it promotes. Make a new ad for that.");
+  if (c.kind === "event" && input.eventId && c.eventId && input.eventId !== sid(c.eventId)) throw badRequest("An ad can't change what it promotes. Make a new ad for that.");
+  if (c.kind === "community" && input.communitySlug) {
+    const k = await Community.findById(c.communityId).select("slug").lean<{ slug: string }>();
+    if (k && input.communitySlug.toLowerCase() !== k.slug) throw badRequest("An ad can't change what it promotes. Make a new ad for that.");
+  }
+  // what was paid for stays: where on Klique, how wide, how long
+  const same = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
+  if (!same([...new Set(input.placements)], c.placements) || input.reach !== c.reach || (input.reach !== "world" && (input.place ?? null) !== c.place) || input.days !== c.days) {
+    throw badRequest("Where it shows, how wide and how long were paid for and can't change on a running ad. Use Run it again for a bigger one.");
+  }
+  // who it's for: Anyone, or up to as many interests as were paid for
+  const paidFor = Math.max(1, (c.interests ?? []).length);
+  const interests = input.anyone ? [] : [...new Set(input.interests ?? [])];
+  if (interests.length > paidFor) throw badRequest(`This ad was paid for ${paidFor} ${paidFor === 1 ? "interest" : "interests"}. Pick up to ${paidFor}, or Anyone.`);
+  if (c.kind === "event" && !input.anyone && !interests.length) throw badRequest("Pick at least one interest, or Anyone.");
+  let revision: AdRevision;
+  if (c.kind === "brand") {
+    const url = httpUrl((input.url ?? "").trim());
+    if (!url) throw badRequest("Add the link your ad opens, starting with https://");
+    const title = (input.title ?? "").trim();
+    const advertiser = (input.advertiser ?? "").trim();
+    if (!title) throw badRequest("Add a headline.");
+    if (!advertiser) throw badRequest("Add who the ad is from. It's shown next to \"Sponsored\".");
+    revision = { advertiser, title, body: (input.body ?? "").trim(), imageUrl: input.imageUrl ? httpUrl(input.imageUrl) : null, videoUrl: input.videoUrl ? httpUrl(input.videoUrl) : null, ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url, interests, anyone: !!input.anyone || !interests.length, at: new Date() };
+  } else if (c.kind === "community") {
+    revision = { advertiser: c.advertiser, title: (input.title ?? "").trim() || c.title, body: (input.body ?? "").trim() || c.body, imageUrl: c.imageUrl, videoUrl: null, ctaLabel: c.ctaLabel, url: c.url, interests, anyone: !!input.anyone || !interests.length, at: new Date() };
+  } else {
+    revision = { advertiser: c.advertiser, title: c.title, body: c.body, imageUrl: c.imageUrl, videoUrl: null, ctaLabel: c.ctaLabel, url: c.url, interests, anyone: !!input.anyone, at: new Date() };
+  }
+  await AdCampaign.updateOne({ _id: c._id }, { $set: { revision } });
+  void siteAdminIds().then((ids) =>
+    notify(ids, { title: `${viewer.displayName} changed a running ad`, body: `${revision.title}: waiting for your OK (no new payment)`, data: { href: "/admin/ads?view=requests" } }, { actorId: viewer._id, category: "admin", ref: `ad:${sid(c._id)}` }),
+  );
+  return getMyCampaign(viewer, sid(c._id));
+}
+
+/** Edit an ad: one that hasn't been paid for yet goes back to the admins for review; a running one gets a revision. */
 export async function updateCampaign(viewer: IUser, id: string, input: z.infer<typeof adCampaignSchema>): Promise<AdCampaignDTO> {
   const c = await myCampaign(viewer, id);
-  if (!["pending", "changes", "rejected", "approved"].includes(c.status)) throw conflict("This ad is already paid for, so it can't be changed.");
+  if (c.status === "paid") return reviseRunningCampaign(viewer, c, input);
+  if (!["pending", "changes", "rejected", "approved"].includes(c.status)) throw conflict("This ad can't be changed any more.");
   const pricing = await getAdPricing();
   const fields = await cleanInput(viewer, input, pricing);
   if (await isOwnKliqueAd(viewer, fields)) {
@@ -445,16 +491,36 @@ export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof a
 
 export async function adminListCampaigns(status: "review" | "approved" | "running" | "all"): Promise<AdCampaignDTO[]> {
   const want: Record<string, IAdCampaign["status"] | undefined> = { review: "pending", approved: "approved", running: "paid" };
-  const filter = want[status] ? { status: want[status] } : {};
+  // waiting for review: new ads, and changes to running ones (Dec 2026)
+  const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }] } : want[status] ? { status: want[status] } : {};
   return toDtos(await AdCampaign.find(filter).sort({ createdAt: status === "review" ? 1 : -1 }).limit(200).lean<IAdCampaign[]>(), true);
 }
 
-export const pendingCampaignCount = () => AdCampaign.countDocuments({ status: "pending" });
+export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }] });
 
 export async function reviewCampaign(admin: IUser, id: string, action: "approve" | "changes" | "reject" | "mark-paid", note = ""): Promise<AdCampaignDTO> {
   const c = Types.ObjectId.isValid(id) ? await AdCampaign.findById(id).lean<IAdCampaign>() : null;
   if (!c) throw notFound("That ad request is gone.");
   const ref = `ad:${sid(c._id)}`;
+  // a change to a running ad (Dec 2026): approved, it goes live on the ad straight away (its end date and numbers stay);
+  // otherwise the ad carries on as it was and they're told why
+  if (c.status === "paid" && c.revision && action !== "mark-paid") {
+    const r = c.revision;
+    if (action === "approve") {
+      const fields = { advertiser: r.advertiser, title: r.title, body: r.body, imageUrl: r.imageUrl, videoUrl: r.videoUrl, ctaLabel: r.ctaLabel, url: r.url, interests: r.interests, anyone: r.anyone };
+      await AdCampaign.updateOne({ _id: c._id }, { $set: { ...fields, revision: null, reviewNote: "", reviewedBy: admin._id, reviewedAt: new Date() } });
+      if (c.adId) {
+        const event = !r.anyone && !r.interests.length && c.eventId ? await Event.findById(c.eventId).select("interest").lean<Pick<IEvent, "interest">>() : null;
+        await Ad.updateOne({ _id: c.adId }, { $set: { advertiser: r.advertiser, title: r.title, body: r.body, imageUrl: r.imageUrl, videoUrl: r.videoUrl, ctaLabel: r.ctaLabel, url: r.url, interests: r.anyone ? [] : r.interests.length ? r.interests : event?.interest ? [event.interest] : [] } });
+      }
+      notify([c.userId], { title: `Your change is live: ${r.title}`, body: "Your running ad now shows the new version.", data: { href: "/ads" } }, { category: "ads", ref });
+    } else {
+      if (!note.trim()) throw badRequest("Tell them why, so they know what to change.");
+      await AdCampaign.updateOne({ _id: c._id }, { $set: { revision: null, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
+      notify([c.userId], { title: `Your change wasn't approved: ${c.title}`, body: `${note.trim()} Your ad keeps running as it was.`, data: { href: "/ads" } }, { category: "ads", ref });
+    }
+    return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
+  }
   if (action === "mark-paid") {
     if (c.status !== "approved" && c.status !== "pending") throw conflict("Only approved ads waiting for payment can be marked paid.");
     if (c.status === "pending") await AdCampaign.updateOne({ _id: c._id }, { $set: { status: "approved", reviewedBy: admin._id, reviewedAt: new Date() } });

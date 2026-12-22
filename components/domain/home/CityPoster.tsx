@@ -65,14 +65,14 @@ export function CityPoster({
   // (event ads go among the events above, never here)
   const [sideAd] = useAds("home-rail", {}, true, { rotate: true });
   const railAd = (sideAd?.kind === "brand" ? sideAd : null) ?? (ad?.kind === "brand" ? ad : null);
-  // a sponsored community (lib/ads "Communities lists") is one row of Communities for you, second (Dec 2026); the same
+  // a sponsored community (lib/ads "Communities lists") is the first row of Communities for you (Dec 2026); the same
   // community isn't listed twice
   const [listAd] = useAds("communities", { count: 1 }, true, { rotate: true });
   const sponsoredC = listAd?.community ?? null;
   const forYouList = suggested.filter((c) => c.id !== sponsoredC?.id).slice(0, sponsoredC ? 3 : 4);
   const top = events[0];
   // the next four after the featured one, by date
-  // a promoted event (lib/ads "Homepage") is one of the next four tiles, the last (Dec 2026): never the big poster, and
+  // a promoted event (lib/ads "Homepage") is the first of the next four tiles (Dec 2026): never the big poster, and
   // an event already shown here isn't shown twice
   const [eventAd] = useAds("for-you", { count: 1 }, true, { rotate: true });
   const promoted = eventAd?.event && eventAd.event.id !== events[0]?.id ? eventAd : null;
@@ -165,6 +165,7 @@ export function CityPoster({
               </div>
             ) : (
               <ol className="grid grid-cols-2 gap-3 max-[1439px]:grid-cols-4">
+                {promoted && <SponsoredEventTile ad={promoted} />}
                 {next.map((e) => {
                   const d = dateChip(e.startsAt, e.timeZone);
                   return (
@@ -181,7 +182,6 @@ export function CityPoster({
                     </li>
                   );
                 })}
-                {promoted && <SponsoredEventTile ad={promoted} />}
               </ol>
             )}
             <Link href="/events" className={MORE}>
@@ -202,7 +202,7 @@ export function CityPoster({
             <ul>
               {forYouList.map((c, i) => (
                 <Fragment key={c.id}>
-                {i === 1 && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
+                {i === 0 && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
                 <li className={ROW}>
                   <Link href={`/communities/${c.slug}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">
                     {c.name}
@@ -215,8 +215,8 @@ export function CityPoster({
                 </li>
                 </Fragment>
               ))}
-              {/* fewer than two suggestions: the sponsored one comes last */}
-              {forYouList.length < 2 && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
+              {/* no suggestions at all: just the sponsored one */}
+              {!forYouList.length && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
             </ul>
           ) : null}
         </section>

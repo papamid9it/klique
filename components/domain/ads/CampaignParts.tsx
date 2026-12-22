@@ -1,5 +1,6 @@
 "use client";
 
+import { AD_WORD } from "./Sponsored";
 import { Cover } from "@/components/ui/Cover";
 import { cx } from "@/components/ui/cx";
 import { ALL_AD_PLACEMENTS } from "@/lib/ads";
@@ -33,6 +34,24 @@ export function PhaseBadge({ phase }: { phase: AdCampaignPhase }) {
 }
 
 /** One line on where the ad is and what happens next, in plain words. */
+/** time left, plainly: "Ends in 21h", "3 days left", "Starts in 2h" (Dec 2026) */
+export function timeLeft(c: AdCampaignDTO, now: Date | null): string {
+  if (!now) return "";
+  const until = (iso: string | null) => (iso ? +new Date(iso) - +now : 0);
+  const say = (ms: number) => (ms < 60 * 60 * 1000 ? `${Math.max(1, Math.round(ms / 60000))} min` : ms < DAY ? `${Math.round(ms / 3600000)}h` : null);
+  if (c.phase === "scheduled") {
+    const ms = until(c.startsAt);
+    const short = say(ms);
+    return short ? `Starts in ${short}` : `Starts in ${Math.ceil(ms / DAY)} days`;
+  }
+  if (c.phase === "live") {
+    const ms = until(c.endsAt);
+    const short = say(ms);
+    return short ? `Ends in ${short}` : `${Math.ceil(ms / DAY)} days left`;
+  }
+  return "";
+}
+
 export function phaseLine(c: AdCampaignDTO, now: Date | null): string {
   const left = c.endsAt && now ? Math.max(0, Math.ceil((+new Date(c.endsAt) - +now) / DAY)) : null;
   switch (c.phase) {
@@ -45,9 +64,9 @@ export function phaseLine(c: AdCampaignDTO, now: Date | null): string {
     case "approved":
       return `Pay ${formatPrice(c.amount, c.currency)} to start it${c.startOn ? ` on ${day(c.startOn)}` : " straight away"}. It then runs for ${c.days} ${c.days === 1 ? "day" : "days"}.`;
     case "scheduled":
-      return `Starts ${day(c.startsAt!)} · ends ${day(c.endsAt!)}`;
+      return `Starts ${day(c.startsAt!)} · ends ${day(c.endsAt!)}${now ? ` · ${timeLeft(c, now)}` : ""}`;
     case "live":
-      return `Ends ${day(c.endsAt!)}${left !== null ? ` · ${left <= 1 ? "last day" : `${left} days left`}` : ""}`;
+      return `Ends ${day(c.endsAt!)}${left !== null ? ` · ${timeLeft(c, now)}` : ""}`;
     case "ended":
       return `Ran ${day(c.startsAt!)} – ${day(c.endsAt!)}`;
     default:
@@ -65,7 +84,7 @@ export function CampaignPreview({ c, className }: { c: Pick<AdCampaignDTO, "kind
     <article className={cx("overflow-hidden rounded-card border border-line bg-surface", className)} aria-label="Ad preview">
       <Cover src={img} seed={c.id ?? c.title ?? "ad"} interest="art" className="aspect-[16/8] w-full" />
       <div className="space-y-1.5 p-3.5">
-        <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">Sponsored · {who}</p>
+        <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase"><span className={AD_WORD}>Sponsored</span> · {who}</p>
         <p className="text-[15px] leading-snug font-semibold">{c.title || "Your headline"}</p>
         {c.body && <p className="line-clamp-2 text-[13px] text-ink-muted">{c.body}</p>}
         <span className="mt-1 inline-flex h-8 items-center rounded-full bg-accent px-3.5 text-[13px] font-semibold text-accent-ink">{c.ctaLabel || "Learn more"}</span>

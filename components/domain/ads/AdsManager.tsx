@@ -22,7 +22,7 @@ import { softNavigate } from "@/lib/nav";
 import { usePayments } from "@/lib/hooks/usePayments";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
 import { usePayWith } from "@/components/domain/payments/PayWith";
-import { PhaseBadge, phaseLine, placementLabel } from "./CampaignParts";
+import { PhaseBadge, phaseLine, placementLabel, timeLeft } from "./CampaignParts";
 
 export type AdsTab = "overview" | "ads" | "billing" | "help" | "create";
 
@@ -175,6 +175,8 @@ function useAdActions() {
         : ([{ label: `Pay ${formatPrice(c.amount, c.currency)}`, icon: "ticket", onSelect: () => void pay(c) }] as MenuEntry[])
       : []),
     ...(["pending", "changes", "rejected", "approved"].includes(c.phase) ? ([{ label: c.phase === "pending" ? "Edit" : "Change and resend", icon: "edit", onSelect: () => router.push(`/ads/new?edit=${c.id}`) }] as MenuEntry[]) : []),
+    // running or about to: change its words, picture, link or who it's for, with no new payment (an admin OKs it)
+    ...(c.phase === "live" || c.phase === "scheduled" ? ([{ label: c.revision ? "Change it again" : "Edit", icon: "edit", onSelect: () => router.push(`/ads/new?edit=${c.id}`) }] as MenuEntry[]) : []),
     { label: "Run it again", icon: "copy", onSelect: () => router.push(`/ads/new?again=${c.id}`) },
     ...(["pending", "changes", "approved"].includes(c.phase) ? ([{ type: "sep" }, { label: "Cancel ad", icon: "x", danger: true, onSelect: () => setCancelling(c) }] as MenuEntry[]) : []),
   ];
@@ -354,11 +356,12 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
                 </td>
                 <td className="px-3 py-3">
                   <PhaseBadge phase={c.phase} />
-                  {(c.phase === "changes" || c.phase === "rejected") && c.reviewNote && <p className="mt-1 max-w-[14rem] truncate text-xs text-ink-muted" title={c.reviewNote}>{c.reviewNote}</p>}
+                  {c.revision && <p className="mt-1 text-xs text-ink-muted">Change waiting for approval</p>}
+                  {(c.phase === "changes" || c.phase === "rejected" || (c.status === "paid" && !c.revision)) && c.reviewNote && <p className="mt-1 max-w-[14rem] truncate text-xs text-ink-muted" title={c.reviewNote}>{c.reviewNote}</p>}
                 </td>
                 <td className="px-3 py-3 whitespace-nowrap text-ink-muted">
                   {schedule(c)}
-                  {c.phase === "live" && <p className="text-xs">{phaseLine(c, now).split(" · ")[1] ?? ""}</p>}
+                  {(c.phase === "live" || c.phase === "scheduled") && <p className="text-xs">{timeLeft(c, now)}</p>}
                 </td>
                 <td className="px-3 py-3 text-right font-mono">{c.status === "paid" ? c.impressions.toLocaleString("en-NG") : "–"}</td>
                 <td className="px-3 py-3 text-right font-mono">{c.status === "paid" ? c.clicks.toLocaleString("en-NG") : "–"}</td>
