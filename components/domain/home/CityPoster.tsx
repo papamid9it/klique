@@ -12,6 +12,7 @@ import { PlansCard, RailFooter, RailSearch } from "@/components/layout/RightRail
 import { crewHref } from "@/components/domain/crews/parts";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { usePlace } from "@/components/providers/PlaceProvider";
 import { Cover } from "@/components/ui/Cover";
 import { cx } from "@/components/ui/cx";
 import { eventPhoto } from "@/lib/fake";
@@ -81,6 +82,10 @@ export function CityPoster({
     .filter((e) => e.id !== promoted?.event?.id)
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
     .slice(0, promoted ? 3 : 4);
+  const { label: placeLabel } = usePlace();
+  // how many small tiles sit beside the poster: one or two stand at its full height
+  const smalls = next.length + (promoted ? 1 : 0);
+  const fill = smalls > 0 && smalls <= 2;
 
   // counts we already have: events this week, kliques heading to them, your communities with something new this week
   const now = useNow();
@@ -118,7 +123,7 @@ export function CityPoster({
       </header>
 
       {/* the featured event as a poster, the next four beside it */}
-      <div className="mt-6 grid gap-6 min-[1440px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className={cx("mt-6 grid gap-6", smalls === 1 ? "min-[1440px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" : smalls > 1 || (loading && !top) ? "min-[1440px]:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]" : "")}>
         {loading && !top ? (
           <div className="skeleton h-[420px] !rounded-hero" aria-hidden="true" />
         ) : !top ? (
@@ -164,14 +169,15 @@ export function CityPoster({
                 ))}
               </div>
             ) : (
-              <ol className="grid grid-cols-2 gap-3 max-[1439px]:grid-cols-4">
-                {promoted && <SponsoredEventTile ad={promoted} />}
+              // one or two: they stand beside the poster at its height (Dec 2026: no empty slots); three or more: a grid
+              <ol className={cx("grid gap-3", fill ? "grid-cols-2 max-[1439px]:grid-cols-2 min-[1440px]:h-[420px] min-[1440px]:grid-cols-1 min-[1440px]:auto-rows-fr" : "grid-cols-2 max-[1439px]:grid-cols-4", smalls === 3 && "min-[1440px]:[&>li:first-child]:col-span-2")}>
+                {promoted && <SponsoredEventTile ad={promoted} fill={fill} />}
                 {next.map((e) => {
                   const d = dateChip(e.startsAt, e.timeZone);
                   return (
                     <li key={e.id} className="min-w-0">
-                      <Link href={`/events/${e.id}`} className="group block overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60">
-                        <Cover src={eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="aspect-[16/9] w-full !rounded-none" />
+                      <Link href={`/events/${e.id}`} className={cx("group block overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60", fill && "min-[1440px]:flex min-[1440px]:h-full min-[1440px]:flex-col")}>
+                        <Cover src={eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className={cx("aspect-[16/9] w-full !rounded-none", fill && "min-[1440px]:aspect-auto min-[1440px]:min-h-0 min-[1440px]:flex-1")} />
                         <span className="block p-3">
                           <span className="block truncate text-[14px] font-semibold group-hover:underline">{e.title}</span>
                           <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">
@@ -190,6 +196,18 @@ export function CityPoster({
           </section>
         ) : null}
       </div>
+
+      {/* a quiet week (fewer than 3 events): say so, and offer to make something (Dec 2026) */}
+      {!loading && events.length < 3 && (
+        <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card border border-line bg-surface px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold">{placeLabel && placeLabel !== "Everywhere" ? `Quiet week in ${placeLabel}` : "Quiet week near you"}</p>
+            <p className="text-sm text-ink-muted">Be the first: post an event, or start a klique and get people together.</p>
+          </div>
+          <Link href="/events/new" className="inline-flex h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink">Post an event</Link>
+          <Link href="/kliques?start=1" className="inline-flex h-9 shrink-0 items-center rounded-full bg-raised px-4 text-[13px] font-extrabold text-ink">Start a klique</Link>
+        </div>
+      )}
 
       {/* communities for you · kliques (yours are on the rail now) */}
       <div className="mt-10 grid grid-cols-2 gap-x-8 gap-y-10 border-t border-line pt-6">

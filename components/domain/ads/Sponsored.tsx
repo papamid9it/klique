@@ -291,7 +291,7 @@ export function SponsoredBox({ ad, image = true }: { ad: AdDTO; image?: boolean 
  * A promoted event as one tile among the website Home's next events (Dec 2026), in the same look as the tiles around
  * it, with a small "Promoted · Ad · Report" line. Views and taps count as for any ad.
  */
-export function SponsoredEventTile({ ad }: { ad: AdDTO }) {
+export function SponsoredEventTile({ ad, fill }: { ad: AdDTO; /** stand at the full height beside the poster (one or two tiles) */ fill?: boolean }) {
   const report = useReport(ad);
   const seen = useSeen<HTMLLIElement>(ad.id);
   const e = ad.event;
@@ -299,9 +299,9 @@ export function SponsoredEventTile({ ad }: { ad: AdDTO }) {
   const d = dateChip(e.startsAt, e.timeZone);
   return (
     <li ref={seen} className="min-w-0">
-      <div className="group overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60">
-        <AdLink ad={ad} className="block" label={`${e.title}, promoted`}>
-          <Cover src={ad.imageUrl ?? eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="aspect-[16/9] w-full !rounded-none" />
+      <div className={cx("group overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60", fill && "min-[1440px]:flex min-[1440px]:h-full min-[1440px]:flex-col")}>
+        <AdLink ad={ad} className={cx("block", fill && "min-[1440px]:min-h-0 min-[1440px]:flex-1")} label={`${e.title}, promoted`}>
+          <Cover src={ad.imageUrl ?? eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className={cx("aspect-[16/9] w-full !rounded-none", fill && "min-[1440px]:aspect-auto min-[1440px]:h-full")} />
         </AdLink>
         <span className="block p-3">
           <AdLink ad={ad} className="block truncate text-[14px] font-semibold hover:underline">
