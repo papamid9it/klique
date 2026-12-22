@@ -23,13 +23,13 @@ export type AdKind = "event" | "community" | "brand";
  */
 export const ALL_AD_PLACEMENTS = [
   { id: "home-feed", on: "both", kinds: ["event", "community", "brand"], label: "Feed", hint: "Between posts in the feed on the website, and full screen between videos in the app. The most seen spot.", appLabel: "Feed", appHint: "Full screen between posts and videos, like Snapchat. The most seen spot." },
-  { id: "for-you", on: "both", kinds: ["event"], label: "Homepage", hint: "The For you row at the top of the phone app's Home (the Communities page), and between posts on the website's Home.", appLabel: "Homepage", appHint: "The For you row at the top of Home, and on the website's Home." },
+  { id: "for-you", on: "both", kinds: ["event"], label: "Homepage", hint: "The For you row on the app's Home, and among the events on the website's Home.", appLabel: "Homepage", appHint: "The For you row at the top of Home, and on the website's Home." },
   { id: "communities", on: "both", kinds: ["community"], label: "Communities lists", hint: "At the top of the communities list (Home in the phone app), in Discover, and in Communities for you on the website's Home.", appLabel: "Communities and Discover", appHint: "Now and then at the top of the communities list on Home, and in Discover, with a Join button." },
   { id: "events-list", on: "both", kinds: ["event"], label: "Events list", hint: "In the list on the Events page.", appLabel: "Events list", appHint: "In the list on the Events page." },
   { id: "event-page", on: "both", kinds: ["event"], label: "Event pages", hint: "On other events' pages, under the RSVP button.", appLabel: "Event pages", appHint: "On other events' pages, under the RSVP button." },
-  { id: "community-page", on: "app", kinds: ["event"], label: "Community posts (app)", hint: "Between posts in a community's Posts in the phone app.", appLabel: "Community posts", appHint: "Between posts as people scroll a community's Posts." },
+  { id: "community-page", on: "app", kinds: [] as string[], label: "Community posts (app)", hint: "Between posts in a community's Posts in the phone app.", appLabel: "Community posts", appHint: "Between posts as people scroll a community's Posts." },
   { id: "search", on: "both", kinds: ["event", "community"], label: "Search results", hint: "At the top of search results, when the search matches it.", appLabel: "Search results", appHint: "At the top of search results, when the search matches it." },
-  { id: "home-rail", on: "web", kinds: ["event", "community", "brand"], label: "Homepage side panel", hint: "The column beside the homepage. Website only, on big screens.", appLabel: "Homepage side panel", appHint: "" },
+  { id: "home-rail", on: "web", kinds: ["community", "brand"], label: "Homepage side panel", hint: "The column beside the homepage. Website only, on big screens.", appLabel: "Homepage side panel", appHint: "" },
 ] as const;
 /** shown in the phone app (on both, or the app only) */
 export const APP_AD_PLACEMENTS = ALL_AD_PLACEMENTS.filter((p) => p.on !== "web");

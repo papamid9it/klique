@@ -8,7 +8,8 @@ import { usePlace } from "@/components/providers/PlaceProvider";
 import { cx } from "@/components/ui/cx";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
-import { formatDateShort, membersText } from "@/lib/format";
+import { dateChip, formatDateShort, formatTime, goingText, membersText } from "@/lib/format";
+import { eventPhoto } from "@/lib/fake";
 import { useApi } from "@/lib/hooks/useApi";
 import { placeShort } from "@/lib/places";
 import type { AdDTO, AdSlot } from "@/lib/types";
@@ -30,12 +31,13 @@ export const AD_TURN_MS = 30_000;
  * The website's Home ad (Dec 2026): what's bought for "Homepage" (events), then "Communities lists", then the Feed,
  * one of them. Home has no posts for people signed in, so this is where those show on the website.
  */
-export function useHomepageAd(enabled = true, opts: { communities?: boolean } = {}): AdDTO | null {
+export function useHomepageAd(enabled = true, opts: { communities?: boolean; events?: boolean } = {}): AdDTO | null {
   const withCommunities = opts.communities !== false;
-  const [forYou] = useAds("for-you", { count: 1 }, enabled, { rotate: true });
+  const withEvents = opts.events !== false;
+  const [forYou] = useAds("for-you", { count: 1 }, enabled && withEvents, { rotate: true });
   const [community] = useAds("communities", { count: 1 }, enabled && withCommunities, { rotate: true });
   const [feed] = useAds("home-feed", { count: 1 }, enabled, { rotate: true });
-  return forYou ?? (withCommunities ? community : undefined) ?? feed ?? null;
+  return (withEvents ? forYou : undefined) ?? (withCommunities ? community : undefined) ?? (feed && (withEvents || feed.kind !== "event") ? feed : undefined) ?? null;
 }
 
 /** Same, plus whether the answer is in: for a spot that would otherwise swap from one thing to another. */
@@ -231,6 +233,40 @@ export function SponsoredBox({ ad, image = true }: { ad: AdDTO; image?: boolean 
       </AdLink>
       {report.dialog}
     </section>
+  );
+}
+
+/**
+ * A promoted event as one tile among the website Home's next events (Dec 2026), in the same look as the tiles around
+ * it, with a small "Promoted · Ad · Report" line. Views and taps count as for any ad.
+ */
+export function SponsoredEventTile({ ad }: { ad: AdDTO }) {
+  const report = useReport(ad);
+  const seen = useSeen<HTMLLIElement>(ad.id);
+  const e = ad.event;
+  if (!e) return null;
+  const d = dateChip(e.startsAt, e.timeZone);
+  return (
+    <li ref={seen} className="min-w-0">
+      <div className="group overflow-hidden rounded-card border border-line bg-surface transition hover:border-ink-muted/60">
+        <AdLink ad={ad} className="block" label={`${e.title}, promoted`}>
+          <Cover src={ad.imageUrl ?? eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="aspect-[16/9] w-full !rounded-none" />
+        </AdLink>
+        <span className="block p-3">
+          <AdLink ad={ad} className="block truncate text-[14px] font-semibold hover:underline">
+            {e.title}
+          </AdLink>
+          <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[12.5px] text-ink-muted">
+            <span className="shrink-0 font-mono text-[11px] tracking-[.06em] uppercase">Promoted</span>
+            <span className="min-w-0 truncate">· {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}</span>
+            <button type="button" onClick={report.open} className="ml-auto shrink-0 rounded-full px-1 font-mono text-[11px] hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || e.title}`}>
+              Ad · Report
+            </button>
+          </span>
+        </span>
+      </div>
+      {report.dialog}
+    </li>
   );
 }
 

@@ -18,7 +18,7 @@ import { eventPhoto } from "@/lib/fake";
 import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
-import { SponsoredBox, SponsoredListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
+import { SponsoredBox, SponsoredEventTile, SponsoredListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
 import type { AdDTO, CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
 
 /** a small section label */
@@ -62,8 +62,9 @@ export function CityPoster({
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
   // one ad on Home (Dec 2026: never the same one twice): the side panel's, or else the Homepage one. Under 1280px
   // there's no side panel, so it comes with the desktop app and plans below
+  // (event ads go among the events above, never here)
   const [sideAd] = useAds("home-rail", {}, true, { rotate: true });
-  const railAd = sideAd ?? (ad?.kind === "community" ? null : ad) ?? null;
+  const railAd = (sideAd?.kind === "brand" ? sideAd : null) ?? (ad?.kind === "brand" ? ad : null);
   // a sponsored community (lib/ads "Communities lists") is one row of Communities for you, second (Dec 2026); the same
   // community isn't listed twice
   const [listAd] = useAds("communities", { count: 1 }, true, { rotate: true });
@@ -71,10 +72,15 @@ export function CityPoster({
   const forYouList = suggested.filter((c) => c.id !== sponsoredC?.id).slice(0, sponsoredC ? 3 : 4);
   const top = events[0];
   // the next four after the featured one, by date
+  // a promoted event (lib/ads "Homepage") is one of the next four tiles, the last (Dec 2026): never the big poster, and
+  // an event already shown here isn't shown twice
+  const [eventAd] = useAds("for-you", { count: 1 }, true, { rotate: true });
+  const promoted = eventAd?.event && eventAd.event.id !== events[0]?.id ? eventAd : null;
   const next = events
     .slice(1)
+    .filter((e) => e.id !== promoted?.event?.id)
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
-    .slice(0, 4);
+    .slice(0, promoted ? 3 : 4);
 
   // counts we already have: events this week, kliques heading to them, your communities with something new this week
   const now = useNow();
@@ -149,7 +155,7 @@ export function CityPoster({
         )}
 
         {/* the next four as a grid of small cards (Dec 2026, the desktop polish); nothing shown when there are none */}
-        {(loading && !top) || next.length ? (
+        {(loading && !top) || next.length || promoted ? (
           <section aria-label="Next events" className="min-w-0">
             {loading && !top ? (
               <div className="grid grid-cols-2 gap-3">
@@ -175,6 +181,7 @@ export function CityPoster({
                     </li>
                   );
                 })}
+                {promoted && <SponsoredEventTile ad={promoted} />}
               </ol>
             )}
             <Link href="/events" className={MORE}>
@@ -270,9 +277,10 @@ function PosterKliques({ className }: { className?: string }) {
  */
 export function CityPosterRail() {
   // one ad: the side panel's, or else the Homepage one (lib/ads)
-  const [sideAd] = useAds("home-rail", {}, true, { rotate: true });
-  // (a sponsored community is a row of Communities for you instead, so it isn't shown twice)
-  const homeAd = useHomepageAd(!sideAd, { communities: false });
+  const [side] = useAds("home-rail", {}, true, { rotate: true });
+  // brand ads only: events go among the events and communities are a row of Communities for you, so none shows twice
+  const sideAd = side?.kind === "brand" ? side : null;
+  const homeAd = useHomepageAd(!sideAd, { communities: false, events: false });
   const railAd = sideAd ?? homeAd;
   return (
     <aside aria-label="Kliques and more" className="sticky top-0 hidden h-dvh flex-col border-l border-line xl:flex">
