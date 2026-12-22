@@ -212,7 +212,7 @@ export const Message = memo(function Message({
   // the hover toolbar: your quick reactions, any reaction, Reply, Thread, then ⋯ for the rest
   const threadable = !!onThread && !m.deleted && !m.pending && (!!m.thread || canStartThread);
   const hoverBar = (items.length > 0 || (canReact && onReact)) && !m.pending && !m.deleted && !editing ? (
-    <div data-hover-bar data-pill="" className={cx("absolute -top-3 z-10 flex items-center rounded-full border border-line bg-surface pointer-events-none opacity-0 shadow-sm transition group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:hidden", look === "bubbles" && mine ? "left-4 sm:left-6" : "right-4 sm:right-6")}>
+    <div data-hover-bar data-pill="" className={cx("absolute -top-3 z-10 flex items-center rounded-full border border-line bg-surface pointer-events-none opacity-0 shadow-sm transition group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100 [@media(pointer:coarse)]:hidden", look === "bubbles" ? cx("-top-7", mine ? "right-0" : "left-0") : "right-4 sm:right-6")}>
       {canReact && onReact && <QuickReactions onPick={(k) => onReact(m, k)} />}
       {canReact && onReact && <ReactButton onPick={(k) => onReact(m, k)} />}
       {onReply && (
@@ -309,7 +309,8 @@ export const Message = memo(function Message({
             )) : null}
           </div>
         ) : null}
-        <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", mine ? "items-end" : "items-start")}>
+        {/* the hover bar sits just over this bubble's corner (Dec 2026: not at the chat's far edge) */}
+        <div className={cx("relative flex min-w-0 max-w-[min(460px,78%)] flex-col", mine ? "items-end" : "items-start")}>
           {showHead && !mine && faces ? (
             <p className="mb-1 flex max-w-full items-baseline gap-[2px] px-1">
               {name}
@@ -343,8 +344,8 @@ export const Message = memo(function Message({
               {sending}
             </span>
           ) : null}
+          {hoverBar}
         </div>
-        {hoverBar}
         {sheetNode}
       </li>
     );
