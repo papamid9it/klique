@@ -11,7 +11,7 @@ export type FeedSlot = { kind: "klique"; klique: CrewCardDTO } | { kind: "event"
 const GAP_MIN = 7;
 const GAP_MAX = 10;
 /** How often each kind comes up; a kind with nothing left gives its turn to another. Events most often. */
-const CHANCE = { event: 0.5, klique: 0.3, ad: 0.2 };
+const CHANCE = { event: 0.6, klique: 0.4 };
 /** Once: communities to join, after this many posts. */
 export const COMMUNITIES_AT = 9;
 /** The first row of kliques, how often it comes back, and how many one row shows. */
@@ -45,8 +45,15 @@ export const newFeedSeed = () => Math.floor(Math.random() * 2 ** 31);
 
 /** Planned this far ahead every time, so more posts loading never changes what's above them. */
 const PLANNED_POSTS = 1000;
-/** the first ad (when one is running) comes after this many posts */
-export const FIRST_AD_AFTER = 3;
+/**
+ * Ads in the feed (Dec 2026): a fixed, simple rule, on the website and in the app. The first right after post 1, then
+ * after every 6 more (7, 13, 19…), only while an ad is running (none: no gap is left). Events and kliques keep to the
+ * posts in between and never push an ad out.
+ */
+export const FEED_AD_FIRST = 1;
+export const FEED_AD_EVERY = 6;
+/** the post numbers an ad comes after, up to `upTo` */
+const adPositions = (upTo: number) => Array.from({ length: Math.max(0, Math.floor((upTo - FEED_AD_FIRST) / FEED_AD_EVERY) + 1) }, (_, i) => FEED_AD_FIRST + i * FEED_AD_EVERY);
 
 /** Where every card and row goes, in post order. `avoid`: post numbers that already have something after them. */
 /** `eventsInOrder`: the events come already arranged (the server's Home lists): use them as they are, not shuffled. */
@@ -66,32 +73,26 @@ export function mixFeed(posts: number, kliques: CrewCardDTO[], events: EventDTO[
     const row = rowPool.splice(0, KLIQUES_PER_ROW);
     if (at <= posts) rows.set(at, row);
   }
-  const busy = (n: number) => [n - 1, n, n + 1].some((x) => avoid.includes(x) || rowAt.includes(x));
+  // ads first, at their fixed places (a short feed: the first after its last post); then the rest keep clear of them
+  const adAt = ads > 0 && posts > 0 ? adPositions(Math.max(posts, FEED_AD_FIRST)) : [];
   let adNo = 0;
+  for (const at of adAt) slots.set(Math.min(at, posts), { kind: "ad", ad: adNo++ % ads });
+  const busy = (n: number) => [n - 1, n, n + 1].some((x) => avoid.includes(x) || rowAt.includes(x) || adAt.includes(x));
   let last: FeedSlot["kind"] | null = null;
   let n = 0;
-  // a running ad shows early (Dec 2026: with one card in five an ad, it could sit 40+ posts down, and a short feed
-  // never showed one): the first ad comes after the 3rd post, or after the last one when there are fewer; never first.
-  // Later ones come now and then, as before
-  if (ads > 0 && posts > 0) {
-    n = FIRST_AD_AFTER;
-    while (busy(n)) n++;
-    slots.set(Math.min(n, posts), { kind: "ad", ad: adNo++ % ads });
-    last = "ad";
-  }
   while (n <= PLANNED_POSTS) {
     n += GAP_MIN + Math.floor(random() * (GAP_MAX - GAP_MIN + 1));
     while (busy(n)) n++;
     const roll = random();
-    const wish: FeedSlot["kind"] = roll < CHANCE.event ? "event" : roll < CHANCE.event + CHANCE.klique ? "klique" : "ad";
+    const wish: "event" | "klique" = roll < CHANCE.event ? "event" : "klique";
     // the same kind twice running only when nothing else is left
-    const order: FeedSlot["kind"][] = [wish, ...(["event", "klique", "ad"] as const).filter((k) => k !== wish)];
-    const can = (k: FeedSlot["kind"]) => (k === "ad" ? ads > 0 : pool[k].length > 0);
+    const order: ("event" | "klique")[] = [wish, wish === "event" ? "klique" : "event"];
+    const can = (k: "event" | "klique") => pool[k].length > 0;
     const kind = order.find((k) => can(k) && k !== last) ?? order.find(can);
     if (!kind) continue;
     last = kind;
-    const slot: FeedSlot = kind === "event" ? { kind, event: pool.event.shift()! } : kind === "klique" ? { kind, klique: pool.klique.shift()! } : { kind, ad: adNo++ % ads };
-    if (n <= posts) slots.set(n, slot);
+    const slot: FeedSlot = kind === "event" ? { kind, event: pool.event.shift()! } : { kind, klique: pool.klique.shift()! };
+    if (n <= posts && !slots.has(n)) slots.set(n, slot);
   }
   return { slots, rows };
 }
@@ -99,12 +100,12 @@ export function mixFeed(posts: number, kliques: CrewCardDTO[], events: EventDTO[
 /** Reels between two cards: at least, and at most. Fewer than on Home: reels are for watching. */
 const REEL_GAP_MIN = 6;
 const REEL_GAP_MAX = 9;
-/** Between reels ads come up more often than on Home (full screen, like Snapchat's), events and kliques less. */
-const REEL_CHANCE = { ad: 0.4, event: 0.35, klique: 0.25 };
+/** Between reels: events a little more often than kliques (ads have their own fixed places: FEED_AD_FIRST/EVERY). */
+const REEL_CHANCE = { event: 0.6, klique: 0.4 };
 
 /**
- * What goes between reels now and then: an ad, an event or a klique. Ads take turns (a different one each time, then
- * round again) for as long as you scroll; an event or a klique shows once. It stays put for one `seed`, like Home's.
+ * What goes between reels: ads at their fixed places, taking turns (a different one each time, then round again) for
+ * as long as you scroll; now and then an event or a klique, each once. It stays put for one `seed`, like Home's.
  */
 export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO[], ads: number, seed: number) {
   const slots = new Map<number, FeedSlot>();
@@ -112,22 +113,21 @@ export function mixReels(reels: number, kliques: CrewCardDTO[], events: EventDTO
   const left = { klique: shuffled(kliques, seed), event: shuffled(events, seed) };
   // which ad starts differs per seed, so a new visit doesn't always open on the same one
   let adNo = ads ? Math.floor(random() * ads) : 0;
-  const has = (k: FeedSlot["kind"]) => (k === "ad" ? ads > 0 : left[k].length > 0);
-  // a running ad comes after the 3rd reel, or after the last one when there are fewer (never first); the rest as before
-  let first = 0;
-  if (ads > 0 && reels > 0) {
-    first = Math.min(FIRST_AD_AFTER, reels) - 1;
-    slots.set(first, { kind: "ad", ad: adNo++ % ads });
-  }
-  let at = first + REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
+  // ads at their fixed places (after reel 1, 7, 13…; a shorter feed: after its last), keyed by the reel they follow
+  const adAt = ads > 0 && reels > 0 ? adPositions(Math.max(reels, FEED_AD_FIRST)).map((n) => Math.min(n, reels) - 1) : [];
+  for (const i of adAt) slots.set(i, { kind: "ad", ad: adNo++ % ads });
+  const has = (k: "event" | "klique") => left[k].length > 0;
+  let at = REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
   while (at <= PLANNED_POSTS && at < reels) {
+    // events and kliques keep clear of the ads
+    while (adAt.some((i) => Math.abs(i - at) <= 1)) at++;
+    if (at >= reels) break;
     const roll = random();
-    const wanted = roll < REEL_CHANCE.ad ? "ad" : roll < REEL_CHANCE.ad + REEL_CHANCE.event ? "event" : "klique";
-    const kind = ([wanted, "ad", "event", "klique"] as const).find(has);
+    const wanted = roll < REEL_CHANCE.event ? "event" : "klique";
+    const kind = ([wanted, "event", "klique"] as const).find(has);
     if (!kind) break;
     if (kind === "event") slots.set(at, { kind, event: left.event.shift()! });
-    else if (kind === "klique") slots.set(at, { kind, klique: left.klique.shift()! });
-    else slots.set(at, { kind, ad: adNo++ % ads });
+    else slots.set(at, { kind, klique: left.klique.shift()! });
     at += REEL_GAP_MIN + Math.floor(random() * (REEL_GAP_MAX - REEL_GAP_MIN + 1));
   }
   return slots;
