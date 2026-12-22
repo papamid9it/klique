@@ -996,8 +996,10 @@ export const adCampaignSchema = z.object({
   ctaLabel: z.string().trim().max(24).optional(),
   url: z.string().trim().max(1000).optional(),
   placements: z.array(z.string()).min(1, "Pick at least one placement").max(10),
-  /** an event's ad: who it reaches, as well as where. Empty: the event's own interest */
+  /** who it's for, as well as where: people into these. Empty: an event's ad takes the event's own interest */
   interests: z.array(interestId).max(MAX_AD_INTERESTS, `Pick up to ${MAX_AD_INTERESTS} interests.`).optional(),
+  /** "Anyone": everyone in the place (Dec 2026), interests ignored */
+  anyone: z.boolean().optional(),
   reach: z.enum(["city", "region", "country", "world"]),
   place: z.string().trim().max(120).nullable().optional(),
   days: z.number().int().min(1).max(365),

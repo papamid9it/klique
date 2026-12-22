@@ -2268,6 +2268,8 @@ export interface AdCampaignInput {
   url?: string;
   placements: string[];
   interests?: string[];
+  /** "Anyone": everyone in the place, whatever they're into (interests left empty) */
+  anyone?: boolean;
   reach: "city" | "region" | "country" | "world";
   place?: string | null;
   days: number;

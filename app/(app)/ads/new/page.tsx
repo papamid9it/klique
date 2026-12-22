@@ -62,7 +62,8 @@ function NewAdForm() {
   const [imageUrl, setImageUrl] = useState("");
   const [ctaLabel, setCtaLabel] = useState("Learn more");
   const [url, setUrl] = useState("");
-  const [adInterests, setAdInterests] = useState<string[]>([]);
+  // who it's for: "Anyone" (everyone in the place) or people into these; null: the kind's default (below)
+  const [who, setWho] = useState<{ anyone: boolean; ids: string[] } | null>(null);
   const [placements, setPlacements] = useState<AdPlacement[]>(() => defaultPlacements(sp.get("event") ? "event" : "community"));
   const [reach, setReach] = useState<AdReach>("city");
   // the place picked for it (Dec 2026: it used to be fixed to the promoted thing's own city and country); unset: that
@@ -90,7 +91,7 @@ function NewAdForm() {
     setCtaLabel(o.ctaLabel);
     setUrl(o.kind === "brand" ? o.url : "");
     setPlacements(o.placements as AdPlacement[]);
-    setAdInterests(o.interests ?? []);
+    setWho({ anyone: !(o.interests ?? []).length, ids: o.interests ?? [] });
     setReach(o.reach);
     const s = parseScope(o.place);
     setPick(s && s.level !== "world" && s.level !== "continent" ? { country: s.country, ...(s.level === "region" ? { region: s.region } : {}), ...(s.level === "city" ? { city: s.city, region: getCityEntry(s.country, s.city)?.region } : {}) } : {});
@@ -120,11 +121,17 @@ function NewAdForm() {
 
   const p = pricing.data;
   const nDays = Math.max(0, Math.round(Number(days) || 0));
-  // an event's ad starts with the event's own interest; more can be added, and each costs more
-  const eventInterest = kind === "event" ? (pickedEvent?.interest ?? "") : "";
-  const interestsChosen = kind !== "event" ? [] : adInterests.length ? adInterests : eventInterest ? [eventInterest] : [];
+  // who it's for (Dec 2026, every kind of ad): Anyone, or people into up to 5 things. Starts on the event's interest, the
+  // community's, or Anyone for your own ad; Anyone costs the same as one interest
+  const startInterest = kind === "event" ? (pickedEvent?.interest ?? "") : kind === "community" ? (pickedCommunity.data?.interest ?? "") : "";
+  const whoNow = who ?? (startInterest ? { anyone: false, ids: [startInterest] } : { anyone: true, ids: [] });
+  const interestsChosen = whoNow.anyone ? [] : whoNow.ids;
   const nInterests = Math.max(1, interestsChosen.length);
-  const toggleInterest = (id: string) => setAdInterests(interestsChosen.includes(id) ? (interestsChosen.length > 1 ? interestsChosen.filter((x) => x !== id) : interestsChosen) : interestsChosen.length < MAX_AD_INTERESTS ? [...interestsChosen, id] : interestsChosen);
+  const toggleInterest = (id: string) => {
+    const ids = interestsChosen.includes(id) ? interestsChosen.filter((x) => x !== id) : interestsChosen.length < MAX_AD_INTERESTS ? [...interestsChosen, id] : interestsChosen;
+    setWho(ids.length ? { anyone: false, ids } : { anyone: true, ids: [] });
+  };
+  const whoName = whoNow.anyone ? "Anyone" : interestsChosen.map((id) => getInterest(id).name).join(", ");
   // the Klique team promoting Klique's own event would only be paying itself: free, and it starts straight away
   const ownKlique = kind === "event" && !!user?.isAdmin && !!pickedEvent?.community?.official;
   const total = p && !ownKlique ? adPrice(p, placements, reach, nDays, nInterests) : 0;
@@ -155,7 +162,8 @@ function NewAdForm() {
       ctaLabel: kind === "brand" ? ctaLabel : undefined,
       url: kind === "brand" ? url : undefined,
       placements,
-      ...(kind === "event" ? { interests: interestsChosen } : {}),
+      interests: interestsChosen,
+      anyone: whoNow.anyone,
       reach,
       place,
       days: nDays,
@@ -183,7 +191,7 @@ function NewAdForm() {
           <div className="grid gap-2 sm:grid-cols-3">
             {KINDS.map((k) => (
               <label key={k.id} className={cx("flex cursor-pointer flex-col gap-1.5 rounded-card border bg-surface p-3.5 transition", kind === k.id ? "border-accent-text" : "border-line hover:border-ink-muted/50")}>
-                <input type="radio" name="kind" className="sr-only" checked={kind === k.id} onChange={() => { setKind(k.id); setPlacements(defaultPlacements(k.id)); }} />
+                <input type="radio" name="kind" className="sr-only" checked={kind === k.id} onChange={() => { setKind(k.id); setPlacements(defaultPlacements(k.id)); setWho(null); }} />
                 <Icon name={k.icon} size={18} className="text-accent-text" />
                 <span className="text-sm font-semibold">{k.title}</span>
                 <span className="text-xs text-ink-muted">{k.hint}</span>
@@ -193,7 +201,7 @@ function NewAdForm() {
         </fieldset>
 
         {kind === "event" && (
-          <SelectField label="Event" value={eventId} onChange={(e) => { setEventId(e.target.value); setAdInterests([]); }} hint={eventChoices.length ? "Upcoming events you host." : "Events you host in a public community show up here. A private community's, a group's and an 18+ community's events can't be advertised."}>
+          <SelectField label="Event" value={eventId} onChange={(e) => { setEventId(e.target.value); setWho(null); }} hint={eventChoices.length ? "Upcoming events you host." : "Events you host in a public community show up here. A private community's, a group's and an 18+ community's events can't be advertised."}>
             <option value="">Pick an event</option>
             {eventChoices.map((e) => (
               <option key={e.id} value={e.id}>
@@ -202,25 +210,9 @@ function NewAdForm() {
             ))}
           </SelectField>
         )}
-        {kind === "event" && pickedEvent && (
-          <fieldset>
-            <legend className="mb-1 text-sm font-semibold">Who should see it?</legend>
-            <p className="mb-2 text-xs text-ink-muted">People into these, in the place you choose below. Up to {MAX_AD_INTERESTS}.{p && p.interestExtra > 0 ? ` Each one after the first adds ${Math.round(p.interestExtra * 100)}%.` : ""}</p>
-            <div className="flex flex-wrap gap-1.5">
-              {[...interestsChosen.filter((id) => !visibleCategories().some((c) => c.id === id)).map((id) => getInterest(id)), ...visibleCategories()].map((c) => {
-                const on = interestsChosen.includes(c.id);
-                return (
-                  <button key={c.id} type="button" aria-pressed={on} disabled={!on && interestsChosen.length >= MAX_AD_INTERESTS} onClick={() => toggleInterest(c.id)} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40", on ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
-                    {c.name}
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
-        )}
         {kind === "community" && (
           <div className="space-y-4">
-            <SelectField label="Community" value={communitySlug} onChange={(e) => setCommunitySlug(e.target.value)} hint={communities.length ? "Public communities you own or run." : "You don't run a public community yet."}>
+            <SelectField label="Community" value={communitySlug} onChange={(e) => { setCommunitySlug(e.target.value); setWho(null); }} hint={communities.length ? "Public communities you own or run." : "You don't run a public community yet."}>
               <option value="">Pick a community</option>
               {communities.map((c) => (
                 <option key={c.slug} value={c.slug}>
@@ -265,6 +257,25 @@ function NewAdForm() {
           </div>
         </fieldset>
 
+        {(kind !== "event" || pickedEvent) && (
+          <fieldset>
+            <legend className="mb-1 text-base font-semibold">Who it&apos;s for</legend>
+            <p className="mb-2 text-xs text-ink-muted">Anyone in the place you choose below, or people into up to {MAX_AD_INTERESTS} things.{p && p.interestExtra > 0 ? ` Each interest after the first adds ${Math.round(p.interestExtra * 100)}%.` : ""}</p>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" aria-pressed={whoNow.anyone} onClick={() => setWho({ anyone: true, ids: [] })} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition", whoNow.anyone ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
+                Anyone
+              </button>
+              {[...interestsChosen.filter((id) => !visibleCategories().some((c) => c.id === id)).map((id) => getInterest(id)), ...visibleCategories()].map((c) => {
+                const on = interestsChosen.includes(c.id);
+                return (
+                  <button key={c.id} type="button" aria-pressed={on} disabled={!on && interestsChosen.length >= MAX_AD_INTERESTS} onClick={() => toggleInterest(c.id)} className={cx("rounded-full border px-3 py-1.5 text-[13px] font-medium transition disabled:opacity-40", on ? "border-transparent bg-accent text-accent-ink" : "border-line hover:bg-raised")}>
+                    {c.name}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
         <fieldset>
           <legend className="mb-1 text-base font-semibold">Who sees it</legend>
           <p className="mb-3 text-sm text-ink-muted">Based on {kind === "brand" ? "where you live" : "where it is"}. Wider reach costs more.</p>
@@ -338,7 +349,7 @@ function NewAdForm() {
             <span className="font-mono">{formatPrice(total, "NGN")}</span>
           </p>
           <p className="text-xs text-ink-muted">
-            Shown {placeName === "everywhere" ? "everywhere" : `in ${placeName}`}. {ownKlique ? "Klique's own events are free and start straight away." : "You only pay after an admin approves it."}
+            Shown {placeName === "everywhere" ? "everywhere" : `in ${placeName}`} · {whoName}. {ownKlique ? "Klique's own events are free and start straight away." : "You only pay after an admin approves it."}
           </p>
           {formError && (
             <p role="alert" className="text-sm font-medium text-danger">

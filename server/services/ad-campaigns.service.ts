@@ -156,7 +156,10 @@ async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>
   const startOn = input.startOn ? new Date(input.startOn) : null;
   if (startOn && +startOn < Date.now() - DAY_MS) throw badRequest("Pick a start date that hasn't passed.");
 
-  const base: Partial<IAdCampaign> = { kind: input.kind, placements, interests: [], reach: input.reach, place, days: input.days, startOn, eventId: null, communityId: null };
+  // who it's for (Dec 2026: every kind of ad, not only events): people into these; none picked, everyone in the place.
+  // An event's ad always has at least the event's own interest (below)
+  const picked = input.anyone ? [] : [...new Set(input.interests ?? [])];
+  const base: Partial<IAdCampaign> = { kind: input.kind, placements, interests: input.kind === "event" ? [] : picked, anyone: !!input.anyone || (input.kind !== "event" && !picked.length), reach: input.reach, place, days: input.days, startOn, eventId: null, communityId: null };
 
   if (input.kind === "event") {
     const e = input.eventId && Types.ObjectId.isValid(input.eventId) ? await Event.findById(input.eventId).lean<IEvent>() : null;
@@ -175,7 +178,7 @@ async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>
     const daysLeft = Math.ceil((+e.startsAt - Math.max(Date.now(), +(startOn ?? 0))) / DAY_MS);
     if (daysLeft < 1) throw badRequest("This event starts too soon to advertise it.");
     if (input.days > daysLeft) throw badRequest(`The event starts in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}. Pick ${daysLeft} or fewer.`);
-    const interests = [...new Set(input.interests?.length ? input.interests : [e.interest])];
+    const interests = input.anyone ? [] : [...new Set(input.interests?.length ? input.interests : [e.interest])];
     if (interests.length > MAX_AD_INTERESTS) throw badRequest(`Pick up to ${MAX_AD_INTERESTS} interests.`);
     return { ...base, interests, eventId: e._id, advertiser: "", title: e.title, body: "", imageUrl: e.coverImage, ctaLabel: "See event", url: "" };
   }
@@ -346,7 +349,8 @@ async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple"
     url: claimed.url,
     slots: claimed.placements,
     places: claimed.reach === "world" || !claimed.place ? [] : [claimed.place],
-    interests: claimed.interests?.length ? claimed.interests : event?.interest ? [event.interest] : [],
+    // "Anyone": no interest filter; otherwise what was picked (an older event ad with none: the event's own)
+    interests: claimed.anyone ? [] : claimed.interests?.length ? claimed.interests : event?.interest ? [event.interest] : [],
     keywords: [],
     startsAt,
     endsAt,

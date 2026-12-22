@@ -24,8 +24,10 @@ export interface IAdCampaign {
   ctaLabel: string;
   url: string;
   placements: AdPlacement[];
-  /** an event's ad: the interests it targets */
+  /** the interests it targets (empty: anyone; an event's ad without `anyone` falls back to the event's own) */
   interests?: string[];
+  /** "Anyone" picked: everyone in the place, whatever they're into (Dec 2026) */
+  anyone?: boolean;
   reach: AdReach;
   /** for city/country reach: "city:NG:lagos" or "country:NG" */
   place: string | null;
@@ -72,6 +74,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     url: { type: String, default: "", maxlength: 1000 },
     placements: { type: [String], enum: AD_PLACEMENTS.map((p) => p.id), default: [] },
     interests: { type: [String], default: [] },
+    anyone: { type: Boolean, default: false },
     reach: { type: String, enum: AD_REACHES.map((r) => r.id), default: "city" },
     place: { type: String, default: null },
     days: { type: Number, required: true, min: 1, max: 365 },
