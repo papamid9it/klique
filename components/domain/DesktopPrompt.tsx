@@ -24,9 +24,9 @@ export function DesktopPrompt() {
     const ua = navigator.userAgent;
     // iPads report themselves as a Mac: a touch screen gives them away
     if (/Android|iPhone|iPad|Mobile/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return;
-    if (/Windows/i.test(ua)) setOs("Windows");
-    else if (/Linux|X11/i.test(ua)) setOs("Linux");
-    else if (/Macintosh|Mac OS X/i.test(ua)) {
+    // Windows and Linux have the bar across the top instead (DesktopAppBanner), so it isn't said twice
+    if (/Windows/i.test(ua) || /Linux|X11/i.test(ua)) return;
+    if (/Macintosh|Mac OS X/i.test(ua)) {
       // Macs only once there's a Mac download
       let gone = false;
       fetch("/api/app/version")

@@ -6,6 +6,7 @@ import { Logo } from "@/components/layout/Logo";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { useInstalledWebApp } from "@/lib/hooks/useInstalledWebApp";
+import { rememberDesktopDownload } from "@/components/domain/OpenInDesktop";
 import { fileSize, type DesktopFile, type DesktopKind, type DesktopOs, type DesktopRelease } from "@/lib/desktop-release";
 
 type Seen = DesktopOs | "phone" | null;
@@ -57,6 +58,8 @@ export function DownloadView({ release }: { release: DesktopRelease & { live: bo
   const [os, setOs] = useState<Seen>(null);
   const [chip, setChip] = useState<Chip>("arm64");
   useEffect(() => {
+    // shared links may offer "Open in the Klique app" on this computer from now on
+    rememberDesktopDownload();
     const seen = detect();
     setOs(seen);
     if (seen === "mac") void macChip().then(setChip);

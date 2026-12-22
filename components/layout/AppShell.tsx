@@ -1,5 +1,7 @@
 "use client";
 
+import { DesktopAppBanner } from "@/components/domain/DesktopAppBanner";
+import { OpenInDesktop } from "@/components/domain/OpenInDesktop";
 import { TooYoung } from "@/components/domain/account/TooYoung";
 import { underAge } from "@/lib/constants";
 import { usePathname, useRouter } from "next/navigation";
@@ -99,6 +101,7 @@ function Shell({ children }: { children: ReactNode }) {
         </main>
         {/* phones: the Messages list is a page of its own, so it keeps the bottom tabs */}
         {(pathname === "/messages" || pathname === "/messages/") && <MobileNav />}
+        <OpenInDesktop />
       </div>
     );
   }
@@ -152,6 +155,8 @@ function Shell({ children }: { children: ReactNode }) {
           )}
           <HeaderIcons />
         </div>
+        {/* Windows and Linux: "Klique is better in the desktop app" (Dec 2026, like Slack) */}
+        <DesktopAppBanner />
         <VerifyBanner />
         {/* the wide pages (Events, Kliques, Communities…) start right beside the panel and fill the window (Dec 2026, the
             desktop polish: no narrow column centred in an empty screen); reading pages stay centred */}
@@ -162,6 +167,8 @@ function Shell({ children }: { children: ReactNode }) {
       {rail && <RightRail />}
       {cityHome && <CityPosterRail />}
       <MobileNav />
+      {/* shared links on Windows/Linux: "Open in the Klique app" (off until the desktop app can open them) */}
+      <OpenInDesktop />
     </div>
   );
 }
