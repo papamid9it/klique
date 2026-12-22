@@ -23,6 +23,17 @@ export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclu
   return useAdSlot(slot, ctx, enabled).ads;
 }
 
+/**
+ * The website's Home ad (Dec 2026): what's bought for "Homepage" (events), then "Communities lists", then the Feed,
+ * one of them. Home has no posts for people signed in, so this is where those show on the website.
+ */
+export function useHomepageAd(enabled = true): AdDTO | null {
+  const [forYou] = useAds("for-you", { count: 1 }, enabled);
+  const [community] = useAds("communities", { count: 1 }, enabled);
+  const [feed] = useAds("home-feed", { count: 1 }, enabled);
+  return forYou ?? community ?? feed ?? null;
+}
+
 /** Same, plus whether the answer is in: for a spot that would otherwise swap from one thing to another. */
 export function useAdSlot(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true) {
   const { where, ready: placeKnown } = usePlace();

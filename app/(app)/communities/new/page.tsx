@@ -1,5 +1,6 @@
 "use client";
 
+import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
 import { moveMessage } from "@/lib/moveGroup";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -16,7 +17,16 @@ import { Icon } from "@/components/ui/Icon";
 import { LogoMark } from "@/components/layout/Logo";
 
 /** Making a community: a full-screen step of its own (no side menus), with a way back top-left and Cancel. */
+/** a clean form each time New community is opened (Next keeps a left page alive, as it was) */
 export default function NewCommunityPage() {
+  return (
+    <FreshEachVisit>
+      <NewCommunity />
+    </FreshEachVisit>
+  );
+}
+
+function NewCommunity() {
   const router = useRouter();
   const toast = useToast();
   const { status, requireAuth } = useAuth();

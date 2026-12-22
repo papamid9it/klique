@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
 import { useRouter, useSearchParams } from "next/navigation";
 import { errorMessage } from "@/app/ApiCore";
 import { CampaignService } from "@/app/services/CampaignService";
@@ -356,6 +357,16 @@ function NewAdForm() {
   );
 }
 
+/** a clean form each time Create ad is opened (and for each ad being changed or copied) */
+function FreshAdForm() {
+  const sp = useSearchParams();
+  return (
+    <FreshEachVisit id={sp.toString()}>
+      <NewAdForm />
+    </FreshEachVisit>
+  );
+}
+
 export default function NewAdPage() {
   return (
     <PanelLayout panel={<AdsPanel tab="create" />} mobile={<AdsMobileBar tab="create" />}>
@@ -365,7 +376,7 @@ export default function NewAdPage() {
         <p className="mt-1 max-w-2xl text-sm text-ink-muted">Tell people about your event, community or business. The Klique team checks every ad before it runs, and you only pay once it&apos;s approved.</p>
       </header>
       <Suspense fallback={null}>
-        <NewAdForm />
+        <FreshAdForm />
       </Suspense>
     </PanelLayout>
   );

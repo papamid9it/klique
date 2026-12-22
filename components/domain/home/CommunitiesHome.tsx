@@ -11,6 +11,7 @@ import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { useHomeKliques } from "./useHomeKliques";
 import { CityPoster } from "./CityPoster";
+import { SponsoredCard, useHomepageAd } from "@/components/domain/ads/Sponsored";
 import { LiveNowRow } from "@/components/domain/live/Live";
 import { Button } from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Cover";
@@ -86,6 +87,8 @@ export function CommunitiesHome() {
   // joined (or asked) from Home: the card shows it straight away
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
   const yourList = places.slice(0, 3);
+  // the Homepage ad (lib/ads): beside Communities for you on big screens, under the events on phones
+  const homeAd = useHomepageAd();
 
   return (
     <>
@@ -100,6 +103,7 @@ export function CommunitiesHome() {
       mine={places}
       mineLoading={mine.loading && !mine.data}
       suggested={suggested}
+      ad={homeAd}
     />
     <div className="px-4 py-6 lg:hidden">
       <div className="min-w-0">
@@ -122,6 +126,11 @@ export function CommunitiesHome() {
           {events.slice(1, 5).map((e) => (
             <EventTile key={e.id} e={e} />
           ))}
+        </div>
+      )}
+      {homeAd && (
+        <div className="mt-6">
+          <SponsoredCard ad={homeAd} />
         </div>
       )}
 

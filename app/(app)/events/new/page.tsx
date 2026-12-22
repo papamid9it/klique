@@ -5,6 +5,7 @@ import { useCategories } from "@/lib/hooks/useCategories";
 import { KLIQUE_SLUG } from "@/lib/constants";
 import Link from "next/link";
 import { Suspense } from "react";
+import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
@@ -467,6 +468,16 @@ function NewEventForm() {
   );
 }
 
+/** a clean form each time New event is opened (Next keeps a left page alive, as it was) */
+function FreshEventForm() {
+  const sp = useSearchParams();
+  return (
+    <FreshEachVisit id={sp.toString()}>
+      <NewEventForm />
+    </FreshEachVisit>
+  );
+}
+
 export default function NewEventPage() {
   return (
     <div>
@@ -474,7 +485,7 @@ export default function NewEventPage() {
         Tell people where to be and when.
       </PageTitle>
       <Suspense fallback={null}>
-        <NewEventForm />
+        <FreshEventForm />
       </Suspense>
     </div>
   );

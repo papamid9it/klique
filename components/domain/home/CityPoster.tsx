@@ -17,7 +17,8 @@ import { eventPhoto } from "@/lib/fake";
 import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
-import type { CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
+import { SponsoredBox, useAds } from "@/components/domain/ads/Sponsored";
+import type { AdDTO, CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
 
 /** a small section label */
 const LABEL = "text-[13px] font-semibold text-ink-muted";
@@ -39,7 +40,10 @@ export function CityPoster({
   forming,
   mine,
   suggested,
+  ad,
 }: {
+  /** the Homepage ad (lib/ads), when one is running for this person */
+  ad?: AdDTO | null;
   events: EventDTO[];
   loading: boolean;
   onChange: () => void;
@@ -54,6 +58,8 @@ export function CityPoster({
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
+  // the side panel's ad: under 1280px there's no side panel, so it comes with the desktop app and plans below
+  const [railAd] = useAds("home-rail");
   const top = events[0];
   // the next four after the featured one, by date
   const next = events
@@ -193,12 +199,20 @@ export function CityPoster({
         </section>
         )}
 
+        {/* the Homepage ad (lib/ads), beside Communities for you: never above the events */}
+        {ad && (
+          <div className="min-w-0 *:!rounded-card">
+            <SponsoredBox ad={ad} />
+          </div>
+        )}
+
         {/* big screens: in the right panel instead */}
         <PosterKliques className="xl:hidden" />
       </div>
 
       {/* below 1280px there's no right panel: the desktop app and plans come here */}
       <div className="mt-10 grid grid-cols-2 items-start gap-4 *:!rounded-card xl:hidden">
+        {railAd && <SponsoredBox ad={railAd} />}
         <DesktopPrompt />
         <PlansCard />
       </div>
@@ -241,6 +255,7 @@ function PosterKliques({ className }: { className?: string }) {
  * "built for your city" line pinned at the bottom. Narrower screens show these under the poster instead.
  */
 export function CityPosterRail() {
+  const [railAd] = useAds("home-rail");
   return (
     <aside aria-label="Kliques and more" className="sticky top-0 hidden h-dvh flex-col border-l border-line xl:flex">
       <div className="no-bar flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pt-7 pb-4 [&>*]:shrink-0">
@@ -250,8 +265,9 @@ export function CityPosterRail() {
           <HeaderIcons />
         </div>
         <PosterKliques />
-        {/* the shared cards, with the poster's square corners */}
+        {/* the shared cards, with the poster's square corners; the side panel's ad (lib/ads "home-rail") first */}
         <div className="flex flex-col gap-4 *:!rounded-card">
+          {railAd && <SponsoredBox ad={railAd} />}
           <DesktopPrompt />
           <PlansCard />
         </div>
