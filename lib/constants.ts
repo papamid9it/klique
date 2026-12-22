@@ -339,4 +339,5 @@ export type Presence = (typeof PRESENCES)[number]["id"];
  * (Dec 2026, like Slack). Keep it false until the desktop app version that opens klique://open?path=… links (1.3.2 or
  * newer) is released: older versions only bring their window forward and stay on the page they were on.
  */
-export const OPEN_IN_DESKTOP_ENABLED = false;
+/** Turned on in Vercel: NEXT_PUBLIC_OPEN_IN_DESKTOP=1 (then redeploy). Not set: off. */
+export const OPEN_IN_DESKTOP_ENABLED = process.env.NEXT_PUBLIC_OPEN_IN_DESKTOP === "1";
