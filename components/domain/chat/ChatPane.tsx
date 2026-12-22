@@ -513,6 +513,10 @@ function Composer({
   const typing = useTyping(status === "authed" && isMember && channel.canPost ? (source.typing ?? null) : null);
   const [stickers, setStickers] = useState(false);
   const [emoji, setEmoji] = useState(false);
+  // more room to type (Dec 2026, as in the app): while there's text, +, Aa, emoji and stickers fold into one small ›;
+  // clicked, they open in a row above the box, so the words keep the full width. A picker that's open stays put
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const fold = !!text.trim() && !emoji && !stickers;
   // slash commands from the community's bots (loaded once someone starts with "/")
   const wantsCommands = !!emojiCommunity && isMember && text.startsWith("/");
   const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`) : null, [wantsCommands, emojiCommunity], { key: `commands:${emojiCommunity ?? ""}` });
@@ -835,10 +839,9 @@ function Composer({
       {voice.active ? (
         <VoiceRecordBar rec={voice} />
       ) : (
-      <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
-        {/* photos and videos together, up to 10: one message, shown as an album (Dec 2026) */}
-        {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,video/*" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose photos and videos" />}
-        {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
+      <>
+      {fold && toolsOpen && (
+        <div className="mb-2 flex items-center gap-1 px-1">
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
@@ -854,6 +857,47 @@ function Composer({
           )}
         />
         <FormatButton area={area} value={text} onChange={(v) => { setText(v); requestAnimationFrame(resize); }} />
+        <span className="relative">
+          <button type="button" onClick={() => setEmoji((o) => !o)} disabled={slow.left > 0} aria-label="Custom emoji" aria-expanded={emoji} title="Custom emoji" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+            <Icon name="smile" size={20} />
+          </button>
+          {emoji && <EmojiPicker community={emojiCommunity} onPick={insertEmoji} onClose={() => setEmoji(false)} className="absolute right-0 bottom-full mb-2" />}
+        </span>
+        <span className="relative">
+          <button type="button" onClick={() => setStickers((o) => !o)} disabled={slow.left > 0} aria-label="Stickers" aria-expanded={stickers} title="Stickers" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+            <Icon name="sticker" size={20} />
+          </button>
+          {stickers && <StickerPicker onPick={pickSticker} onClose={() => setStickers(false)} className="absolute right-0 bottom-full mb-2" />}
+        </span>
+        </div>
+      )}
+      <div className="flex items-end gap-2 rounded-card border border-line bg-surface p-2 focus-within:border-accent-text">
+        {/* photos and videos together, up to 10: one message, shown as an album (Dec 2026) */}
+        {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,video/*" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose photos and videos" />}
+        {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
+        {fold ? (
+          <button type="button" onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label={toolsOpen ? "Hide photos, formatting, emoji and stickers" : "Show photos, formatting, emoji and stickers"} className="inline-flex h-10 w-7 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:text-ink">
+            <Icon name="chevron-right" size={18} className={cx("transition-transform duration-200 motion-reduce:transition-none", toolsOpen && "-rotate-90")} />
+          </button>
+        ) : (
+          <>
+        {/* + : add pictures, or start a poll */}
+        <Dropdown
+          label="Add to your message"
+          width={200}
+          items={[
+            ...(attach.enabled ? [{ label: "Photos and videos", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVoice(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
+            { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
+          ]}
+          trigger={({ props }) => (
+            <button {...props} disabled={slow.left > 0} aria-label="Add pictures or a poll" title="Add pictures or a poll" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+              <Icon name="plus" size={20} />
+            </button>
+          )}
+        />
+        <FormatButton area={area} value={text} onChange={(v) => { setText(v); requestAnimationFrame(resize); }} />
+          </>
+        )}
         <label htmlFor="chat-composer" className="sr-only">
           Message #{channel.name}. Type @ to tag someone.
         </label>
@@ -871,6 +915,7 @@ function Composer({
           placeholder={placeholder ?? "Message"}
           onChange={(e) => {
             setText(e.target.value);
+            if (!e.target.value.trim()) setToolsOpen(false);
             if (e.target.value.trim()) typing.typed();
             else typing.stopped();
             trackMention(e.target.value, e.target.selectionStart ?? e.target.value.length);
@@ -913,6 +958,8 @@ function Composer({
           }}
           className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
         />
+        {fold ? null : (
+          <>
         <span className="relative">
           <button type="button" onClick={() => setEmoji((o) => !o)} disabled={slow.left > 0} aria-label="Custom emoji" aria-expanded={emoji} title="Custom emoji" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
             <Icon name="smile" size={20} />
@@ -925,6 +972,8 @@ function Composer({
           </button>
           {stickers && <StickerPicker onPick={pickSticker} onClose={() => setStickers(false)} className="absolute right-0 bottom-full mb-2" />}
         </span>
+          </>
+        )}
         {left < 200 && <span className={cx("pb-2.5 font-mono text-[12px]", left < 0 ? "text-danger" : "text-ink-muted")}>{left}</span>}
         {slow.left > 0 ? (
           <span role="timer" aria-label={`You can send again in ${formatWait(slow.left)}`} className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full bg-raised px-2.5 font-mono text-[12px] font-semibold text-ink-muted">
@@ -946,6 +995,7 @@ function Composer({
           </button>
         )}
       </div>
+      </>
       )}
     </form>
     </>
