@@ -27,8 +27,11 @@ export function ImageField({
   fallback,
   reposition,
   required,
+  noLinks,
 }: {
   kind: Extract<UploadKind, "avatar" | "photo">;
+  /** uploads only, no "Use a link" (ads, Dec 2026: their pictures must be on Klique) */
+  noLinks?: boolean;
   label: string;
   value: string;
   onChange: (url: string) => void;
@@ -111,7 +114,7 @@ export function ImageField({
                 Remove
               </Button>
             )}
-            {enabled && !link && (
+            {enabled && !link && !noLinks && (
               <button type="button" onClick={() => setLink(true)} className="text-xs font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline">
                 Use a link
               </button>

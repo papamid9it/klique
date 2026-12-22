@@ -74,6 +74,12 @@ export const DEFAULT_AD_PRICING: AdPricing = {
   interestExtra: 0.3,
 };
 
+/**
+ * Interests are free for now (Dec 2026, Jonah): Anyone or up to 5, at no extra cost. Set true to charge again: each
+ * interest after the first then adds the admin's `interestExtra` share (Admin → Ads prices).
+ */
+export const INTERESTS_COST_EXTRA = false;
+
 /** What this many interests multiply an ad's price by. */
 export const adInterestFactor = (p: AdPricing, interests: number) => 1 + (p.interestExtra ?? 0) * (Math.max(1, interests) - 1);
 
@@ -103,7 +109,7 @@ export function pricingOf(stored: unknown): AdPricing {
     reach: { ...DEFAULT_AD_PRICING.reach, ...(s.reach ?? {}) },
     minDays: s.minDays ?? DEFAULT_AD_PRICING.minDays,
     maxDays: s.maxDays ?? DEFAULT_AD_PRICING.maxDays,
-    interestExtra: s.interestExtra ?? DEFAULT_AD_PRICING.interestExtra,
+    interestExtra: INTERESTS_COST_EXTRA ? (s.interestExtra ?? DEFAULT_AD_PRICING.interestExtra) : 0,
   };
 }
 

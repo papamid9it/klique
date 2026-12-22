@@ -14,7 +14,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { CrewService } from "@/app/services/CrewService";
 import { EventService } from "@/app/services/EventService";
-import { SponsoredCard, useAds } from "@/components/domain/ads/Sponsored";
+import { SponsoredCard, SponsoredVideo, useAds } from "@/components/domain/ads/Sponsored";
 import { KliquePhotoCard } from "@/components/domain/crews/parts";
 import { EventFeedCard } from "@/components/domain/home/HomeFeed";
 import { mixReels, newFeedSeed } from "@/lib/feedMix";
@@ -386,7 +386,11 @@ function Reels({ start }: { start?: string }) {
           e.post ? (
             <Reel key={e.post.id} post={e.post} active={i === active} next={i > active && i <= active + 2} held={!!commentsOn || !!reporting} muted={muted} onMuted={() => setMuted((m) => !m)} onChange={change} onComments={() => setCommentsOn(e.post)} onReport={() => setReporting(e.post)} />
           ) : e.slot?.kind === "ad" ? (
-            <Between key={`ad:${e.at}`} label="Sponsored"><SponsoredCard ad={ads[e.slot.ad]} /></Between>
+            ads[e.slot.ad]?.videoUrl ? (
+              <SponsoredVideo key={`ad:${e.at}`} ad={ads[e.slot.ad]} active={i === active} />
+            ) : (
+              <Between key={`ad:${e.at}`} label="Sponsored"><SponsoredCard ad={ads[e.slot.ad]} /></Between>
+            )
           ) : e.slot?.kind === "event" ? (
             <Between key={`event:${e.slot.event.id}`} label="An event for you"><EventFeedCard e={eventsNow[e.slot.event.id] ?? e.slot.event} onChange={(x) => setEventsNow((m) => ({ ...m, [x.id]: x }))} /></Between>
           ) : e.slot?.kind === "klique" ? (

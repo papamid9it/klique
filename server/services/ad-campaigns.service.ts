@@ -2,10 +2,11 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import type { z } from "zod";
-import { AD_PLACEMENTS, MAX_AD_INTERESTS, placementsFor, adPrice, adStoreProductId, adStoreTier, pricingOf, type AdPlacement, type AdPricing } from "@/lib/ads";
+import { AD_PLACEMENTS, INTERESTS_COST_EXTRA, MAX_AD_INTERESTS, placementsFor, adPrice, adStoreProductId, adStoreTier, pricingOf, type AdPlacement, type AdPricing } from "@/lib/ads";
 import { parseScope, scopeLabel } from "@/lib/places";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
-import { adminEmails, appUrl } from "../env";
+import { adminEmails, appUrl, r2Config } from "../env";
+import { keyFromUrl } from "./r2";
 import { pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -110,6 +111,7 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       currency: c.currency,
       reviewNote: c.reviewNote,
       revision: c.revision ? { advertiser: c.revision.advertiser, title: c.revision.title, body: c.revision.body, imageUrl: c.revision.imageUrl, videoUrl: c.revision.videoUrl, ctaLabel: c.revision.ctaLabel, url: c.revision.url, interests: c.revision.interests, anyone: c.revision.anyone, at: new Date(c.revision.at).toISOString() } : null,
+      latePayment: c.latePayment ? { reference: c.latePayment.reference, amount: c.latePayment.amount, at: new Date(c.latePayment.at).toISOString() } : null,
       paymentMethod: c.paymentMethod,
       paidAt: c.paidAt?.toISOString() ?? null,
       startsAt: c.startsAt?.toISOString() ?? null,
@@ -135,6 +137,18 @@ const httpUrl = (u: string) => {
     return null;
   }
 };
+
+/**
+ * An ad's own picture or video: uploaded to Klique (our storage), like a post's (Dec 2026). A link to another site
+ * isn't taken (it could change after review, or track who sees it). `keep`: what the ad already had, still allowed.
+ */
+function ourMedia(u: string | null | undefined, keep?: string | null): string | null {
+  if (!u) return null;
+  const url = httpUrl(u);
+  if (!url) return null;
+  if (url === keep || !r2Config() || keyFromUrl(url)) return url;
+  throw badRequest("Upload the picture or video here. Links to other sites can't be used in ads.");
+}
 
 const count = (n: number, word: string) => `${n.toLocaleString("en-NG")} ${word}${n === 1 ? "" : "s"}`;
 const dateLabel = (d: Date) => d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Lagos" });
@@ -207,7 +221,9 @@ async function cleanInput(viewer: IUser, input: z.infer<typeof adCampaignSchema>
   const advertiser = (input.advertiser ?? "").trim();
   if (!title) throw badRequest("Add a headline.");
   if (!advertiser) throw badRequest("Add who the ad is from. It's shown next to \"Sponsored\".");
-  return { ...base, advertiser, title, body: (input.body ?? "").trim(), imageUrl: input.imageUrl ? httpUrl(input.imageUrl) : null, videoUrl: input.videoUrl ? httpUrl(input.videoUrl) : null, ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url };
+  // a video ad plays full screen in the Feed only (Dec 2026); anywhere else it would just be its first frame
+  if (input.videoUrl && placements.some((x) => x !== "home-feed")) throw badRequest("Video ads show in the Feed only. Untick the other places, or use a picture.");
+  return { ...base, advertiser, title, body: (input.body ?? "").trim(), imageUrl: ourMedia(input.imageUrl), videoUrl: ourMedia(input.videoUrl), ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url };
 }
 
 export async function siteAdminIds(): Promise<Types.ObjectId[]> {
@@ -259,6 +275,27 @@ export async function getMyCampaign(viewer: IUser, id: string): Promise<AdCampai
   return (await toDtos([await myCampaign(viewer, id)]))[0];
 }
 
+/** The ad a checkout reference belongs to: its current checkout, or one started before (Dec 2026). */
+const byRef = (reference: string) => AdCampaign.findOne({ $or: [{ paymentRef: reference }, { pastRefs: reference }] }).lean<IAdCampaign>();
+
+/** a checkout started less than an hour ago may still be being paid */
+const PAYING_MS = 60 * 60 * 1000;
+
+/**
+ * Before an ad that has a checkout is changed or cancelled: if that checkout was in fact paid, start the ad now (and
+ * say so); otherwise its reference is kept with the ad, so a payment that still comes in later is found, not lost.
+ */
+async function settleOpenCheckout(c: IAdCampaign): Promise<void> {
+  if (c.status !== "approved" || !c.paymentRef) return;
+  const was = c.paymentProvider ?? "paystack";
+  const paid = providerConnected(was) ? await checkCharge(was, c.paymentRef).catch(() => null) : null;
+  if (paid?.status === "success") {
+    await fulfilCampaign(c.paymentRef, paid);
+    throw conflict("This ad was just paid for, so it's starting now and can't be changed or cancelled.");
+  }
+  await AdCampaign.updateOne({ _id: c._id }, { $addToSet: { pastRefs: c.paymentRef } });
+}
+
 /**
  * Change a paid ad that's running or about to (Dec 2026): its words, picture, link and who it's for, with no new
  * payment. Where it shows, how wide and how long stay as paid (more of those is a new ad: Run it again). It goes to the
@@ -277,10 +314,11 @@ async function reviseRunningCampaign(viewer: IUser, c: IAdCampaign, input: z.inf
   if (!same([...new Set(input.placements)], c.placements) || input.reach !== c.reach || (input.reach !== "world" && (input.place ?? null) !== c.place) || input.days !== c.days) {
     throw badRequest("Where it shows, how wide and how long were paid for and can't change on a running ad. Use Run it again for a bigger one.");
   }
-  // who it's for: Anyone, or up to as many interests as were paid for
-  const paidFor = Math.max(1, (c.interests ?? []).length);
+  // who it's for: Anyone, or up to 5 interests (free for now, lib/ads INTERESTS_COST_EXTRA; when they cost extra again,
+  // only as many as were paid for)
+  const paidFor = INTERESTS_COST_EXTRA ? Math.max(1, (c.interests ?? []).length) : MAX_AD_INTERESTS;
   const interests = input.anyone ? [] : [...new Set(input.interests ?? [])];
-  if (interests.length > paidFor) throw badRequest(`This ad was paid for ${paidFor} ${paidFor === 1 ? "interest" : "interests"}. Pick up to ${paidFor}, or Anyone.`);
+  if (interests.length > paidFor) throw badRequest(INTERESTS_COST_EXTRA ? `This ad was paid for ${paidFor} ${paidFor === 1 ? "interest" : "interests"}. Pick up to ${paidFor}, or Anyone.` : `Pick up to ${MAX_AD_INTERESTS} interests, or Anyone.`);
   if (c.kind === "event" && !input.anyone && !interests.length) throw badRequest("Pick at least one interest, or Anyone.");
   let revision: AdRevision;
   if (c.kind === "brand") {
@@ -290,7 +328,9 @@ async function reviseRunningCampaign(viewer: IUser, c: IAdCampaign, input: z.inf
     const advertiser = (input.advertiser ?? "").trim();
     if (!title) throw badRequest("Add a headline.");
     if (!advertiser) throw badRequest("Add who the ad is from. It's shown next to \"Sponsored\".");
-    revision = { advertiser, title, body: (input.body ?? "").trim(), imageUrl: input.imageUrl ? httpUrl(input.imageUrl) : null, videoUrl: input.videoUrl ? httpUrl(input.videoUrl) : null, ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url, interests, anyone: !!input.anyone || !interests.length, at: new Date() };
+    // a new video only on an ad that shows in the Feed alone (video ads are Feed-only; a running ad's places are locked)
+    if (input.videoUrl && input.videoUrl !== c.videoUrl && c.placements.some((x) => x !== "home-feed")) throw badRequest("Video ads show in the Feed only, and this ad shows in other places too. Use a picture, or make a new video ad.");
+    revision = { advertiser, title, body: (input.body ?? "").trim(), imageUrl: ourMedia(input.imageUrl, c.imageUrl), videoUrl: ourMedia(input.videoUrl, c.videoUrl), ctaLabel: (input.ctaLabel ?? "").trim() || "Learn more", url, interests, anyone: !!input.anyone || !interests.length, at: new Date() };
   } else if (c.kind === "community") {
     revision = { advertiser: c.advertiser, title: (input.title ?? "").trim() || c.title, body: (input.body ?? "").trim() || c.body, imageUrl: c.imageUrl, videoUrl: null, ctaLabel: c.ctaLabel, url: c.url, interests, anyone: !!input.anyone || !interests.length, at: new Date() };
   } else {
@@ -308,6 +348,7 @@ export async function updateCampaign(viewer: IUser, id: string, input: z.infer<t
   const c = await myCampaign(viewer, id);
   if (c.status === "paid") return reviseRunningCampaign(viewer, c, input);
   if (!["pending", "changes", "rejected", "approved"].includes(c.status)) throw conflict("This ad can't be changed any more.");
+  await settleOpenCheckout(c);
   const pricing = await getAdPricing();
   const fields = await cleanInput(viewer, input, pricing);
   if (await isOwnKliqueAd(viewer, fields)) {
@@ -325,6 +366,12 @@ export async function updateCampaign(viewer: IUser, id: string, input: z.infer<t
 export async function cancelCampaign(viewer: IUser, id: string): Promise<AdCampaignDTO> {
   const c = await myCampaign(viewer, id);
   if (c.status === "paid") throw conflict("This ad is paid for. Contact us if you need to stop it.");
+  // a checkout opened in the last hour may still be paid: no cancelling until it's settled one way or the other
+  if (c.status === "approved" && c.paymentRef && c.paymentStartedAt && Date.now() - +new Date(c.paymentStartedAt) < PAYING_MS) {
+    await settleOpenCheckout(c);
+    throw conflict("Payment in progress. If you closed the payment page without paying, you can cancel an hour after you opened it.");
+  }
+  await settleOpenCheckout(c);
   await AdCampaign.updateOne({ _id: c._id }, { $set: { status: "cancelled" } });
   return getMyCampaign(viewer, id);
 }
@@ -349,7 +396,7 @@ export async function payCampaign(viewer: IUser, id: string, asked?: PayProvider
     if (was === provider) return { authorizationUrl: c.paymentUrl, reference: c.paymentRef };
   }
   const reference = `kad_${randomBytes(9).toString("hex")}`;
-  await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentRef: reference, paymentProvider: provider, paymentUrl: null } });
+  await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentRef: reference, paymentProvider: provider, paymentUrl: null, paymentStartedAt: new Date() }, ...(c.paymentRef ? { $addToSet: { pastRefs: c.paymentRef } } : {}) });
   if (provider !== "paystack") {
     const url = await startCharge(provider, { reference, amountNaira: c.amount, email: viewer.email, name: viewer.displayName, title: `Ad: ${c.title}`.slice(0, 80) });
     await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentUrl: url } });
@@ -419,20 +466,27 @@ async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple"
 
 /** Paystack's answer for a checkout (from the redirect or the webhook): start the ad if it's fully paid. */
 export async function fulfilCampaign(reference: string, paid: { status: string; amount: number; currency: string; paid_at?: string }) {
-  const c = await AdCampaign.findOne({ paymentRef: reference }).lean<IAdCampaign>();
+  const c = await byRef(reference);
   if (!c || paid.status !== "success") return;
-  if (paid.currency !== c.currency || paid.amount < c.amount * 100) {
-    console.warn("[ads] amount mismatch", reference, paid.amount, c.amount * 100);
+  // the normal case: this ad's open checkout, approved and waiting, paid in full
+  if (c.paymentRef === reference && c.status === "approved" && paid.currency === c.currency && paid.amount >= c.amount * 100) {
+    await startRun(c, c.paymentProvider ?? "paystack", paid.paid_at ? new Date(paid.paid_at) : new Date());
     return;
   }
-  await startRun(c, c.paymentProvider ?? "paystack", paid.paid_at ? new Date(paid.paid_at) : new Date());
+  if (c.status === "paid" && c.paymentRef === reference) return; // already counted
+  // money came in that can't start this ad (it was cancelled or changed meanwhile, or the amount doesn't match): never
+  // dropped silently; the admins see it to refund (Dec 2026)
+  if (c.latePayment?.reference === reference) return;
+  console.warn("[ads] payment that can't start its ad", reference, c.status, paid.amount, c.amount * 100);
+  await AdCampaign.updateOne({ _id: c._id }, { $set: { latePayment: { reference, amount: Math.round(paid.amount / 100), at: paid.paid_at ? new Date(paid.paid_at) : new Date() } } });
+  void siteAdminIds().then((ids) => notify(ids, { title: "Ad payment needs a refund", body: `₦${Math.round(paid.amount / 100).toLocaleString("en-NG")} came in for "${c.title}", which couldn't start. Refund it from the payment company.`, data: { href: "/admin/ads?view=requests" } }, { category: "admin", ref: `ad:${sid(c._id)}` }));
 }
 
 /** They came back from Paystack: confirm with Paystack directly (never trust the redirect alone). */
 export async function verifyCampaignPayment(viewer: IUser, reference: string): Promise<AdCampaignDTO> {
-  const c = await AdCampaign.findOne({ paymentRef: reference }).lean<IAdCampaign>();
+  const c = await byRef(reference);
   if (!c || sid(c.userId) !== sid(viewer._id)) throw notFound("We couldn't find that payment.");
-  if (c.status === "approved") {
+  if (c.status !== "paid" || c.paymentRef !== reference) {
     await fulfilCampaign(reference, await checkCharge(c.paymentProvider ?? "paystack", reference));
   }
   return getMyCampaign(viewer, sid(c._id));
@@ -440,8 +494,8 @@ export async function verifyCampaignPayment(viewer: IUser, reference: string): P
 
 /** A webhook from Flutterwave or OPay named this ad's checkout: check with that company and start the ad if it's paid. */
 export async function settleCampaign(reference: string): Promise<void> {
-  const c = await AdCampaign.findOne({ paymentRef: reference }).select("status paymentProvider").lean<Pick<IAdCampaign, "status" | "paymentProvider">>();
-  if (!c || c.status !== "approved" || !providerConnected(c.paymentProvider ?? "paystack")) return;
+  const c = await byRef(reference);
+  if (!c || (c.status === "paid" && c.paymentRef === reference) || !providerConnected(c.paymentProvider ?? "paystack")) return;
   await fulfilCampaign(reference, await checkCharge(c.paymentProvider ?? "paystack", reference));
 }
 
@@ -492,15 +546,22 @@ export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof a
 export async function adminListCampaigns(status: "review" | "approved" | "running" | "all"): Promise<AdCampaignDTO[]> {
   const want: Record<string, IAdCampaign["status"] | undefined> = { review: "pending", approved: "approved", running: "paid" };
   // waiting for review: new ads, and changes to running ones (Dec 2026)
-  const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }] } : want[status] ? { status: want[status] } : {};
+  // waiting for review also takes money to refund (a payment that couldn't start its ad)
+  const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] } : want[status] ? { status: want[status] } : {};
   return toDtos(await AdCampaign.find(filter).sort({ createdAt: status === "review" ? 1 : -1 }).limit(200).lean<IAdCampaign[]>(), true);
 }
 
-export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }] });
+export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] });
 
-export async function reviewCampaign(admin: IUser, id: string, action: "approve" | "changes" | "reject" | "mark-paid", note = ""): Promise<AdCampaignDTO> {
+export async function reviewCampaign(admin: IUser, id: string, action: "approve" | "changes" | "reject" | "mark-paid" | "refunded", note = ""): Promise<AdCampaignDTO> {
   const c = Types.ObjectId.isValid(id) ? await AdCampaign.findById(id).lean<IAdCampaign>() : null;
   if (!c) throw notFound("That ad request is gone.");
+  // money that couldn't start its ad, refunded by hand at the payment company: the flag goes
+  if (action === "refunded") {
+    if (!c.latePayment) throw conflict("There's no payment waiting for a refund on this ad.");
+    await AdCampaign.updateOne({ _id: c._id }, { $set: { latePayment: null } });
+    return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
+  }
   const ref = `ad:${sid(c._id)}`;
   // a change to a running ad (Dec 2026): approved, it goes live on the ad straight away (its end date and numbers stay);
   // otherwise the ad carries on as it was and they're told why

@@ -1015,7 +1015,7 @@ export const adPricingSchema = z.object({
   interestExtra: z.number().min(0).max(5).optional(),
 });
 
-export const adReviewSchema = z.object({ action: z.enum(["approve", "changes", "reject", "mark-paid"]), note: z.string().trim().max(500).default("") });
+export const adReviewSchema = z.object({ action: z.enum(["approve", "changes", "reject", "mark-paid", "refunded"]), note: z.string().trim().max(500).default("") });
 export const adCampaignListQuery = z.object({ status: z.enum(["review", "approved", "running", "all"]).default("review") });
 export const adVerifySchema = z.object({ reference: z.string().trim().min(6).max(80) });
 /** a purchase made in the phone app, to check with the store */

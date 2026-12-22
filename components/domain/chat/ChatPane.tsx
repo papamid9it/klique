@@ -841,7 +841,7 @@ function Composer({
       ) : (
       <>
       {fold && toolsOpen && (
-        <div className="mb-2 flex items-center gap-1 px-1">
+        <div className="mb-2 flex animate-rise items-center gap-1 px-1 motion-reduce:animate-none">
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
@@ -876,11 +876,11 @@ function Composer({
         {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,video/*" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose photos and videos" />}
         {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
         {fold ? (
-          <button type="button" onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label={toolsOpen ? "Hide photos, formatting, emoji and stickers" : "Show photos, formatting, emoji and stickers"} className="inline-flex h-10 w-7 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:text-ink">
+          <button type="button" onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label={toolsOpen ? "Hide photos, formatting, emoji and stickers" : "Show photos, formatting, emoji and stickers"} className="inline-flex h-10 w-7 shrink-0 animate-pop items-center justify-center rounded-full text-ink-muted transition hover:text-ink motion-reduce:animate-none">
             <Icon name="chevron-right" size={18} className={cx("transition-transform duration-200 motion-reduce:transition-none", toolsOpen && "-rotate-90")} />
           </button>
         ) : (
-          <>
+          <span className="inline-flex shrink-0 animate-pop items-end gap-2 motion-reduce:animate-none">
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
@@ -896,7 +896,7 @@ function Composer({
           )}
         />
         <FormatButton area={area} value={text} onChange={(v) => { setText(v); requestAnimationFrame(resize); }} />
-          </>
+          </span>
         )}
         <label htmlFor="chat-composer" className="sr-only">
           Message #{channel.name}. Type @ to tag someone.
@@ -959,7 +959,7 @@ function Composer({
           className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
         />
         {fold ? null : (
-          <>
+          <span className="inline-flex shrink-0 animate-pop items-end gap-2 motion-reduce:animate-none">
         <span className="relative">
           <button type="button" onClick={() => setEmoji((o) => !o)} disabled={slow.left > 0} aria-label="Custom emoji" aria-expanded={emoji} title="Custom emoji" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
             <Icon name="smile" size={20} />
@@ -972,7 +972,7 @@ function Composer({
           </button>
           {stickers && <StickerPicker onPick={pickSticker} onClose={() => setStickers(false)} className="absolute right-0 bottom-full mb-2" />}
         </span>
-          </>
+          </span>
         )}
         {left < 200 && <span className={cx("pb-2.5 font-mono text-[12px]", left < 0 ? "text-danger" : "text-ink-muted")}>{left}</span>}
         {slow.left > 0 ? (

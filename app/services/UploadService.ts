@@ -1,4 +1,5 @@
 import ApiClient from "@/app/ApiCore";
+import { AD_VIDEO_MAX_MB, AD_VIDEO_MAX_SECONDS } from "@/lib/ads";
 import { ApiRequestError } from "@/app/ApiCore";
 import { compressImage, compressVideo, CompressError, type Compressed, type VideoLimits } from "@/lib/media-compress";
 import { chatFileType, checkFile, type UploadKind } from "@/lib/uploads";
@@ -13,6 +14,8 @@ export interface UploadOptions {
   signal?: AbortSignal;
   /** a video for a chat: the sender's plan's length and size (the server checks them again) */
   chat?: VideoLimits;
+  /** a video ad (Dec 2026): 3 seconds to a minute, up to 100 MB (lib/ads), whatever the plan */
+  ad?: boolean;
 }
 
 /** The file shape this service needs. A web `File`, or `{ uri, name, size, type }` wrapped for React Native / Electron. */
@@ -40,7 +43,7 @@ function put(url: string, headers: Record<string, string>, blob: Blob, onBytes: 
 export const UploadService = {
   /** which kinds this server can take right now (an unconfigured kind falls back to pasting a link) */
   status: () => api.get<Envelope<UploadStatusDTO>>("/api/uploads/status"),
-  sign: (kind: UploadKind, files: { variant: "main" | "sm" | "poster"; type: string; size: number }[], chat?: { seconds?: number | null }) => api.post<Envelope<UploadSignatureDTO>>("/api/uploads/sign", { kind, files, ...(chat ? { purpose: "chat", ...(chat.seconds ? { seconds: Math.round(chat.seconds) } : {}) } : {}) }),
+  sign: (kind: UploadKind, files: { variant: "main" | "sm" | "poster"; type: string; size: number }[], chat?: { seconds?: number | null; purpose?: "chat" | "ad" }) => api.post<Envelope<UploadSignatureDTO>>("/api/uploads/sign", { kind, files, ...(chat ? { purpose: chat.purpose ?? "chat", ...(chat.seconds ? { seconds: Math.round(chat.seconds) } : {}) } : {}) }),
 
   /**
    * A file for a chat (Dec 2026): sent as it is (no compressing), up to the sender's plan's size (the server checks).
@@ -71,7 +74,8 @@ export const UploadService = {
 
   async upload(kind: UploadKind, file: UploadableFile, opts: UploadOptions = {}): Promise<UploadedFileDTO> {
     // a chat video's size is held to the sender's plan instead (checked by the caller and when compressed)
-    const problem = opts.chat && kind === "video" ? (file.type.startsWith("video/") ? null : "That isn't a video.") : checkFile(kind, file);
+    const limits: VideoLimits | undefined = opts.chat ?? (opts.ad ? { maxSeconds: AD_VIDEO_MAX_SECONDS, maxBytes: AD_VIDEO_MAX_MB * 1024 * 1024, tooLong: `Video ads can be up to ${AD_VIDEO_MAX_SECONDS} seconds. Trim it and try again.`, tooBig: `Video ads can be up to ${AD_VIDEO_MAX_MB} MB. Try a shorter one.` } : undefined);
+    const problem = limits && kind === "video" ? (file.type.startsWith("video/") ? null : "That isn't a video.") : checkFile(kind, file);
     if (problem) throw new ApiRequestError(400, problem, "invalid_file");
     // profile effects go through the server, which checks them (EffectService.uploadFile)
     if (kind === "effect") throw new ApiRequestError(400, "Upload profile effects in Admin → Profile effects.", "invalid_file");
@@ -81,7 +85,7 @@ export const UploadService = {
     let done: Compressed;
     try {
       opts.onProgress?.(0.02);
-      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share), opts.chat) : await compressImage(kind, file);
+      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share), limits) : await compressImage(kind, file);
     } catch (e) {
       if (e instanceof CompressError) throw new ApiRequestError(400, e.message, "invalid_file");
       throw new ApiRequestError(400, kind === "video" ? "Couldn't compress that video. Try a different file." : "Couldn't process that picture. Try a different file.", "invalid_file");
@@ -90,7 +94,7 @@ export const UploadService = {
     opts.onProgress?.(share);
 
     // 2. one signed link per file, locked to its type and size
-    const sig = (await UploadService.sign(kind, done.files.map((f) => ({ variant: f.variant, type: f.blob.type, size: f.blob.size })), opts.chat && kind === "video" ? { seconds: done.duration } : undefined)).data;
+    const sig = (await UploadService.sign(kind, done.files.map((f) => ({ variant: f.variant, type: f.blob.type, size: f.blob.size })), limits && kind === "video" ? { seconds: done.duration, purpose: opts.ad ? "ad" : "chat" } : undefined)).data;
 
     // 3. upload them all, with one progress bar across the bytes
     const total = done.files.reduce((n, f) => n + f.blob.size, 0);

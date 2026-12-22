@@ -13,7 +13,7 @@ import { TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { AD_PLACEMENTS, AD_REACHES, adPrice, type AdPricing } from "@/lib/ads";
+import { AD_PLACEMENTS, AD_REACHES, adPrice, INTERESTS_COST_EXTRA, type AdPricing } from "@/lib/ads";
 import { formatPrice, relativeStamp } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { AdCampaignDTO } from "@/lib/types";
@@ -31,13 +31,13 @@ export function AdRequests() {
   const [busy, setBusy] = useState<string | null>(null);
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "notify" && e.ref === "ad-review", debounceMs: 400 });
 
-  async function act(c: AdCampaignDTO, action: "approve" | "changes" | "reject" | "mark-paid", note = "") {
+  async function act(c: AdCampaignDTO, action: "approve" | "changes" | "reject" | "mark-paid" | "refunded", note = "") {
     setBusy(c.id);
     try {
       const res = await CampaignService.review(c.id, action, note);
       // it leaves this list (unless we're looking at all of them)
       setData((list) => (tab === "all" ? (list ?? []).map((x) => (x.id === c.id ? res.data : x)) : (list ?? []).filter((x) => x.id !== c.id)));
-      toast(c.revision && action !== "mark-paid" ? (action === "approve" ? "Change approved. It's live." : "Change turned down. The ad runs as it was.") : action === "approve" ? "Approved. They've been asked to pay." : action === "changes" ? "Sent back for changes" : action === "reject" ? "Rejected" : "Marked paid. The ad is booked.", "success");
+      toast(action === "refunded" ? "Marked refunded" : c.revision && action !== "mark-paid" ? (action === "approve" ? "Change approved. It's live." : "Change turned down. The ad runs as it was.") : action === "approve" ? "Approved. They've been asked to pay." : action === "changes" ? "Sent back for changes" : action === "reject" ? "Rejected" : "Marked paid. The ad is booked.", "success");
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
@@ -100,6 +100,17 @@ export function AdRequests() {
                 )}
                 {c.status === "paid" && <p className="text-sm">{phaseLine(c, now)} · {c.impressions} views · {c.clicks} taps · paid {c.paymentMethod === "manual" ? "by transfer" : c.paymentMethod === "apple" ? "with Apple" : c.paymentMethod === "google" ? "with Google Play" : "by card"}</p>}
                 {c.reviewNote && <p className="text-xs text-ink-muted">Note: {c.reviewNote}</p>}
+                {/* money that came in but couldn't start this ad (cancelled or changed meanwhile): refund it, then clear */}
+                {c.latePayment && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-card border border-danger/40 bg-danger/10 p-3">
+                    <p className="min-w-0 flex-1 text-sm">
+                      <span className="font-semibold text-danger">Paid but couldn&apos;t start: refund needed.</span> {formatPrice(c.latePayment.amount, c.currency)} · ref <span className="font-mono select-all">{c.latePayment.reference}</span>. Refund it from the payment company, then mark it done.
+                    </p>
+                    <Button size="sm" loading={busy === c.id} onClick={() => void act(c, "refunded")}>
+                      Mark refunded
+                    </Button>
+                  </div>
+                )}
                 {/* a change to a running ad (Dec 2026): no new payment; it shows as it was until approved */}
                 {c.revision && (
                   <div className="space-y-2 rounded-card border border-line bg-canvas p-3">
@@ -208,7 +219,7 @@ export function AdPricingForm() {
         </Panel>
         <Panel title="Event ads: extra interests">
           <div className="p-4">
-            <TextField label="Each interest after the first adds (%)" hint="People can pick up to 5 interests for an event's ad. At 30%, three interests cost 60% more." type="number" inputMode="numeric" min={0} value={String(Math.round((p.interestExtra ?? 0) * 100))} onChange={(e) => set({ ...p, interestExtra: Math.max(0, Number(e.target.value) || 0) / 100 })} />
+            <TextField label="Each interest after the first adds (%)" disabled={!INTERESTS_COST_EXTRA} hint={INTERESTS_COST_EXTRA ? "People can pick up to 5 interests for an ad. At 30%, three interests cost 60% more." : "Off for now: interests are free (lib/ads INTERESTS_COST_EXTRA)."} type="number" inputMode="numeric" min={0} value={String(Math.round((p.interestExtra ?? 0) * 100))} onChange={(e) => set({ ...p, interestExtra: Math.max(0, Number(e.target.value) || 0) / 100 })} />
           </div>
         </Panel>
         <Panel title="How long an ad can run">

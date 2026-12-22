@@ -162,6 +162,49 @@ function Art({ ad, className }: { ad: AdDTO; className?: string }) {
   );
 }
 
+/**
+ * A video ad full screen in the website's feed (Dec 2026, as in the app, like Snapchat's): the whole video fitted on
+ * black, playing muted while it's the one on screen (tap for sound), paused off screen; "Sponsored", who paid and
+ * Report at the top, the headline and its button at the bottom.
+ */
+export function SponsoredVideo({ ad, active }: { ad: AdDTO; active: boolean }) {
+  const report = useReport(ad);
+  const seen = useSeen<HTMLElement>(ad.id);
+  const video = useRef<HTMLVideoElement>(null);
+  const [sound, setSound] = useState(false);
+  useEffect(() => {
+    const v = video.current;
+    if (!v) return;
+    if (active) void v.play().catch(() => {});
+    else {
+      v.pause();
+      v.currentTime = 0;
+    }
+  }, [active]);
+  return (
+    <section ref={seen} aria-label="Sponsored" className="relative flex h-dvh w-full shrink-0 snap-start snap-always items-center justify-center bg-black">
+      <video ref={video} src={ad.videoUrl ?? undefined} poster={ad.imageUrl ?? undefined} muted={!sound} loop playsInline preload="metadata" className="h-full w-full object-contain" onClick={() => setSound((x) => !x)} />
+      <div className="absolute inset-x-4 top-4 flex items-center gap-2 text-white">
+        <span className="rounded-full bg-[#c8f560] px-2.5 py-0.5 text-[12px] font-extrabold text-black">Sponsored</span>
+        {ad.advertiser && <span className="min-w-0 truncate text-sm font-semibold">{ad.advertiser}</span>}
+        <button type="button" onClick={report.open} className="ml-auto rounded-full bg-black/50 px-2 py-1 font-mono text-[12px] text-white/80 hover:text-white" aria-label={`Report this ad from ${ad.advertiser || ad.title}`}>
+          Ad · Report
+        </button>
+      </div>
+      <button type="button" onClick={() => setSound((x) => !x)} aria-label={sound ? "Mute" : "Turn sound on"} className="absolute right-4 bottom-28 inline-flex size-10 items-center justify-center rounded-full bg-black/55 text-white">
+        <Icon name={sound ? "volume" : "volumeoff"} size={18} />
+      </button>
+      <div className="absolute inset-x-4 bottom-6 flex flex-col gap-3 text-white">
+        <p className="text-lg font-bold drop-shadow">{ad.title}</p>
+        <AdLink ad={ad} className="inline-flex h-12 w-full items-center justify-center rounded-full bg-[#c8f560] text-[15px] font-bold text-black">
+          {ad.ctaLabel}
+        </AdLink>
+      </div>
+      {report.dialog}
+    </section>
+  );
+}
+
 /** Same footprint as an event card, for the home feed and search results. */
 export function SponsoredCard({ ad }: { ad: AdDTO }) {
   const report = useReport(ad);

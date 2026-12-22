@@ -1,6 +1,7 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { UploadService } from "@/app/services/UploadService";
 import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
 import { useRouter, useSearchParams } from "next/navigation";
 import { errorMessage } from "@/app/ApiCore";
@@ -18,7 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
-import { AD_REACHES, defaultPlacements, placementsFor, MAX_AD_INTERESTS, adInterestFactor, adPrice, canPromoteEvent, type AdPlacement, type AdReach } from "@/lib/ads";
+import { AD_REACHES, AD_VIDEO_MAX_MB, AD_VIDEO_MAX_SECONDS, AD_VIDEO_MIN_SECONDS, INTERESTS_COST_EXTRA, defaultPlacements, placementsFor, MAX_AD_INTERESTS, adInterestFactor, adPrice, canPromoteEvent, type AdPlacement, type AdReach } from "@/lib/ads";
 import { getInterest, KLIQUE_SLUG, visibleCategories } from "@/lib/constants";
 import { formatPrice } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
@@ -60,6 +61,26 @@ function NewAdForm() {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [imageUrl, setImageUrl] = useState("");
+  // your own ad can be a video instead (Dec 2026, as in the app): it plays full screen in the Feed (Feed only); its
+  // first frame is the picture everywhere else
+  const [videoUrl, setVideoUrl] = useState("");
+  const [videoBusy, setVideoBusy] = useState<number | null>(null);
+  const videoInput = useRef<HTMLInputElement>(null);
+  async function pickVideo(file: File | undefined) {
+    if (!file) return;
+    setVideoBusy(0);
+    setFormError(null);
+    try {
+      const up = await UploadService.upload("video", file, { ad: true, onProgress: (f) => setVideoBusy(Math.round(f * 100)) });
+      setVideoUrl(up.url);
+      if (up.poster) setImageUrl(up.poster);
+      setPlacements(["home-feed"]);
+    } catch (err) {
+      setFormError(errorMessage(err));
+    } finally {
+      setVideoBusy(null);
+    }
+  }
   const [ctaLabel, setCtaLabel] = useState("Learn more");
   const [url, setUrl] = useState("");
   // who it's for: "Anyone" (everyone in the place) or people into these; null: the kind's default (below)
@@ -93,6 +114,7 @@ function NewAdForm() {
     setTitle(o.kind === "event" ? "" : v.title);
     setBody(o.kind === "event" ? "" : v.body);
     setImageUrl(o.kind === "brand" ? (v.imageUrl ?? "") : "");
+    setVideoUrl(o.kind === "brand" ? (v.videoUrl ?? "") : "");
     setCtaLabel(v.ctaLabel);
     setUrl(o.kind === "brand" ? v.url : "");
     setPlacements(o.placements as AdPlacement[]);
@@ -132,7 +154,7 @@ function NewAdForm() {
   const whoNow = who ?? (startInterest ? { anyone: false, ids: [startInterest] } : { anyone: true, ids: [] });
   const interestsChosen = whoNow.anyone ? [] : whoNow.ids;
   // a running ad: up to as many interests as were paid for
-  const maxInterests = running && o ? Math.max(1, o.interests.length) : MAX_AD_INTERESTS;
+  const maxInterests = running && o && INTERESTS_COST_EXTRA ? Math.max(1, o.interests.length) : MAX_AD_INTERESTS;
   const nInterests = Math.max(1, interestsChosen.length);
   const toggleInterest = (id: string) => {
     const ids = interestsChosen.includes(id) ? interestsChosen.filter((x) => x !== id) : interestsChosen.length < maxInterests ? [...interestsChosen, id] : interestsChosen;
@@ -152,6 +174,7 @@ function NewAdForm() {
         ? { kind, advertiser: pc?.name ?? "", title: title || (pc ? `Join ${pc.name}` : ""), body: body || (pc?.description ?? "").slice(0, 200), imageUrl: pc?.coverImage ?? null, ctaLabel: "Join" }
         : { kind, advertiser, title, body, imageUrl: imageUrl || null, ctaLabel };
 
+  const isVideoAd = kind === "brand" && !!videoUrl;
   const toggle = (id: AdPlacement) => setPlacements((ps) => (ps.includes(id) ? ps.filter((x) => x !== id) : [...ps, id]));
 
   async function submit(e: React.FormEvent) {
@@ -166,6 +189,7 @@ function NewAdForm() {
       title: kind === "event" ? undefined : title,
       body: kind === "event" ? undefined : body,
       imageUrl: kind === "brand" ? imageUrl || null : undefined,
+      videoUrl: kind === "brand" ? videoUrl || null : undefined,
       ctaLabel: kind === "brand" ? ctaLabel : undefined,
       url: kind === "brand" ? url : undefined,
       placements,
@@ -241,7 +265,24 @@ function NewAdForm() {
             <TextField label="Who it's from" value={advertiser} onChange={(e) => setAdvertiser(e.target.value)} maxLength={80} placeholder="Your business or brand" hint='Shown next to "Sponsored".' />
             <TextField label="Headline" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="What you want people to know" />
             <TextArea label="Text (optional)" value={body} onChange={(e) => setBody(e.target.value)} maxLength={200} counter={200} />
-            <ImageField kind="photo" label="Picture (optional)" value={imageUrl} onChange={setImageUrl} hint="A wide picture works best." />
+            {videoUrl ? (
+              <div className="space-y-2">
+                <p className="text-sm font-medium">Video</p>
+                <video src={videoUrl} poster={imageUrl || undefined} controls muted playsInline className="max-h-72 w-full rounded-card bg-black object-contain" />
+                <Button size="sm" variant="ghost" onClick={() => setVideoUrl("")}>Remove video</Button>
+              </div>
+            ) : (
+              <ImageField kind="photo" label="Picture (optional)" value={imageUrl} onChange={setImageUrl} hint="A wide picture works best." noLinks />
+            )}
+            {!videoUrl && (
+              <div className="flex flex-wrap items-center gap-3">
+                <input ref={videoInput} type="file" hidden accept="video/mp4,video/webm,video/quicktime" onChange={(e) => { void pickVideo(e.target.files?.[0]); e.target.value = ""; }} />
+                <Button size="sm" onClick={() => videoInput.current?.click()} loading={videoBusy !== null} disabled={videoBusy !== null}>
+                  <Icon name="video" size={14} /> {videoBusy !== null ? `Uploading ${videoBusy}%` : "Use a video instead"}
+                </Button>
+                <span className="text-xs text-ink-muted">{AD_VIDEO_MIN_SECONDS}–{AD_VIDEO_MAX_SECONDS} seconds, up to {AD_VIDEO_MAX_MB} MB. Plays full screen in the Feed only.</span>
+              </div>
+            )}
             <div className="grid gap-4 sm:grid-cols-[10rem_minmax(0,1fr)]">
               <TextField label="Button" value={ctaLabel} onChange={(e) => setCtaLabel(e.target.value)} maxLength={24} />
               <TextField label="Link" type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" />
@@ -253,9 +294,10 @@ function NewAdForm() {
           <legend className="mb-1 text-base font-semibold">Where on Klique</legend>
           <p className="mb-3 text-sm text-ink-muted">Pick one or more. Prices are per day.</p>
           <div className="space-y-2">
+            {isVideoAd && <p className="text-xs font-medium text-ink-muted">Video ads show in the Feed only.</p>}
             {placementsFor(kind).map((pl) => (
-              <label key={pl.id} className={cx("flex cursor-pointer items-center gap-3 rounded-control border bg-surface p-3 transition", placements.includes(pl.id) ? "border-accent-text" : "border-line")}>
-                <input type="checkbox" checked={placements.includes(pl.id)} onChange={() => toggle(pl.id)} className="size-4 accent-[var(--accent-text)]" />
+              <label key={pl.id} className={cx("flex cursor-pointer items-center gap-3 rounded-control border bg-surface p-3 transition", placements.includes(pl.id) ? "border-accent-text" : "border-line", isVideoAd && pl.id !== "home-feed" && "pointer-events-none opacity-40")}>
+                <input type="checkbox" checked={placements.includes(pl.id)} disabled={isVideoAd && pl.id !== "home-feed"} onChange={() => toggle(pl.id)} className="size-4 accent-[var(--accent-text)]" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5 text-sm font-semibold">
                     {pl.label}
@@ -354,7 +396,7 @@ function NewAdForm() {
             <span className="text-ink-muted">Days</span>
             <span className="font-mono">× {nDays}</span>
           </p>
-          {kind === "event" && nInterests > 1 && p && (
+          {kind === "event" && nInterests > 1 && p && p.interestExtra > 0 && (
             <p className="text-xs text-ink-muted">Includes {nInterests} interests (× {adInterestFactor(p, nInterests).toFixed(1)}).</p>
           )}
           <p className="flex justify-between border-t border-line pt-2 text-base font-semibold">

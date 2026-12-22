@@ -62,6 +62,13 @@ export interface IAdCampaign {
   reviewedBy: Types.ObjectId | null;
   reviewedAt: Date | null;
   paymentRef: string | null;
+  /** checkouts started before this one (the ad was changed or paid with another company): a late payment on one of them
+   *  still finds this ad, and is flagged for an admin instead of being lost (Dec 2026) */
+  pastRefs?: string[];
+  /** when the current checkout was started: cancelling is held back for an hour after, in case it's being paid */
+  paymentStartedAt?: Date | null;
+  /** money that came in for this ad when it couldn't start it (cancelled, changed, a different amount): refund it */
+  latePayment?: { reference: string; amount: number; at: Date } | null;
   /** the Paystack checkout for paymentRef, reused if they press Pay again */
   paymentUrl: string | null;
   paymentMethod: "paystack" | "flutterwave" | "opay" | "manual" | "apple" | "google" | null;
@@ -106,6 +113,9 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     reviewedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     reviewedAt: { type: Date, default: null },
     paymentRef: { type: String, default: null },
+    pastRefs: { type: [String], default: [] },
+    paymentStartedAt: { type: Date, default: null },
+    latePayment: { type: Schema.Types.Mixed, default: null },
     paymentUrl: { type: String, default: null },
     paymentMethod: { type: String, enum: ["paystack", "flutterwave", "opay", "manual", "apple", "google", null], default: null },
     paymentProvider: { type: String, enum: ["paystack", "flutterwave", "opay", null], default: null },
@@ -122,6 +132,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
 AdCampaignSchema.index({ userId: 1, createdAt: -1 });
 AdCampaignSchema.index({ status: 1, createdAt: 1 });
 AdCampaignSchema.index({ paymentRef: 1 }, { unique: true, partialFilterExpression: { paymentRef: { $type: "string" } } });
+AdCampaignSchema.index({ pastRefs: 1 });
 AdCampaignSchema.index({ status: 1, endsAt: 1 });
 
 export const AdCampaign: Model<IAdCampaign> = (models.AdCampaign as Model<IAdCampaign>) || model<IAdCampaign>("AdCampaign", AdCampaignSchema);

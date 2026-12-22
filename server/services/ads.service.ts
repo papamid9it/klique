@@ -1,9 +1,11 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { Types } from "mongoose";
+import { rateLimitShared } from "../http/rate-limit";
 import type { AdDTO, AdInput, AdminAdDTO, AdSlot } from "@/lib/types";
 import { isInterestId } from "@/lib/constants";
 import { ALL_AD_PLACEMENTS } from "@/lib/ads";
-import { parseScope, scopesOverlap, WORLD } from "@/lib/places";
+import { parseScope, scopeContains, WORLD, type Scope } from "@/lib/places";
 import { badRequest, notFound } from "../http/errors";
 import { Ad, AD_SLOTS, type IAd } from "../models/Ad";
 import { Event, type IEvent } from "../models/Event";
@@ -26,7 +28,12 @@ const isLive = (a: Pick<IAd, "status" | "startsAt" | "endsAt">, now = new Date()
 function matches(a: IAd, ctx: { where: string | undefined; interest?: string; q?: string; viewer: IUser | null }) {
   if (a.places.length) {
     const here = parseScope(ctx.where) ?? WORLD;
-    if (!a.places.some((p) => { const s = parseScope(p); return !!s && scopesOverlap(s, here); })) return false;
+    // where they live: someone browsing wider than the ad's area (Everywhere, a continent, the whole country) only gets
+    // it when they live inside it (Dec 2026: a Lagos ad reached anyone anywhere browsing Everywhere)
+    const v = ctx.viewer;
+    const home: Scope | null = v?.country ? (v.city ? { level: "city", country: v.country, city: v.city } : { level: "country", country: v.country }) : null;
+    const fits = (s: Scope) => scopeContains(s, here) || (scopeContains(here, s) && !!home && scopeContains(s, home));
+    if (!a.places.some((p) => { const s = parseScope(p); return !!s && fits(s); })) return false;
   }
   if (a.interests.length) {
     const wanted = ctx.interest ? [ctx.interest] : (ctx.viewer?.interests ?? []);
@@ -132,13 +139,32 @@ export async function serveAds(
 }
 
 /** The ad was on screen (the browser reports it once per showing). What advertisers see as "views". */
-export async function recordView(id: string) {
-  if (Types.ObjectId.isValid(id)) await Ad.updateOne({ _id: id, status: "active" }, { $inc: { impressions: 1 } });
+/**
+ * Honest numbers (Dec 2026): one view and one tap per person per ad an hour (signed in: the account; signed out: the
+ * connection, hashed), and never the advertiser's own. They also drive the fair pick, so reloading can't buy turns.
+ */
+async function countable(kind: "view" | "tap", id: string, viewer: IUser | null, ip: string): Promise<boolean> {
+  if (!Types.ObjectId.isValid(id)) return false;
+  const who = viewer ? `u${sid(viewer._id)}` : `i${createHash("sha256").update(ip || "?").digest("hex").slice(0, 16)}`;
+  try {
+    await rateLimitShared(`ad-${kind}:${id}:${who}`, 1, 60 * 60 * 1000);
+  } catch {
+    return false; // already counted this hour
+  }
+  if (viewer) {
+    const ad = await Ad.findById(id).select("createdBy").lean<{ createdBy?: Types.ObjectId }>();
+    if (ad?.createdBy && sid(ad.createdBy) === sid(viewer._id)) return false;
+  }
+  return true;
+}
+
+export async function recordView(id: string, viewer: IUser | null = null, ip = "") {
+  if (await countable("view", id, viewer, ip)) await Ad.updateOne({ _id: id, status: "active" }, { $inc: { impressions: 1 } });
   return { ok: true };
 }
 
-export async function recordClick(id: string) {
-  await Ad.updateOne({ _id: id }, { $inc: { clicks: 1 } });
+export async function recordClick(id: string, viewer: IUser | null = null, ip = "") {
+  if (await countable("tap", id, viewer, ip)) await Ad.updateOne({ _id: id }, { $inc: { clicks: 1 } });
   return { ok: true };
 }
 

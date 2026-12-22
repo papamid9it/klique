@@ -2238,6 +2238,8 @@ export interface AdCampaignDTO {
   startOn: ISODate | null;
   amount: number;
   currency: string;
+  /** admins: money that came in but couldn't start this ad (cancelled or changed meanwhile): refund it */
+  latePayment?: { reference: string; amount: number; at: ISODate } | null;
   reviewNote: string;
   /** a change to the running ad, waiting for an admin (no new payment); the ad shows as it was until then */
   revision?: { advertiser: string; title: string; body: string; imageUrl: string | null; videoUrl: string | null; ctaLabel: string; url: string; interests: string[]; anyone: boolean; at: ISODate } | null;
