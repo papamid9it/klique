@@ -32,9 +32,9 @@ export function assertCanHostPublic(u: IUser) {
 }
 
 /**
- * Where this person may host, for the new-event form: the communities they own or run (top level), those where
- * they only run a group (`groupsOnly`), and those where they're a member who can send one in for approval
- * (`submit`). Site admins may host anywhere and pick from every community.
+ * Where this person may host, for the new-event form: the communities they own or run (top level), and those where
+ * they're a member who can send one in for approval (`submit`). Groups have no events of their own (Dec 2026), so
+ * running a group alone doesn't let you post one (`groupsOnly` is always false now). Site admins may host anywhere and pick from every community.
  */
 export async function hostingOptions(u: IUser): Promise<HostingOptionsDTO> {
   const memberships = await Membership.find({ userId: u._id, status: "active" })
@@ -42,9 +42,8 @@ export async function hostingOptions(u: IUser): Promise<HostingOptionsDTO> {
     .lean<Pick<IMembership, "communityId" | "subcommunityId" | "role">[]>();
   const runs = memberships.filter((m) => m.role === "owner" || m.role === "admin");
   const runsTop = new Set(runs.filter((m) => !m.subcommunityId).map((m) => String(m.communityId)));
-  const runsGroupIn = new Set(runs.filter((m) => m.subcommunityId).map((m) => String(m.communityId)));
   const memberOf = new Set(memberships.filter((m) => !m.subcommunityId && m.role === "member").map((m) => String(m.communityId)));
-  const ids = [...new Set([...runsTop, ...runsGroupIn, ...memberOf])];
+  const ids = [...new Set([...runsTop, ...memberOf])];
   const siteAdmin = isSiteAdmin(u);
   const communities = ids.length ? await Community.find({ _id: { $in: ids } }).select("slug name privacy official memberEvents").lean<Pick<ICommunity, "_id" | "slug" | "name" | "privacy" | "official" | "memberEvents">[]>() : [];
   // Klique's events go to everyone: only site admins post there, whatever their role in it
@@ -52,7 +51,7 @@ export async function hostingOptions(u: IUser): Promise<HostingOptionsDTO> {
     .filter((c) => siteAdmin || !isKlique(c))
     .flatMap((c) => {
       const id = String(c._id);
-      if (runsTop.has(id) || runsGroupIn.has(id) || siteAdmin) return [{ slug: c.slug, name: c.name, privacy: c.privacy, groupsOnly: !runsTop.has(id) && !siteAdmin }];
+      if (runsTop.has(id) || siteAdmin) return [{ slug: c.slug, name: c.name, privacy: c.privacy, groupsOnly: false }];
       return c.memberEvents !== false ? [{ slug: c.slug, name: c.name, privacy: c.privacy, groupsOnly: false, submit: true }] : [];
     });
   list.sort((a, b) => a.name.localeCompare(b.name));

@@ -539,9 +539,7 @@ export function ChannelList({
       ...(g.role && g.role !== "owner" ? ([{ type: "sep" }, { label: "Leave group", icon: "logout", danger: true, onSelect: () => setLeavingGroup(g) }] as MenuEntry[]) : []),
     ];
     const gNav: { id: GroupView; label: string; icon: IconName; show: boolean }[] = [
-      { id: "events", label: "Events", icon: "calendar", show: true },
-      // a community's own kliques (switched off: its events' kliques still show on each event)
-    { id: "kliques", label: "Kliques", icon: "pin", show: c.kliquesOn },
+      // a group is chat rooms and its members (Dec 2026): no Events or Kliques of its own
       { id: "members", label: "Members", icon: "users", show: g.role !== null },
     ];
     return (
@@ -554,7 +552,6 @@ export function ChannelList({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
           <ul className="space-y-0.5">{gNav.filter((n) => n.show).map((n) => navLink(`${gBase}&view=${n.id}`, view === n.id, n.label, n.icon))}</ul>
-          {crewSection(crews.filter((x) => x.sub === g.slug))}
           <div className="my-3 h-px bg-line" />
           <div className="flex items-center pr-1">
             <p className="flex-1 px-2 py-1 text-[13.5px] font-semibold text-ink-muted">Channels</p>

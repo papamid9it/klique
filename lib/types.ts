@@ -1208,6 +1208,8 @@ export interface ChannelGroupDTO {
   id: Id;
   slug: string;
   name: string;
+  /** what the group is for (Dec 2026, shown at the top of its rooms list in the app) */
+  description?: string;
   /** its own picture (Dec 2026); null: its icon */
   imageUrl?: string | null;
   visibility: SubVisibility;

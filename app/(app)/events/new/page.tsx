@@ -28,6 +28,9 @@ import { isHttpLink, normalizeLink } from "@/lib/links";
 import { wallToIso } from "@/lib/timezones";
 import { usePlaceZone, ZoneField } from "@/components/domain/places/ZoneField";
 
+/** events posted to one group only (off since Dec 2026: a group is its chat rooms and members) */
+const GROUP_EVENTS = false;
+
 /** a date and time typed in the event's zone, as an instant */
 function toIso(date: string, time: string, zone: string): string | null {
   if (!date || !time) return null;
@@ -97,9 +100,10 @@ function NewEventForm() {
   const siteAdmin = !!hosting.data?.siteAdmin;
   // the admin's pick (name and privacy) when it isn't one of their own communities
   const adminPick = useApi(siteAdmin && communitySlug && !communities.some((c) => c.slug === communitySlug) ? () => CommunityService.get(communitySlug) : null, [siteAdmin, communitySlug]);
-  const groups = useApi(communitySlug ? () => SubcommunityService.list(communitySlug) : null, [communitySlug]);
+  const groups = useApi(communitySlug && GROUP_EVENTS ? () => SubcommunityService.list(communitySlug) : null, [communitySlug]);
   // only groups they run (owners/admins; the community's owner and site admins oversee every group)
-  const subs = useMemo(() => (communitySlug ? (groups.data ?? []).filter((g) => g.viewer.canManage) : []), [communitySlug, groups.data]);
+  // groups have no events of their own (Dec 2026): the Group picker stays hidden; events are for the whole community
+  const subs = useMemo(() => (communitySlug && GROUP_EVENTS ? (groups.data ?? []).filter((g) => g.viewer.canManage) : []), [communitySlug, groups.data]);
   const own = communities.find((c) => c.slug === communitySlug);
   const pickedCommunity = own ?? (adminPick.data ? { slug: adminPick.data.slug, name: adminPick.data.name, privacy: adminPick.data.privacy, groupsOnly: false } : undefined);
   const groupsOnly = !!pickedCommunity?.groupsOnly && !siteAdmin;
@@ -189,14 +193,14 @@ function NewEventForm() {
       capacity: cap,
       coverImage: cover.trim() || null,
       communitySlug: communitySlug || undefined,
-      subSlug: communitySlug && subSlug ? subSlug : undefined,
+      subSlug: communitySlug && pickedSub ? subSlug : undefined,
     };
     setBusy(true);
     setErrors({});
     setFormError(null);
     try {
       // streamed on Klique: in a community, not a group (one stream at a time is the community's)
-      if (input.streamed && (!communitySlug || subSlug)) {
+      if (input.streamed && (!communitySlug || pickedSub)) {
         const m = !communitySlug ? "Pick the community to stream this event in." : "Stream events in the community, not a group.";
         setErrors({ communitySlug: m });
         setFormError(m);

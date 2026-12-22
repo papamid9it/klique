@@ -86,9 +86,8 @@ const VIEWS: Record<WorkspaceView, { label: string; icon: IconName }> = {
   shop: { label: "Shop", icon: "bag" },
 };
 
-const GROUP_VIEWS: Record<Exclude<GroupView, "updates">, { label: string; icon: IconName }> = {
-  events: { label: "Events", icon: "calendar" },
-  kliques: { label: "Kliques", icon: "pin" },
+// a group is chat rooms and its members (Dec 2026): no Events or Kliques of its own (old ?view= links open its chat)
+const GROUP_VIEWS: Partial<Record<Exclude<GroupView, "updates">, { label: string; icon: IconName }>> = {
   members: { label: "Members", icon: "users" },
 };
 
