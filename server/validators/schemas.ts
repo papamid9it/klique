@@ -462,12 +462,9 @@ const eventFields = {
   coverImage: clearableUrl,
 };
 
-/** chipping in toward an event: so much a unit, up to so many units at a time (null switches it off) */
-const contributionInput = z.object({ label: z.string().trim().max(60).default(""), unitPrice: z.number().int().min(100).max(1_000_000), maxQuantity: z.number().int().min(1).max(100).default(1) }).nullable().optional();
 
 export const eventCreateSchema = z.object({
   ...eventFields,
-  contribution: contributionInput,
   interest: interestId.optional(),
   /** host this event inside a community / subcommunity */
   communitySlug: z.string().trim().max(80).optional(),
@@ -495,7 +492,6 @@ export const eventUpdateSchema = z.object({
   capacity: z.number().int().min(1).max(100_000).optional().nullable(),
   coverImage: clearableUrl,
   cancelled: z.boolean().optional(),
-  contribution: contributionInput,
 });
 
 export const eventListQuery = pageQuery.extend({
@@ -802,6 +798,8 @@ export const adServeQuery = z.object({
   exclude: z.preprocess(blankToUndef, objectId.optional()),
   // up to 6: the reels feed takes turns between several
   count: z.coerce.number().int().min(1).max(6).default(1),
+  // ads this person was just shown here (comma-separated ids): others go first, so each gets its turn
+  seen: z.preprocess(blankToUndef, z.string().max(400).optional()),
 });
 
 export const adInputSchema = z.object({
@@ -1075,7 +1073,6 @@ export const profileEffectSchema = z.object({
 
 export const moneyConfigSchema = z.object({
   donationFeePercent: z.number().min(0).max(50).optional(),
-  contributionFeePercent: z.number().min(0).max(50).optional(),
   minPayout: z.number().int().min(100).max(10_000_000).optional(),
   causeFeePercent: z.number().min(0).max(90).optional(),
   causeNairaPerHype: z.number().min(0.01).max(10_000).optional(),
@@ -1106,9 +1103,7 @@ export const causeGiveSchema = z.object({
   anonymous: z.boolean().optional(),
   agree: z.literal(true, { message: "Tick that you understand gifts can't be refunded." }),
 });
-/** a contribution: they must tick the refund terms */
-export const contributeSchema = z.object({ quantity: z.number().int().min(1).max(100), agree: z.literal(true, { message: "Tick that you've read how refunds work." }) });
-export const payVerifySchema = z.object({ reference: z.string().trim().regex(/^k(dn|ct)_[a-f0-9]{18}$/, "That isn't a payment reference.") });
+export const payVerifySchema = z.object({ reference: z.string().trim().regex(/^kdn_[a-f0-9]{18}$/, "That isn't a payment reference.") });
 export const payoutRequestSchema = z.object({
   useSaved: z.boolean().optional(),
   bankCode: z.string().trim().max(20).optional(),

@@ -1,11 +1,9 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import type { z } from "zod";
-import { DEFAULT_MONEY_CONFIG, MAX_PAYMENT, MIN_PAYMENT, feeOf, moneyConfigOf, type MoneyConfig } from "@/lib/money";
+import { DEFAULT_MONEY_CONFIG, moneyConfigOf, type MoneyConfig } from "@/lib/money";
 import { cryptoNetwork, nairaPerUsd } from "@/lib/gifts";
 import type { CommunityMoneyDTO, DonationButtonDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
-import { appUrl } from "../env";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimitShared } from "../http/rate-limit";
@@ -15,7 +13,6 @@ import { Event, type IEvent } from "../models/Event";
 import { Membership } from "../models/Membership";
 import { DonationButton, Payment, Payout, type IDonationButton, type IPayment, type IPayout, type PayoutBank } from "../models/Money";
 import { User, type IUser } from "../models/User";
-import { canViewEvent } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
 import { loadBriefs, GHOST } from "../serializers";
 import type { moneyConfigSchema, payoutRequestSchema } from "../validators/schemas";
@@ -26,11 +23,10 @@ import { notify } from "./push.service";
 import { resolveSpaceFor } from "./spaces.service";
 
 /**
- * Money for communities (lib/money). Donations go to one of a community's donation buttons; contributions go toward
- * one of its events. Both are paid on Paystack, Klique keeps its fee (fixed per payment when it's made), and the rest
- * builds the community's balance. Its owner asks for a payout, which claims every paid payment not yet paid out; a
- * site admin sends the bank transfer and marks it paid. A contribution can be refunded (minus the fee) until then;
- * donations can't be refunded. The money only ever moves on Paystack's word: a payment counts once Paystack confirms
+ * Money for communities (lib/money). Donations go to one of a community's donation buttons, paid on Paystack; Klique
+ * keeps its fee (fixed per payment when it's made), and the rest builds the community's balance with its causes, shop
+ * sales and paid groups. Its owner asks for a payout, which claims every paid payment not yet paid out; a site admin
+ * sends the transfer and marks it paid. Donations can't be refunded. (Chipping in toward events was removed, Dec 2026.) The money only ever moves on Paystack's word: a payment counts once Paystack confirms
  * it in full (the redirect back, or the webhook), never because the browser says so.
  *
  * Bank account names and the bank list for payouts come from Flutterwave (see lookUpAccount and listBanks).
@@ -52,7 +48,7 @@ export async function setMoneyConfig(input: z.infer<typeof moneyConfigSchema>): 
 
 /* ------------------------------ who may ------------------------------ */
 
-const NO_MONEY_EXPLICIT = "Communities with explicit content can't take donations, contributions or payouts on Klique.";
+const NO_MONEY_EXPLICIT = "Communities with explicit content can't take donations or payouts on Klique.";
 
 async function managedCommunity(viewer: IUser, slug: string) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
@@ -84,7 +80,6 @@ async function paymentDtos(rows: IPayment[]): Promise<PaymentDTO[]> {
     createdAt: r.createdAt.toISOString(),
     forTitle: r.kind === "shop" ? `Shop: ${r.message || "an item"}` : r.kind === "group" ? `Paid group: ${r.message || "a group"}` : r.eventId ? (events.get(sid(r.eventId)) ?? "An event") : r.buttonId ? (buttons.get(sid(r.buttonId)) ?? "Donation") : "Donation",
     eventId: r.eventId ? sid(r.eventId) : null,
-    refundable: r.kind === "contribution" && r.status === "paid" && !r.payoutId,
   }));
 }
 
@@ -112,44 +107,13 @@ async function payoutDtos(rows: IPayout[], full = false): Promise<PayoutDTO[]> {
 
 /* ------------------------------ paying ------------------------------ */
 
-async function checkout(viewer: IUser, p: Pick<IPayment, "kind" | "communityId" | "buttonId" | "eventId" | "quantity" | "amount" | "message">, back: string): Promise<{ authorizationUrl: string; reference: string }> {
-  if (!(await donationsOn())) throw badRequest("Paying toward events is paused for now.");
-  // no money moves for a community with explicit content (our payment provider doesn't allow adult content)
-  if (p.communityId && (await Community.exists({ _id: p.communityId, explicit: true }))) throw forbidden(NO_MONEY_EXPLICIT);
-  if (p.amount < MIN_PAYMENT || p.amount > MAX_PAYMENT) throw badRequest(`Pick an amount between ${naira(MIN_PAYMENT)} and ${naira(MAX_PAYMENT)}.`);
-  await rateLimitShared(`pay:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
-  const config = await getMoneyConfig();
-  const feePercent = p.kind === "donation" ? config.donationFeePercent : config.contributionFeePercent;
-  const fee = feeOf(p.amount, feePercent);
-  const reference = `${p.kind === "donation" ? "kdn" : "kct"}_${randomBytes(9).toString("hex")}`;
-  await Payment.create({ ...p, userId: viewer._id, feePercent, fee, net: p.amount - fee, reference });
-  const callback = `${appUrl()}${back}${back.includes("?") ? "&" : "?"}payment=${reference}`;
-  const data = await paystack<{ authorization_url: string }>("/transaction/initialize", {
-    method: "POST",
-    body: { email: viewer.email, amount: p.amount * 100, currency: "NGN", reference, callback_url: callback, metadata: { purpose: p.kind, cancel_action: `${appUrl()}${back}` } },
-  });
-  return { authorizationUrl: data.authorization_url, reference };
-}
-
-/** Start a contribution toward an event: `quantity` units at its price, up to its maximum. */
-export async function startContribution(viewer: IUser, eventId: string, quantity: number) {
-  const e = Types.ObjectId.isValid(eventId) ? await Event.findById(eventId).lean<IEvent>() : null;
-  if (!e || !(await canViewEvent(e, viewer))) throw notFound("We couldn't find that event.");
-  if (!e.contribution || !e.communityId) throw badRequest("This event doesn't take contributions.");
-  if (e.review || e.cancelled) throw conflict("This event isn't taking contributions.");
-  if ((e.endsAt ?? e.startsAt) < new Date(Date.now() - 24 * 60 * 60 * 1000)) throw conflict("This event has already happened.");
-  const q = Math.round(quantity);
-  if (q < 1 || q > e.contribution.maxQuantity) throw badRequest(`Pick between 1 and ${e.contribution.maxQuantity}.`);
-  return checkout(viewer, { kind: "contribution", communityId: e.communityId, buttonId: null, eventId: e._id, quantity: q, amount: q * e.contribution.unitPrice, message: "" }, `/events/${sid(e._id)}`);
-}
-
 /** Count a payment once Paystack says it's paid in full (the webhook and the redirect can both arrive: only the first counts). */
 async function settle(p: IPayment, paidAt: Date): Promise<boolean> {
   const claimed = await Payment.findOneAndUpdate({ _id: p._id, status: "pending" }, { $set: { status: "paid", paidAt } }, { returnDocument: "after" }).lean<IPayment>();
   if (!claimed) return false;
   if (claimed.buttonId) await DonationButton.updateOne({ _id: claimed.buttonId }, { $inc: { raised: claimed.amount, donors: 1 } });
   const community = await Community.findById(claimed.communityId).select("name slug").lean<Pick<ICommunity, "name" | "slug">>();
-  const what = claimed.kind === "donation" ? "donation" : "contribution";
+  const what = "donation";
   // the people who run it hear about money coming in, bundled
   const staff = await Membership.find({ communityId: claimed.communityId, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
   notify(
@@ -184,49 +148,6 @@ export async function verifyPayment(viewer: IUser, reference: string): Promise<{
   return { paid: now?.status === "paid", kind: p.kind, amount: p.amount };
 }
 
-/* ------------------------------ contributions on an event ------------------------------ */
-
-/** Who has chipped in toward an event, for its host and the community's owners and admins. */
-export async function eventContributions(viewer: IUser, eventId: string): Promise<PaymentDTO[]> {
-  const e = await Event.findById(eventId).lean<IEvent>();
-  if (!e || !e.communityId) throw notFound("We couldn't find that event.");
-  await assertMoneyAdmin(viewer, e);
-  const rows = await Payment.find({ eventId: e._id, status: { $in: ["paid", "refunded"] } }).sort({ createdAt: -1 }).limit(500).lean<IPayment[]>();
-  return paymentDtos(rows);
-}
-
-async function assertMoneyAdmin(viewer: IUser, e: Pick<IEvent, "hostId" | "communityId">) {
-  if (sid(e.hostId) === sid(viewer._id) || isSiteAdmin(viewer)) return;
-  const m = await Membership.findOne({ userId: viewer._id, communityId: e.communityId, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).lean();
-  if (!m) throw forbidden("Only the event's host and the community's owner and admins can see that.");
-}
-
-/**
- * Refund a contribution, minus Klique's fee, while it's still in the community's balance (not claimed by a payout).
- * Paystack sends it back to their card.
- */
-export async function refundContribution(viewer: IUser, paymentId: string): Promise<PaymentDTO> {
-  const p = Types.ObjectId.isValid(paymentId) ? await Payment.findById(paymentId).lean<IPayment>() : null;
-  if (!p || p.kind !== "contribution" || !p.eventId) throw notFound("We couldn't find that contribution.");
-  const e = await Event.findById(p.eventId).select("hostId communityId title").lean<Pick<IEvent, "_id" | "hostId" | "communityId" | "title">>();
-  if (!e) throw notFound("We couldn't find that event.");
-  await assertMoneyAdmin(viewer, e);
-  if (p.status !== "paid") throw conflict(p.status === "refunded" ? "This was already refunded." : "This hasn't been paid.");
-  if (p.payoutId) throw conflict("This money has already been requested as a payout, so it can't be refunded.");
-  const back = p.amount - p.fee;
-  // claim it first, so two clicks can't refund twice; undone if Paystack refuses
-  const claimed = await Payment.updateOne({ _id: p._id, status: "paid", payoutId: null }, { $set: { status: "refunded", refundedAt: new Date(), refundAmount: back } });
-  if (!claimed.modifiedCount) throw conflict("This contribution changed just now. Try again.");
-  try {
-    if (back > 0) await paystack("/refund", { method: "POST", body: { transaction: p.reference, amount: back * 100, merchant_note: "Klique contribution refund (minus fee)" } });
-  } catch (err) {
-    await Payment.updateOne({ _id: p._id }, { $set: { status: "paid", refundedAt: null, refundAmount: 0 } });
-    throw err;
-  }
-  notify([p.userId], { title: `Your contribution was refunded`, body: `${naira(back)} is on its way back to your card (${naira(p.amount)} minus Klique's ${naira(p.fee)} fee), for ${e.title}.`, data: { href: `/events/${sid(e._id)}` } }, { category: "community", ref: `refund:${p.reference}` });
-  return (await paymentDtos([{ ...p, status: "refunded", refundAmount: back }]))[0];
-}
-
 /* ------------------------------ balance and payouts ------------------------------ */
 
 async function balanceOf(communityId: Types.ObjectId) {
@@ -237,7 +158,7 @@ async function balanceOf(communityId: Types.ObjectId) {
   ]);
   const sum = (status: string) => rows.filter((r) => r._id.status === status).reduce((n, r) => n + r.net, 0);
   // one balance and one minimum for all of a community's money; the parts it came from, for the breakdown
-  const availableBy = { donation: 0, contribution: 0, shop: 0, group: 0 };
+  const availableBy = { donation: 0, shop: 0, group: 0 };
   for (const r of rows) if ((r._id.status === "none" || r._id.status === "rejected") && r._id.kind in availableBy) availableBy[r._id.kind as keyof typeof availableBy] += r.net;
   return { available: sum("none") + sum("rejected"), requested: sum("requested"), paidOut: sum("paid"), availableBy };
 }
@@ -265,12 +186,12 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
   const paidGroups = owner ? await Subcommunity.find({ communityId: community._id, price: { $gt: 0 } }).select("slug name price hypeEarned sales").sort({ hypeEarned: -1 }).lean<{ slug: string; name: string; price: number; hypeEarned?: number; sales?: number }[]>() : [];
   if (!owner) {
     return {
-      fees: { donationPercent: config.donationFeePercent, contributionPercent: config.contributionFeePercent },
+      fees: { donationPercent: config.donationFeePercent },
       minPayout: config.minPayout,
       available: 0,
       requested: 0,
       paidOut: 0,
-      totals: { donations: 0, contributions: 0, last30: 0 },
+      totals: { donations: 0, last30: 0 },
       buttons: buttons.map(buttonDto),
       recent: [],
       payouts: [],
@@ -281,10 +202,10 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
     };
   }
   return {
-    fees: { donationPercent: config.donationFeePercent, contributionPercent: config.contributionFeePercent },
+    fees: { donationPercent: config.donationFeePercent },
     minPayout: config.minPayout,
     ...balance,
-    totals: { donations: t.get("donation") ?? 0, contributions: t.get("contribution") ?? 0, last30: last30[0]?.n ?? 0, shop: t.get("shop") ?? 0, groups: t.get("group") ?? 0 },
+    totals: { donations: t.get("donation") ?? 0, last30: last30[0]?.n ?? 0, shop: t.get("shop") ?? 0, groups: t.get("group") ?? 0 },
     buttons: buttons.map(buttonDto),
     recent: await paymentDtos(recent),
     payouts: await payoutDtos(payouts),

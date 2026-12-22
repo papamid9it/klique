@@ -17,7 +17,7 @@ import { eventPhoto } from "@/lib/fake";
 import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
-import { SponsoredBox, SponsoredCommunityListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
+import { SponsoredBox, SponsoredListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
 import type { AdDTO, CommunityCardDTO, EventDTO, MyCommunityDTO } from "@/lib/types";
 
 /** a small section label */
@@ -60,11 +60,11 @@ export function CityPoster({
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
   // one ad on Home (Dec 2026: never the same one twice): the side panel's, or else the Homepage one. Under 1280px
   // there's no side panel, so it comes with the desktop app and plans below
-  const [sideAd] = useAds("home-rail");
+  const [sideAd] = useAds("home-rail", {}, true, { rotate: true });
   const railAd = sideAd ?? (ad?.kind === "community" ? null : ad) ?? null;
   // a sponsored community (lib/ads "Communities lists") is one row of Communities for you, second (Dec 2026); the same
   // community isn't listed twice
-  const [listAd] = useAds("communities", { count: 1 });
+  const [listAd] = useAds("communities", { count: 1 }, true, { rotate: true });
   const sponsoredC = listAd?.community ?? null;
   const forYouList = suggested.filter((c) => c.id !== sponsoredC?.id).slice(0, sponsoredC ? 3 : 4);
   const top = events[0];
@@ -191,7 +191,7 @@ export function CityPoster({
             <ul>
               {forYouList.map((c, i) => (
                 <Fragment key={c.id}>
-                {i === 1 && listAd && sponsoredC ? <SponsoredCommunityListRow ad={listAd} className={ROW} /> : null}
+                {i === 1 && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
                 <li className={ROW}>
                   <Link href={`/communities/${c.slug}`} className="min-w-0 flex-1 truncate text-sm font-semibold hover:underline">
                     {c.name}
@@ -205,7 +205,7 @@ export function CityPoster({
                 </Fragment>
               ))}
               {/* fewer than two suggestions: the sponsored one comes last */}
-              {forYouList.length < 2 && listAd && sponsoredC ? <SponsoredCommunityListRow ad={listAd} className={ROW} /> : null}
+              {forYouList.length < 2 && listAd && sponsoredC ? <SponsoredListRow ad={listAd} className={ROW} thumb={false} /> : null}
             </ul>
           ) : null}
         </section>
@@ -216,8 +216,13 @@ export function CityPoster({
       </div>
 
       {/* below 1280px there's no right panel: the desktop app and plans come here */}
+      {/* no side panel under 1280px: its ad comes here, as a list row (not a big picture card) */}
+      {railAd && (
+        <ul className="mt-10 border-t border-line xl:hidden">
+          <SponsoredListRow ad={railAd} className={ROW} />
+        </ul>
+      )}
       <div className="mt-10 grid grid-cols-2 items-start gap-4 *:!rounded-card xl:hidden">
-        {railAd && <SponsoredBox ad={railAd} />}
         <DesktopPrompt />
         <PlansCard />
       </div>
@@ -261,7 +266,7 @@ function PosterKliques({ className }: { className?: string }) {
  */
 export function CityPosterRail() {
   // one ad: the side panel's, or else the Homepage one (lib/ads)
-  const [sideAd] = useAds("home-rail");
+  const [sideAd] = useAds("home-rail", {}, true, { rotate: true });
   // (a sponsored community is a row of Communities for you instead, so it isn't shown twice)
   const homeAd = useHomepageAd(!sideAd, { communities: false });
   const railAd = sideAd ?? homeAd;

@@ -11,7 +11,7 @@ import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { useHomeKliques } from "./useHomeKliques";
 import { CityPoster } from "./CityPoster";
-import { SponsoredCard, useHomepageAd } from "@/components/domain/ads/Sponsored";
+import { SponsoredListRow, useHomepageAd } from "@/components/domain/ads/Sponsored";
 import { LiveNowRow } from "@/components/domain/live/Live";
 import { Button } from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Cover";
@@ -128,10 +128,11 @@ export function CommunitiesHome() {
           ))}
         </div>
       )}
+      {/* the Homepage ad as a list row (Dec 2026: no big picture card on Home) */}
       {homeAd && (
-        <div className="mt-6">
-          <SponsoredCard ad={homeAd} />
-        </div>
+        <ul className="mt-6 rounded-card border border-line bg-surface px-3">
+          <SponsoredListRow ad={homeAd} className="min-h-14 py-2" />
+        </ul>
       )}
 
       {suggested.length > 0 && (

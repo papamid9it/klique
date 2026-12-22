@@ -132,7 +132,7 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
         <Icon name="coin" size={21} className="shrink-0" />
         <span className="min-w-0 flex-1">
           <span className="block text-base font-semibold">Earnings</span>
-          <span className="block text-[13px] text-ink-muted">{waiting === null ? "Awards and contributions paid to you" : `₦${ng(waiting)} waiting · awards paid to you`}</span>
+          <span className="block text-[13px] text-ink-muted">{waiting === null ? "Awards paid to you" : `₦${ng(waiting)} waiting · awards paid to you`}</span>
         </span>
         <Icon name="chevron-right" size={16} className="text-ink-muted" />
       </button>

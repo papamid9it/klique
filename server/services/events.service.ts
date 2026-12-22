@@ -11,8 +11,7 @@ import { dateRangeFor, startOfLagosDay, type DateFilter } from "@/lib/dates";
 import { currencyOf, getCountry, getRegion, parseScope, regionsOf, scopeFilter, scopeToString, type Scope } from "@/lib/places";
 import type { AttendeesDTO, EventDTO, Paginated, UserBrief } from "@/lib/types";
 import { LIMITS } from "@/lib/constants";
-import { ApiError, badRequest, conflict, forbidden, notFound, unauthorized } from "../http/errors";
-import { kliqueId } from "./klique-id";
+import { ApiError, conflict, forbidden, notFound, unauthorized } from "../http/errors";
 import { limitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
@@ -240,8 +239,6 @@ export async function getEvent(viewer: IUser | null, id: string): Promise<EventD
   const dto = (await toEvents([event], viewer))[0];
   // waiting for approval: may this viewer decide?
   if (event.review === "pending" && (await canReviewEvent(event, viewer))) dto.viewer.canReview = true;
-  // who chipped in, and refunds: the host and the community's owners and admins
-  if (event.contribution && (dto.viewer.isHost || (await canReviewEvent(event, viewer)))) dto.viewer.canManageMoney = true;
   // may delete it: also a community role with "Manage events" (lists only know owners and admins)
   if (!dto.viewer.canDelete && (await canReviewEvent(event, viewer))) dto.viewer.canDelete = true;
   return dto;
@@ -321,8 +318,6 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
   // streamed on Klique: an online event in a community (not a group: one stream at a time is the community's)
   if (input.streamed) assertStreamable(space);
 
-  // chipping in goes to a community: never to Klique itself
-  if (input.contribution && space && isKlique(space.community)) throw badRequest("Klique's own events don't take contributions.");
   const interest = input.interest ?? space?.community.interest;
   if (!interest) throw new ApiError(422, "Pick an interest for this event.", { errors: { interest: "Pick an interest" } });
 
@@ -352,7 +347,6 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
     capacity: input.capacity ?? null,
     coverImage: input.coverImage || null,
     review: submitted ? "pending" : null,
-    contribution: input.contribution ?? null,
   });
 
   // Hosts are automatically going.
@@ -589,10 +583,6 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
       Object.assign(set, { online: true, onlineUrl: null, venue: STREAM_VENUE });
     }
     set.streamed = patch.streamed;
-  }
-  if (patch.contribution !== undefined) {
-    if (patch.contribution && (!event.communityId || String(event.communityId) === String(await kliqueId()))) throw badRequest("Klique's own events don't take contributions.");
-    set.contribution = patch.contribution;
   }
 
   // a turned-down event the host has fixed goes back to the owners and admins

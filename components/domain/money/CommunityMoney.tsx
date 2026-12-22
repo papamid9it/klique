@@ -88,7 +88,7 @@ const STATUS: Record<string, { label: string; tone: "good" | "neutral" | "bad" }
 
 /** Settings → Payouts: the balance, asking for it to be paid to a bank (the owner), and every payout so far. */
 /** the parts of "Ready to pay out", by where the money came from */
-const AVAILABLE_PARTS = [["donation", "Causes and donations"], ["contribution", "Contributions"], ["shop", "Shop sales"], ["group", "Paid groups"]] as const;
+const AVAILABLE_PARTS = [["donation", "Causes and donations"], ["shop", "Shop sales"], ["group", "Paid groups"]] as const;
 
 export function PayoutsSettings({ slug }: { slug: string }) {
   const { data, loading, error, reload, setData } = useMoney(slug);
@@ -104,7 +104,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         <StatCard label="Paid out" value={naira(data.paidOut)} hint="So far" icon="check" />
       </div>
       {data.availableBy && data.available > 0 && (
-        <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-card border border-line bg-surface p-4 text-[13px] sm:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-card border border-line bg-surface p-4 text-[13px] sm:grid-cols-3">
           {AVAILABLE_PARTS.map(([k, label]) => (
             <li key={k} className="flex justify-between gap-2 sm:flex-col sm:justify-start">
               <span className="text-ink-muted">{label}</span>
@@ -163,7 +163,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         )}
       </Panel>
       <p className="text-xs text-ink-muted">
-        {data.fees.donationPercent === data.fees.contributionPercent ? `Klique keeps ${data.fees.donationPercent}%.` : `Klique keeps ${data.fees.donationPercent}% of causes, ${data.fees.contributionPercent}% of contributions, 10% of the rest.`}{" "}
+        Klique keeps {data.fees.donationPercent}%.{" "}
         <Link href="/terms/payments" className="font-semibold text-ink underline">
           Payment terms
         </Link>
@@ -191,7 +191,7 @@ export function MoneySummary({ slug }: { slug: string }) {
       <div className="grid gap-3 p-4 sm:grid-cols-3">
         <StatCard label="Ready to pay out" value={naira(data.available)} hint={data.requested ? `${naira(data.requested)} requested` : "After Klique's fee"} icon="coin" />
         <StatCard label="Causes" value={naira(data.totals.donations)} hint={`${data.buttons.filter((b) => b.active).length} running`} icon="heart" />
-        <StatCard label="Contributions" value={naira(data.totals.contributions)} hint={`${naira(data.totals.last30)} in 30 days, all kinds`} icon="ticket" />
+        <StatCard label="Last 30 days" value={naira(data.totals.last30)} hint="All kinds" icon="ticket" />
       </div>
       {data.buttons.some((b) => b.goal && b.active) && (
         <div className="space-y-3 border-t border-line px-4 py-3">

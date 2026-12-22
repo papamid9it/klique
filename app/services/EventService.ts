@@ -49,8 +49,6 @@ export interface EventInput {
   currency?: string;
   capacity?: number | null;
   coverImage?: string | null;
-  /** chipping in toward it (null switches it off) */
-  contribution?: { label: string; unitPrice: number; maxQuantity: number } | null;
   /** host inside a community / one of its groups (you must be a member) */
   communitySlug?: string;
   subSlug?: string;

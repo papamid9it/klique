@@ -2,8 +2,8 @@ import { Schema, type Model, type Types } from "mongoose";
 import { defineModel } from "./define";
 
 /**
- * Money that flows to a community through Paystack (lib/money): donations to one of its donation buttons, and
- * contributions toward an event. Klique keeps a fee (set by a site admin) and the rest is the community's, paid out
+ * Money that flows to a community (lib/money): donations to one of its donation buttons and causes, shop sales and
+ * paid groups. Klique keeps a fee (set by a site admin) and the rest is the community's, paid out
  * to its owner's bank on request. All amounts are whole naira.
  */
 
@@ -57,19 +57,19 @@ DonationButtonSchema.index({ communityId: 1, position: 1 });
 export const DonationButton: Model<IDonationButton> = defineModel<IDonationButton>("DonationButton", DonationButtonSchema);
 
 /**
- * One payment: a donation ("kdn_…") or an event contribution ("kct_…"). The fee is fixed when it's made, so later
- * fee changes never touch it. Once a payout claims it (`payoutId`) it can no longer be refunded.
+ * One payment to a community: a donation ("kdn_…"), a shop sale or a paid group. The fee is fixed when it's made, so
+ * later fee changes never touch it. A payout claims it (`payoutId`).
  */
 export interface IPayment {
   _id: Types.ObjectId;
   /** "shop": a digital item unlocked with Hype (Dec 2026; `message` is the item's name). "group": joining a paid group
    *  (`message` is the group's name) */
-  kind: "donation" | "contribution" | "shop" | "group";
+  kind: "donation" | "shop" | "group";
   communityId: Types.ObjectId;
   buttonId: Types.ObjectId | null;
   eventId: Types.ObjectId | null;
   userId: Types.ObjectId;
-  /** contributions: how many units at the event's unit price */
+  /** how many (1 for a donation) */
   quantity: number;
   /** what the person paid */
   amount: number;
@@ -92,7 +92,7 @@ export interface IPayment {
 
 const PaymentSchema = new Schema<IPayment>(
   {
-    kind: { type: String, enum: ["donation", "contribution", "shop", "group"], required: true },
+    kind: { type: String, enum: ["donation", "shop", "group"], required: true },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
     buttonId: { type: Schema.Types.ObjectId, ref: "DonationButton", default: null },
     eventId: { type: Schema.Types.ObjectId, ref: "Event", default: null },
@@ -135,7 +135,7 @@ export interface PayoutBank {
  */
 export interface IPayout {
   _id: Types.ObjectId;
-  /** "community": a community's donations and contributions; "gifts": one person's gift earnings (lib/gifts) */
+  /** "community": a community's money (causes, donations, shop, paid groups); "gifts": one person's gift earnings (lib/gifts) */
   kind?: "community" | "gifts";
   /** null on a gifts payout */
   communityId: Types.ObjectId | null;

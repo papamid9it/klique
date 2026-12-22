@@ -699,7 +699,7 @@ async function activePeople(from: Date, to: Date): Promise<number> {
   return new Set(lists.flat().map(String)).size;
 }
 
-/** What Klique earned between these moments, in naira: Hype packs, ads and promotions, and its fee on donations and contributions. */
+/** What Klique earned between these moments, in naira: Hype packs, ads and promotions, and its fee on community money. */
 async function revenueBetween(from: Date, to: Date) {
   const paid = { $gte: from, $lt: to };
   const [hype, ads, promos, fees] = await Promise.all([

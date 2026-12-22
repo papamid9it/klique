@@ -178,12 +178,11 @@ export function FeesSettings() {
   return (
     <Panel title="Fees">
       <div className="space-y-4 p-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="Donations (%)" type="number" min={0} max={50} step={0.5} value={String(c.donationFeePercent)} onChange={(e) => setDraft({ ...c, donationFeePercent: n(e.target.value) })} />
-          <TextField label="Contributions (%)" type="number" min={0} max={50} step={0.5} value={String(c.contributionFeePercent)} onChange={(e) => setDraft({ ...c, contributionFeePercent: n(e.target.value) })} />
           <TextField label="Smallest payout, all community money (₦)" type="number" min={100} value={String(c.minPayout)} onChange={(e) => setDraft({ ...c, minPayout: n(e.target.value) })} />
         </div>
-        <p className="text-sm text-ink-muted">Klique&apos;s share of each payment. It&apos;s fixed when someone pays, so changing it never touches money already paid. A refunded contribution goes back minus this fee.</p>
+        <p className="text-sm text-ink-muted">Klique&apos;s share of each payment. It&apos;s fixed when someone pays, so changing it never touches money already paid.</p>
         {/* causes: what communities raise Hype for (they replaced donations) */}
         <div className="border-t border-line pt-4">
           <p className="mb-3 text-sm font-semibold">Causes</p>

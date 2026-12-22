@@ -58,8 +58,6 @@ export interface IEvent {
   /** its community's owner pinned it: first on the community's events */
   pinnedAt?: Date | null;
   review?: "pending" | "rejected" | null;
-  /** people can chip in toward it through Paystack: so much a unit, up to `maxQuantity` units at a time (lib/money) */
-  contribution?: { label: string; unitPrice: number; maxQuantity: number } | null;
   reviewReason?: string;
   reviewedById?: Types.ObjectId | null;
   reviewedAt?: Date | null;
@@ -101,7 +99,6 @@ const EventSchema = new Schema<IEvent>(
     sourceUrl: { type: String, default: null, maxlength: 1000 },
     pinnedAt: { type: Date, default: null },
     review: { type: String, enum: ["pending", "rejected", null], default: null },
-    contribution: { type: new Schema({ label: { type: String, default: "", maxlength: 60 }, unitPrice: { type: Number, required: true, min: 100 }, maxQuantity: { type: Number, default: 1, min: 1, max: 100 } }, { _id: false }), default: null },
     reviewReason: { type: String, default: "", maxlength: 500 },
     reviewedById: { type: Schema.Types.ObjectId, ref: "User", default: null },
     reviewedAt: { type: Date, default: null },

@@ -5,7 +5,7 @@ const api = new ApiClient();
 
 export const AdService = {
   /** The ad(s) for one spot. Never cached: each view is a fresh pick. */
-  forSlot: (slot: AdSlot, ctx: { where?: string; interest?: string; q?: string; exclude?: string; count?: number } = {}) =>
+  forSlot: (slot: AdSlot, ctx: { where?: string; interest?: string; q?: string; exclude?: string; count?: number; seen?: string } = {}) =>
     api.get<Envelope<AdDTO[]>>("/api/ads", { slot, ...ctx }),
   /** Count a view: called once the ad is actually on screen. */
   view: (id: string) => {

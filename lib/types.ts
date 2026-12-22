@@ -695,13 +695,11 @@ export interface EventDTO {
   /** `mustJoin`: a community's event the viewer isn't a member of: going or saving it means joining first */
   viewer: { rsvp: RsvpStatus | null; saved: boolean; isHost: boolean; /** the community's owner (or a site admin): may pin it */
     canPin?: boolean;
-    canEdit: boolean; mustJoin?: boolean; canReview?: boolean; canManageMoney?: boolean;
+    canEdit: boolean; mustJoin?: boolean; canReview?: boolean;
     /** may delete it: its host, the community's owners and admins (and roles with "Manage events"), site admins */
     canDelete?: boolean };
   /** a member's event not approved yet: waiting for the space's owner or an admin, or turned down (with why) */
   review: { status: "pending" | "rejected"; reason: string } | null;
-  /** chipping in toward it (lib/money): so much a unit; what's been raised; the viewer's units; paid out yet */
-  contribution: EventContributionDTO | null;
 }
 
 /* ------------------------------ kliques ------------------------------ */
@@ -1474,19 +1472,6 @@ export interface ProfileEffectDTO {
 
 /* ------------------------------ money ------------------------------ */
 
-export interface EventContributionDTO {
-  label: string;
-  unitPrice: number;
-  maxQuantity: number;
-  /** paid, not refunded */
-  raised: number;
-  contributors: number;
-  /** units the viewer has paid for */
-  mine: number;
-  /** the community has been paid what was raised */
-  withdrawn: boolean;
-}
-
 /** A community's cause (people give Hype to it). `goalHype` null: no goal. */
 export interface CauseDTO {
   id: Id;
@@ -1534,7 +1519,7 @@ export interface DonationButtonDTO {
 
 export interface PaymentDTO {
   id: Id;
-  kind: "donation" | "contribution" | "shop" | "group";
+  kind: "donation" | "shop" | "group";
   user: UserBrief;
   amount: number;
   fee: number;
@@ -1546,8 +1531,6 @@ export interface PaymentDTO {
   /** what it was for */
   forTitle: string;
   eventId: Id | null;
-  /** a contribution not paid out yet: the host or an admin may refund it (minus the fee) */
-  refundable: boolean;
 }
 
 export interface PayoutDTO {
@@ -1572,17 +1555,17 @@ export interface PayoutDTO {
 
 /** A community's money, for its owner and admins. */
 export interface CommunityMoneyDTO {
-  fees: { donationPercent: number; contributionPercent: number };
+  fees: { donationPercent: number };
   minPayout: number;
   /** paid in and not paid out (after Klique's fee) */
   available: number;
   /** waiting in a payout request */
   requested: number;
   paidOut: number;
-  /** what makes up `available`, by where it came from (causes and donations, contributions, shop, paid groups) */
-  availableBy?: { donation: number; contribution: number; shop: number; group: number };
+  /** what makes up `available`, by where it came from (causes and donations, shop, paid groups) */
+  availableBy?: { donation: number; shop: number; group: number };
   /** shop: digital items sold for Hype; groups: paid groups joined (both after Klique's share) */
-  totals: { donations: number; contributions: number; last30: number; shop?: number; groups?: number };
+  totals: { donations: number; last30: number; shop?: number; groups?: number };
   buttons: DonationButtonDTO[];
   recent: PaymentDTO[];
   payouts: PayoutDTO[];

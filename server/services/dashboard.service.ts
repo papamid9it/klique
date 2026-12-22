@@ -16,8 +16,8 @@ const lagosDay = (d: Date) => new Date(+d + 3600_000).toISOString().slice(0, 10)
 
 /**
  * The owner's dashboard for a community (owners, admins and site admins): members and how fast it's growing,
- * what's waiting on them (members' events to approve, join requests), and this week's activity. Money (donations,
- * contributions, payouts) joins it once Paystack payouts are on.
+ * what's waiting on them (members' events to approve, join requests), and this week's activity. Money (causes,
+ * donations, payouts) joins it once Paystack payouts are on.
  */
 export async function communityDashboard(viewer: IUser, slug: string): Promise<CommunityDashboardDTO> {
   const { space, access } = await resolveSpaceFor(viewer, slug);

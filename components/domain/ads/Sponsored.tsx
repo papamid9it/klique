@@ -19,9 +19,12 @@ import type { AdDTO, AdSlot } from "@/lib/types";
  */
 
 /** Fetch the ad(s) for one spot; empty while loading or when nothing fits, so the page never waits on ads. */
-export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true) {
-  return useAdSlot(slot, ctx, enabled).ads;
+export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true, opts: { rotate?: boolean } = {}) {
+  return useAdSlot(slot, ctx, enabled, opts).ads;
 }
+
+/** how often a spot that holds one ad moves on to the next (Dec 2026) */
+export const AD_TURN_MS = 30_000;
 
 /**
  * The website's Home ad (Dec 2026): what's bought for "Homepage" (events), then "Communities lists", then the Feed,
@@ -29,18 +32,42 @@ export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclu
  */
 export function useHomepageAd(enabled = true, opts: { communities?: boolean } = {}): AdDTO | null {
   const withCommunities = opts.communities !== false;
-  const [forYou] = useAds("for-you", { count: 1 }, enabled);
-  const [community] = useAds("communities", { count: 1 }, enabled && withCommunities);
-  const [feed] = useAds("home-feed", { count: 1 }, enabled);
+  const [forYou] = useAds("for-you", { count: 1 }, enabled, { rotate: true });
+  const [community] = useAds("communities", { count: 1 }, enabled && withCommunities, { rotate: true });
+  const [feed] = useAds("home-feed", { count: 1 }, enabled, { rotate: true });
   return forYou ?? (withCommunities ? community : undefined) ?? feed ?? null;
 }
 
 /** Same, plus whether the answer is in: for a spot that would otherwise swap from one thing to another. */
-export function useAdSlot(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true) {
+export function useAdSlot(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true, opts: { rotate?: boolean } = {}) {
   const { where, ready: placeKnown } = usePlace();
   // kept per slot, so coming back to a page doesn't shuffle its ads in late (and move what's on screen)
   const { data, loading } = useApi(enabled ? () => AdService.forSlot(slot, { where, ...ctx }) : null, [slot, where, ctx.interest, ctx.q, ctx.exclude, ctx.count, enabled], { key: `ads:${slot}:${where}:${ctx.interest ?? ""}:${ctx.q ?? ""}:${ctx.exclude ?? ""}:${ctx.count ?? 1}`, wait: !placeKnown });
-  return { ads: data ?? [], ready: !enabled || !loading };
+  // taking turns (Dec 2026): a spot with `rotate` asks for the next fair pick every 30 seconds while the tab is in
+  // view, telling the server what it has just shown so another ad comes first. Nothing moves while the tab is hidden.
+  const [turn, setTurn] = useState<AdDTO[] | null>(null);
+  const seen = useRef<string[]>([]);
+  const shown = turn ?? data ?? [];
+  const shownIds = shown.map((a) => a.id).join(",");
+  useEffect(() => {
+    for (const id of shownIds.split(",").filter(Boolean)) seen.current = [...seen.current.filter((x) => x !== id), id].slice(-12);
+  }, [shownIds]);
+  useEffect(() => setTurn(null), [slot, where, ctx.interest, ctx.q, ctx.exclude]);
+  useEffect(() => {
+    if (!opts.rotate || !enabled || !placeKnown) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      AdService.forSlot(slot, { where, ...ctx, seen: seen.current.join(",") }).then(
+        (r) => {
+          if (r.data.length) setTurn(r.data);
+        },
+        () => {},
+      );
+    }, AD_TURN_MS);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opts.rotate, enabled, placeKnown, slot, where, ctx.interest, ctx.q, ctx.exclude, ctx.count]);
+  return { ads: shown, ready: !enabled || !loading };
 }
 
 const subline = (ad: AdDTO) => (ad.event ? `${formatDateShort(ad.event.startsAt)} · ${ad.event.online ? "Online" : ad.event.venue || placeShort(ad.event)}` : ad.body);
@@ -208,23 +235,35 @@ export function SponsoredBox({ ad, image = true }: { ad: AdDTO; image?: boolean 
 }
 
 /**
- * A sponsored community as one row of a list (Dec 2026: Home's "Communities for you" on the website), like the rows
- * around it: its name, a small "Sponsored" line with Ad · Report, and its button. Views and taps count as for any ad.
+ * Any ad as one row of a list (Dec 2026: the website's Home), like the rows around it: a small picture, the name, a
+ * short line with a mono "Sponsored · Ad · Report", and its button. No big picture card. Views and taps count as for
+ * any ad. `thumb` false leaves the picture out (a list of names only, like Communities for you).
  */
-export function SponsoredCommunityListRow({ ad, className }: { ad: AdDTO; className?: string }) {
+export function SponsoredListRow({ ad, className, thumb = true }: { ad: AdDTO; className?: string; thumb?: boolean }) {
   const report = useReport(ad);
   const seen = useSeen<HTMLLIElement>(ad.id);
   const c = ad.community;
-  if (!c) return null;
+  const name = c?.name ?? ad.title;
   return (
-    <li ref={seen} className={className}>
+    <li ref={seen} className={cx("flex items-center gap-3", className)}>
+      {thumb &&
+        (c ? (
+          <AdLink ad={ad} className="shrink-0" label={name}>
+            <Cover src={ad.imageUrl ?? c.coverImage} seed={c.id} interest={c.interest} className="size-11 rounded-control" />
+          </AdLink>
+        ) : (
+          <AdLink ad={ad} className="shrink-0" label={name}>
+            <Art ad={ad} className="size-11 rounded-control" />
+          </AdLink>
+        ))}
       <span className="min-w-0 flex-1">
-        <AdLink ad={ad} className="block truncate text-sm font-semibold hover:underline" label={`${c.name}, sponsored community`}>
-          {c.name}
+        <AdLink ad={ad} className="block truncate text-sm font-semibold hover:underline" label={`${name}, sponsored`}>
+          {name}
         </AdLink>
-        <span className="flex items-center gap-1.5 font-mono text-[11px] tracking-[.06em] text-ink-muted uppercase">
-          Sponsored
-          <button type="button" onClick={report.open} className="rounded-full px-1 normal-case tracking-normal hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${c.name}`}>
+        <span className="flex min-w-0 items-center gap-1 font-mono text-[11px] tracking-[.06em] text-ink-muted uppercase">
+          <span className="shrink-0">{ad.event ? "Promoted" : "Sponsored"}</span>
+          {!c && (subline(ad) || ad.body) ? <span className="min-w-0 truncate normal-case tracking-normal">· {subline(ad) || ad.body}</span> : null}
+          <button type="button" onClick={report.open} className="shrink-0 rounded-full px-1 normal-case tracking-normal hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || name}`}>
             · Ad · Report
           </button>
         </span>

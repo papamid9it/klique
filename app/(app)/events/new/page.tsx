@@ -1,6 +1,5 @@
 "use client";
 
-import { ContributionFields, contributionDraftOf, contributionInput, type ContributionDraft } from "@/components/domain/money/Contribute";
 import { useCategories } from "@/lib/hooks/useCategories";
 import { KLIQUE_SLUG } from "@/lib/constants";
 import Link from "next/link";
@@ -78,7 +77,6 @@ function NewEventForm() {
   const [tickets, setTickets] = useState(false);
   const [capacity, setCapacity] = useState("");
   const [cover, setCover] = useState("");
-  const [chipIn, setChipIn] = useState<ContributionDraft>(() => contributionDraftOf(null));
   const [communitySlug, setCommunitySlug] = useState(params.get("community") ?? "");
   const [subSlug, setSubSlug] = useState(params.get("sub") ?? "");
   const [busy, setBusy] = useState(false);
@@ -192,14 +190,7 @@ function NewEventForm() {
       coverImage: cover.trim() || null,
       communitySlug: communitySlug || undefined,
       subSlug: communitySlug && subSlug ? subSlug : undefined,
-      contribution: null as ReturnType<typeof contributionInput>,
     };
-    try {
-      input.contribution = communitySlug && communitySlug !== KLIQUE_SLUG ? contributionInput(chipIn) : null;
-    } catch (err) {
-      setErrors({ contribution: (err as Error).message });
-      return;
-    }
     setBusy(true);
     setErrors({});
     setFormError(null);
@@ -359,7 +350,6 @@ function NewEventForm() {
           <Icon name="plus" size={16} />
         </button>
       )}
-      {communitySlug && communitySlug !== KLIQUE_SLUG && <ContributionFields value={chipIn} onChange={setChipIn} error={errors.contribution} />}
       </>
       ) : (
       <>

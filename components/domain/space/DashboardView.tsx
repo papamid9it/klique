@@ -27,7 +27,7 @@ type Section = "overview" | "members" | "activity" | "events" | "money";
  * A community's dashboard, for its owner and admins, laid out like YouTube Studio or Discord's insights: a panel of
  * sections on the left (tabs across the top on narrow screens) and the section on the right. Overview is the week at
  * a glance and what's waiting; Members is growth; Activity is chat (by the owner's plan); Events is what's waiting for
- * approval; Money is donations, contributions and payouts. The section is in the address (`d`), so Back works.
+ * approval; Money is causes, donations and payouts. The section is in the address (`d`), so Back works.
  */
 const sectionsFor = (c: CommunityDTO): { id: Section; label: string; icon: IconName; badge?: number; show: boolean }[] => [
   { id: "overview", label: "Overview", icon: "home", show: true },
@@ -94,7 +94,7 @@ export function DashboardNav({ c, onNavigate }: { c: CommunityDTO; onNavigate?: 
  * A community's dashboard, for its owner and admins, laid out like YouTube Studio or Discord's insights: its sections
  * replace the community's channels on the left (DashboardNav; tabs across the top on narrow screens) and the section
  * shows here. Overview is the week at a glance and what's waiting; Members is growth; Activity is chat (by the owner's
- * plan); Events is what's waiting for approval; Money is donations, contributions and payouts.
+ * plan); Events is what's waiting for approval; Money is causes, donations and payouts.
  */
 export function DashboardView({ c }: { c: CommunityDTO }) {
   const { data: d, loading, error, reload } = useApi(() => CommunityService.dashboard(c.slug), [c.slug], { key: `dashboard:${c.slug}` });

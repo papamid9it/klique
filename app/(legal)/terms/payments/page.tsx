@@ -5,7 +5,7 @@ import { Contact, LegalDoc, Section } from "@/components/domain/legal/Legal";
 export const metadata: Metadata = { title: "Payment terms", description: "How Lite and Pro plans, Hype and awards, and refunds work on klique." };
 
 /*
- * Nov 2026: klique sells only its own things (Lite and Pro, Hype, ads). Donations, event contributions and payouts to
+ * Nov 2026: klique sells only its own things (Lite and Pro, Hype, ads). Donations and payouts to
  * communities are off, and so is earning from awards (Admin → System). The earlier wording for those is in git history,
  * for when they come back.
  */
@@ -91,13 +91,13 @@ export default function PaymentTermsPage() {
           <li>klique can pause or end a cause, hold its payouts, or suspend the community, when a cause looks misleading or breaks our rules.</li>
         </ul>
         <p>
-          klique doesn&apos;t currently take contributions toward events, and doesn&apos;t sell event tickets: when an event costs money, you pay its organiser on their own site.
+          klique doesn&apos;t take payments toward events and doesn&apos;t sell event tickets: when an event costs money, you pay its organiser on their own site.
         </p>
       </Section>
 
       <Section n={4} title="Community payments and payouts" id="payouts">
         <p>
-          <strong>Klique keeps 10% of community payments</strong>: gifts to causes, donations, contributions, shop sales and paid groups. The share is shown before you pay and is fixed at that moment. The rest is the community&apos;s, and its owner can ask for it to be paid out.
+          <strong>Klique keeps 10% of community payments</strong>: gifts to causes, donations, shop sales and paid groups. The share is shown before you pay and is fixed at that moment. The rest is the community&apos;s, and its owner can ask for it to be paid out.
         </p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>A community&apos;s owner sets one payout method for all the communities they own: a Nigerian bank account (in Nigeria) or a USDT wallet. Outside Nigeria, payouts are in USDT only, at the day&apos;s rate. BEP-20 (BNB Smart Chain) is the default network.</li>

@@ -13,7 +13,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { CRYPTO_NETWORKS } from "@/lib/gifts";
 
 /**
- * Settings → Payout method (Dec 2026): where community money (causes, contributions, shop sales, paid groups) is paid,
+ * Settings → Payout method (Dec 2026): where community money (causes, shop sales, paid groups) is paid,
  * one for all the communities you own. In Nigeria a Nigerian bank (the bank confirms the name) or crypto; outside
  * Nigeria USDT to a wallet. Award earnings are separate (Settings → Earnings).
  */
@@ -95,7 +95,7 @@ export function PayoutMethodTab() {
 
   return (
     <div className="space-y-5">
-      <p className="text-[14px] text-ink-muted">Where money from your communities is paid: causes, contributions, shop sales and paid groups. One for all the communities you own.</p>
+      <p className="text-[14px] text-ink-muted">Where money from your communities is paid: causes, shop sales and paid groups. One for all the communities you own.</p>
       {!editing && m.method ? (
         <div className="rounded-card border border-line bg-surface p-5">
           <p className="text-[13px] text-ink-muted">Paid to</p>

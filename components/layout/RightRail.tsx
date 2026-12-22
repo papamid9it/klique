@@ -19,7 +19,7 @@ export function RightRail() {
   const { where, ready } = usePlace();
   const { data, loading, error } = useApi(() => DiscoverService.discover(where), [where], { key: `discover:${where}`, wait: !ready });
 
-  const [railAd] = useAds("home-rail");
+  const [railAd] = useAds("home-rail", {}, true, { rotate: true });
   const picks = data?.suggestedCommunities.filter((c) => !c.viewer.isMember).slice(0, 3) ?? [];
 
   return (

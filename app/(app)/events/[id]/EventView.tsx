@@ -2,7 +2,6 @@
 
 import { EventLive } from "@/components/domain/live/Live";
 import { useMediaViewer } from "@/components/providers/MediaViewerProvider";
-import { ContributeCard, ContributionFields, ContributionsPanel, contributionDraftOf, contributionInput, type ContributionDraft } from "@/components/domain/money/Contribute";
 import { usePaymentReturn } from "@/components/domain/money/usePaymentReturn";
 import { ReviewBar } from "@/components/domain/events/ReviewBar";
 import { useCategories } from "@/lib/hooks/useCategories";
@@ -80,7 +79,6 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
   const [price, setPrice] = useState(event.priceNaira === null ? "" : String(event.priceNaira));
   const [capacity, setCapacity] = useState(event.capacity ? String(event.capacity) : "");
   const [cover, setCover] = useState(event.coverImage ?? "");
-  const [chipIn, setChipIn] = useState<ContributionDraft>(() => contributionDraftOf(event.contribution));
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -107,19 +105,11 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
       setErrors({ ...(tickets && !isHttpLink(tickets) ? { ticketUrl: "Enter a valid link, like https://tix.africa/your-event" } : {}), ...(joinLink && !isHttpLink(joinLink) ? { onlineUrl: "Enter a valid link" } : {}) });
       return;
     }
-    let contribution;
-    try {
-      contribution = contributionInput(chipIn);
-    } catch (err) {
-      setErrors({ contribution: (err as Error).message });
-      return;
-    }
     setBusy(true);
     setErrors({});
     setFormError(null);
     try {
       const res = await EventService.update(event.id, {
-        contribution,
         title: title.trim(),
         description: description.trim(),
         interest,
@@ -198,7 +188,6 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
         <TextField label="Ticket link (optional)" type="url" inputMode="url" value={ticketUrl} onChange={(e) => setTicketUrl(e.target.value)} onBlur={() => setTicketUrl((v) => normalizeLink(v))} error={errors.ticketUrl} placeholder="https://tix.africa/…" hint="Shows as a button on the event. People see where it goes before they leave Klique." />
         <TextField label="Button name (optional)" value={ticketLabel} onChange={(e) => setTicketLabel(e.target.value)} maxLength={LIMITS.ticketLabel} error={errors.ticketLabel} placeholder="Get tickets" hint="Like See more, Buy tickets or Main site. Empty shows Get tickets." />
         <ImageField kind="photo" label="Flyer or cover picture" value={cover} onChange={setCover} error={errors.coverImage} reposition={{ aspect: 16 / 9, title: "Choose what shows on event cards", description: "The event page shows your whole flyer. Lists and Home show a wide strip of it: drag to pick which part, and pinch, scroll or use the slider to zoom." }} hint="The event page shows all of it. Use Reposition to pick what event cards show." />
-        {event.community && !event.community.official && <ContributionFields value={chipIn} onChange={setChipIn} error={errors.contribution} />}
         {formError && (
           <p role="alert" className="text-sm font-medium text-danger">
             {formError}
@@ -430,7 +419,6 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
           </dl>
 
         <aside aria-label="Going and tickets" className="max-w-md space-y-3">
-          <ContributeCard event={event} />
           <div className="space-y-3 rounded-card border border-line bg-surface p-4">
             {isHost ? (
               <>
@@ -608,7 +596,6 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
           </section>
 
 
-          {event.contribution && event.viewer.canManageMoney && <ContributionsPanel event={event} />}
           {/* events outside any community have a crews page; the rest keep theirs in their community's Crews view */}
           {!event.isPast && !cancelled && !event.community && <EventCrewsRow event={event} />}
         </div>

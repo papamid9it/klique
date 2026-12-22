@@ -5,7 +5,6 @@ import type { SocialLink } from "@/lib/socials";
 import { eventEndMs } from "@/lib/event-time";
 import type { Types } from "mongoose";
 import { isAdult } from "./policies/adult";
-import { Payment } from "./models/Money";
 import { canHostInSpace, isSiteAdmin } from "./policies/hosting";
 import { isKlique } from "./services/klique-id";
 import type {
@@ -413,20 +412,6 @@ export async function toEvents(events: IEvent[], viewer: IUser | null): Promise<
   const savedSet = new Set(saved.map((s) => sid(s.eventId)));
   const now = Date.now();
 
-  // chipping in (lib/money): what each has raised, the viewer's units, and whether it's all been paid out
-  const chipIn = events.filter((e) => e.contribution).map((e) => e._id);
-  const [raisedRows, mineRows] = chipIn.length
-    ? await Promise.all([
-        Payment.aggregate<{ _id: Types.ObjectId; raised: number; people: Types.ObjectId[]; unpaid: number }>([
-          { $match: { eventId: { $in: chipIn }, status: "paid" } },
-          { $lookup: { from: "payouts", localField: "payoutId", foreignField: "_id", as: "po" } },
-          { $group: { _id: "$eventId", raised: { $sum: "$amount" }, people: { $addToSet: "$userId" }, unpaid: { $sum: { $cond: [{ $eq: [{ $arrayElemAt: ["$po.status", 0] }, "paid"] }, 0, 1] } } } },
-        ]),
-        viewer ? Payment.aggregate<{ _id: Types.ObjectId; q: number }>([{ $match: { eventId: { $in: chipIn }, status: "paid", userId: viewer._id } }, { $group: { _id: "$eventId", q: { $sum: "$quantity" } } }]) : Promise.resolve([]),
-      ])
-    : [[], []];
-  const raisedMap = new Map(raisedRows.map((r) => [sid(r._id), r]));
-  const mineMap = new Map(mineRows.map((r) => [sid(r._id), r.q]));
   const friendsGoing = viewer ? await friendsGoingTo(eventIds, viewer._id) : new Map<string, { count: number; people: UserBrief[] }>();
   // streamed on Klique: which are live right now (with who's on)
   const streamedIds = events.filter((e) => e.streamed).map((e) => e._id);
@@ -492,12 +477,6 @@ export async function toEvents(events: IEvent[], viewer: IUser | null): Promise<
       isPast: end < now,
       isFull: e.capacity !== null && e.goingCount >= e.capacity,
       review: e.review ? { status: e.review, reason: e.reviewReason ?? "" } : null,
-      contribution: e.contribution
-        ? (() => {
-            const r = raisedMap.get(sid(e._id));
-            return { label: e.contribution.label, unitPrice: e.contribution.unitPrice, maxQuantity: e.contribution.maxQuantity, raised: r?.raised ?? 0, contributors: r?.people.length ?? 0, mine: mineMap.get(sid(e._id)) ?? 0, withdrawn: !!r && r.unpaid === 0 };
-          })()
-        : null,
       viewer: {
         rsvp: rsvpMap.get(sid(e._id)) ?? null,
         saved: savedSet.has(sid(e._id)),

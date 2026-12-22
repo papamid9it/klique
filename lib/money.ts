@@ -1,13 +1,11 @@
 /**
- * Money through Paystack: donations to a community and contributions toward its events. Klique keeps a fee (a
- * site admin sets it: 8% of donations and 10% of contributions by default) and the rest goes to the community,
- * paid out to its owner's bank on request. Donations can't be refunded; a contribution can be, minus the fee,
- * until the money is paid out.
+ * Community money: donations and causes, shop sales and paid groups. Klique keeps 10% (a site admin can change the
+ * donations and causes shares) and the rest goes to the community, paid out to its owner on request. Donations can't
+ * be refunded. (Chipping in toward events was removed in Dec 2026.)
  */
 export interface MoneyConfig {
   /** Klique's share, percent */
   donationFeePercent: number;
-  contributionFeePercent: number;
   /** smallest payout, naira */
   minPayout: number;
   /** causes: Klique's share of what's given, percent */
@@ -20,7 +18,7 @@ export interface MoneyConfig {
   causeMinDays: number;
 }
 
-export const DEFAULT_MONEY_CONFIG: MoneyConfig = { donationFeePercent: 10, contributionFeePercent: 10, minPayout: 5000, causeFeePercent: 10, causeNairaPerHype: 10, causeMinMembers: 50, causeMinDays: 30 };
+export const DEFAULT_MONEY_CONFIG: MoneyConfig = { donationFeePercent: 10, minPayout: 5000, causeFeePercent: 10, causeNairaPerHype: 10, causeMinMembers: 50, causeMinDays: 30 };
 
 /** a community can have up to this many causes running, and one gift to a cause is at most this much Hype */
 export const MAX_CAUSES = 3;
@@ -39,7 +37,6 @@ export function moneyConfigOf(stored: unknown): MoneyConfig {
   const s = (stored && typeof stored === "object" ? stored : {}) as Partial<MoneyConfig>;
   return {
     donationFeePercent: Math.round(num(s.donationFeePercent, 0, 50, DEFAULT_MONEY_CONFIG.donationFeePercent) * 10) / 10,
-    contributionFeePercent: Math.round(num(s.contributionFeePercent, 0, 50, DEFAULT_MONEY_CONFIG.contributionFeePercent) * 10) / 10,
     minPayout: Math.round(num(s.minPayout, 100, 10_000_000, DEFAULT_MONEY_CONFIG.minPayout)),
     causeFeePercent: Math.round(num(s.causeFeePercent, 0, 90, DEFAULT_MONEY_CONFIG.causeFeePercent) * 10) / 10,
     causeNairaPerHype: Math.round(num(s.causeNairaPerHype, 0.01, 10_000, DEFAULT_MONEY_CONFIG.causeNairaPerHype) * 100) / 100,

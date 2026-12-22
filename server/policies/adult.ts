@@ -12,7 +12,7 @@ import type { IUser } from "../models/User";
  *  - Anyone else is an outsider there (spaceAccess), and under-18s don't even learn it exists (not found).
  *  - Their posts, events, crews and boards never reach the home feed, Discover, search, trending, suggestions,
  *    share cards or anyone else's lists; explicit ones never even reach their own members' notification previews.
- *  - No money in explicit communities (donations, contributions, payouts, ads), no ads in or from any 18+ one.
+ *  - No money in explicit communities (donations, payouts, ads), no ads in or from any 18+ one.
  */
 
 export const ADULT_AGE = 18;

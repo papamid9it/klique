@@ -8,10 +8,10 @@ export const GET = withApi({ auth: "required" }, async ({ viewer }) => {
   return getMoneyConfig();
 });
 
-/** Klique's fees on donations and contributions, and the smallest payout. Payments already made keep their fee. */
+/** Klique's fee on donations, and the smallest payout. Payments already made keep their fee. */
 export const PUT = withApi({ auth: "required" }, async ({ req, viewer }) => {
   assertAdmin(viewer);
   const next = await setMoneyConfig(await readJson(req, moneyConfigSchema));
-  await logAction(viewer, "money.config", "points", null, "Fees", `donations ${next.donationFeePercent}% · contributions ${next.contributionFeePercent}% · min payout ₦${next.minPayout}`, "/admin/payouts?view=fees");
+  await logAction(viewer, "money.config", "points", null, "Fees", `donations ${next.donationFeePercent}% · min payout ₦${next.minPayout}`, "/admin/payouts?view=fees");
   return next;
 });

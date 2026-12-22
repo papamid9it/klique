@@ -40,17 +40,23 @@ function matches(a: IAd, ctx: { where: string | undefined; interest?: string; q?
   return true;
 }
 
-/** Weighted pick without repeats: heavier ads win more often, everyone eligible gets a turn. */
-function pickWeighted<T extends { weight: number }>(rows: T[], n: number): T[] {
-  const pool = [...rows];
-  const out: T[] = [];
-  while (pool.length && out.length < n) {
-    const total = pool.reduce((s, r) => s + r.weight, 0);
-    let roll = Math.random() * total;
-    const i = pool.findIndex((r) => (roll -= r.weight) < 0);
-    out.push(pool.splice(i < 0 ? 0 : i, 1)[0]);
-  }
-  return out;
+/**
+ * A fair turn for every ad (Dec 2026): the one furthest behind its share goes first. Its share follows its weight
+ * (what it paid for), so how far behind = views so far ÷ hours running ÷ weight; a little randomness keeps two that are
+ * level from always coming in the same order. Ads this person was just shown here go last, so the next one is new.
+ */
+function pickFair<T extends { _id: unknown; weight: number; impressions?: number; startsAt?: Date | null; createdAt?: Date }>(rows: T[], n: number, seen: string[] = [], now = Date.now()): T[] {
+  const justSeen = new Set(seen);
+  const pace = (r: T) => {
+    const since = +(r.startsAt ?? r.createdAt ?? new Date(now));
+    const hours = Math.max(0.25, (now - since) / 3_600_000);
+    return ((r.impressions ?? 0) / hours / Math.max(1, r.weight)) * (0.75 + Math.random() * 0.5);
+  };
+  return rows
+    .map((r) => ({ r, seen: justSeen.has(String(r._id)) ? 1 : 0, pace: pace(r) }))
+    .sort((a, b) => a.seen - b.seen || a.pace - b.pace)
+    .slice(0, n)
+    .map((x) => x.r);
 }
 
 /** whether a spot takes this kind of ad (lib/ads ALL_AD_PLACEMENTS); unknown spots take any */
@@ -61,7 +67,7 @@ const slotTakes = (slot: string, kind: string) => {
 
 export async function serveAds(
   viewer: IUser | null,
-  q: { slot: AdSlot; where?: string; interest?: string; search?: string; exclude?: string; count: number },
+  q: { slot: AdSlot; where?: string; interest?: string; search?: string; exclude?: string; count: number; seen?: string[] },
 ): Promise<AdDTO[]> {
   const now = new Date();
   const rows = await Ad.find({ status: "active", slots: q.slot }).lean<IAd[]>();
@@ -87,7 +93,7 @@ export async function serveAds(
   // one ad per community: two ads for the same community never sit side by side
   const seenCommunity = new Set<string>();
   eligible = eligible.filter((a) => a.kind !== "community" || (!seenCommunity.has(sid(a.communityId!)) && !!seenCommunity.add(sid(a.communityId!))));
-  const chosen = pickWeighted(eligible, q.count);
+  const chosen = pickFair(eligible, q.count, q.seen);
   if (!chosen.length) return [];
   const dtos = new Map((await toEvents(chosen.filter((a) => a.kind === "event").map((a) => visible.get(sid(a.eventId!))!), viewer)).map((e) => [e.id, e]));
   // Not counted as a view here: a page can ask more than once (e.g. before it knows your city), and some slots are

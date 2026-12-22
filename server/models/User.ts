@@ -73,7 +73,7 @@ export interface IUser {
   freeHype?: number;
   /** where gift earnings are paid (set with their first payout request) */
   payoutBank?: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
-  /** where community money (causes, contributions, shop, paid groups) is paid: one for all their communities (Dec 2026); award earnings keep payoutBank */
+  /** where community money (causes, shop, paid groups) is paid: one for all their communities (Dec 2026); award earnings keep payoutBank */
   payoutMethod?: { bankCode: string; bankName: string; accountNumber: string; accountName: string } | null;
   /** when they agreed the payout terms (fees come out of the payout; a wrong network or address is theirs) */
   payoutTermsAt?: Date | null;
