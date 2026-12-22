@@ -346,7 +346,12 @@ export function HomeFeed({
     (authors) => onNewer?.(authors),
     authed,
   );
-  const ads = useAds("home-feed", { count: 3 }, authed);
+  // the feed's own ads, plus the ones bought for the app's Home (its For you row and the sponsored community at the top
+  // of the list): on the website those show here, on Home, too (Dec 2026)
+  const feedAds = useAds("home-feed", { count: 3 }, authed);
+  const forYouAds = useAds("for-you", { count: 2 }, authed);
+  const communityAds = useAds("communities", { count: 1 }, authed);
+  const ads = [...feedAds, ...forYouAds, ...communityAds].filter((a, i, all) => all.findIndex((b) => b.id === a.id) === i);
   // a post opens over the feed at its own link (/p/[id])
   const { opened, setOpened, open, close } = usePostOverlay();
 
