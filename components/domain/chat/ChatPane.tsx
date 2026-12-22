@@ -269,7 +269,9 @@ export function ChatPane({
       <PinnedBar source={src} tick={pinTick} items={items} onJump={jump} onUnpin={(id) => void chat.pin(id, false).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} />
       {/* your chat background (Settings → Chat background, this browser only), never behind a board post's replies */}
       <div className="relative min-h-0 flex-1" style={bg ? chatBackgroundStyle(bg) : undefined}>
-        <div ref={scroller} onScroll={onScroll} className="kq-calm h-full overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
+        <div ref={scroller} onScroll={onScroll} className="kq-calm flex h-full flex-col overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
+          {/* a short chat sits at the bottom, by the box, like the app and every messenger (Dec 2026) */}
+          <div aria-hidden="true" className="min-h-0 flex-1" />
           {loading ? (
             look === "bubbles" ? (
               // the Bubbles look (design C): others grey on the left with a face by the last of a run, yours lime on the right

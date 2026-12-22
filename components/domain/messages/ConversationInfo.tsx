@@ -67,7 +67,8 @@ export function ConversationInfo({
           generated gradient (Dec 2026: it read as a grey smear in the panel) */}
       {p.bannerUrl || p.bannerColor ? <ProfileBanner handle={p.handle} bannerUrl={p.bannerUrl} bannerColor={p.bannerColor} className="relative h-24" /> : <div aria-hidden="true" className="h-24 bg-raised" />}
       <div className="-mt-12 px-5">
-        <span className="inline-block rounded-full bg-canvas p-1">
+        {/* in front of the banner (which is positioned, so it would paint over a plain block) */}
+        <span className="relative z-10 inline-block rounded-full bg-canvas p-1">
           <Avatar name={p.displayName} src={p.avatarUrl} frame={p.avatarFrame} size={84} />
         </span>
         <h2 className="mt-2 text-xl font-semibold tracking-[-0.03em] break-words"><UserName name={p.displayName} effect={p.nameEffect} /></h2>

@@ -499,7 +499,7 @@ function AccountTab({ me, go, onSignOut, onEverywhere }: { me: UserMe; go: (t: T
         <ProfileBanner handle={me.handle} bannerUrl={me.bannerUrl} bannerColor={me.bannerColor} className="h-24" />
         <div className="px-5 pb-5">
           <div className="-mt-10 flex items-end gap-4">
-            <span className="rounded-full bg-surface p-1.5">
+            <span className="relative z-10 rounded-full bg-surface p-1.5">
               <Avatar name={me.displayName} src={me.avatarUrl} frame={me.avatarFrame} size={80} />
             </span>
             <div className="min-w-0 flex-1 pb-1">
