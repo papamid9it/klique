@@ -59,7 +59,7 @@ import { DM_POLICIES, LIMITS, PROFILE_DESIGNS_ENABLED, PROFILE_VISIBILITY, type 
 import { useApi } from "@/lib/hooks/useApi";
 import { PayoutMethodTab } from "@/components/domain/money/PayoutMethod";
 import { CommunityService } from "@/app/services/CommunityService";
-import { MOODS } from "@/lib/moods";
+import { WEB_MOODS, webMood } from "@/lib/moods";
 import type { UserMe } from "@/lib/types";
 import { DevelopersTab } from "@/components/domain/account/DevelopersTab";
 import { ConnectionsTab } from "@/components/domain/live/Live";
@@ -311,31 +311,9 @@ function MoodPicker() {
   const toast = useToast();
   return (
     <div role="radiogroup" aria-label="Mood" className="grid gap-3 sm:grid-cols-2">
-      {/* the default: light or dark with the device */}
-      <label className={cx("relative flex cursor-pointer flex-col gap-3 rounded-card border bg-raised p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-text sm:col-span-2", mood === "system" ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:border-ink-muted")}>
-        <input
-          type="radio"
-          name="mood"
-          value="system"
-          checked={mood === "system"}
-          onChange={() => {
-            setMood("system");
-            toast("Mood: matches your device", "success");
-          }}
-          className="sr-only"
-        />
-        <span className="flex items-center gap-1.5" aria-hidden="true">
-          <span className="size-7 rounded-full border border-line" style={{ backgroundColor: "#f6f6f6" }} />
-          <span className="size-7 rounded-full border border-line" style={{ backgroundColor: "#0a0a0a" }} />
-          {mood === "system" && <Icon name="check" size={16} className="ml-auto text-accent-text" />}
-        </span>
-        <span>
-          <span className="block text-sm font-semibold">Match my device</span>
-          <span className="block text-xs text-ink-muted">Paper Mono in light mode, Monochrome in dark mode. Switches with your phone or computer.</span>
-        </span>
-      </label>
-      {MOODS.map((m) => {
-        const on = mood === m.id;
+      {WEB_MOODS.map((m) => {
+        // dark only on the website: a light choice (or "system") shows as Monochrome
+        const on = webMood(mood) === m.id;
         const swatches = [m.tokens.canvas, m.tokens.surface, m.tokens.accent, m.tokens.accent2];
         return (
           <label key={m.id} className={cx("relative flex cursor-pointer flex-col gap-3 rounded-card border bg-raised p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-text", on ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:border-ink-muted")}>

@@ -8,7 +8,7 @@ import { Providers } from "@/components/providers/Providers";
 import { MOOD_BOOT_SCRIPT } from "@/components/providers/ThemeProvider";
 import "./globals.css";
 import "./motion.css";
-import { DEFAULT_MOOD } from "@/lib/moods";
+import { WEB_DEFAULT_MOOD } from "@/lib/moods";
 
 /** The heavy poster headings (Communities home's "LAGOS THIS WEEK"): Archivo Black, wide. */
 const archivo = Archivo({ subsets: ["latin"], weight: ["900"], variable: "--font-archivo", display: "swap" });
@@ -22,12 +22,12 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image" },
 };
 
-// the browser bars match the default mood: Paper Mono, or Monochrome when the device is in dark mode
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f6f6f6" }, { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" }] };
+// the browser bars match the website's mood: dark only (Dec 2026), Monochrome by default
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0a0a0a", colorScheme: "dark" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-theme={DEFAULT_MOOD} data-square="" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${archivo.variable} select-none` }>
+    <html lang="en" data-theme={WEB_DEFAULT_MOOD} data-square="" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${archivo.variable} select-none` }>
       <head>
         <script dangerouslySetInnerHTML={{ __html: MOOD_BOOT_SCRIPT }} />
       </head>

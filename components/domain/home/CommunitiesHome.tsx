@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/components/providers/AuthProvider";
 import Link from "next/link";
 import { useState } from "react";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -67,8 +68,10 @@ function Row({ href, src, seed, interest, title, line }: { href: string; src: st
  * communities, and kliques (yours first, then ones you could join, always with Start a klique). No feed, no posts.
  */
 export function CommunitiesHome() {
-  const mine = useApi(() => CommunityService.mine(), [], { key: "home-places" });
-  const going = useApi(() => EventService.list({ scope: "going" }), [], { key: "home-places-going" });
+  // signed out (Dec 2026: Home is the same for everyone): no communities or events of yours to load
+  const authed = useAuth().status === "authed";
+  const mine = useApi(authed ? () => CommunityService.mine() : null, [authed], { key: "home-places" });
+  const going = useApi(authed ? () => EventService.list({ scope: "going" }) : null, [authed], { key: "home-places-going" });
   const { where, ready } = usePlace();
   const discover = useApi(() => DiscoverService.discover(where), [where], { key: `discover:${where}`, wait: !ready });
   // unread counts: at most every 15 seconds, so a busy chat doesn't make everyone on Home reload on each message

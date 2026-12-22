@@ -1,15 +1,18 @@
 "use client";
 
 import { CrewService } from "@/app/services/CrewService";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { usePlace } from "@/components/providers/PlaceProvider";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 
 /** The kliques Home offers: yours still to come first, then ones you could join (3 at most). */
 export function useHomeKliques() {
   const { where, ready } = usePlace();
+  const authed = useAuth().status === "authed";
   // in the place picked (Everywhere, a country, a city…), like the events
   const kliques = useApi(() => CrewService.forYou({ where, limit: 3 }), [where], { key: `home-places-kliques:${where}`, wait: !ready });
-  const joinedKliques = useApi(() => CrewService.joined(), [], { key: "home-places-kliques-mine" });
+  // yours: only when signed in (Home is the same for everyone)
+  const joinedKliques = useApi(authed ? () => CrewService.joined() : null, [authed], { key: "home-places-kliques-mine" });
   // few picks for you: fill up with other open kliques nearby you're not in, then offer to start one
   const short = !!kliques.data && kliques.data.items.length < 3;
   const nearby = useApi(short && ready ? () => CrewService.list({ open: true, where, limit: 12 }) : null, [short, ready, where], { key: `home-places-kliques-near:${where}` });

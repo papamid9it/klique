@@ -325,6 +325,14 @@ export const isMoodPref = (v: unknown): v is MoodPref => v === "system" || isMoo
 /** The mood actually shown for a preference (`dark`: the device is in dark mode). */
 export const resolveMood = (pref: MoodPref, dark: boolean): MoodId => (pref === "system" ? (dark ? "monochrome" : "paper-mono") : pref);
 
+/**
+ * The website is dark only (Dec 2026): the moods it offers, and what it shows for a light choice or "system" (the
+ * account's choice is kept as it is, for the phone app, which still has every mood).
+ */
+export const WEB_MOODS = MOODS.filter((m) => m.scheme === "dark");
+export const WEB_DEFAULT_MOOD: MoodId = "monochrome";
+export const webMood = (pref: MoodPref): MoodId => (pref !== "system" && getMood(pref).scheme === "dark" ? pref : WEB_DEFAULT_MOOD);
+
 export function isMoodId(id: unknown): id is MoodId {
   return typeof id === "string" && (MOOD_IDS as string[]).includes(id);
 }

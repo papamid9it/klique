@@ -11,6 +11,7 @@ import { ScopeButton } from "@/components/domain/places/ScopeButton";
 import { PlansCard, RailFooter, RailSearch } from "@/components/layout/RightRail";
 import { crewHref } from "@/components/domain/crews/parts";
 import { useToast } from "@/components/providers/ToastProvider";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { Cover } from "@/components/ui/Cover";
 import { cx } from "@/components/ui/cx";
 import { eventPhoto } from "@/lib/fake";
@@ -56,6 +57,7 @@ export function CityPoster({
   suggested: CommunityCardDTO[];
 }) {
   const toast = useToast();
+  const { requireAuth } = useAuth();
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<Record<string, CommunityCardDTO>>({});
   // one ad on Home (Dec 2026: never the same one twice): the side panel's, or else the Homepage one. Under 1280px
@@ -85,6 +87,8 @@ export function CityPoster({
   ].filter(Boolean);
 
   async function going(e: EventDTO) {
+    // signed out: sign in first (Home is the same for everyone, Dec 2026)
+    if (!requireAuth()) return;
     setBusy(true);
     try {
       await EventService.rsvp(e.id);

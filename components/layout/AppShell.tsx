@@ -77,7 +77,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 function Shell({ children }: { children: ReactNode }) {
   // the page on screen (under an open post's /p/[id] link, the feed it was opened from)
   const pathname = usePagePath();
-  const { status } = useAuth();
 
   // Settings is a full-screen surface of its own (categories · page), like Discord's.
   if (pathname === "/settings" || pathname === "/settings/") return <>{children}</>;
@@ -127,9 +126,9 @@ function Shell({ children }: { children: ReactNode }) {
   // Everything else (Home, Events, Notifications, Communities, Saved, search…): the home panel · page,
   // and the suggestions rail beside the home feed on wide screens.
   const home = pathname === "/";
-  // Communities home: the same home panel as every other page, the city poster across the rest (no suggestions rail)
-  // (always, since Dec 2026: there's no Casual style any more; signed-out visitors still get the discover page)
-  const cityHome = home && status === "authed";
+  // Communities home: the same home panel as every other page, the city poster across the rest (no suggestions rail).
+  // Everyone gets it, signed in or out (Dec 2026: the For you / Popular feed home is gone)
+  const cityHome = home;
   const wide = ["/events", "/kliques", "/saved", "/communities", "/search", "/notifications"].includes(pathname.replace(/\/$/, ""));
   const rail = home && !cityHome;
 

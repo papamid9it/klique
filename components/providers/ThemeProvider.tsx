@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ProfileService } from "@/app/services/ProfileService";
-import { DEFAULT_PREF, isMoodPref, resolveMood, type MoodId, type MoodPref } from "@/lib/moods";
+import { DEFAULT_PREF, isMoodPref, WEB_DEFAULT_MOOD, WEB_MOODS, webMood, type MoodId, type MoodPref } from "@/lib/moods";
 import { useAuth } from "./AuthProvider";
 
 export const MOOD_STORAGE_KEY = "klique.mood";
@@ -11,17 +11,15 @@ export const MOOD_STORAGE_KEY = "klique.mood";
 export const MOOD_PICKED_KEY = "klique.mood.picked";
 
 /**
- * Runs in <head> before first paint, so nobody sees a flash of the wrong mood. No choice saved (or "system"):
- * Paper Mono, or Monochrome when the device is in dark mode. (A plain string: no React, no bundle.)
+ * Runs in <head> before first paint, so nobody sees a flash of the wrong mood. The website is dark only (Dec 2026): no
+ * choice saved, "system", or a light mood all show Monochrome. (A plain string: no React, no bundle.)
  */
-export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;if(!m||m==="system"){m=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"monochrome":"paper-mono"}if(/^[a-z-]{3,20}$/.test(m))document.documentElement.setAttribute("data-theme",m)}catch(e){}})()`;
-
-const darkQuery = () => (typeof window !== "undefined" && window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null);
+export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;var dark=${JSON.stringify(WEB_MOODS.map((x) => x.id))};if(!m||dark.indexOf(m)<0)m="${WEB_DEFAULT_MOOD}";document.documentElement.setAttribute("data-theme",m)}catch(e){}})()`;
 
 function apply(id: MoodId) {
   document.documentElement.setAttribute("data-theme", id);
   // the browser's own bars (address bar on phones) follow along
-  const colour = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim() || (id === "monochrome" ? "#0a0a0a" : "#f6f6f6");
+  const colour = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim() || "#0a0a0a";
   document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", colour));
 }
 function remember(pref: MoodPref) {
@@ -46,7 +44,6 @@ const Ctx = createContext<ThemeCtx | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user, status } = useAuth();
   const [pref, setPref] = useState<MoodPref>(DEFAULT_PREF);
-  const [dark, setDark] = useState(false);
 
   // the stored choice (the boot script already painted it), and the device's light / dark setting, live
   useEffect(() => {
@@ -56,12 +53,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     } catch {
       /* ignore */
     }
-    const q = darkQuery();
-    if (!q) return;
-    setDark(q.matches);
-    const on = () => setDark(q.matches);
-    q.addEventListener("change", on);
-    return () => q.removeEventListener("change", on);
   }, []);
 
   // signed in: their saved choice wins, on any device
@@ -72,7 +63,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [status, user]);
 
-  const shown = resolveMood(pref, dark);
+  // dark only on the website: a light mood (or "system") shows Monochrome; the choice itself is kept for the app
+  const shown = webMood(pref);
   useEffect(() => {
     apply(shown);
   }, [shown]);
