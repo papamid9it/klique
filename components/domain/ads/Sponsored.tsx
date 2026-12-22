@@ -57,14 +57,18 @@ export function useAdSlot(slot: AdSlot, ctx: { interest?: string; q?: string; ex
   useEffect(() => setTurn(null), [slot, where, ctx.interest, ctx.q, ctx.exclude]);
   useEffect(() => {
     if (!opts.rotate || !enabled || !placeKnown) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState !== "visible") return;
+    const next = () =>
       AdService.forSlot(slot, { where, ...ctx, seen: seen.current.join(",") }).then(
         (r) => {
           if (r.data.length) setTurn(r.data);
         },
         () => {},
       );
+    // back on a page whose answer was kept from before (nothing then, or an ad that has since ended): ask again now,
+    // so an ad that has just started shows straight away, not 30 seconds later
+    if (!loading) void next();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") void next();
     }, AD_TURN_MS);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
