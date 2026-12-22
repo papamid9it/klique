@@ -35,9 +35,9 @@ import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
 import { CommunityTabsEditor } from "./CommunityTabs";
 
-export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections";
+export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board";
 const TITLES: Record<CommunityTab, string> = {
-  overview: "Name, picture and description", joining: "Who can join", welcome: "Welcome message", posts: "Posts and board", events: "Events", kliques: "Kliques",
+  overview: "Name, picture and description", joining: "Who can join", welcome: "Welcome message", posts: "Posts", board: "Board", events: "Events", kliques: "Kliques",
   members: "Members", roles: "Roles and permissions", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Removed content log", emoji: "Custom emoji",
   shop: "Shop", webhooks: "Bots and connections", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
   // older links still open
@@ -116,7 +116,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     {
       title: "What's inside",
       items: [
-        { id: "posts", label: "Posts and board", icon: "image", hint: "The board, and who can post", hidden: !admin },
+        { id: "posts", label: "Posts", icon: "image", hint: "Who can post, points and tags", hidden: !admin },
+        { id: "board", label: "Board", icon: "topics", hint: "Topics members start and reply to", hidden: !admin },
         { id: "events", label: "Events", icon: "calendar", hint: "Who can suggest events", hidden: !admin },
         { id: "kliques", label: "Community tabs", icon: "check", hint: "Chat, Events, Posts and Kliques: on or off", hidden: !admin },
       ],
@@ -254,13 +255,14 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
         </SettingsBlock>
       )}
 
-      {active === "posts" && (c.feedPolicy !== "off" || c.boardsOn) && (
+      {/* tags are shared by posts and the board: on both pages, while that part is on */}
+      {((active === "posts" && c.feedPolicy !== "off") || (active === "board" && c.boardsOn)) && (
         <SettingsBlock title="Tags" intro="Your community's own labels for posts, like Reddit's flair. Whoever posts picks one; it shows above the title, and tapping it shows every post here with that tag.">
           <PostTagsEditor c={c} onChanged={onChanged} />
         </SettingsBlock>
       )}
 
-      {(active === "posts" || active === "sections") && (
+      {(active === "board" || active === "sections") && (
         <SettingsBlock title="Board" intro="Switch it off if this community doesn't use it. Nothing is deleted: switching it back on brings it all back.">
           <Switch
             checked={boardsSave.pending ?? c.boardsOn}
