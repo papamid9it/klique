@@ -3,7 +3,7 @@ import { publish, rtChannel } from "./realtime";
 import { randomBytes } from "node:crypto";
 import mongoose, { Types } from "mongoose";
 import type { z } from "zod";
-import { DEFAULT_GIFTS, GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED, giftsOnFor, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, nairaPerUsd, toUsd, cryptoNetwork } from "@/lib/gifts";
+import { DEFAULT_GIFTS, GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED, giftsOnFor, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, nairaPerUsd, toUsd, cryptoNetwork, PAYOUT_WINDOW_START, payoutDayLabel, PAYOUT_DAY } from "@/lib/gifts";
 import type { AdminGiftsReportDTO, AdminStuckTopupDTO, GiftDTO, GiftEarningsDTO, GiftReceivedDTO, GiftSentDTO, GiftSummaryDTO, GiftWalletDTO, HypeEntryDTO, PayoutDTO } from "@/lib/types";
 import { adminEmails, appUrl, paystackConfig } from "../env";
 import { earningsOn, pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
@@ -808,18 +808,24 @@ export async function afterPayoutDecision(p: IPayout, admin: IUser) {
 }
 
 /**
- * The 3rd of each month (cron): every gifts payout requested by the end of last month is due today. It's listed for
+ * Daily (cron): every gifts payout whose window has opened (the 1st-10th of its month, lib/gifts) is listed for
  * admins (Admin → Payouts) and its owner hears it's being paid. Running it twice lists nothing twice.
  */
 export async function monthlyGiftPayouts(now = new Date()): Promise<{ listed: number; amount: number }> {
+  // each request is due on its own day (lib/gifts payoutDayFor: the 10th, two months on); an older one with no day set
+  // keeps the old rule (made before this month)
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const due = await Payout.find({ kind: "gifts", status: "requested", listedAt: null, createdAt: { $lt: monthStart } }).lean<IPayout[]>();
+  // listed from the day its payout window opens (lib/gifts PAYOUT_WINDOW_START: the 1st of its month), so it can be
+  // sent any day up to its due day
+  const windowOpen = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const listUpTo = now.getUTCDate() >= PAYOUT_WINDOW_START ? new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)) : windowOpen;
+  const due = await Payout.find({ kind: "gifts", status: "requested", listedAt: null, $or: [{ dueOn: { $lt: listUpTo } }, { dueOn: null, createdAt: { $lt: monthStart } }] }).lean<IPayout[]>();
   if (!due.length) return { listed: 0, amount: 0 };
   await Payout.updateMany({ _id: { $in: due.map((p) => p._id) } }, { $set: { listedAt: now } });
   const amount = due.reduce((t, p) => t + p.amount, 0);
-  for (const p of due) notify([p.requestedById], { title: p.usd ? `Your $${p.usd.toFixed(2)} award earnings are being sent today` : `Your ${naira(p.amount)} award earnings are being paid today`, body: `To ${p.bank.bankName} ${mask(p.bank.accountNumber)}.`, data: { href: "/settings?tab=earnings" } }, { category: "gifts", ref: `payout:${sid(p._id)}` });
+  for (const p of due) notify([p.requestedById], { title: p.usd ? `Your $${p.usd.toFixed(2)} award earnings are being sent ${payoutDayLabel(p.dueOn ?? now)}` : `Your ${naira(p.amount)} award earnings are being paid ${payoutDayLabel(p.dueOn ?? now)}`, body: `To ${p.bank.bankName} ${mask(p.bank.accountNumber)}.`, data: { href: "/settings?tab=earnings" } }, { category: "gifts", ref: `payout:${sid(p._id)}` });
   const admins = await User.find({ email: { $in: [...adminEmails()] } }).select("_id").lean<{ _id: Types.ObjectId }[]>();
-  notify(admins.map((a) => a._id), { title: `${due.length} award ${due.length === 1 ? "payout" : "payouts"} due today`, body: `${naira(amount)} in all. Admin, Payouts.`, data: { href: "/admin/payouts" } }, { category: "admin", ref: "gift-payouts" });
+  notify(admins.map((a) => a._id), { title: `${due.length} award ${due.length === 1 ? "payout" : "payouts"} to send by the ${PAYOUT_DAY}th`, body: `${naira(amount)} in all. Admin, Payouts.`, data: { href: "/admin/payouts" } }, { category: "admin", ref: "gift-payouts" });
   return { listed: due.length, amount };
 }
 

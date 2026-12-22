@@ -1,5 +1,6 @@
 "use client";
 
+import { payoutDayFor, payoutDayLabel } from "@/lib/gifts";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -79,6 +80,7 @@ function PayoutForm({ slug, data, onDone }: { slug: string; data: CommunityMoney
         Ask for {naira(data.available)}
       </Button>
       <p className="text-xs text-ink-muted">{data.bank.bankCode?.startsWith("crypto:") ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."}</p>
+      <p className="text-xs text-ink-muted">If you ask now, it&apos;s paid {payoutDayLabel(payoutDayFor(new Date()))}. Payouts go out between the 1st and 10th of the month after next.</p>
       {data.available < data.minPayout && <p className="text-xs text-ink-muted">The smallest payout is {naira(data.minPayout)}.</p>}
     </div>
   );
@@ -135,7 +137,12 @@ export function PayoutsSettings({ slug }: { slug: string }) {
           ) : data.payoutsPaused ? (
             <p className="text-sm text-ink-muted">Payouts are paused by Klique for now. What your community raised is kept, and you can ask once they&apos;re back.</p>
           ) : waiting ? (
-            <p className="text-sm text-ink-muted">A payout is on its way. You can ask again once it&apos;s been sent.</p>
+            <p className="text-sm text-ink-muted">
+              {(() => {
+                const due = data.payouts.find((p) => p.status === "requested")?.dueOn;
+                return due ? `Your payout is sent ${payoutDayLabel(due)}. You can ask again once it's been sent.` : "A payout is on its way. You can ask again once it's been sent.";
+              })()}
+            </p>
           ) : (
             <PayoutForm slug={slug} data={data} onDone={setData} />
           )}

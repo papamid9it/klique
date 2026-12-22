@@ -73,7 +73,7 @@ export default function PaymentTermsPage() {
             An award sent to someone who doesn&apos;t qualify yet still shows on their post, comment or message, but its whole value goes to klique. It isn&apos;t credited to them later, when they do qualify: only awards received after qualifying earn.
           </li>
           <li>
-            Once you qualify, you earn 70% of each award&apos;s naira value; klique keeps 30%. Earnings are held for 7 days, then can be paid to a Nigerian bank account once they reach ₦20,000. Payouts requested by the end of a month are paid on the 3rd of the next month, under the payout rules below. klique may change these figures for awards sent after a change, with notice here.
+            Once you qualify, you earn 70% of each award&apos;s naira value; klique keeps 30%. Earnings are held for 7 days, then can be paid to a Nigerian bank account once they reach ₦20,000. Each month&apos;s payout requests are sent in the first ten days of the month after next (requests made in December are paid between 1 and 10 February), under the payout rules below. klique may change these figures for awards sent after a change, with notice here.
           </li>
           <li>klique may hold back or reverse earnings from awards paid for with a refunded, disputed or fraudulent purchase, and may close Hype accounts used for fraud or to move money.</li>
           <li>Hype from before November 2026 (used for profile designs) was turned into days of Lite at the time and is separate from Hype for awards.</li>
@@ -101,6 +101,7 @@ export default function PaymentTermsPage() {
         </p>
         <ul className="list-disc space-y-1.5 pl-5">
           <li>A community&apos;s owner sets one payout method for all the communities they own: a Nigerian bank account (in Nigeria) or a USDT wallet. Outside Nigeria, payouts are in USDT only, at the day&apos;s rate. BEP-20 (BNB Smart Chain) is the default network.</li>
+          <li><strong>When it&apos;s paid:</strong> each month&apos;s payout requests are sent in the first ten days of the month after next (asked for in December, paid between 1 and 10 February), once the payment companies and app stores have paid klique.</li>
           <li><strong>Fees are yours.</strong> Bank transfer charges, and the crypto network (gas) fee, are taken from your payout.</li>
           <li><strong>Wrong details are your responsibility.</strong> Check your bank details, wallet address and network before you save them. Money sent to a wrong address, or on a network your wallet doesn&apos;t support, usually can&apos;t be got back, and klique can&apos;t replace it.</li>
           <li>Saving a payout method means you agree to these terms; we record when you agreed. klique can hold a payout while it checks it, or when something looks wrong.</li>

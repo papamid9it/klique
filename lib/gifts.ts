@@ -40,8 +40,15 @@ export const GIFT_MAX_PRICE = 500_000;
 /** the most someone can top up at once on the website, naira */
 export const TOPUP_MAX = 500_000;
 export const TOPUP_MIN = 100;
-/** payouts are made on this day of each month */
-export const PAYOUT_DAY = 3;
+/**
+ * Payouts (awards and community money alike) are sent on this day of the month, this many months after the request
+ * (Dec 2026, Jonah): a request made in December is paid on 10 February. Google pays app sales around the 15th of the next
+ * month and Apple about 45 days after its month ends, so the money is always in before it goes out.
+ */
+export const PAYOUT_DAY = 10;
+export const PAYOUT_MONTHS_LATER = 2;
+/** the payout window opens on this day of that month (Dec 2026): admins can send it any day from here to PAYOUT_DAY */
+export const PAYOUT_WINDOW_START = 1;
 
 /** "live": a live stream, to the person streaming (and shown in its live chat) */
 export type GiftTargetType = "post" | "comment" | "topic" | "reply" | "live";
@@ -196,14 +203,21 @@ export const DEFAULT_GIFTS: { slug: string; name: string; emoji: string; price: 
 export const giftArtStill = (url: string | null) => (url && /^\/gifts\/[\w-]+\.svg$/.test(url) ? url.replace(/\.svg$/, ".png") : url);
 
 /**
- * The payout day for a request made at `at`: requests made by the end of a month are paid on the 3rd of the next
- * month (Lagos time is close enough to UTC for a calendar day; we use UTC dates throughout).
+ * The payout day for a request made at `at`: requests made in a month are paid on the 10th, two months on (December →
+ * 10 February). Lagos time is close enough to UTC for a calendar day; we use UTC dates throughout.
  */
 export function payoutDayFor(at: Date): Date {
-  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + 1, PAYOUT_DAY));
+  return new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + PAYOUT_MONTHS_LATER, PAYOUT_DAY));
 }
-/** "3 December" */
-export const payoutDayLabel = (d: Date | string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+/**
+ * When it's paid, as people see it: the payout window, "between 1 and 10 February" (Dec 2026; admins send it any day in
+ * it, by the 10th). An older single day: "on 3 December". Used after a verb: "Paid between 1 and 10 February".
+ */
+export const payoutDayLabel = (d: Date | string) => {
+  const at = new Date(d);
+  const month = at.toLocaleDateString("en-GB", { month: "long", timeZone: "UTC" });
+  return at.getUTCDate() === PAYOUT_DAY ? `between ${PAYOUT_WINDOW_START} and ${PAYOUT_DAY} ${month}` : `on ${at.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" })}`;
+};
 
 /**
  * How big the celebration is when you send a gift (the burst from the gift button): bigger gifts, a bigger moment.

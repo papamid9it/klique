@@ -179,8 +179,8 @@ const STATUS: Record<string, string> = { requested: "Waiting", paid: "Paid", rej
 
 /**
  * Settings → Earnings: what gifts earned you (your share of each gift's value), what's on hold, available, asked for
- * and paid, and a "Request payout" (₦1,000 or more, to your bank). Requests made by the end of a month are paid on the
- * 3rd of the next.
+ * and paid, and a "Request payout" (₦1,000 or more, to your bank). Each month's requests are paid on
+ * the 10th, two months on (lib/gifts payoutDayFor).
  */
 export function EarningsTab() {
   const toast = useToast();
@@ -210,7 +210,7 @@ export function EarningsTab() {
       const res = await GiftService.requestPayout(saved ? { useSaved: true } : d.abroad ? { network: network as "usdt-trc20" | "usdt-bep20", address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
       setData(res.data);
       setAsking(false);
-      toast(`Payout requested. It will be paid on ${payoutDayLabel(res.data.nextPayoutOn)}.`, "success");
+      toast(`Payout requested. It will be paid ${payoutDayLabel(res.data.nextPayoutOn)}.`, "success");
     } catch (err) {
       if (isApiError(err) && err.errors) setErrors(err.errors);
       toast(errorMessage(err), "error");
@@ -228,11 +228,11 @@ export function EarningsTab() {
   const e = data.earning;
   const tone = data.paused ? "muted" : e.eligible ? "good" : "wait";
   const line = data.waiting
-    ? `${data.waiting.usd ? `$${data.waiting.usd.toFixed(2)}` : naira(data.waiting.amount)} is being paid on ${payoutDayLabel(data.waiting.dueOn ?? data.nextPayoutOn)}`
+    ? `${data.waiting.usd ? `$${data.waiting.usd.toFixed(2)}` : naira(data.waiting.amount)} is being paid ${payoutDayLabel(data.waiting.dueOn ?? data.nextPayoutOn)}`
     : abroad && !data.usdRate
       ? "Dollar payouts aren't set up yet"
       : data.canRequest
-        ? `Paid on ${payoutDayLabel(data.nextPayoutOn)} if you ask now`
+        ? `Paid ${payoutDayLabel(data.nextPayoutOn)} if you ask now`
         : e.missing.country
           ? "Payouts aren't open where you live yet"
           : t.available > 0
@@ -343,7 +343,7 @@ export function EarningsTab() {
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold tabular-nums">{p.usd ? `$${p.usd.toFixed(2)}` : naira(p.amount)}</span>
                     <span className="block truncate text-[13px] text-ink-muted">
-                      {p.status === "requested" && p.dueOn ? `Paid on ${payoutDayLabel(p.dueOn)}` : formatDateShort(p.decidedAt ?? p.createdAt)} · {p.bank.bankName}
+                      {p.status === "requested" && p.dueOn ? `Paid ${payoutDayLabel(p.dueOn)}` : formatDateShort(p.decidedAt ?? p.createdAt)} · {p.bank.bankName}
                     </span>
                   </span>
                   <PayoutStatus status={p.status} />
@@ -377,7 +377,7 @@ function EarningRules({ open, d, onClose }: { open: boolean; d: GiftEarningsDTO;
     "Awards you get before you qualify still show, but they never earn, even after you qualify.",
     `What you earn is on hold for ${d.holdDays} days, then it's available.`,
     `Ask for a payout from ${money(d.minPayout)}. One request at a time.`,
-    `Requests made by the end of a month are paid on the 3rd of the next month, ${abroad ? "in USDT to your crypto wallet (TRC-20 or BEP-20), in dollars at Google Play's rate" : "to your Nigerian bank account"}.`,
+    `Each month's requests are sent early in the month after next (December's between 1 and 10 February), ${abroad ? "in USDT to your crypto wallet (TRC-20 or BEP-20), in dollars at Google Play's rate" : "to your Nigerian bank account"}.`,
     "Awards can't be refunded once they're sent.",
     "Klique can pause earning for everyone. What you've earned is always kept.",
   ];

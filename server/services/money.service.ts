@@ -2,7 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import type { z } from "zod";
 import { DEFAULT_MONEY_CONFIG, moneyConfigOf, type MoneyConfig } from "@/lib/money";
-import { cryptoNetwork, nairaPerUsd } from "@/lib/gifts";
+import { cryptoNetwork, nairaPerUsd, payoutDayFor } from "@/lib/gifts";
 import type { CommunityMoneyDTO, DonationButtonDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -267,7 +267,8 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
     if (!rate) throw badRequest("Dollar payouts aren't set up yet. Try again soon: what your community earned is kept.");
     usd = Math.floor((amount / rate) * 100) / 100;
   }
-  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank, ...(usd !== null ? { usd, rate } : {}) });
+  // sent on its payout day (lib/gifts: the 10th, two months on), once the app stores have paid Klique (Dec 2026)
+  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank, dueOn: payoutDayFor(new Date()), ...(usd !== null ? { usd, rate } : {}) });
   await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) } }, { $set: { payoutId: payout._id } });
   return communityMoney(viewer, slug);
 }

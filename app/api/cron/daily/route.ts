@@ -14,7 +14,7 @@ import { cronSecret } from "@/server/env";
  *  - shops over their room for digital files: notices, then hiding the newest products past it
  *  - monthly paid groups: renewals, warnings and lapses
  *  - event reminders (they also run all day while people use the site, and from cron-job.org if set up)
- *  - award payouts, on the 3rd of the month only
+ *  - award payouts whose payout day has come (the 10th, two months after the request: lib/gifts)
  * Pass the CRON_SECRET as `Authorization: Bearer <secret>` (Vercel's cron does) or `?secret=`.
  */
 export const maxDuration = 300;
@@ -52,7 +52,8 @@ export async function GET(req: NextRequest) {
     job("shop-storage", async () => (await import("@/server/services/shop-storage.service")).checkShopStorage(now)),
     job("group-renewals", async () => (await import("@/server/services/group-renewals.service")).renewGroupPasses(now)),
     job("reminders", async () => (await import("@/server/services/reminders.service")).runReminders()),
-    ...(now.getUTCDate() === 3 ? [job("gift-payouts", async () => (await import("@/server/services/gifts.service")).monthlyGiftPayouts(now))] : []),
+    // award payouts whose day has come (each has its own: the 10th, two months after it was asked for); checked daily
+    job("gift-payouts", async () => (await import("@/server/services/gifts.service")).monthlyGiftPayouts(now)),
   ]);
   return NextResponse.json({ success: jobs.every((j) => j.ok), jobs });
 }

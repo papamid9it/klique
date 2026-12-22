@@ -5,8 +5,8 @@ import { cronSecret } from "@/server/env";
 import { monthlyGiftPayouts } from "@/server/services/gifts.service";
 
 /**
- * Gift payouts, on the 3rd of each month (vercel.json): every gift-earnings payout requested by the end of last month
- * is listed for admins in Admin, Payouts, and its owner hears it's being paid. Running it twice lists nothing twice.
+ * Gift payouts whose day has come (lib/gifts payoutDayFor: the 10th, two months after the request; the daily cron runs
+ * this): each is listed for admins in Admin, Payouts, and its owner hears it's being paid. Running it twice lists nothing twice.
  * Pass the CRON_SECRET as `Authorization: Bearer <secret>`.
  */
 function authorised(req: NextRequest) {
