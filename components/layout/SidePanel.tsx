@@ -1,5 +1,6 @@
 "use client";
 
+import { UserBar } from "./UserBar";
 import { DmSidebar } from "@/components/domain/messages/DmSidebar";
 import { usePagePath } from "@/lib/nav";
 import { PanelSlot, hasPagePanel } from "./PagePanel";
@@ -20,12 +21,14 @@ export function SidePanel() {
         <div className={SCROLL}>
           <PanelSlot />
         </div>
+        <UserBar />
       </aside>
     );
   }
   return (
     <aside className="sticky top-0 hidden h-dvh min-h-0 flex-col border-r border-line bg-surface/40 lg:flex" aria-label="Messages">
       <DmSidebar />
+      <UserBar />
     </aside>
   );
 }

@@ -21,7 +21,7 @@ const INK = "#0a0a0a";
  * and Communities fixed at the top; your communities as round pictures (only these scroll); settings and your
  * account at the bottom. What's open gets a lime circle with a black icon and a small lime pill on the rail's edge.
  */
-export function Sidebar() {
+export function Sidebar({ withPanel = false }: { /** the panel beside the rail has the account bar (UserBar): no picture here */ withPanel?: boolean } = {}) {
   const pathname = usePagePath();
   const { user, status } = useAuth();
   const activeSlug = /^\/communities\/(?!new$)([^/]+)/.exec(pathname)?.[1] ?? null;
@@ -53,8 +53,8 @@ export function Sidebar() {
       <div className="no-bar flex min-h-0 w-full flex-1 flex-col items-center gap-3 overflow-y-auto pt-2 pb-3 [&>*]:shrink-0">
         <CommunityRail activeSlug={activeSlug} />
       </div>
-      <div className="flex w-full shrink-0 flex-col items-center gap-2 border-t border-line py-3">
-        {status === "authed" && user ? (
+      <div className={cx("flex w-full shrink-0 flex-col items-center gap-2 border-t border-line py-3", withPanel && status === "authed" && "invisible h-[69px] py-0")}>
+        {withPanel && status === "authed" ? null : status === "authed" && user ? (
           <>
             <RailItem href="/settings" label="Settings" on={false}>
               <span className="inline-flex size-10 items-center justify-center rounded-full text-ink-muted transition group-hover:bg-[#1c1c1c] group-hover:text-ink">

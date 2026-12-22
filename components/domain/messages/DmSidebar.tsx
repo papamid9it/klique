@@ -51,25 +51,6 @@ export function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
   // ...and when you answer one yourself (no notification comes back for that)
   useAppEvent("friends", () => void summary.reload());
 
-  // few chats (fewer than 8): people you may know, from your communities, to wave at (Dec 2026). Not friends, not ones
-  // you already have a chat or a waiting wave with, not blocked (the server leaves friends and blocked out)
-  const fewChats = !!inbox.data && inbox.data.length < 8;
-  const people = useApi(authed && fewChats ? () => FriendService.suggestions() : null, [authed, fewChats], { key: "dm-people-you-may-know" });
-  const [waved, setWaved] = useState<Record<string, boolean>>({});
-  const chattingWith = new Set((inbox.data ?? []).map((c) => c.other.id));
-  const mayKnow = (people.data ?? []).filter((x) => !chattingWith.has(x.user.id)).slice(0, 5);
-  async function wave(handle: string, id: string) {
-    setWaved((w) => ({ ...w, [id]: true }));
-    try {
-      const res = await MessageService.wave(handle);
-      if (res.data.chat) router.push(`/messages/${res.data.conversationId}`);
-      void inbox.reload();
-    } catch (e) {
-      setWaved((w) => ({ ...w, [id]: false }));
-      toast(errorMessage(e), "error");
-    }
-  }
-
   const reloadInbox = inbox.reload;
   const reloadSummary = summary.reload;
   useEffect(() => {
@@ -238,28 +219,6 @@ export function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
               );
             })}
           </ul>
-        )}
-
-        {!q && fewChats && mayKnow.length > 0 && (
-          <section aria-labelledby="dm-may-know" className="mt-5">
-            <h2 id="dm-may-know" className="mb-1 px-2.5 text-[12px] font-bold tracking-[0.08em] text-ink-muted uppercase">People you may know</h2>
-            <ul className="space-y-0.5">
-              {mayKnow.map((x) => (
-                <li key={x.user.id} className="flex items-center gap-3 rounded-control px-2.5 py-1.5">
-                  <Link href={`/people/${x.user.handle}`} onClick={onNavigate} className="flex min-w-0 flex-1 items-center gap-3">
-                    <Avatar name={x.user.displayName} src={x.user.avatarUrl} frame={x.user.avatarFrame} size={36} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[15px] font-medium text-ink"><UserName name={x.user.displayName} effect={x.user.nameEffect} /></span>
-                      <span className="block truncate text-[13px] text-ink-muted">{x.mutualCommunities === 1 ? "1 community in common" : `${x.mutualCommunities} communities in common`}</span>
-                    </span>
-                  </Link>
-                  <button type="button" disabled={!!waved[x.user.id]} onClick={() => void wave(x.user.handle, x.user.id)} aria-label={`Wave at ${x.user.displayName}`} className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[13px] font-semibold text-ink transition hover:opacity-90 disabled:opacity-60">
-                    {waved[x.user.id] ? "Waved" : "👋 Wave"}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
         )}
 
         {dq.length >= 2 && (
