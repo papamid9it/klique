@@ -308,7 +308,9 @@ function Reels({ start }: { start?: string }) {
   // in the place picked, like everywhere else
   const { where } = usePlace();
   const kliques = useApi(farEnough ? () => CrewService.forYou({ where, limit: 30 }) : null, [farEnough, where], { key: `reels-kliques:${where}` });
-  const ads = useAds("home-feed", { count: 3 }, farEnough);
+  // ads from the first post (Dec 2026): the first comes after the 3rd one (or after the last of a shorter feed); waiting
+  // for 8 posts meant a small feed never showed one
+  const ads = useAds("home-feed", { count: 3 }, items.length > 0);
   const [eventsNow, setEventsNow] = useState<Record<string, EventDTO>>({});
   const paging = useRef({ page: 0, at: undefined as number | undefined, hasMore: true, busy: false });
 
