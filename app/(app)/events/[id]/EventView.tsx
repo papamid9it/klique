@@ -44,6 +44,7 @@ import type { EventDTO } from "@/lib/types";
 import { EventCrewsRow } from "@/components/domain/crews/EventCrews";
 import { EventPanel } from "@/components/domain/events/EventPanel";
 import { crewsHref } from "@/components/domain/crews/parts";
+import { promotionHref, promotionLine, useMyPromotion } from "@/components/domain/ads/promotion";
 import { canPromoteEvent } from "@/lib/ads";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { MoreText } from "@/components/ui/MoreText";
@@ -299,6 +300,9 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
   // back from paying on Paystack: confirm, then show the new total
   usePaymentReturn(() => void EventService.get(event.id).then((r) => onChange(r.data)).catch(() => {}));
   const cancelled = (event as EventDTO & { cancelled?: boolean }).cancelled === true;
+  // hosts who could promote it: their ad for it if one is still going, then "See promotion" (Dec 2026)
+  const mayPromote = canPromoteEvent(event) && (event.viewer.isHost || event.viewer.canEdit) && !cancelled;
+  const promotion = useMyPromotion({ event: event.id }, mayPromote);
 
   async function setCancelled() {
     setWorking(true);
@@ -430,10 +434,17 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
                     <Icon name="users" size={15} /> Who came?
                   </Button>
                 )}
-                {canPromoteEvent(event) && (event.viewer.isHost || event.viewer.canEdit) && !cancelled && (
-                  <Button href={`/ads/new?event=${event.id}`} variant="secondary" className="w-full">
-                    <Icon name="megaphone" size={15} /> Promote this event
-                  </Button>
+                {mayPromote && (
+                  promotion ? (
+                    // already promoted (Dec 2026): to that ad instead of a second one
+                    <Button href={promotionHref(promotion)} variant="secondary" className="w-full">
+                      <Icon name="megaphone" size={15} /> See promotion <span className="font-normal text-ink-muted">· {promotionLine(promotion)}</span>
+                    </Button>
+                  ) : (
+                    <Button href={`/ads/new?event=${event.id}`} variant="secondary" className="w-full">
+                      <Icon name="megaphone" size={15} /> Promote this event
+                    </Button>
+                  )
                 )}
               </>
             ) : event.review ? (

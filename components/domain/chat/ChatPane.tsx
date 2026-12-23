@@ -525,6 +525,21 @@ function Composer({
   const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`) : null, [wantsCommands, emojiCommunity], { key: `commands:${emojiCommunity ?? ""}` });
   // the ones the community allows in this channel (the server checks again when it's used)
   const commands = { data: allCommands.data?.filter((c) => !c.channelIds?.length || c.channelIds.includes(channel.id)) };
+  // the "/" menu: the community's bots' commands matching what's typed so far
+  const slashTyping = /^\/([a-z0-9_-]*)$/i.exec(text);
+  const slashOptions = slashTyping ? (commands.data ?? []).filter((c) => c.name.startsWith(slashTyping[1].toLowerCase())).slice(0, 50) : [];
+  // the highlighted command (arrow keys move it, Enter or Tab picks it), back to the top as what's typed changes
+  const [slashActive, setSlashActive] = useState(0);
+  const slashKey = slashTyping ? slashTyping[1] : null;
+  useEffect(() => setSlashActive(0), [slashKey]);
+  const slashList = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    slashList.current?.querySelector(`[data-i="${slashActive}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [slashActive]);
+  const pickSlash = (name: string) => {
+    setText(`/${name} `);
+    area.current?.focus();
+  };
   // put a custom emoji in at the cursor
   const insertEmoji = (t: string) => {
     const el = area.current;
@@ -717,9 +732,6 @@ function Composer({
   }
 
   const open = !!mention && options.length > 0;
-  // the "/" menu: the community's bots' commands matching what's typed so far
-  const slashTyping = /^\/([a-z0-9_-]*)$/i.exec(text);
-  const slashOptions = slashTyping ? (commands.data ?? []).filter((c) => c.name.startsWith(slashTyping[1].toLowerCase())).slice(0, 8) : [];
   const left = LIMITS.messageBody - text.length;
   return (
     <>
@@ -757,18 +769,19 @@ function Composer({
       {/* over the chat's bottom edge, so nothing moves when someone starts or stops typing */}
       {!open && <TypingLine names={typing.names} className="pointer-events-none absolute right-4 bottom-full left-4 bg-gradient-to-t from-canvas to-transparent pt-2 sm:right-6 sm:left-6" />}
       {!open && slashOptions.length > 0 && (
-        <ul role="listbox" aria-label="Commands" className="absolute right-4 bottom-full left-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
-          {slashOptions.map((c) => (
+        <ul ref={slashList} role="listbox" aria-label="Commands" className="absolute right-4 bottom-full left-4 z-20 mb-1 max-h-[292px] overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
+          {slashOptions.map((c, i) => (
             <li
               key={`${c.botId}-${c.name}`}
+              data-i={i}
               role="option"
-              aria-selected={false}
+              aria-selected={i === slashActive}
+              onMouseEnter={() => setSlashActive(i)}
               onMouseDown={(e) => {
                 e.preventDefault();
-                setText(`/${c.name} `);
-                area.current?.focus();
+                pickSlash(c.name);
               }}
-              className="flex cursor-pointer items-center gap-3 rounded-control px-2.5 py-2 hover:bg-raised"
+              className={cx("flex cursor-pointer items-center gap-3 rounded-control px-2.5 py-2", i === slashActive ? "bg-raised" : "hover:bg-raised")}
             >
               <Avatar name={c.bot} src={c.avatarUrl} size={26} />
               <span className="min-w-0 flex-1">
@@ -937,6 +950,24 @@ function Composer({
             setTimeout(() => setMention(null), 120);
           }}
           onKeyDown={(e) => {
+            // the "/" menu: up and down to move, Enter or Tab to pick, Esc to close it
+            if (!open && slashOptions.length > 0) {
+              if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                setSlashActive((a) => (a + (e.key === "ArrowDown" ? 1 : slashOptions.length - 1)) % slashOptions.length);
+                return;
+              }
+              if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing)) {
+                e.preventDefault();
+                pickSlash(slashOptions[Math.min(slashActive, slashOptions.length - 1)].name);
+                return;
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setText("");
+                return;
+              }
+            }
             if (open) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();

@@ -271,6 +271,26 @@ export async function listMyCampaigns(viewer: IUser): Promise<AdCampaignDTO[]> {
   return toDtos(await AdCampaign.find({ userId: viewer._id }).sort({ createdAt: -1 }).limit(100).lean<IAdCampaign[]>());
 }
 
+/**
+ * Your ad for this event or community that's still going: waiting for review or changes, approved and waiting for
+ * payment, or paid and not ended yet. The newest one; null when there's none (then "Promote" shows again).
+ */
+export async function myCurrentCampaign(viewer: IUser, of: { event?: string | null; community?: string | null }): Promise<{ id: string; status: string; startsAt: string | null; endsAt: string | null } | null> {
+  const ok = (v?: string | null) => !!v && Types.ObjectId.isValid(v);
+  const target = ok(of.event) ? { eventId: new Types.ObjectId(of.event!) } : ok(of.community) ? { communityId: new Types.ObjectId(of.community!) } : null;
+  if (!target) return null;
+  const now = new Date();
+  const c = await AdCampaign.findOne({
+    userId: viewer._id,
+    ...target,
+    $or: [{ status: { $in: ["pending", "changes", "approved"] } }, { status: "paid", $or: [{ endsAt: null }, { endsAt: { $gt: now } }] }],
+  })
+    .sort({ createdAt: -1 })
+    .select("status startsAt endsAt")
+    .lean<Pick<IAdCampaign, "_id" | "status" | "startsAt" | "endsAt">>();
+  return c ? { id: String(c._id), status: c.status, startsAt: c.startsAt ? c.startsAt.toISOString() : null, endsAt: c.endsAt ? c.endsAt.toISOString() : null } : null;
+}
+
 export async function getMyCampaign(viewer: IUser, id: string): Promise<AdCampaignDTO> {
   return (await toDtos([await myCampaign(viewer, id)]))[0];
 }

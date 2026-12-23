@@ -76,7 +76,11 @@ export const webhookRunSchema = z
 
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 const newToken = () => randomBytes(32).toString("base64url");
-export const webhookUrl = (id: string, token: string) => `${appUrl()}/api/hooks/${id}/${token}`;
+/**
+ * A webhook's link. Always on www (Dec 2026): getklique.app answers with a redirect to www, and other apps (GitHub,
+ * Zapier, a plain curl) don't follow a redirect on a POST, so a link without www never posts anything.
+ */
+export const webhookUrl = (id: string, token: string) => `${appUrl().replace(/^https:\/\/getklique\.app$/, "https://www.getklique.app")}/api/hooks/${id}/${token}`;
 /** names that would pass for Klique itself aren't allowed */
 const fakeName = (n: string) => /\bklique\b|\badmin\b|\bmoderator\b|\bofficial\b/i.test(n);
 const ownUpload = (u: string | null | undefined) => (u && keyFromUrl(u) ? u : null);

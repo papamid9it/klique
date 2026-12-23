@@ -183,22 +183,35 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
 }
 
 
-/** Board posts while they load, shaped like the cards: the title, a line of who and what, the counts, and the picture on the right. */
+/** a few widths so the loading cards don't look like copies of each other */
+const SKELETON_ROWS = [
+  { title: "w-3/5", a: "w-11/12", b: "w-2/5", pic: true },
+  { title: "w-1/2", a: "w-4/5", b: "w-3/5", pic: false },
+  { title: "w-2/3", a: "w-full", b: "w-1/3", pic: true },
+  { title: "w-2/5", a: "w-3/4", b: "w-1/2", pic: true },
+  { title: "w-3/4", a: "w-5/6", b: "w-2/5", pic: false },
+  { title: "w-1/2", a: "w-2/3", b: "w-1/4", pic: true },
+];
+
+/** Board posts while they load, shaped like the cards (TopicRow): the title, two lines of who and what, the counts row, and the picture on the right. */
 function TopicsSkeleton() {
   return (
     <ul className="space-y-3" role="status" aria-label="Loading posts">
-      {[0, 1, 2, 3].map((i) => (
+      {SKELETON_ROWS.map((r, i) => (
         <li key={i} className="flex gap-4 rounded-card border border-line bg-surface p-4">
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <Skeleton className={i % 2 ? "h-4 w-2/3" : "h-4 w-1/2"} />
-            <Skeleton className="h-3.5 w-11/12" />
-            <Skeleton className="h-3.5 w-3/5" />
-            <div className="flex gap-2 pt-1">
-              <Skeleton className="h-7 w-14 rounded-full" />
-              <Skeleton className="h-7 w-12 rounded-full" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className={`h-[18px] ${r.title}`} />
+            <div className="mt-2 space-y-1.5">
+              <Skeleton className={`h-3.5 ${r.a}`} />
+              <Skeleton className={`h-3.5 ${r.b}`} />
+            </div>
+            <div className="mt-2.5 flex h-7 items-center gap-3">
+              <Skeleton className="h-4 w-10 rounded-full" />
+              <Skeleton className="h-4 w-10 rounded-full" />
+              <Skeleton className="h-3 w-14" />
             </div>
           </div>
-          {i % 3 !== 2 && <Skeleton className="size-20 shrink-0 self-center rounded-control sm:size-24" />}
+          {r.pic && <Skeleton className="size-20 shrink-0 self-center rounded-control sm:size-24" />}
         </li>
       ))}
     </ul>

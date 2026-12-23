@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { CampaignService } from "@/app/services/CampaignService";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -307,6 +307,14 @@ export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
 /** Facebook-style ads table: one row per ad, its delivery status, schedule, results and cost. Cards on phones. */
 export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
   const now = useNow();
+  // ?ad=<id> (from "See promotion" on an event or community): that ad scrolled to and outlined
+  const picked = useSearchParams().get("ad");
+  useEffect(() => {
+    if (!picked || !list.some((c) => c.id === picked)) return;
+    // the table on big screens, the cards on phones: whichever is showing
+    const el = [...document.querySelectorAll<HTMLElement>(`[data-ad="${picked}"]`)].find((x) => x.offsetParent !== null);
+    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [picked, list]);
   const { menu, confirm } = useAdActions();
   const reachLabel = (c: AdCampaignDTO) => (c.reach === "world" ? "Everywhere" : c.placeLabel);
   const schedule = (c: AdCampaignDTO) => (c.startsAt && c.endsAt ? `${short(c.startsAt)} – ${short(c.endsAt)}` : `${c.days} ${c.days === 1 ? "day" : "days"}${c.startOn ? ` from ${short(c.startOn)}` : ""}`);
@@ -342,7 +350,7 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
           </thead>
           <tbody className="divide-y divide-line">
             {list.map((c) => (
-              <tr key={c.id} className="align-middle hover:bg-raised/40">
+              <tr key={c.id} data-ad={c.id} className={cx("align-middle hover:bg-raised/40", picked === c.id && "bg-accent/10")}>
                 <td className="max-w-[20rem] px-4 py-3">
                   <div className="flex items-center gap-3">
                     <Cover src={thumb(c)} seed={c.id} interest="art" className="size-11 shrink-0 rounded-control" />
@@ -377,7 +385,7 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
       {/* phones: cards */}
       <ul className="space-y-2.5 md:hidden">
         {list.map((c) => (
-          <li key={c.id} className="rounded-card border border-line bg-surface p-3.5">
+          <li key={c.id} data-ad={c.id} className={cx("rounded-card border bg-surface p-3.5", picked === c.id ? "border-accent-text" : "border-line")}>
             <div className="flex items-start gap-3">
               <Cover src={thumb(c)} seed={c.id} interest="art" className="size-12 shrink-0 rounded-control" />
               <div className="min-w-0 flex-1">

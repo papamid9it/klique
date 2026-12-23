@@ -13,6 +13,7 @@ import { ChannelService } from "@/app/services/ChannelService";
 import { CommunityService } from "@/app/services/CommunityService";
 import { SpaceService } from "@/app/services/SpaceService";
 import { TopicService } from "@/app/services/TopicService";
+import { promotionHref, promotionLine, useMyPromotion } from "@/components/domain/ads/promotion";
 import { BoardFormModal } from "@/components/domain/topics/BoardFormModal";
 import { absoluteUrl } from "@/components/domain/ShareButton";
 import { GroupFormModal } from "@/components/domain/space/GroupFormModal";
@@ -168,11 +169,16 @@ export function ChannelList({
   // waiting for this viewer to approve: shown as a badge, like an unread count
   const toReview = c.review ? c.review.events + (c.review.canRequests ? c.review.requests : 0) : 0;
   const [qrOpen, setQrOpen] = useState(false);
+  // the server's rule for community ads: its owner or an admin, a public community, never Klique HQ or 18+
+  const mayPromote = (c.viewer.role === "owner" || c.viewer.role === "admin") && c.privacy === "public" && !c.official && !c.adult;
+  const promotion = useMyPromotion({ community: c.id }, mayPromote);
   const headerMenu: MenuEntry[] = [
     // owners and admins: members and growth, events to approve, money
     ...(c.viewer.canManage ? ([{ label: "Dashboard", icon: "sliders", onSelect: () => go(`${base}?view=dashboard`) }] as MenuEntry[]) : []),
     { label: "About this community", icon: "info", onSelect: onAbout },
     { label: "Invite people", icon: "userplus", onSelect: inviteCommunity },
+    // owners and admins of a public community: advertise it, or see the ad already going (Dec 2026)
+    ...(mayPromote ? ([promotion ? { label: `See promotion · ${promotionLine(promotion)}`, icon: "megaphone", onSelect: () => go(promotionHref(promotion)) } : { label: "Promote community", icon: "megaphone", onSelect: () => go(`/ads/new?community=${c.slug}`) }] as MenuEntry[]) : []),
     // (its QR code is on About now, Dec 2026)
     // your own notification settings here ("Suppress @everyone and @here", an on/off switch)
     ...(c.viewer.isMember ? ([{ label: "Notification settings", icon: "bell", onSelect: () => setNotifyOpen(true) }] as MenuEntry[]) : []),

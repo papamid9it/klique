@@ -190,7 +190,7 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
         </div>
       ) : !data || !t ? (
         <div className="relative min-h-0 flex-1 overflow-y-auto">
-          <PostSkeleton />
+          <PostSkeleton t={t} full={full} />
         </div>
       ) : (
         <ChatPane focus={focus}
@@ -211,26 +211,71 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
   );
 }
 
-function PostSkeleton() {
+/** a reply in the rail look while it loads: the coloured line, the name and time, then one or two lines of words */
+function ReplySkeleton({ name, lines, head = true }: { name: string; lines: string[]; head?: boolean }) {
   return (
-    <div className="space-y-3 p-5" aria-busy="true" aria-label="Loading the post">
-      <Skeleton className="h-5 w-1/3" />
-      <Skeleton className="h-7 w-2/3" />
-      <Skeleton className="h-48" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-4/5" />
-      {/* the replies as name bars (design B): no faces, a bar down the left, the name on top */}
-      <div className="space-y-4 pt-4">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="flex gap-3">
-            <span className="w-[3px] shrink-0 rounded-full bg-line" />
-            <div className="flex-1 space-y-2">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className={i % 2 ? "h-3.5 w-2/3" : "h-3.5 w-1/2"} />
-            </div>
+    <div className={cx("px-4 sm:px-6", head && "mt-3")}>
+      <div className="space-y-2 border-l-[3px] border-line py-1 pl-3">
+        {head && (
+          <div className="flex items-center gap-2">
+            <Skeleton className={cx("h-3.5", name)} />
+            <Skeleton className="h-3 w-10" />
           </div>
+        )}
+        {lines.map((w, i) => (
+          <Skeleton key={i} className={cx("h-3.5", w)} />
         ))}
       </div>
+    </div>
+  );
+}
+
+/** the replies while they load: a few people, runs of different lengths, so it reads like a chat and not a grid */
+function RepliesSkeleton() {
+  return (
+    <div className="pb-6" aria-hidden="true">
+      <ReplySkeleton name="w-24" lines={["w-3/4"]} />
+      <ReplySkeleton name="w-16" lines={["w-1/2", "w-2/3"]} />
+      <ReplySkeleton name="w-24" head={false} lines={["w-2/5"]} />
+      <ReplySkeleton name="w-28" lines={["w-5/6", "w-1/3"]} />
+      <ReplySkeleton name="w-20" lines={["w-3/5"]} />
+      <ReplySkeleton name="w-16" lines={["w-1/2"]} />
+    </div>
+  );
+}
+
+/**
+ * The open post while it loads, shaped like the real one (Dec 2026): who and when, the title, the picture, the text,
+ * the "replies" line, then replies in the rail look. With the post already known (opened from the list), the real
+ * post shows straight away and only the replies wait.
+ */
+function PostSkeleton({ t, full }: { t?: TopicDTO | null; full?: boolean }) {
+  return (
+    <div role="status" aria-busy="true" aria-label="Loading the post">
+      {t ? (
+        <PostIntro t={t} empty={false} count={t.commentCount} full={full} />
+      ) : (
+        <div className="px-4 pt-5 pb-2 sm:px-5">
+          <div className="flex items-center gap-2">
+            <Skeleton className="size-[26px] rounded-full" />
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-3 w-12" />
+          </div>
+          <Skeleton className="mt-3 h-6 w-3/4" />
+          <Skeleton className={cx("mt-3 aspect-[16/9] w-full rounded-control", full && "max-w-2xl")} />
+          <div className="mt-3 space-y-2">
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-11/12" />
+            <Skeleton className="h-4 w-2/5" />
+          </div>
+          <div className="mt-5 flex items-center gap-3">
+            <span className="h-px flex-1 bg-line" />
+            <Skeleton className="h-3 w-16" />
+            <span className="h-px flex-1 bg-line" />
+          </div>
+        </div>
+      )}
+      <RepliesSkeleton />
     </div>
   );
 }
