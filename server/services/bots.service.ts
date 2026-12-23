@@ -191,7 +191,7 @@ export async function botInvite(viewer: IUser | null, id: string) {
     places.map(async (c) => {
       const s = await slots(c);
       const already = (c.bots ?? []).some((b) => sid(b) === sid(a._id));
-      return { slug: c.slug, name: c.name, already, full: !already && s.used >= s.cap, cap: s.cap };
+      return { slug: c.slug, name: c.name, image: c.coverImage ?? null, members: c.memberCount ?? 0, already, full: !already && s.used >= s.cap, cap: s.cap };
     }),
   );
   return { bot: await toDto(a, false), owner, communities: options };

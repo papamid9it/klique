@@ -88,6 +88,8 @@ function Shell({ children }: { children: ReactNode }) {
   if (pathname.replace(/\/$/, "") === "/communities/new") return <>{children}</>;
   // So are the plans: one decision, nothing around it
   if (pathname.replace(/\/$/, "") === "/pricing") return <>{children}</>;
+  // A bot's invite (Dec 2026, like Discord's "add to server"): one decision, full screen
+  if (pathname.startsWith("/bots/")) return <>{children}</>;
 
   if (isWorkspace(pathname)) {
     return (
