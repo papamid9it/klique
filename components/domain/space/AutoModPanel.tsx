@@ -141,7 +141,7 @@ export function AutoModPanel({ slug }: { slug: string }) {
           </Button>
         </div>
       )}
-      <SettingsBlock title="Auto-filters" intro="Stops spam, scam links and bad words before anyone sees them, in chat, on the board and in posts and comments. Owners and admins are never checked.">
+      <SettingsBlock title="Auto-filters" intro="Stops spam, scam links and bad words before anyone sees them.">
         <Switch checked={cfg.enabled} onChange={(v) => setCfg(v && levelOf(cfg) === "custom" && !data.config.enabled ? preset("balanced", cfg) : { ...cfg, enabled: v })} label="Auto-filters on" />
       </SettingsBlock>
       {/* how strict, in one choice; the rules themselves are under Customise */}
@@ -226,7 +226,7 @@ export function AutoModPanel({ slug }: { slug: string }) {
           </div>
         </SettingsBlock>
 
-        <SettingsBlock title="Many people joining at once" intro="When lots of people join at once (often bots), lock joining for a while and tell the owner and admins. Invite links still work.">
+        <SettingsBlock title="Many people joining at once" intro="Locks joining for a while when lots join at once.">
           <Switch checked={cfg.raid.on} onChange={(v) => set("raid", { ...cfg.raid, on: v })} label="Watch for raids" />
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <TextField label="Joins" type="number" min={3} max={500} value={cfg.raid.joins} onChange={(e) => set("raid", { ...cfg.raid, joins: Number(e.target.value) || 15 })} />

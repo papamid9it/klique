@@ -34,13 +34,16 @@ import { WelcomePanel } from "./Welcome";
 import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
 import { CommunityTabsEditor } from "./CommunityTabs";
+import { RoomsPanel } from "./RoomsPanel";
+import { Row, Rows, SubPage } from "./SettingsList";
+import { GroupsPanel } from "./GroupsPanel";
 import { BoardsManager } from "@/components/domain/topics/BoardsManager";
 
-export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board";
+export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board" | "rooms" | "tags" | "teams";
 const TITLES: Record<CommunityTab, string> = {
-  overview: "Name, picture and description", joining: "Who can join", welcome: "Welcome message", posts: "Posts", board: "Board", events: "Events", kliques: "Kliques",
-  members: "Members", roles: "Roles and permissions", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Removed content log", emoji: "Custom emoji",
-  shop: "Shop", webhooks: "Bots and connections", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
+  overview: "Profile", joining: "Who can join", welcome: "Welcome message", posts: "Posts", board: "Board", events: "Events", kliques: "Tabs", rooms: "Chat rooms", tags: "Tags", teams: "Groups",
+  members: "Members", roles: "Roles", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Mod log", emoji: "Custom emoji",
+  shop: "Shop", webhooks: "Bots and apps", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
   // older links still open
   groups: "Events and mentions", sections: "Board and kliques", privacy: "Privacy", invites: "Invite links", screening: "Questions for new members", notifications: "Your notifications",
 };
@@ -95,6 +98,9 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const setMass = (next: boolean) => massSave.run(() => saveTo({ membersMassMention: next }, next ? "Members can mention everyone" : "Only owners and admins can mention everyone"), next);
   const setPrivacy = (next: boolean) => privacySave.run(() => saveTo({ privacy: next ? "private" : "public" }, next ? "Community is now private" : "Community is now public"), next);
 
+  // Who can join: which of its pages is open (null: the list of them)
+  const [joinPage, setJoinPage] = useState<"privacy" | "waiting" | "invites" | "questions" | "points" | null>(null);
+  useEffect(() => setJoinPage(null), [active]);
   // people waiting to be let in: shown first, with a count, like the app
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
@@ -106,36 +112,40 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   // the same groups, names and explanations as the app's settings (components/settings/groups.ts there)
   const groups: SettingsGroup[] = [
     { title: "Needs your attention", items: [{ id: "requests", label: "Join requests", icon: "userplus", hint: "People waiting to be let in", count: waiting, hidden: !admin || !waiting }] },
+    // Dec 2026, simpler: short names, one line each, the same order as the app
     {
       title: "Your community",
       items: [
-        { id: "overview", label: "Name, picture and description", icon: "edit", hint: "How it looks to everyone", hidden: !admin },
-        { id: "joining", label: "Who can join", icon: "lock", hint: isPrivate ? "Private: approvals, invite links, questions" : "Public or private, questions for new members", hidden: !admin },
+        { id: "overview", label: "Profile", icon: "edit", hint: "Name, picture, description", hidden: !admin },
+        { id: "joining", label: "Who can join", icon: "lock", hint: isPrivate ? "Private" : "Public", hidden: !admin },
         { id: "welcome", label: "Welcome message", icon: "heart", hint: "What new members see first", hidden: !admin },
       ],
     },
     {
-      title: "What's inside",
+      title: "Inside",
       items: [
-        { id: "posts", label: "Posts", icon: "image", hint: "Who can post, points and tags", hidden: !admin },
-        { id: "board", label: "Board", icon: "topics", hint: "Topics members start and reply to", hidden: !admin },
+        { id: "rooms", label: "Chat rooms", icon: "hash", hint: "Rooms and sections", hidden: !admin },
+        { id: "board", label: "Board", icon: "topics", hint: c.boardsOn ? "On" : "Off", hidden: !admin },
+        { id: "posts", label: "Posts", icon: "image", hint: "Who can post", hidden: !admin },
+        { id: "tags", label: "Tags", icon: "check", hint: "Labels for posts", hidden: !admin },
         { id: "events", label: "Events", icon: "calendar", hint: "Who can suggest events", hidden: !admin },
-        { id: "kliques", label: "Community tabs", icon: "check", hint: "Chat, Events, Posts and Kliques: on or off", hidden: !admin },
+        { id: "teams", label: "Groups", icon: "folder", hint: "Smaller spaces inside", hidden: !admin && !c.canCreateGroup },
+        { id: "kliques", label: "Tabs", icon: "menu", hint: "Chat, Events, Posts, Kliques", hidden: !admin },
       ],
     },
     {
-      title: "Members",
+      title: "People",
       items: [
-        { id: "members", label: "Members", icon: "users", hint: "See everyone, remove or ban", hidden: !canMembers },
-        { id: "roles", label: "Roles and permissions", icon: "shield", hint: "Admins, moderators and what they can do", hidden: !may("manageRoles") },
+        { id: "members", label: "Members", icon: "users", hint: "Remove or ban", hidden: !canMembers },
+        { id: "roles", label: "Roles", icon: "shield", hint: "Admins, moderators and more", hidden: !may("manageRoles") },
       ],
     },
     {
-      title: "Keeping it safe",
+      title: "Safety",
       items: [
-        { id: "automod", label: "Auto-filters", icon: "ban", hint: "Block links, bad words and spam", hidden: !admin },
+        { id: "automod", label: "Auto-filters", icon: "ban", hint: "Links, words, spam", hidden: !admin },
         { id: "mentions", label: "Who can ping everyone", icon: "megaphone", hint: "@everyone and @here", hidden: !admin },
-        { id: "modlog", label: "Removed content log", icon: "topics", hint: "What was removed, and by whom", hidden: !may("viewModLog") },
+        { id: "modlog", label: "Mod log", icon: "topics", hint: "What was removed", hidden: !may("viewModLog") },
       ],
     },
     // Klique itself has no causes (and explicit communities no money); causes are given in Hype, paid out to the bank
@@ -144,14 +154,13 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     {
       title: "Extras",
       items: [
-        { id: "emoji", label: "Custom emoji", icon: "smile", hint: "Your community's own emoji", hidden: !may("manageEmoji") },
+        { id: "emoji", label: "Custom emoji", icon: "smile", hint: "Your own emoji", hidden: !may("manageEmoji") },
         // bots: never in 18+ communities
-        { id: "webhooks", label: "Bots and connections", icon: "link", hint: "Auto-posts and slash commands", hidden: !!c.adult || !(runsApps || perms.includes("manageWebhooks")) },
+        { id: "webhooks", label: "Bots and apps", icon: "link", hint: "Bots, webhooks, welcome", hidden: !!c.adult || !(runsApps || perms.includes("manageWebhooks")) },
       ],
     },
     // your own (every member has one; members reach it from the community's menu)
-    { title: "Just for you", items: [{ id: "notifications", label: "Your notifications", icon: "bell", hint: "What you hear about from here" }] },
-    { items: [{ id: "delete", label: "Delete community", icon: "trash", hint: "Removes everything for good", danger: true, hidden: !isOwner }] },
+    { title: "You", items: [{ id: "notifications", label: "Notifications", icon: "bell", hint: "What you hear about" }, { id: "delete", label: "Delete community", icon: "trash", hint: "Removes everything", danger: true, hidden: !isOwner }] },
   ];
 
   return (
@@ -180,31 +189,18 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
             }}
             onSave={() => (document.getElementById("community-form") as HTMLFormElement | null)?.requestSubmit()}
           />
-          {!c.official && (
-            <SettingsBlock title="Points to join" intro="Points are earned from other people (love, upvotes, good reactions, showing up to events) and can't be bought. Ask for a minimum to keep out brand-new or spammy accounts.">
-              <MinPointField
-                label="Minimum points to join"
-                hint="0 means anyone. Shown on its card and page. People already in stay in, and owners and admins never need any."
-                value={c.minPointsJoin}
-                onSave={async (minPointsJoin) => {
-                  await CommunityService.update(c.slug, { minPointsJoin });
-                  await onChanged();
-                }}
-              />
-            </SettingsBlock>
-          )}
           {!c.official && c.viewer.role === "owner" && <VerificationBlock slug={c.slug} />}
         </>
       )}
 
       {(active === "groups" || active === "events") && (
-        <SettingsBlock title="Who can post events" intro="Owners and admins post events straight away, from the Events page. A group's own owner and admins can post in their group.">
+        <SettingsBlock>
           <Switch
             checked={eventsSave.pending ?? c.memberEvents}
             status={eventsSave.status}
             onChange={(v) => void setMemberEvents(v)}
             label="Members can suggest events"
-            hint="A member's event waits for you or another admin to approve it (from the event, your notifications or the Dashboard). Nobody else sees it until then."
+            hint="An admin approves each one first."
           />
           {(eventsSave.pending ?? c.memberEvents) && (
             <Switch
@@ -212,40 +208,40 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
               status={pauseSave.status}
               onChange={(v) => void setAutoPause(v)}
               label="Auto-pause after 3 declines"
-              hint="Someone with 3 suggestions turned down in 30 days can't suggest events for 7 days. They're told why. Off by default."
+              hint="3 turned down in 30 days: no suggestions for 7 days."
             />
           )}
         </SettingsBlock>
       )}
 
       {(active === "groups" || active === "mentions") && (
-        <SettingsBlock title="Mentions" intro="Like Discord's “Mention @everyone, @here and all roles”. @everyone (or @all) pings everyone who can see the channel; @here (or @channel) only those online now.">
+        <SettingsBlock>
           <Switch
             checked={massSave.pending ?? !!c.membersMassMention}
             status={massSave.status}
             onChange={(v) => void setMass(v)}
             label="Members can use @everyone and @here"
-            hint="Off by default. You and your admins always can. Without it, members can still type them, but nobody gets pinged."
+            hint="Owners and admins always can."
           />
         </SettingsBlock>
       )}
 
       {active === "posts" && (
-        <SettingsBlock title="Posts" intro="An Instagram-style section of pictures and videos, with up and down votes and comments. Posts also reach members' home feeds.">
-          {/* on or off is in Community tabs; here only who posts */}
+        <SettingsBlock>
+          {/* on or off is in Tabs; here only who posts */}
           {c.feedPolicy === "off" ? (
-            <p className="text-sm text-ink-muted">Posts is off. Turn it on in Community tabs.</p>
+            <p className="text-sm text-ink-muted">Posts is off. Turn it on in Tabs.</p>
           ) : (
-          <SelectField label="Who can post" value={feedSave.pending ?? c.feedPolicy} status={feedSave.status} onChange={(e) => void setFeed(e.target.value as GroupPolicy)}>
-            <option value="admins">Only owners and admins</option>
-            <option value="members">Any member</option>
-          </SelectField>
+            <SelectField label="Who can post" value={feedSave.pending ?? c.feedPolicy} status={feedSave.status} onChange={(e) => void setFeed(e.target.value as GroupPolicy)}>
+              <option value="admins">Only owners and admins</option>
+              <option value="members">Any member</option>
+            </SelectField>
           )}
           {/* the Klique community never asks for points */}
           {!c.official && c.feedPolicy !== "off" && (
             <MinPointField
               label="Minimum points to post"
-              hint="Points are earned from other people (love, upvotes, good reactions, showing up to events) and can't be bought. 0 means any member. Below it, members can still chat, use boards, comment, vote and react. Owners and admins never need any."
+              hint="0 means any member. Owners and admins never need any."
               value={c.minPointsPost}
               onSave={async (minPointsPost) => {
                 await CommunityService.update(c.slug, { minPointsPost });
@@ -256,33 +252,22 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
         </SettingsBlock>
       )}
 
-      {/* tags are shared by posts and the board: on both pages, while that part is on */}
-      {((active === "posts" && c.feedPolicy !== "off") || (active === "board" && c.boardsOn)) && (
-        <SettingsBlock title="Tags" intro="Your community's own labels for posts, like Reddit's flair. Whoever posts picks one; it shows above the title, and tapping it shows every post here with that tag.">
+      {/* tags: their own page (Dec 2026), shared by posts and the board */}
+      {active === "tags" && (
+        <SettingsBlock>
+          <p className="-mt-1 mb-3 text-[13px] text-ink-muted">Labels people pick when they post, on Posts and the Board.</p>
           <PostTagsEditor c={c} onChanged={onChanged} />
         </SettingsBlock>
       )}
 
-      {(active === "board" || active === "sections") && (
-        <SettingsBlock title="Board" intro="Switch it off if this community doesn't use it. Nothing is deleted: switching it back on brings it all back.">
-          <Switch
-            checked={boardsSave.pending ?? c.boardsOn}
-            status={boardsSave.status}
-            onChange={(v) => void setBoards(v)}
-            label="Board"
-            hint="Topics members start and reply to. Off: the board is hidden and nobody can post there."
-          />
-        </SettingsBlock>
-      )}
+      {(active === "board" || active === "sections") && <BoardsManager slug={c.slug} on={boardsSave.pending ?? c.boardsOn} onToggle={(v) => void setBoards(v)} saving={boardsSave.status} />}
 
-      {active === "board" && c.boardsOn && (
-        <SettingsBlock title="Boards" intro="Each board is its own list of posts, like Updates or Questions. Edit its name, description and who can post, or delete it.">
-          <BoardsManager slug={c.slug} />
-        </SettingsBlock>
-      )}
+      {active === "rooms" && <RoomsPanel slug={c.slug} />}
+      {active === "teams" && <GroupsPanel slug={c.slug} name={c.name} canCreate={!!c.canCreateGroup} />}
 
       {(active === "kliques" || active === "sections") && (
-        <SettingsBlock title="Community tabs" intro="What's in this community: Chat, Events, Posts and Kliques. Switch any of them off; nothing is deleted, and switching back on brings it all back. Keep at least one.">
+        <SettingsBlock>
+          <p className="-mt-1 mb-3 text-[13px] text-ink-muted">What shows in this community. Turning one off deletes nothing.</p>
           <CommunityTabsEditor c={c} onChanged={onChanged} />
         </SettingsBlock>
       )}
@@ -292,13 +277,13 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "payouts" && !c.official && isOwner && <PayoutsSettings slug={c.slug} />}
 
       {active === "members" && isOwner && (
-        <SettingsBlock title="Who's online" intro="While the community is new, few people may be online at once. You can hide the online count until it grows.">
+        <SettingsBlock>
           <Switch
             checked={onlineSave.pending ?? c.showOnline !== false}
             status={onlineSave.status}
             onChange={(v) => void setOnline(v)}
             label="Show who's online"
-            hint="On: the member list shows how many are online and has an Online filter. Only you, your admins and moderators see the member list."
+            hint="Hide it while the community is small."
           />
         </SettingsBlock>
       )}
@@ -309,7 +294,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "welcome" && <WelcomePanel slug={c.slug} name={c.name} />}
       {active === "emoji" && <EmojiPanel slug={c.slug} />}
       {active === "notifications" && (
-        <SettingsBlock title="Just for you" intro="These only change what you're notified about in this community.">
+        <SettingsBlock>
           <CommunityNotifySettings c={c} onChanged={onChanged} />
         </SettingsBlock>
       )}
@@ -318,37 +303,61 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "requests" && <RequestsPanel slug={c.slug} onDecided={async () => { setWaiting((n) => Math.max(0, n - 1)); await onChanged(); }} />}
       {active === "invites" && <InvitesPanel slug={c.slug} spaceName={c.name} />}
 
-      {active === "joining" && (
-        <>
-          {isOwner && (
-            <SettingsBlock title="Public or private">
-              <Switch
-                checked={privacySave.pending ?? isPrivate}
-                onChange={(v) => void setPrivacy(v)}
-                status={privacySave.status}
-                label="Private community"
-                disabled={!!audienceLabel(c.audience)}
-                hint={audienceLabel(c.audience) ? `This is a ${audienceLabel(c.audience)!.toLowerCase()} community, so it stays private. Who it's for can't be changed.` : "On: only members see posts, events and members, and new people need your OK or an invite link."}
+      {/* Who can join (Dec 2026): short rows, each opening its own page */}
+      {active === "joining" && !joinPage && (
+        <Rows>
+          {isOwner && <Row icon="lock" title="Public or private" sub={isPrivate ? "Private: people ask or use an invite" : "Public: anyone can join"} onClick={() => setJoinPage("privacy")} />}
+          {isPrivate && <Row icon="userplus" title="Waiting to join" sub={waiting ? `${waiting} waiting` : "Nobody waiting"} onClick={() => setJoinPage("waiting")} />}
+          {isPrivate && <Row icon="link" title="Invite links" sub="Anyone with a link joins straight away" onClick={() => setJoinPage("invites")} />}
+          {!c.official && <Row icon="info" title="Questions for new members" sub="Optional, answered before joining" onClick={() => setJoinPage("questions")} />}
+          {!c.official && <Row icon="coin" title="Points to join" sub={c.minPointsJoin ? `${c.minPointsJoin.toLocaleString("en-NG")} points` : "Anyone"} onClick={() => setJoinPage("points")} />}
+        </Rows>
+      )}
+      {active === "joining" && joinPage === "privacy" && isOwner && (
+        <SubPage title="Public or private" onBack={() => setJoinPage(null)}>
+          <SettingsBlock>
+            <Switch
+              checked={privacySave.pending ?? isPrivate}
+              onChange={(v) => void setPrivacy(v)}
+              status={privacySave.status}
+              label="Private community"
+              disabled={!!audienceLabel(c.audience)}
+              hint={audienceLabel(c.audience) ? `A ${audienceLabel(c.audience)!.toLowerCase()} community stays private.` : "Only members see what's inside; new people need your OK or an invite."}
+            />
+          </SettingsBlock>
+        </SubPage>
+      )}
+      {active === "joining" && joinPage === "waiting" && isPrivate && (
+        <SubPage title="Waiting to join" onBack={() => setJoinPage(null)}>
+          <RequestsPanel slug={c.slug} onDecided={async () => { setWaiting((n) => Math.max(0, n - 1)); await onChanged(); }} />
+        </SubPage>
+      )}
+      {active === "joining" && joinPage === "invites" && isPrivate && (
+        <SubPage title="Invite links" onBack={() => setJoinPage(null)}>
+          <InvitesPanel slug={c.slug} spaceName={c.name} />
+        </SubPage>
+      )}
+      {active === "joining" && joinPage === "questions" && !c.official && (
+        <SubPage title="Questions for new members" onBack={() => setJoinPage(null)}>
+          <ScreeningPanel slug={c.slug} />
+        </SubPage>
+      )}
+      {active === "joining" && joinPage === "points" && (
+        <SubPage title="Points to join" onBack={() => setJoinPage(null)}>
+          {!c.official && (
+            <SettingsBlock>
+              <MinPointField
+                label="Minimum points to join"
+                hint="Points come from other people and can't be bought. 0 means anyone."
+                value={c.minPointsJoin}
+                onSave={async (minPointsJoin) => {
+                  await CommunityService.update(c.slug, { minPointsJoin });
+                  await onChanged();
+                }}
               />
             </SettingsBlock>
           )}
-          {isPrivate && (
-            <SettingsBlock title="Waiting to join">
-              <RequestsPanel slug={c.slug} onDecided={async () => { setWaiting((n) => Math.max(0, n - 1)); await onChanged(); }} />
-            </SettingsBlock>
-          )}
-          {isPrivate && (
-            <SettingsBlock title="Invite links" intro="Anyone with a link joins straight away.">
-              <InvitesPanel slug={c.slug} spaceName={c.name} />
-            </SettingsBlock>
-          )}
-          {/* official communities (Klique HQ) take everyone, no questions asked */}
-          {!c.official && (
-            <SettingsBlock title="Questions for new members" intro="Optional. New members answer these before they join.">
-              <ScreeningPanel slug={c.slug} />
-            </SettingsBlock>
-          )}
-        </>
+        </SubPage>
       )}
 
       {active === "privacy" && (

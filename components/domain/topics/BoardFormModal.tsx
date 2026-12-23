@@ -10,10 +10,11 @@ import { LIMITS } from "@/lib/constants";
 import type { BoardDTO } from "@/lib/types";
 
 /** Create or edit a board: admins choose its name ("Updates", "Projects"…) and who may post in it. */
-export function BoardFormModal({ slug, board, onClose, onSaved }: { slug: string; board?: BoardDTO; onClose: () => void; onSaved: (b: BoardDTO) => void }) {
+export function BoardFormModal({ slug, board, onClose, onSaved, onDelete }: { slug: string; board?: BoardDTO; onClose: () => void; onSaved: (b: BoardDTO) => void; /** editing: a Delete button at the bottom (settings, Dec 2026) */ onDelete?: () => void }) {
   const [name, setName] = useState(board?.name ?? "");
   const [description, setDescription] = useState(board?.description ?? "");
   const [postPolicy, setPostPolicy] = useState<"members" | "admins">(board?.postPolicy ?? "members");
+  const [rules, setRules] = useState(board?.rules ?? "");
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [err, setErr] = useState<string>();
@@ -25,7 +26,7 @@ export function BoardFormModal({ slug, board, onClose, onSaved }: { slug: string
     setErr(undefined);
     try {
       const input = { name: name.trim(), description: description.trim(), postPolicy };
-      const res = board ? await TopicService.updateBoard(slug, board.id, input) : await TopicService.createBoard(slug, input);
+      const res = board ? await TopicService.updateBoard(slug, board.id, { ...input, rules: rules.trim() }) : await TopicService.createBoard(slug, input);
       onSaved(res.data);
     } catch (e2) {
       setErrs((e2 as { errors?: Record<string, string> }).errors ?? {});
@@ -44,8 +45,14 @@ export function BoardFormModal({ slug, board, onClose, onSaved }: { slug: string
           <option value="members">Everyone in the community</option>
           <option value="admins">Only owners and admins</option>
         </SelectField>
+        {board && <TextArea label="Rules (optional)" hint="One per line. Shown to people posting here." value={rules} onChange={(e) => setRules(e.target.value)} maxLength={LIMITS.boardRules} rows={3} />}
         {err && !errs.name && <p role="alert" className="text-sm text-danger">{err}</p>}
         <div className="flex justify-end gap-2">
+          {board && onDelete && (
+            <Button variant="ghost" className="mr-auto text-danger" onClick={onDelete}>
+              Delete board
+            </Button>
+          )}
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>
             {board ? "Save" : "Create board"}

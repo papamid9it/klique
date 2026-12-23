@@ -3,18 +3,19 @@
 import { useState } from "react";
 import { TopicService } from "@/app/services/TopicService";
 import { ConfirmModal } from "@/components/domain/space/parts";
+import { AddButton, ListTop, Row, Rows } from "@/components/domain/space/SettingsList";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
+import { Switch } from "@/components/ui/Field";
 import { useApi } from "@/lib/hooks/useApi";
 import type { BoardDTO } from "@/lib/types";
+import type { SaveStatus } from "@/lib/hooks/useAutoSave";
 import { BoardFormModal } from "./BoardFormModal";
 
 /**
- * Settings → Board → Boards (Dec 2026, like the app's): every board with its name, who posts and how many posts, to
- * edit (name, description, who can post) or delete, plus New board. Same form and checks as the channel list's.
+ * Settings → Board (Dec 2026, like Groups): whether the Board shows in this community, then its boards (who posts,
+ * how many posts) and "+ New board". A board opens its own form: name, description, who can post, rules, delete.
  */
-export function BoardsManager({ slug }: { slug: string }) {
+export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /** the Board is shown in this community */ on: boolean; onToggle: (on: boolean) => void; saving?: SaveStatus }) {
   const toast = useToast();
   // the same key as the channel list's, so it updates there too
   const boards = useApi(() => TopicService.boards(slug), [slug], { key: `boards:${slug}` });
@@ -22,43 +23,38 @@ export function BoardsManager({ slug }: { slug: string }) {
   const [deleting, setDeleting] = useState<BoardDTO | null>(null);
   const list = boards.data ?? [];
   return (
-    <div className="space-y-3">
-      {boards.loading ? (
-        <p className="text-sm text-ink-muted">Loading boards…</p>
-      ) : list.length === 0 ? (
-        <p className="text-sm text-ink-muted">No boards yet.</p>
-      ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line">
-          {list.map((b) => (
-            <li key={b.id} className="flex items-center gap-3 px-3.5 py-3">
-              <Icon name="topics" size={18} className="shrink-0 text-ink-muted" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[15px] font-semibold">{b.name}</p>
-                <p className="truncate text-[13px] text-ink-muted">
-                  {b.postPolicy === "admins" ? "Only owners and admins post · " : ""}
-                  {b.topicCount} {b.topicCount === 1 ? "post" : "posts"}
-                </p>
-              </div>
-              <Button size="sm" onClick={() => setEditing({ board: b })}>
-                Edit
-              </Button>
-              <button type="button" onClick={() => setDeleting(b)} aria-label={`Delete ${b.name}`} title="Delete" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-danger">
-                <Icon name="trash" size={15} />
-              </button>
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-4">
+      <Rows>
+        <li className="px-4 py-3">
+          <Switch checked={on} onChange={onToggle} status={saving} label="Show Board in this community" />
+        </li>
+      </Rows>
+      {on && (
+        <>
+          <ListTop line={`${list.length} ${list.length === 1 ? "board" : "boards"}`}>
+            <AddButton label="New board" onClick={() => setEditing({})} />
+          </ListTop>
+          {boards.loading && !boards.data ? (
+            <p className="text-sm text-ink-muted">Loading…</p>
+          ) : list.length ? (
+            <Rows>
+              {list.map((b) => (
+                <Row key={b.id} icon="topics" title={b.name} sub={`${b.postPolicy === "admins" ? "Admins post" : "Everyone posts"} · ${b.topicCount} ${b.topicCount === 1 ? "post" : "posts"}`} onClick={() => setEditing({ board: b })} />
+              ))}
+            </Rows>
+          ) : (
+            <p className="rounded-card border border-dashed border-line px-4 py-6 text-center text-[14px] text-ink-muted">No boards yet. Make one, like Updates or Questions.</p>
+          )}
+        </>
       )}
-      <Button size="sm" variant="primary" onClick={() => setEditing({})}>
-        <Icon name="plus" size={14} /> New board
-      </Button>
       {editing && (
         <BoardFormModal
           slug={slug}
           board={editing.board}
           onClose={() => setEditing(null)}
+          onDelete={editing.board ? () => (setDeleting(editing.board!), setEditing(null)) : undefined}
           onSaved={() => {
-            toast(editing.board ? "Board saved" : "Board created", "success");
+            toast(editing.board ? "Board saved" : "Board made", "success");
             setEditing(null);
             void boards.reload();
           }}
@@ -68,7 +64,7 @@ export function BoardsManager({ slug }: { slug: string }) {
         open={!!deleting}
         onClose={() => setDeleting(null)}
         title={`Delete ${deleting?.name}?`}
-        description={deleting && deleting.topicCount > 0 ? `Its ${deleting.topicCount} ${deleting.topicCount === 1 ? "post" : "posts"} and all their replies are removed for everyone. This can't be undone.` : "This can't be undone."}
+        description={deleting && deleting.topicCount > 0 ? `Its ${deleting.topicCount} ${deleting.topicCount === 1 ? "post" : "posts"} and all their replies go too. This can't be undone.` : "This can't be undone."}
         confirmLabel="Delete board"
         onConfirm={async () => {
           if (!deleting) return;

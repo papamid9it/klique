@@ -12,6 +12,8 @@ import { SettingsBlock } from "@/components/ui/SettingsShell";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
+import { AddButton, ListTop } from "./SettingsList";
 import { useApi } from "@/lib/hooks/useApi";
 import { PERMISSIONS, ROLE_COLORS, type Permission } from "@/lib/roles";
 import type { Envelope, RoleDTO } from "@/lib/types";
@@ -49,9 +51,11 @@ function powersLine(perms: Permission[]): string {
   return `${line[0].toUpperCase()}${line.slice(1)}${more ? ` (+${more} more)` : ""}`;
 }
 /** One click makes these (renamed or changed after, like any role) */
-const READY: { name: string; color: string; permissions: Permission[]; line: string; icon: "shield" | "calendar" }[] = [
+const READY: { name: string; color: string; permissions: Permission[]; line: string; icon: "shield" | "calendar" | "hash" | "smile" }[] = [
   { name: "Moderator", color: ROLE_COLORS[2], permissions: ["deleteMessages", "timeout", "kick", "viewModLog"], line: "Removes messages, mutes and removes people", icon: "shield" },
   { name: "Event helper", color: ROLE_COLORS[4], permissions: ["manageEvents"], line: "Approves and edits members' events", icon: "calendar" },
+  { name: "Room manager", color: ROLE_COLORS[5 % ROLE_COLORS.length], permissions: ["manageChannels"], line: "Makes, edits and orders chat rooms", icon: "hash" },
+  { name: "Member colour", color: ROLE_COLORS[1], permissions: [], line: "A colour and a name, no powers", icon: "smile" },
 ];
 
 type Roles = { items: RoleDTO[]; myRank: number; canManage: boolean; cap: number; owner: { icon: string | null; canEdit: boolean } };
@@ -115,36 +119,23 @@ export function RolesPanel({ slug }: { slug: string }) {
 
   return (
     <>
-      <SettingsBlock title="Roles" intro="Give trusted members a role so they can help run the community. Higher roles can manage the ones below them.">
-        {ready.length > 0 && (
-          <div className="mb-4">
-            <p className="mb-1 text-sm font-semibold">Ready-made roles</p>
-            <p className="mb-2 text-sm text-ink-muted">Add one in a click. You can rename or change it after.</p>
-            <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-              {ready.map((x) => (
-                <li key={x.name}>
-                  <button type="button" onClick={() => void addReady(x)} aria-label={`Add a ${x.name} role. ${x.line}`} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised">
-                    <Icon name={x.icon} size={19} className="shrink-0" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold">{x.name}</span>
-                      <span className="block text-[13px] text-ink-muted">{x.line}</span>
-                    </span>
-                    <Icon name="plus" size={17} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
+      {/* Dec 2026, simpler: the roles, with one "+ Create role" on top (ready-made ones, or your own) */}
+      <ListTop line={`${roles.length} of ${data.cap} roles · higher roles manage the ones below`}>
+        {data.canManage && (
+          <Dropdown
+            items={[
+              ...(ready.length ? ([{ type: "label", label: "Ready-made" }] as MenuEntry[]) : []),
+              ...ready.map((x): MenuEntry => ({ label: `${x.name} · ${x.line}`, icon: x.icon, onSelect: () => void addReady(x) })),
+              ...(ready.length ? ([{ type: "sep" }] as MenuEntry[]) : []),
+              { label: "Custom role", icon: "plus", onSelect: () => setEditing("new") },
+            ]}
+            align="right"
+            width={300}
+            label="Create role"
+            trigger={({ props }) => <AddButton label="Create role" disabled={roles.length >= data.cap} {...props} />}
+          />
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" size="sm" onClick={() => setEditing("new")} disabled={roles.length >= data.cap}>
-            <Icon name="plus" size={14} /> New custom role
-          </Button>
-          <span className="text-xs text-ink-muted">
-            {roles.length} of {data.cap}
-          </span>
-        </div>
-      </SettingsBlock>
+      </ListTop>
       <SettingsBlock>
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           <li className="flex items-center gap-3 px-4 py-3">

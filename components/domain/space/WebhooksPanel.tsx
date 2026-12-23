@@ -14,7 +14,8 @@ import { ImageField } from "@/components/ui/ImageField";
 import { Modal } from "@/components/ui/Modal";
 import { SettingsBlock } from "@/components/ui/SettingsShell";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { EmptyState, ErrorState } from "@/components/ui/States";
+import { ErrorState } from "@/components/ui/States";
+import { AddButton, ListTop, Row, Rows, SubPage } from "./SettingsList";
 import { relativeStamp } from "@/lib/format";
 import { POST_EVENTS, READ_MESSAGES } from "@/lib/roles";
 import { useApi, useNow } from "@/lib/hooks/useApi";
@@ -55,66 +56,58 @@ interface Hooks {
  * Ready-made bots first, in plain words (as in the app): the Welcome bot (Welcome message settings), Event reminders
  * (the week's events in a channel every Monday) and posting from another app (a webhook, below).
  */
-function AddABot({ slug, data, onWelcome, onWebhook }: { slug: string; data: Hooks; onWelcome?: () => void; onWebhook: () => void }) {
+/** Event reminders (a bot Klique runs): the week's events in a room every Monday. Its own page. */
+function DigestForm({ slug, data, onDone }: { slug: string; data: Hooks; onDone: () => void }) {
   const toast = useToast();
   const digest = useApi(() => api.get<Envelope<{ channelId: string | null; lastAt: string | null }>>(`/api/communities/${slug}/event-digest`), [slug], { key: `event-digest:${slug}` });
-  const [open, setOpen] = useState(false);
+  const on = digest.data?.channelId ?? null;
   const [room, setRoom] = useState("");
   const [busy, setBusy] = useState(false);
-  const on = digest.data?.channelId ?? null;
-  const roomName = (id: string | null) => data.channels.find((c) => c.id === id)?.name ?? "a channel";
+  const pick = room || on || data.channels[0]?.id || "";
   async function save(channelId: string | null) {
     setBusy(true);
     try {
       await api.put(`/api/communities/${slug}/event-digest`, { channelId });
-      toast(channelId ? `Event reminders post in #${roomName(channelId)} every Monday` : "Event reminders are off", "success");
-      setOpen(false);
+      toast(channelId ? "Event reminders are on" : "Event reminders are off", "success");
       await digest.reload();
+      onDone();
     } catch (e) {
       toast(errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
   }
-  const rows = [
-    ...(onWelcome ? [{ icon: "heart" as const, label: "Welcome bot", hint: "Says hello to new members in a channel you pick", go: onWelcome }] : []),
-    { icon: "calendar" as const, label: "Event reminders", hint: on ? `On · posts in #${roomName(on)} every Monday` : "Posts the week's events in a channel every Monday", go: () => (setRoom(on ?? data.channels[0]?.id ?? ""), setOpen((v) => !v)) },
-    { icon: "link" as const, label: "Post from another app", hint: data.createBlock ?? `A link other apps (Zapier, GitHub, your website) can post to · ${data.cap === null ? `${data.items.length} made` : `${data.used} of ${data.cap} used`}`, go: () => !data.createBlock && onWebhook() },
-  ];
   return (
-    <SettingsBlock title="Add a bot" intro="Bots post for you. Klique runs the first ones; the last lets another app post here.">
-      <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-        {rows.map((r) => (
-          <li key={r.label}>
-            <button type="button" onClick={r.go} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-raised">
-              <Icon name={r.icon} size={19} className="shrink-0" />
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold">{r.label}</span>
-                <span className="block text-[13px] text-ink-muted">{r.hint}</span>
-              </span>
-              <Icon name="chevron-right" size={15} className="text-ink-muted" />
-            </button>
-          </li>
-        ))}
-      </ul>
-      {open && (
-        <div className="mt-3 space-y-3 rounded-card border border-line bg-surface p-4">
-          <p className="text-sm font-semibold">Event reminders</p>
-          <p className="text-sm text-ink-muted">Every Monday morning, this community&apos;s events for the week are posted in the channel you pick, with a link to each. A week with nothing on posts nothing.</p>
-          <div className="max-w-xs">
-            <SelectField label="Posts in" value={room} onChange={(e) => setRoom(e.target.value)}>
-              {data.channels.map((c) => (
-                <option key={c.id} value={c.id}>#{c.name}</option>
-              ))}
-            </SelectField>
-          </div>
-          <div className="flex gap-2">
-            <Button onClick={() => (on ? void save(null) : setOpen(false))} disabled={busy}>{on ? "Turn off" : "Cancel"}</Button>
-            <Button variant="primary" loading={busy} disabled={!room} onClick={() => void save(room)}>{on ? "Save" : "Turn on"}</Button>
-          </div>
-        </div>
-      )}
+    <SettingsBlock>
+      <p className="-mt-1 mb-3 text-[13px] text-ink-muted">Every Monday, this week&apos;s events are posted in the room you pick.</p>
+      <div className="max-w-sm">
+        <RoomSelect label="Posts in" channels={data.channels.filter((c) => !c.groupId)} value={pick} onChange={setRoom} />
+      </div>
+      <div className="mt-3 flex gap-2">
+        {on && <Button onClick={() => void save(null)} disabled={busy}>Turn off</Button>}
+        <Button variant="primary" loading={busy} disabled={!pick} onClick={() => void save(pick)}>{on ? "Save" : "Turn on"}</Button>
+      </div>
     </SettingsBlock>
+  );
+}
+
+/** "A bot from a link": paste its invite link, then add it on the bot's own page */
+function BotLinkModal({ onClose }: { onClose: () => void }) {
+  const router = useRouter();
+  const [link, setLink] = useState("");
+  const id = /\/bots\/([a-f0-9]{24})\b/i.exec(link)?.[1] ?? (/^[a-f0-9]{24}$/i.test(link.trim()) ? link.trim() : null);
+  return (
+    <Modal open onClose={onClose} title="Add a bot from a link" description="Paste the invite link its maker shared." size="sm">
+      <div className="space-y-3">
+        <TextField label="Invite link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.getklique.app/bots/…" autoFocus error={link.trim() && !id ? "That isn't a bot's invite link." : undefined} />
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" disabled={!id} onClick={() => router.push(`/bots/${id}`)}>
+            Continue
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -128,6 +121,13 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
   const [shown, setShown] = useState<{ name: string; url: string } | null>(null);
   const [removing, setRemoving] = useState<Hook | null>(null);
   const [editing, setEditing] = useState<Hook | null>(null);
+  // which row's page is open (null: the list)
+  const [view, setView] = useState<{ kind: "hook" | "bot"; id: string } | { kind: "digest" } | null>(null);
+  const [linking, setLinking] = useState(false);
+  const bots = useApi(() => api.get<Envelope<InstalledBot[]>>(`/api/communities/${slug}/bots`), [slug], { key: `community-bots:${slug}` });
+  const digest = useApi(() => api.get<Envelope<{ channelId: string | null; lastAt: string | null }>>(`/api/communities/${slug}/event-digest`), [slug], { key: `event-digest:${slug}` });
+
+  const viewedHook = view?.kind === "hook" ? (data?.items.find((h) => h.id === view.id) ?? null) : null;
 
   async function renew(h: Hook) {
     if (!(await confirm({ title: "Make a new link?", body: "The old link stops working straight away; anything using it must get the new one.", confirmLabel: "New link" }))) return;
@@ -159,53 +159,57 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
 
   return (
     <>
-      <AddABot slug={slug} data={data} onWelcome={onWelcome} onWebhook={() => setMaking(true)} />
-      <SettingsBlock title="Posting from other apps" intro="A webhook is a secret link that lets another app post messages into one of your channels: alerts from Zapier, GitHub, a Google Form or your own script. Its messages show its name and picture with a BOT tag.">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" size="sm" onClick={() => setMaking(true)} disabled={!!data.createBlock}>
-            <Icon name="plus" size={14} /> New webhook
-          </Button>
-          <span className="text-xs text-ink-muted">
-            {data.cap === null ? `${data.items.length} made · no limit` : `${data.used} of ${data.cap} used (webhooks and bots)`}
-          </span>
-        </div>
-        {data.createBlock && (
-          <p className="mt-2 text-sm text-ink-muted">
-            {data.createBlock}{" "}
-            {/Upgrade/.test(data.createBlock) && (
-              <a href="/pricing" className="font-medium text-accent-text underline">
-                See plans
-              </a>
-            )}
-          </p>
-        )}
-      </SettingsBlock>
-
-      <SettingsBlock>
-        {data.items.length ? (
-          <div className="space-y-3">
+      {/* Dec 2026, simpler: one list of everything (Klique's own bots, webhooks, bots), "+ Add" on top, a row opens
+          its own page with all it has */}
+      {!view && (
+        <>
+          <ListTop line={data.cap === null ? `${data.items.length + (bots.data?.length ?? 0)} added` : `${data.used} of ${data.cap} used`}>
+            <Dropdown
+              items={[
+                ...(onWelcome ? ([{ label: "Welcome bot · says hello to new members", icon: "heart", onSelect: onWelcome }] as MenuEntry[]) : []),
+                { label: "Event reminders · the week's events on Mondays", icon: "calendar", onSelect: () => setView({ kind: "digest" }) },
+                { label: "Webhook · another app posts here", icon: "link", disabled: !!data.createBlock, onSelect: () => setMaking(true) },
+                { label: "A bot from a link", icon: "plus", disabled: !!data.createBlock, onSelect: () => setLinking(true) },
+              ]}
+              align="right"
+              width={320}
+              label="Add"
+              trigger={({ props }) => <AddButton label="Add" {...props} />}
+            />
+          </ListTop>
+          {data.createBlock && (
+            <p className="mb-3 text-[13px] text-ink-muted">
+              {data.createBlock}{" "}
+              {/Upgrade/.test(data.createBlock) && (
+                <a href="/pricing" className="font-medium text-accent-text underline">
+                  See plans
+                </a>
+              )}
+            </p>
+          )}
+          <Rows>
+            {onWelcome && <Row icon="heart" title="Welcome bot" sub="Says hello to new members" onClick={onWelcome} />}
+            {digest.data?.channelId && <Row icon="calendar" title="Event reminders" sub={`On · #${data.channels.find((c) => c.id === digest.data?.channelId)?.name ?? "a room"} on Mondays`} onClick={() => setView({ kind: "digest" })} />}
             {data.items.map((h) => (
-              <WebhookCard
-                key={h.id}
-                h={h}
-                now={now}
-                busy={busy?.id === h.id ? busy.what : null}
-                onRenew={() => void renew(h)}
-                onMass={(v) => void setMass(h, v)}
-                onEdit={() => setEditing(h)}
-                onDelete={() => setRemoving(h)}
-              />
+              <Row key={h.id} image={h.avatarUrl} imageName={h.name} title={h.name} tag={<BotTag />} sub={`Webhook · ${h.channel ? roomLabel(h.channel) : "deleted room"} · ${h.lastUsedAt && now ? `last post ${relativeStamp(h.lastUsedAt, now)}` : "not used yet"}`} onClick={() => setView({ kind: "hook", id: h.id })} />
             ))}
-          </div>
-        ) : (
-          <EmptyState icon="link" title="No webhooks yet">
-            Make one, then paste its link into the other app.
-          </EmptyState>
-        )}
-      </SettingsBlock>
+            {(bots.data ?? []).map((b) => (
+              <Row key={b.id} image={b.avatarUrl} imageName={b.name} title={b.name} tag={<BotTag />} sub={`${b.disabled || b.failures >= 3 ? "Not answering" : "Working"} · ${b.commands.length} ${b.commands.length === 1 ? "command" : "commands"}`} onClick={() => setView({ kind: "bot", id: b.id })} />
+            ))}
+          </Rows>
+          {!data.items.length && !bots.data?.length && <p className="mt-3 text-center text-[13px] text-ink-muted">No webhooks or bots yet. Tap Add.</p>}
+        </>
+      )}
 
-      <BotsBlock slug={slug} channels={data.channels} />
+      {view?.kind === "digest" && (
+        <SubPage title="Event reminders" onBack={() => setView(null)}>
+          <DigestForm slug={slug} data={data} onDone={() => setView(null)} />
+        </SubPage>
+      )}
 
+      {view?.kind === "hook" && viewedHook && (
+        <SubPage title={viewedHook.name} onBack={() => setView(null)}>
+          <WebhookCard h={viewedHook} now={now} busy={busy?.id === viewedHook.id ? busy.what : null} onRenew={() => void renew(viewedHook)} onMass={(v) => void setMass(viewedHook, v)} onEdit={() => setEditing(viewedHook)} onDelete={() => setRemoving(viewedHook)} />
       <div id="webhook-help" className="scroll-mt-20" />
       <SettingsBlock title="How to use it">
         <p className="mb-2 text-sm text-ink-muted">Send a POST request with JSON to the webhook&apos;s link. Only <code>content</code> is needed (up to 2000 characters). Up to 30 messages a minute.</p>
@@ -225,7 +229,17 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
         </p>
         <p className="mt-2 text-xs text-ink-muted">Keep the link secret: anyone with it can post as this webhook. If it leaks, press New link and the old one stops working. Only you, the owner, can manage webhooks. They belong to the community, so they keep working if you hand it to a new owner.</p>
       </SettingsBlock>
+        </SubPage>
+      )}
 
+      {view?.kind === "bot" && (
+        <SubPage title={bots.data?.find((b) => b.id === view.id)?.name ?? "Bot"} onBack={() => setView(null)}>
+          <BotsBlock slug={slug} channels={data.channels} only={view.id} onRemoved={() => setView(null)} />
+        </SubPage>
+      )}
+
+
+      {linking && <BotLinkModal onClose={() => setLinking(false)} />}
       {editing && (
         <NewWebhook
           slug={slug}
@@ -294,6 +308,7 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
         onConfirm={async () => {
           await api.delete(`/api/communities/${slug}/webhooks/${removing!.id}`);
           setRemoving(null);
+          setView(null);
           toast("Webhook deleted", "success");
           await reload();
         }}
@@ -340,7 +355,7 @@ function whereText(r: BotCommandRuleDTO, channels: Hooks["channels"]) {
 const whoText = (r: BotCommandRuleDTO, roles: { id: string; name: string }[]) => (r.who === "mods" ? "Owner, admins and moderators" : r.who === "roles" ? roles.filter((x) => r.roleIds.includes(x.id)).map((x) => x.name).join(", ") || "Chosen roles" : "Everyone");
 
 /** The community's bots (added with their invite links), each as a card (Dec 2026 redesign). */
-function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels"] }) {
+function BotsBlock({ slug, channels, only, onRemoved }: { slug: string; channels: Hooks["channels"]; /** just this bot (its own page) */ only?: string; onRemoved?: () => void }) {
   const toast = useToast();
   const router = useRouter();
   const { data, reload } = useApi(() => api.get<Envelope<InstalledBot[]>>(`/api/communities/${slug}/bots`), [slug], { key: `community-bots:${slug}` });
@@ -361,12 +376,12 @@ function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels
     }
   };
   return (
-    <SettingsBlock title="Bots" intro="Bots are added with their invite link (a bot's maker shares it). They count towards the same limit as webhooks. Each gets its own role you can adjust in Roles.">
+    <div>
       {!data?.length ? (
-        <p className="text-sm text-ink-muted">No bots yet.</p>
+        <p className="text-sm text-ink-muted">Loading…</p>
       ) : (
         <div className="space-y-3">
-          {data.map((b) => {
+          {data.filter((b) => !only || b.id === only).map((b) => {
             const def = b.rules.find((r) => r.command === ALL) ?? plainRule(ALL);
             const own = b.rules.filter((r) => r.command !== ALL && r.own);
             const down = b.disabled || b.failures >= 3;
@@ -454,9 +469,10 @@ function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels
           setRemoving(null);
           toast("Bot removed", "success");
           await reload();
+          onRemoved?.();
         }}
       />
-    </SettingsBlock>
+    </div>
   );
 }
 
