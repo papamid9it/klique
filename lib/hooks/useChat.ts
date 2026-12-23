@@ -329,5 +329,7 @@ export function useChat(source: ChatSource) {
   );
 
   const reload = useCallback(() => load(), [load]);
-  return { react, edit, pin, items, hasOlder, loading, loadingOlder, error, status, reload, loadOlder, send, remove, removeMany };
+  /** change one message on screen in place (a bot's card after a button press), nothing else reloads */
+  const patch = useCallback((id: string, fields: Partial<ChannelMessageDTO>) => commit((prev) => prev.map((m) => (m.id === id ? { ...m, ...fields } : m))), [commit]);
+  return { react, edit, pin, patch, items, hasOlder, loading, loadingOlder, error, status, reload, loadOlder, send, remove, removeMany };
 }

@@ -133,7 +133,8 @@ export function ChatPane({
     try {
       const res = await src.pressButton!(m.id, buttonId);
       if (res.data.notice) toast(res.data.notice);
-      await chat.reload();
+      // only that message changes in place (it used to reload the whole chat); a new message from the bot arrives live
+      if (res.data.changed) chat.patch(m.id, res.data.changed);
     } catch (e) {
       toast(errorMessage(e), "error");
     }

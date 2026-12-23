@@ -26,7 +26,7 @@ export interface ChatSource {
   /** the channel's threads (to keep "N replies" on their messages up to date, however old the message) */
   threads?(): Promise<Envelope<ThreadDTO[]>>;
   /** press a button on a bot's card (only community channels have bots) */
-  pressButton?(messageId: string, buttonId: string): Promise<Envelope<{ notice: string | null }>>;
+  pressButton?(messageId: string, buttonId: string): Promise<Envelope<{ notice: string | null; changed?: Pick<ChannelMessageDTO, "body" | "cards" | "editedAt" | "mentions"> }>>;
   /** this live ping means something changed in this chat */
   isLive(e: RealtimeEvent): boolean;
   /** this chat for "X is typing…" */

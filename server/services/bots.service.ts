@@ -5,7 +5,7 @@ import { request as httpsRequest } from "node:https";
 import { Types } from "mongoose";
 import { z } from "zod";
 import { ALL_PERMISSIONS, isBotPermission, isPermission, POST_EVENTS, READ_MESSAGES } from "@/lib/roles";
-import type { BotCommandRuleDTO, UserBrief } from "@/lib/types";
+import type { BotCommandRuleDTO, ChannelMessageDTO, UserBrief } from "@/lib/types";
 import { appUrl } from "../env";
 import { assertPublicHttpUrl, safeLookup } from "../net-guard";
 import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
@@ -576,7 +576,7 @@ const buttonAnswer = z.object({ notice: z.string().trim().min(1).max(200).option
  * with `{ notice }` (shown only to whoever pressed it), `{ update: { content?, cards? } }` (changes that message),
  * `{ content?, cards? }` (posts a new one), any mix of these, or nothing (it can act later through the API).
  */
-export async function pressCardButton(viewer: IUser, slug: string, channelSlug: string, messageId: string, buttonId: string): Promise<{ notice: string | null }> {
+export async function pressCardButton(viewer: IUser, slug: string, channelSlug: string, messageId: string, buttonId: string): Promise<{ notice: string | null; changed?: Pick<ChannelMessageDTO, "body" | "cards" | "editedAt" | "mentions"> }> {
   if (!/^[a-f0-9]{24}$/i.test(messageId)) throw notFound("That button isn't there any more.");
   const { space, access } = await resolveSpaceFor(viewer, slug);
   const ch = await import("./channels.service");
@@ -595,13 +595,18 @@ export async function pressCardButton(viewer: IUser, slug: string, channelSlug: 
   const bot = await User.findById(app.userId).lean<IUser>();
   if (!bot) return { notice: null };
   const botAccess = await spaceAccess(space, bot);
+  // the card's message as the bot changed it: the chat updates just that one (no reloading the whole chat)
+  let changed: Pick<ChannelMessageDTO, "body" | "cards" | "editedAt" | "mentions"> | undefined;
   try {
-    if (answer.data.update) await ch.editMessage(bot, space, botAccess, channel.slug, sid(message._id), answer.data.update.content, answer.data.update.cards);
+    if (answer.data.update) {
+      const m = await ch.editMessage(bot, space, botAccess, channel.slug, sid(message._id), answer.data.update.content, answer.data.update.cards);
+      changed = { body: m.body, cards: m.cards, editedAt: m.editedAt, mentions: m.mentions };
+    }
     if (said.success) await ch.postMessage(bot, space, botAccess, channel.slug, { body: said.data.content ?? "", cards: said.data.cards });
   } catch (e) {
     // AutoMod, slow mode or its own permissions stopped it: that's the bot's answer failing, not the person's press
-    if (e instanceof ApiError) return { notice: answer.data.notice ?? `${app.name} couldn't answer.` };
+    if (e instanceof ApiError) return { notice: answer.data.notice ?? `${app.name} couldn't answer.`, ...(changed ? { changed } : {}) };
     throw e;
   }
-  return { notice: answer.data.notice ?? null };
+  return { notice: answer.data.notice ?? null, ...(changed ? { changed } : {}) };
 }
