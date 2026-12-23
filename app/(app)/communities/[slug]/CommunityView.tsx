@@ -58,7 +58,8 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 
 import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { communityAheadWeb } from "@/lib/instantWeb";
-import { mutateApi, useApi } from "@/lib/hooks/useApi";
+import { mutateApi, useApi, warmApi } from "@/lib/hooks/useApi";
+import { fetchWelcome } from "@/components/domain/space/Welcome";
 import ApiClient from "@/app/ApiCore";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { softNavigate } from "@/lib/nav";
@@ -393,6 +394,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   };
 
   const joined = (next: CommunityDTO) => {
+    // its welcome screen (message, rules, roles) starts loading now, alongside the rest, not once it opens
+    if (next.viewer.welcomePending) warmApi(`welcome:${slug}`, () => fetchWelcome(slug));
     setData(next);
     void reload();
     void reloadChannels();

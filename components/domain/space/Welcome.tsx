@@ -46,9 +46,12 @@ function renumber(next: string, prev: string) {
  * What a new member sees once: the owner's message, the rules (tick to accept, when required before posting), roles
  * to give yourself, and channels to start in. Closing it without accepting is fine; posting just waits.
  */
+/** a community's welcome screen, fetched (also ahead of time, on joining: CommunityView) */
+export const fetchWelcome = (slug: string) => api.get<Envelope<Welcome>>(`/api/communities/${slug}/welcome`);
+
 export function WelcomeModal({ slug, name, onClose, onDone }: { slug: string; name: string; onClose: () => void; onDone: () => void }) {
   const toast = useToast();
-  const { data, loading, error } = useApi(() => api.get<Envelope<Welcome>>(`/api/communities/${slug}/welcome`), [slug], { key: `welcome:${slug}` });
+  const { data, loading, error, reload } = useApi(() => fetchWelcome(slug), [slug], { key: `welcome:${slug}` });
   const [agree, setAgree] = useState(false);
   const [roles, setRoles] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
@@ -69,7 +72,7 @@ export function WelcomeModal({ slug, name, onClose, onDone }: { slug: string; na
       {loading && !data ? (
         <Skeleton className="h-60 w-full" />
       ) : error || !data ? (
-        <ErrorState message={error} />
+        <ErrorState message={error} onRetry={reload} />
       ) : (
         <div className="space-y-6">
           {data.message && <p className="text-[15px] leading-relaxed whitespace-pre-wrap">{data.message}</p>}
