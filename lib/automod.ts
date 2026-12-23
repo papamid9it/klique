@@ -71,11 +71,35 @@ export function automodOf(v: unknown): AutoModConfig {
 
 /* ------------------------------ matching ------------------------------ */
 
-const LINK = /\bhttps?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+|\b[a-z0-9][a-z0-9-]{0,62}\.(?:com|ng|net|org|io|xyz|link|ly|me|co|app|info|biz|top|site|online|click|gg|tk|ml|ga|cf|ru|cn|live|shop|store)(?:\/[^\s<>"']*)?/gi;
+/** links written out: http(s)://… or www.… */
+const FULL_LINK = /\bhttps?:\/\/[^\s<>"']+|\bwww\.[^\s<>"']+/gi;
+/**
+ * A bare name.ending ("example.tv", "shop.ng/item") where the ending is a real top-level domain (every country's, and
+ * the common ones), typed in small letters: "e.g.", "3.5", "photo.png", "end.It was" and "Mr.Smith" aren't links.
+ * Endings that are mostly file names (.md, .py, .js…) are left out (Dec 2026).
+ */
+const BARE_LINK = /(^|[^\w@.-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+)([A-Za-z]{2,24})(?![\w-])(\/[^\s<>"']*)?/g;
+/** two-letter endings that are everyday words ("abeg.na", "u.no", "pls.do"): a link only with a path after ("site.na/x") */
+const WORDY = new Set("na no do it me to in is am at be by my us as go id la ma mo ne nu pe re".split(" "));
+const TLDS = new Set("ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pm pn pr pt pw qa re ro ru rw sa sb sc sd se sg si sk sl sm sn sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw com net org edu gov mil int info biz app dev xyz link site online click live shop store top tech blog news art club design page cloud space website fun icu vip pro today world life media agency studio digital network email games bet win social chat group africa lagos abuja nyc london berlin tokyo io ai me tv gg co".split(" "));
 
 /** The links in a text, as hostnames ("example.com"). */
 export function linksIn(text: string): string[] {
-  return (text.match(LINK) ?? []).map((u) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase());
+  const hosts = (text.match(FULL_LINK) ?? []).map((u) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase());
+  // what's left, without the written-out links: bare names with a real ending
+  const rest = text.replace(FULL_LINK, " ");
+  for (const m of rest.matchAll(BARE_LINK)) {
+    const labels = m[2].slice(0, -1).split(".");
+    // "3.5", "1.2.3": numbers, not names
+    if (labels.every((l) => /^\d+$/.test(l))) continue;
+    const tld = m[3].toLowerCase();
+    if (!TLDS.has(tld)) continue;
+    // "end.It was", "Mr.Smith": a capital ending is a sentence, not a link (except a long one like EXAMPLE.COM)
+    if (m[3] !== tld && (tld.length < 3 || m[3] !== m[3].toUpperCase())) continue;
+    if (WORDY.has(tld) && !m[4]) continue;
+    hosts.push(`${m[2]}${tld}`.toLowerCase());
+  }
+  return hosts;
 }
 
 /** Well-known scams: "free nitro / crypto / airdrop", "double your money", IP-grabber and look-alike links. */

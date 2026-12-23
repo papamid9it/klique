@@ -108,6 +108,8 @@ export const CommunityService = {
   removeShopReview: (slug: string, id: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/communities/${slug}/shop/items/${id}/reviews`),
   replyShopReview: (slug: string, reviewId: string, text: string) => api.post<Envelope<{ reply: string; repliedAt: string }>>(`/api/communities/${slug}/shop/reviews/${reviewId}/reply`, { text }),
   addShopItem: (slug: string, input: ShopItemInput) => api.post<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items`, input),
+  /** the shop's categories, in order; `was`: a renamed one's old name (its products follow); left out: deleted */
+  setShopCategories: (slug: string, categories: { name: string; was?: string | null }[]) => api.put<Envelope<ShopDTO>>(`/api/communities/${slug}/shop/categories`, { categories }),
   updateShopItem: (slug: string, id: string, input: Partial<ShopItemInput>) => api.patch<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}`, input),
   removeShopItem: (slug: string, id: string) => api.delete<Envelope<{ removed: boolean }>>(`/api/communities/${slug}/shop/items/${id}`),
   shopStats: (slug: string) => api.get<Envelope<ShopStatsDTO>>(`/api/communities/${slug}/shop/stats`),

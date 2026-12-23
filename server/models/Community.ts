@@ -141,6 +141,8 @@ export interface ICommunity {
     /** over its file storage (shop-storage.service): since when, and the last notice sent */
     storageOverSince?: Date | null;
     storageNoticeAt?: Date | null;
+    /** the owner's categories, in their order (Dec 2026; lib/shop SHOP_MAX_CATEGORIES). Unset: made from what items say */
+    categories?: string[];
   } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -164,7 +166,7 @@ const CommunitySchema = new Schema<ICommunity>(
     termsBy: { type: Schema.Types.ObjectId, default: null },
     qrCode: { type: String, default: null },
     goalsSeen: { type: [String], default: undefined },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, decor: { type: { key: String, until: Date, _id: false }, default: null }, pageDecor: { type: { key: String, until: Date, _id: false }, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },

@@ -66,14 +66,16 @@ async function firstHit(cfg: AutoModConfig, communityId: Types.ObjectId, viewer:
  * Check something about to be written in a community. Throws (with the reason) when a rule blocks it; otherwise
  * returns, after any alert or timeout its rule asks for.
  */
-export async function checkAutoMod(space: Space, viewer: IUser, access: SpaceAccess, input: { text: string; channelId?: Types.ObjectId | null; where: string }): Promise<void> {
+export async function checkAutoMod(space: Space, viewer: IUser, access: SpaceAccess, input: { text: string; channelId?: Types.ObjectId | null; /** the room it's in, when `channelId` is left out (an edit: not counted as a repeat) */ roomId?: Types.ObjectId | null; where: string }): Promise<void> {
   const community = space.community;
   if (!community.automod) return;
   const cfg = automodOf(community.automod);
   if (!cfg.enabled || !input.text.trim()) return;
   if (access.canManage || isSiteAdmin(viewer)) return;
   if (access.roleIds?.some((id) => cfg.exemptRoleIds.includes(id))) return;
-  if (input.channelId && cfg.exemptChannelIds.includes(sid(input.channelId))) return;
+  // a room in "Skip these" (an edit there too, Dec 2026)
+  const room = input.channelId ?? input.roomId ?? null;
+  if (room && cfg.exemptChannelIds.includes(sid(room))) return;
   // the words without their marks: b**a**d is still bad
   const hit = await firstHit(cfg, community._id, viewer, stripFormat(input.text, { keepSpoilers: true }), input.channelId ?? null);
   if (!hit) return;

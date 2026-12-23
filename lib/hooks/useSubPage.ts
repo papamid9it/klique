@@ -4,8 +4,8 @@ import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { softNavigate } from "@/lib/nav";
 
-// the address this tab put a page on, so Back can step back to the list instead of leaving it
-let pushed: string | null = null;
+// the addresses this tab put pages on (a section, then a room in it), so each Back steps back instead of leaving
+const pushed: string[] = [];
 
 /**
  * A list row's own page, in the address (Dec 2026): `?settings=rooms&page=<id>`. Opening one adds a history step, so
@@ -20,15 +20,16 @@ export function useSubPage(key = "page") {
       const url = new URL(window.location.href);
       url.searchParams.set(key, id);
       const href = url.pathname + url.search;
-      pushed = href;
+      pushed.push(href);
       softNavigate(href);
     },
     [key],
   );
   const back = useCallback(() => {
     const url = new URL(window.location.href);
-    if (pushed && pushed === url.pathname + url.search) {
-      pushed = null;
+    const at = pushed.lastIndexOf(url.pathname + url.search);
+    if (at >= 0) {
+      pushed.length = at;
       window.history.back();
       return;
     }

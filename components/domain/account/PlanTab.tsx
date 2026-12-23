@@ -316,9 +316,15 @@ export function PlanTab() {
                   </Button>
                   )
                 )}
-                {paid && current && !s.renews && s.status !== "attention" && s.canBuy && (
-                  <Button className="mt-5 w-full" loading={busy === p} disabled={!s.canBuy} onClick={() => void upgrade(p as PaidPlan)}>
-                    {monthly ? "Subscribe monthly" : "Add 30 days"}
+                {/* your plan: not bought again (Dec 2026); a lower one is already included */}
+                {paid && current && (
+                  <Button className="mt-5 w-full" disabled>
+                    Your plan{s.until ? ` · ${s.renews ? "renews" : "until"} ${new Date(s.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}
+                  </Button>
+                )}
+                {paid && !current && rank(p) < rank(s.plan) && (
+                  <Button className="mt-5 w-full" disabled>
+                    Included in {PLAN_NAMES[s.plan]}
                   </Button>
                 )}
               </article>

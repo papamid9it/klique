@@ -72,12 +72,13 @@ export const SHOP_SORTS: { id: ShopSort; label: string }[] = [
 /** The buyers' search: by name (or category or words), a price range (naira, either end optional), and a sort. */
 export function searchShop<T extends { name: string; description: string; category?: string | null; price: number; salePrice?: number | null; saleEndsAt?: string | null; createdAt: string }>(
   items: T[],
-  q: { text?: string; min?: number | null; max?: number | null; sort?: ShopSort; kind?: "all" | "physical" | "digital" },
+  q: { text?: string; min?: number | null; max?: number | null; sort?: ShopSort; kind?: "all" | "physical" | "digital"; /** one category's (any case) */ category?: string | null },
   now = Date.now(),
 ): T[] {
   const words = (q.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const out = items.filter((x) => {
     if (q.kind && q.kind !== "all" && (x as unknown as { kind?: string }).kind !== q.kind) return false;
+    if (q.category && (x.category ?? "").trim().toLowerCase() !== q.category.trim().toLowerCase()) return false;
     const p = priceNow(x, now);
     if (q.min != null && p < q.min) return false;
     if (q.max != null && p > q.max) return false;
@@ -318,3 +319,25 @@ export function cleanShopLinks(raw: { label?: string | null; url?: string | null
   }
   return out;
 }
+
+/* ------------------------------ categories (Dec 2026) ------------------------------ */
+
+/** at most this many categories in a shop, each name this long */
+export const SHOP_MAX_CATEGORIES = 20;
+export const SHOP_CATEGORY_MAX = 24;
+const catKey = (s: string) => s.trim().toLowerCase();
+/**
+ * A shop's categories: the owner's list, or (before they made one) the ones its items were given, each once (the first
+ * spelling), in the order they first appear.
+ */
+export function shopCategories(saved: string[] | null | undefined, items: { category?: string | null }[]): string[] {
+  if (saved) return saved;
+  const seen = new Map<string, string>();
+  for (const x of items) {
+    const name = (x.category ?? "").trim();
+    if (name && !seen.has(catKey(name))) seen.set(catKey(name), name);
+  }
+  return [...seen.values()].slice(0, SHOP_MAX_CATEGORIES);
+}
+/** the same category (any case) */
+export const sameCategory = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && catKey(a) === catKey(b);

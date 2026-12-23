@@ -2,7 +2,7 @@ import "server-only";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
+import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, onSale, shopDecor, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
 import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
@@ -13,7 +13,7 @@ import { ShopItem, ShopPurchase, ShopReport, ShopStat, type IShopItem, type ISho
 import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import { loadBriefs } from "../serializers";
-import { sid } from "./helpers";
+import { escapeRegex, sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
 import { SHOP_TRIAL_DAYS, currencyRates, decorOffers, shopSetting, storageCaps } from "./shop-setting";
@@ -153,6 +153,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     tagline: c.shop?.tagline ?? "",
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
+    categories: shopCategories(c.shop?.categories, rows),
     items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
     decor: decorOf(c),
     pageDecor: pageDecorOf(c),
@@ -292,6 +293,41 @@ function checkSale(price: number, sale: number | null | undefined) {
 
 const NEED_PHOTO = "Add at least one photo of the item.";
 
+/**
+ * The shop's categories, as the owner arranged them (Dec 2026): each with the name it had (`was`) when renamed, so its
+ * products follow; a category left out is deleted, and its products keep going, with none.
+ */
+export async function setCategories(viewer: IUser, slug: string, list: { name: string; was?: string | null }[]): Promise<ShopDTO> {
+  const { community: c, canManage } = await loadShop(viewer, slug);
+  if (!canManage) throw forbidden("Only this community's owner and admins can change the shop's categories.");
+  const names = list.map((x) => x.name.trim()).filter(Boolean);
+  if (names.length > SHOP_MAX_CATEGORIES) throw badRequest(`A shop can have up to ${SHOP_MAX_CATEGORIES} categories.`);
+  if (names.some((n) => n.length > SHOP_CATEGORY_MAX)) throw badRequest(`A category's name is up to ${SHOP_CATEGORY_MAX} characters.`);
+  if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) throw badRequest("Two categories have the same name.");
+  const before = shopCategories(c.shop?.categories, await ShopItem.find({ communityId: c._id, removedAt: null }).select("category").lean<{ category?: string }[]>());
+  const byName = (n: string) => ({ communityId: c._id, removedAt: null, category: new RegExp(`^\\s*${escapeRegex(n.trim())}\\s*$`, "i") });
+  // renamed: its products follow
+  for (const x of list) if (x.was && x.name.trim() && !sameCategory(x.was, x.name)) await ShopItem.updateMany(byName(x.was), { $set: { category: x.name.trim() } });
+  // deleted: its products stay, with no category
+  const kept = list.flatMap((x) => [x.name, x.was ?? ""]);
+  for (const old of before) if (!kept.some((k) => sameCategory(k, old))) await ShopItem.updateMany(byName(old), { $set: { category: "" } });
+  await Community.updateOne({ _id: c._id }, { $set: { "shop.categories": names } });
+  return getShop(viewer, slug);
+}
+
+/** a product's category, as the list spells it; a new one joins the list (an older app types it) */
+async function fitCategory(c: ICommunity, category: string | undefined): Promise<string | undefined> {
+  const name = category?.trim();
+  if (!name) return category === undefined ? undefined : "";
+  const saved = c.shop?.categories;
+  if (!saved) return name;
+  const found = saved.find((x) => sameCategory(x, name));
+  if (found) return found;
+  if (saved.length >= SHOP_MAX_CATEGORIES) throw badRequest(`A shop can have up to ${SHOP_MAX_CATEGORIES} categories. Pick one of them.`);
+  await Community.updateOne({ _id: c._id }, { $push: { "shop.categories": name } });
+  return name;
+}
+
 export async function addItem(viewer: IUser, slug: string, input: ShopItemInput): Promise<ShopItemDTO> {
   const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
@@ -306,6 +342,7 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
   if (!(clean.images as string[] | undefined)?.length) throw badRequest(NEED_PHOTO);
   // a digital item has no buttons to other sites (it's unlocked in Klique)
   if (clean.kind === "digital") clean.links = [];
+  if (clean.category !== undefined) clean.category = await fitCategory(c, clean.category as string);
   const row = await ShopItem.create({ ...clean, communityId: c._id, createdBy: viewer._id, position: -Date.now() });
   const item = row.toObject() as IShopItem;
   if (!item.hidden) void tellMembers(c, viewer, "new", item);
@@ -336,6 +373,7 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
   // the photos can change but not all go (an older item with none is asked for one when its photos are saved)
   if (clean.images !== undefined && !(clean.images as string[]).length) throw badRequest(NEED_PHOTO);
   if ((clean.kind ?? row.kind) === "digital") clean.links = [];
+  if (clean.category !== undefined) clean.category = await fitCategory(c, clean.category as string);
   const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $set: clean }, { returnDocument: "after" }).lean<IShopItem>();
   // a sale just started on an item people can see: tell the members
   if (next && !next.hidden && !next.soldOut && saleOf(next) && !saleOf(row)) void tellMembers(c, viewer, "sale", next);

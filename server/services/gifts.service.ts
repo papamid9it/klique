@@ -25,6 +25,7 @@ import type { giftConfigSchema, giftSaveSchema, giftSendSchema, giftStoreTopupSc
 import { sid } from "./helpers";
 import { paystack } from "./promotions.service";
 import { notify } from "./push.service";
+import { accountChanged } from "./realtime";
 import { appleSale, googleSale, storeBillingStatus, testSalesAllowed } from "./store-billing.service";
 import { createHash } from "node:crypto";
 
@@ -846,6 +847,33 @@ export async function adminGrantHype(admin: IUser, userId: string, amount: numbe
   if (amount > 0) await User.updateOne({ _id: u._id }, { $inc: { freeHype: Math.round(amount) } });
   else await spendFree(u._id as Types.ObjectId, Math.round(-amount));
   return { balance };
+}
+
+/**
+ * A site admin takes Hype away (Dec 2026, Admin → People): a number or all of it, with a reason they see. Never below
+ * zero: if they've spent some, only what's left goes, and the answer says how much. It's in their Hype history; awards
+ * already sent, and what others earned from them, stay as they are.
+ */
+export async function adminRemoveHype(admin: IUser, userId: string, amount: number | "all", reason: string): Promise<{ removed: number; balance: number }> {
+  const why = reason.trim();
+  if (!why) throw badRequest("Say why: they see it.");
+  const id = oid(userId);
+  const u = id ? await User.findById(id).select("_id giftHype").lean<Pick<IUser, "_id" | "giftHype">>() : null;
+  if (!u) throw notFound("No such person.");
+  // what's there right now (twice at most: their balance can change while this runs)
+  for (let i = 0; i < 2; i++) {
+    const have = i === 0 ? (u.giftHype ?? 0) : ((await User.findById(u._id).select("giftHype").lean<Pick<IUser, "giftHype">>())?.giftHype ?? 0);
+    if (have <= 0) throw badRequest("They have no Hype to remove.");
+    const take = amount === "all" ? have : Math.min(have, Math.round(amount));
+    if (take <= 0) throw badRequest("Enter how much Hype to remove.");
+    const balance = await move(u._id as Types.ObjectId, -take, "revoke", why, null, admin._id);
+    if (balance === null) continue;
+    await spendFree(u._id as Types.ObjectId, take);
+    accountChanged(u._id as Types.ObjectId);
+    notify([u._id as Types.ObjectId], { title: `Klique removed ${take.toLocaleString("en-NG")} Hype`, body: `Reason: ${why}`, data: { href: "/settings?tab=hype" } }, { category: "points", ref: `hype-revoke:${sid(u._id)}` });
+    return { removed: take, balance };
+  }
+  throw conflict("Their Hype just changed. Try again.");
 }
 
 type Range = { from?: string; to?: string };

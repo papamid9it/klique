@@ -427,6 +427,34 @@ export async function grantPlanDays(userId: Types.ObjectId, plan: PaidPlan, days
   return until;
 }
 
+/**
+ * A site admin takes someone's plan away (Dec 2026, Admin → People): Free straight away, any Paystack renewing we
+ * control switched off, the subscription marked ended (its payments stay on record). A Google or Apple subscription
+ * can only be cancelled or refunded in that store: the admin is warned before. They're told why.
+ */
+export async function removePlan(admin: IUser, userId: Types.ObjectId, reason: string): Promise<{ store: "apple" | "google" | null }> {
+  if (String(admin._id) === String(userId)) throw badRequest("You can't remove your own plan.");
+  const u = await User.findById(userId).select("plan planUntil").lean<Pick<IUser, "plan" | "planUntil">>();
+  if (!u) throw notFound("We couldn't find that person.");
+  const was = activePlan(u);
+  if (was === "free") throw badRequest("They're on Free already.");
+  const row = await Subscription.findOne({ userId }).lean<ISubscription>();
+  // a Paystack subscription that renews: stop it, so they aren't charged again (best effort: the plan goes anyway)
+  if (row?.source === "paystack" && row.status === "active") {
+    try {
+      await stopPaystackRenewal(row);
+    } catch {
+      throw new ApiError(502, "We couldn't switch off their renewing on Paystack, so they'd be charged again and get the plan back. Try again, or cancel it in the Paystack dashboard first.");
+    }
+  }
+  await User.updateOne({ _id: userId }, { $set: { plan: "free", planUntil: null } });
+  if (row) await Subscription.updateOne({ _id: row._id }, { $set: { status: "ended", currentPeriodEnd: new Date(), cancelledAt: new Date() } });
+  // their open apps show Free at once
+  accountChanged(userId);
+  notify([userId], { title: `Your ${PLAN_NAMES[was]} plan was removed`, body: reason ? `By the Klique Team. Reason: ${reason}` : "By the Klique Team.", data: { href: "/settings?tab=plan" } }, { category: "admin", ref: `plan-removed:${sid(userId)}` });
+  return { store: row?.source === "store" ? (row.store?.platform ?? null) : null };
+}
+
 /* ------------------------------ lifecycle ------------------------------ */
 
 /**

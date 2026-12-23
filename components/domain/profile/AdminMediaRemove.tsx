@@ -89,7 +89,7 @@ export function ProfileGallery({ userId, media, isSelf, onNavigate }: { userId: 
     return (
       <Link href="/settings#gallery" onClick={onNavigate} className={row}>
         <span className="inline-flex size-12 items-center justify-center rounded-control bg-raised text-ink-muted"><Icon name="image" size={20} /></span>
-        <span className="ml-1.5 flex-1 text-sm font-semibold">Add photos</span>
+        <span className="ml-1.5 flex-1 text-sm font-semibold">Add to your gallery</span>
         <Icon name="chevron-right" size={16} className="text-ink-muted" />
       </Link>
     );
@@ -109,13 +109,15 @@ export function ProfileGallery({ userId, media, isSelf, onNavigate }: { userId: 
               <GalleryThumb item={m} width={320} className="rounded-control" />
             </button>
           ))}
+          {/* your own: one more square, the same size, opening your gallery settings (Dec 2026, instead of a button) */}
+          {isSelf && (
+            <Link href="/settings#gallery" onClick={onNavigate} aria-label="Manage media" className="flex aspect-square flex-col items-center justify-center gap-1.5 rounded-control border-2 border-dashed border-line text-ink-muted transition hover:border-ink-muted hover:text-ink">
+              <Icon name="plus" size={22} className="text-accent-text" />
+              <span className="text-[13px] font-semibold">Manage media</span>
+            </Link>
+          )}
         </div>
         <AdminMediaRemove userId={userId} media={shown} onRemoved={(url) => setGone((g) => [...g, url])} />
-        {isSelf && (
-          <Link href="/settings#gallery" onClick={onNavigate} className="mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-control border border-line text-sm font-semibold hover:bg-raised">
-            <Icon name="edit" size={15} /> Manage gallery
-          </Link>
-        )}
       </Modal>
     </div>
   );

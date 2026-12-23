@@ -2025,6 +2025,10 @@ export interface AdminUserDetailDTO {
   communities: { slug: string; name: string; memberCount: number }[];
   events: { id: Id; title: string; startsAt: ISODate; cancelled: boolean }[];
   history: AuditEntryDTO[];
+  /** their plan now (Lite or Pro) and how they got it, for "Remove plan" (Dec 2026); null on Free */
+  /** their Hype balance now (Admin → People, "Remove Hype") */
+  hype: number;
+  plan: { id: "lite" | "pro"; until: ISODate | null; source: "paystack" | "hype" | "grant" | "store" | "flutterwave" | "opay" | null; store: "apple" | "google" | null; renews: boolean } | null;
 }
 
 export type AdminEventFilter = "upcoming" | "past" | "cancelled" | "imported";
@@ -2734,6 +2738,8 @@ export interface ShopDTO {
   phone: string | null;
   /** who to message on Klique: the community's owner */
   seller: UserBrief | null;
+  /** its categories, in the owner's order (Dec 2026): buyers see a chip for each that has something in it */
+  categories: string[];
   items: ShopItemDTO[];
   /** the decoration on its Shop button (lib/shop SHOP_DECORATIONS) while it lasts, or null */
   decor: ShopDecorDTO | null;

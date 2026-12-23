@@ -35,6 +35,10 @@ export const AdminService = {
   communityFlags: (id: string, input: { adult?: false; explicit?: false; verified?: boolean; rejectVerification?: true; note?: string }) => api.patch<Envelope<{ adult?: boolean; explicit?: boolean; verified?: boolean }>>(`/api/admin/communities/${id}`, input),
   deleteCommunity: (id: string, note = "", banOwner = false) => api.delete<Envelope<{ deleted: boolean }>>(`/api/admin/communities/${id}`, { note, ...(banOwner ? { banOwner: "1" } : {}) }),
   /** give someone extra on top of their plan for a month (n = 0 takes it away) */
+  /** take someone's Lite or Pro away (Free at once); `store`: bought in that store, cancel or refund it there too */
+  removePlan: (userId: string, reason: string) => api.post<Envelope<{ store: "apple" | "google" | null }>>(`/api/admin/users/${userId}/plan`, { reason }),
+  /** take someone's Hype away: a number, or "all"; says how much actually went (never below zero) */
+  removeHype: (userId: string, amount: number | "all", reason: string) => api.post<Envelope<{ removed: number; balance: number }>>(`/api/admin/users/${userId}/hype`, { amount, reason }),
   setExtra: (userId: string, kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin", n: number) => api.post<Envelope<{ kind: string; n: number; until: string | null }>>(`/api/admin/users/${userId}/extras`, { kind, n }),
   /** warn its owner, restrict, suspend (days, or none: until lifted) or lift; the owner sees the reason */
   communityStanding: (id: string, input: { action: "warn" | "restrict" | "suspend" | "lift"; days?: number | null; reason: string }) => api.post<Envelope<{ standing: AdminCommunityRow["standing"] }>>(`/api/admin/communities/${id}/standing`, input),

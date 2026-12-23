@@ -18,7 +18,7 @@ import { ErrorState } from "@/components/ui/States";
 import { formatDateLong } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import { placeShort } from "@/lib/places";
-import type { AdminUserDTO } from "@/lib/types";
+import type { AdminUserDetailDTO, AdminUserDTO } from "@/lib/types";
 import { AuditRow, Badge, ConfirmDialog } from "./AdminParts";
 
 const EXTRAS: { kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin"; label: string; hint: string }[] = [
@@ -27,6 +27,95 @@ const EXTRAS: { kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communit
   { kind: "communityCreate", label: "Communities to make", hint: "use within the month" },
   { kind: "communityJoin", label: "Communities to join", hint: "use within the month" },
 ];
+
+/** Their Hype, and "Remove Hype": a number or all of it, with a reason they see (never below zero). */
+function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; onChange: () => void }) {
+  const toast = useToast();
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function remove(all: boolean) {
+    const n = Math.floor(Number(amount) || 0);
+    if (!all && n < 1) return toast("Enter how much Hype to remove.", "error");
+    if (!reason.trim()) return toast("Say why: they see it.", "error");
+    setBusy(true);
+    try {
+      const r = await AdminService.removeHype(userId, all ? "all" : n, reason.trim());
+      toast(r.data.removed < (all ? hype : n) ? `Removed ${r.data.removed.toLocaleString("en-NG")} Hype (all they had left)` : `Removed ${r.data.removed.toLocaleString("en-NG")} Hype`, "success");
+      setAmount("");
+      setReason("");
+      onChange();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  }
+  return (
+    <section>
+      <h3 className="eyebrow mb-2">Hype · {hype.toLocaleString("en-NG")}</h3>
+      <div className="space-y-2 rounded-control border border-line p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="number" min={1} max={hype} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="How much" aria-label="Hype to remove" className="h-9 w-28 rounded-control border border-line bg-raised px-3 text-sm" />
+          <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Reason (they see it)" aria-label="Reason" className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm" />
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="ghost" className="text-danger" loading={busy} onClick={() => void remove(true)}>
+            Remove all
+          </Button>
+          <Button size="sm" variant="danger" loading={busy} onClick={() => void remove(false)}>
+            Remove Hype
+          </Button>
+        </div>
+        <p className="text-xs text-ink-muted">Awards they already sent, and what others earned from them, stay.</p>
+      </div>
+    </section>
+  );
+}
+
+const STORE_NAME = { apple: "App Store", google: "Google Play" } as const;
+const HOW: Record<string, string> = { paystack: "paid on the website", flutterwave: "paid on the website", opay: "paid on the website", store: "bought in the app", grant: "given by the Klique Team", hype: "from Hype" };
+
+/** Their Lite or Pro: how they got it and until when, and "Remove plan" (Free at once; they're told why). */
+function PlanBlock({ userId, plan, onChange }: { userId: string; plan: NonNullable<AdminUserDetailDTO["plan"]>; onChange: () => void }) {
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+  const name = plan.id === "pro" ? "Pro" : "Lite";
+  const store = plan.store ? STORE_NAME[plan.store] : null;
+  return (
+    <section>
+      <h3 className="eyebrow mb-2">Plan</h3>
+      <div className="flex flex-wrap items-center gap-3 rounded-control border border-line px-3 py-2.5">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{name}</p>
+          <p className="text-xs text-ink-muted">
+            {[plan.source ? HOW[plan.source] : null, plan.until ? `${plan.renews ? "renews" : "until"} ${formatDateLong(plan.until)}` : null].filter(Boolean).join(" · ")}
+          </p>
+        </div>
+        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setAsking(true)}>
+          Remove plan
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={asking}
+        title={`Remove their ${name} plan?`}
+        description={`They go to Free straight away and are told, with your reason.${store ? ` Bought in ${store}: cancel or refund it in the ${store} console too, or they may keep being charged.` : plan.renews ? " Its renewing on the website is switched off." : ""}`}
+        confirm="Remove plan"
+        noteLabel="Reason (they see it)"
+        onCancel={() => setAsking(false)}
+        onConfirm={async (note) => {
+          try {
+            await AdminService.removePlan(userId, note);
+            toast(`${name} removed`, "success");
+            setAsking(false);
+            onChange();
+          } catch (e) {
+            toast(errorMessage(e), "error");
+          }
+        }}
+      />
+    </section>
+  );
+}
 
 /**
  * Extra on top of their plan, for a month from now: kliques to start, to be in at once, communities to make or join
@@ -246,6 +335,9 @@ export function PersonDrawer({ userId, onClose, onChange }: { userId: string | n
               )}
             </section>
           )}
+
+          {d.plan && <PlanBlock userId={u.id} plan={d.plan} onChange={() => void reload()} />}
+          {d.hype > 0 && <HypeBlock userId={u.id} hype={d.hype} onChange={() => void reload()} />}
 
           <ExtraLimits u={u} onChange={() => void reload()} />
 

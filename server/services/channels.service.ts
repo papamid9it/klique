@@ -1001,7 +1001,7 @@ export async function editMessage(viewer: IUser, space: Space, access: SpaceAcce
   const nextCards = cards ?? msg.cards ?? [];
   if (!body.trim() && !nextCards.length && !msg.images?.length) throw badRequest("A message needs something in it.");
   const changedCards = cards !== undefined && cardWords(cards) !== cardWords(msg.cards);
-  if (body.trim() !== msg.body.trim() || changedCards) await checkAutoMod(space, viewer, access, { text: [body, changedCards ? cardWords(cards) : ""].filter(Boolean).join("\n"), channelId: null, where: `#${channel.name} (an edit)` });
+  if (body.trim() !== msg.body.trim() || changedCards) await checkAutoMod(space, viewer, access, { text: [body, changedCards ? cardWords(cards) : ""].filter(Boolean).join("\n"), channelId: null, roomId: channel._id, where: `#${channel.name} (an edit)` });
   const next = (await normalizeEmoji(viewer, channel.communityId, body)).trim();
   const mentions = await resolveMentions(viewer, channel, next);
   const editedAt = next === msg.body ? msg.editedAt : new Date();

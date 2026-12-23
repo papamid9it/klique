@@ -1,4 +1,6 @@
 import "server-only";
+import { activePlan } from "@/lib/plans";
+import { Subscription, type ISubscription } from "../models/Subscription";
 import { notify } from "./push.service";
 import { cardWords } from "@/lib/cards";
 import { forgetAdultCommunities } from "../policies/adult";
@@ -439,7 +441,17 @@ export async function userDetail(userId: string): Promise<AdminUserDetailDTO> {
     communities: communities.map((c) => ({ slug: c.slug, name: c.name, memberCount: c.memberCount })),
     events: events.map((e) => ({ id: sid(e._id), title: e.title, startsAt: e.startsAt.toISOString(), cancelled: e.cancelled })),
     history: await toAudit(history),
+    hype: u.giftHype ?? 0,
+    plan: await planOf(u),
   };
+}
+
+/** their plan now and how they got it (Admin → People, "Remove plan") */
+async function planOf(u: IUser): Promise<AdminUserDetailDTO["plan"]> {
+  const id = activePlan(u);
+  if (id === "free") return null;
+  const sub = await Subscription.findOne({ userId: u._id }).select("source status store").lean<Pick<ISubscription, "source" | "status" | "store">>();
+  return { id, until: u.planUntil ? new Date(u.planUntil).toISOString() : null, source: sub?.source ?? null, store: sub?.source === "store" ? (sub.store?.platform ?? null) : null, renews: sub?.status === "active" };
 }
 
 async function findUser(userId: string): Promise<IUser> {

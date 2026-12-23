@@ -167,6 +167,7 @@ export function ConfirmDialog({
   confirm,
   danger = true,
   withNote = true,
+  noteLabel = "Note for the audit log (optional)",
   onCancel,
   onConfirm,
 }: {
@@ -176,6 +177,7 @@ export function ConfirmDialog({
   confirm: string;
   danger?: boolean;
   withNote?: boolean;
+  noteLabel?: string;
   onCancel: () => void;
   onConfirm: (note: string) => Promise<void>;
 }) {
@@ -184,7 +186,7 @@ export function ConfirmDialog({
   return (
     <Modal open={open} onClose={onCancel} title={title} description={description} size="sm">
       <div className="space-y-4">
-        {withNote && <TextArea label="Note for the audit log (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={3} />}
+        {withNote && <TextArea label={noteLabel} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} rows={3} />}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onCancel}>
             Cancel
@@ -217,6 +219,8 @@ const ACTION_TEXT: Record<string, { text: string; icon: IconName }> = {
   "user.suspend": { text: "suspended {t}", icon: "ban" },
   "user.restore": { text: "lifted the suspension on {t}", icon: "check" },
   "user.signout": { text: "signed {t} out everywhere", icon: "logout" },
+  "hype.remove": { text: "removed Hype from {t}", icon: "coin" },
+  "plans.remove": { text: "removed {t}'s plan", icon: "coin" },
   "host.grant": { text: "made {t} a verified host", icon: "megaphone" },
   "host.revoke": { text: "removed {t} as a verified host", icon: "megaphone" },
   "event.cancel": { text: "cancelled the event {t}", icon: "calendar" },

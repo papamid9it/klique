@@ -14,13 +14,14 @@ import { UploadService } from "@/app/services/UploadService";
 import { Panel } from "@/components/domain/admin/AdminParts";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { ReportDialog } from "@/components/domain/ReportDialog";
 import { OverflowMenu, type OverflowItem } from "@/components/domain/OverflowMenu";
 import { ProductReviews, RatingLine } from "@/components/domain/money/ShopReviews";
 import { ShopSetup } from "@/components/domain/money/ShopSetup";
 import { Button } from "@/components/ui/Button";
-import { Switch, TextArea, TextField } from "@/components/ui/Field";
+import { SelectField, Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/Skeleton";
@@ -28,8 +29,10 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useApi } from "@/lib/hooks/useApi";
-import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_CURRENCIES, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX } from "@/lib/shop";
+import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_CURRENCIES, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
+import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
+import type { MenuEntry } from "@/components/ui/Dropdown";
 import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
 /*
@@ -263,7 +266,7 @@ function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleE
 
 /* --------------------------- the seller's side --------------------------- */
 
-type DashTab = "overview" | "products" | "sales" | "reports" | "settings";
+type DashTab = "overview" | "products" | "categories" | "sales" | "reports" | "settings";
 const ngn = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 /** "+12%", "−5%", "New" (nothing the period before), or "—" (nothing either time) */
 const change = (now: number, before: number) => (before ? `${now >= before ? "+" : "−"}${Math.abs(Math.round(((now - before) / before) * 100))}%` : now ? "New" : "—");
@@ -310,6 +313,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         const entries: { id: DashTab; label: string; count?: number; hidden?: boolean }[] = [
           { id: "overview", label: "Overview" },
           { id: "products", label: "Products", count: data.items.length },
+          { id: "categories", label: "Categories", count: data.categories.length },
           { id: "sales", label: "Sales", hidden: !data.canToggle },
           { id: "reports", label: "Reports", count: reports },
           { id: "settings", label: "Settings" },
@@ -365,6 +369,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         </Modal>
       ) : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
+      {tab === "categories" ? <ShopCategories slug={c.slug} shop={data} onSaved={setData} /> : null}
       {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
       {upgrade ? (
         <Modal open onClose={() => setUpgrade(false)} title="The Shop comes with Pro" size="sm">
@@ -378,6 +383,102 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         </Modal>
       ) : null}
       {decorating ? <DecorPicker slug={c.slug} shop={data} onClose={() => setDecorating(false)} onChanged={() => void reload()} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Shop → Categories (Dec 2026, like Groups): the shop's categories in order, "+ New category", and each one's ⋯ (Rename,
+ * Move up, Move down, Delete; right-click too). Renaming moves its products along; deleting keeps them, with none.
+ */
+function ShopCategories({ slug, shop, onSaved }: { slug: string; shop: ShopDTO; onSaved: (d: ShopDTO) => void }) {
+  const toast = useToast();
+  const confirm = useConfirm();
+  const [naming, setNaming] = useState<{ was: string | null; name: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const list = shop.categories;
+  const countOf = (name: string) => shop.items.filter((x) => (x.category ?? "").trim().toLowerCase() === name.toLowerCase()).length;
+  const save = async (next: { name: string; was?: string | null }[], done?: string) => {
+    setBusy(true);
+    try {
+      const res = await CommunityService.setShopCategories(slug, next);
+      onSaved(res.data);
+      if (done) toast(done, "success");
+      setNaming(null);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  const same = () => list.map((n) => ({ name: n, was: n }));
+  const move = (i: number, d: -1 | 1) => {
+    const next = same();
+    [next[i], next[i + d]] = [next[i + d], next[i]];
+    void save(next);
+  };
+  const remove = async (name: string) => {
+    const n = countOf(name);
+    if (!(await confirm({ title: `Delete ${name}?`, body: n ? `Its ${n} ${n === 1 ? "product stays" : "products stay"} in the shop, with no category.` : "Nothing is in it.", confirmLabel: "Delete" }))) return;
+    void save(same().filter((x) => x.name !== name), "Category deleted");
+  };
+  const submit = () => {
+    if (!naming) return;
+    const name = naming.name.trim();
+    if (!name) return;
+    if (naming.was === null) void save([...same(), { name, was: null }], "Category added");
+    else void save(same().map((x) => (x.name === naming.was ? { name, was: naming.was } : x)), "Category renamed");
+  };
+  return (
+    <div className="space-y-3">
+      <ListTop line={`${list.length} of ${SHOP_MAX_CATEGORIES} categories`}>
+        <AddButton label="New category" disabled={list.length >= SHOP_MAX_CATEGORIES} onClick={() => setNaming({ was: null, name: "" })} />
+      </ListTop>
+      {list.length ? (
+        <Rows>
+          {list.map((name, i) => (
+            <Row
+              key={name}
+              icon="folder"
+              title={name}
+              sub={`${countOf(name)} ${countOf(name) === 1 ? "product" : "products"}`}
+              onClick={() => setNaming({ was: name, name })}
+              right={
+                <RowMenu
+                  label={`${name} options`}
+                  items={[
+                    { label: "Rename", icon: "edit", onSelect: () => setNaming({ was: name, name }) },
+                    ...(i > 0 ? ([{ label: "Move up", icon: "chevron-up", onSelect: () => move(i, -1) }] as MenuEntry[]) : []),
+                    ...(i < list.length - 1 ? ([{ label: "Move down", icon: "chevron-down", onSelect: () => move(i, 1) }] as MenuEntry[]) : []),
+                    { type: "sep" },
+                    { label: "Delete", icon: "trash", danger: true, onSelect: () => void remove(name) },
+                  ]}
+                />
+              }
+            />
+          ))}
+        </Rows>
+      ) : (
+        <p className="rounded-card border border-dashed border-line px-4 py-6 text-center text-[14px] text-ink-muted">No categories yet. Make some, like Jerseys or Caps, then put products in them.</p>
+      )}
+      {naming ? (
+        <Modal open onClose={() => setNaming(null)} title={naming.was === null ? "New category" : `Rename ${naming.was}`} size="sm">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              submit();
+            }}
+            className="space-y-4"
+          >
+            <TextField label="Name" value={naming.name} onChange={(e) => setNaming({ ...naming, name: e.target.value })} maxLength={SHOP_CATEGORY_MAX} placeholder="Jerseys" autoFocus />
+            <div className="flex justify-end gap-2">
+              <Button onClick={() => setNaming(null)}>Cancel</Button>
+              <Button type="submit" variant="primary" loading={busy} disabled={!naming.name.trim()}>
+                {naming.was === null ? "Add" : "Save"}
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }
@@ -864,6 +965,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [name, setName] = useState(item?.name ?? "");
   const [kind, setKind] = useState<"physical" | "digital">(item?.kind ?? "physical");
   const [category, setCategory] = useState(item?.category ?? "");
+  // typing a new category instead of picking one
+  const [newCategory, setNewCategory] = useState(false);
   const [description, setDescription] = useState(item?.description ?? "");
   // what the seller typed: a digital item in another currency keeps it apart (its price is naira)
   const [price, setPrice] = useState(item ? String(item.localPrice ?? item.price) : "");
@@ -967,7 +1070,29 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
         {step === 1 ? (
           <div className="space-y-4">
             <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} placeholder="Club jersey 2026" />
-            <TextField label="Category (optional)" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={24} placeholder="Jerseys" />
+            {/* the shop's categories (Dec 2026): pick one, or make a new one here (it joins the list) */}
+            {newCategory ? (
+              <TextField label="New category" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={SHOP_CATEGORY_MAX} placeholder="Jerseys" autoFocus hint="It's added to your shop's categories." />
+            ) : (
+              <SelectField
+                label="Category"
+                value={category}
+                onChange={(e) => {
+                  if (e.target.value === "\u0000new") {
+                    setNewCategory(true);
+                    setCategory("");
+                  } else setCategory(e.target.value);
+                }}
+              >
+                <option value="">None</option>
+                {[...(shop?.categories ?? []), ...(category && !(shop?.categories ?? []).some((x) => x.toLowerCase() === category.trim().toLowerCase()) ? [category] : [])].map((x) => (
+                  <option key={x} value={x}>
+                    {x}
+                  </option>
+                ))}
+                {(shop?.categories.length ?? 0) < SHOP_MAX_CATEGORIES && <option value={"\u0000new"}>+ New category…</option>}
+              </SelectField>
+            )}
             <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder={kind === "digital" ? "What's inside, who it's for…" : "Sizes, colours, how you deliver…"} />
             {kind === "digital" ? <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} /> : <LinksEditor links={links} onChange={setLinks} />}
           </div>
@@ -1255,11 +1380,13 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
-  const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, min, max]);
+  // one category's products (Dec 2026: the chips under the search)
+  const [cat, setCat] = useState<string | null>(null);
+  const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, cat, min, max]);
   // 20 at a time (photos are heavy): "See more" under the grid adds the next 20 (Jonah: a button, nothing loading by
   // itself); from the top again when the search changes
   const [n, setN] = useState(20);
-  useEffect(() => setN(20), [q, sort, kind, min, max]);
+  useEffect(() => setN(20), [q, sort, kind, cat, min, max]);
   const shown = found.slice(0, n);
   const moreLeft = found.length > n;
   // loading: the shop's own shape (header, search, chips, cards), not list rows
@@ -1352,6 +1479,18 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         </div>
         <button type="button" onClick={() => setFilters((f) => !f)} aria-label="Filters" className={cx("grid size-11 place-items-center rounded-full", filters ? "bg-ink text-canvas" : "bg-raised")}><Icon name="sliders" size={17} /></button>
       </div>
+      {/* the categories that have something in them: All · Jerseys · Caps … */}
+      {(() => {
+        const cats = shop.categories.filter((name) => shop.items.some((x) => !x.hidden && (x.category ?? "").trim().toLowerCase() === name.toLowerCase()));
+        return cats.length ? (
+          <div role="tablist" aria-label="Categories" className="flex gap-2 overflow-x-auto pb-1">
+            <Chip on={!cat} onClick={() => setCat(null)}>All</Chip>
+            {cats.map((name) => (
+              <Chip key={name} on={!!cat && cat.toLowerCase() === name.toLowerCase()} onClick={() => setCat(name)}>{name}</Chip>
+            ))}
+          </div>
+        ) : null;
+      })()}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {SHOP_SORTS.map((s) => (
           <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>{s.label}</Chip>
@@ -1372,7 +1511,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
               <Chip on={kind === "digital"} onClick={() => setKind("digital")}>Digital</Chip>
             </div>
           ) : null}
-          {filtered ? <button type="button" onClick={() => (setQ(""), setMin(""), setMax(""), setKind("all"), setSort("new"))} className="text-[13px] font-bold underline">Clear all</button> : null}
+          {filtered ? <button type="button" onClick={() => (setQ(""), setMin(""), setMax(""), setKind("all"), setCat(null), setSort("new"))} className="text-[13px] font-bold underline">Clear all</button> : null}
         </div>
       ) : null}
       {shown.length === 0 ? (
