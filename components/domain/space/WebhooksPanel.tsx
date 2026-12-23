@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { SelectField, Switch, TextField } from "@/components/ui/Field";
 import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
+import { PickList, type PickOption } from "@/components/ui/PickList";
 import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Modal } from "@/components/ui/Modal";
@@ -29,7 +30,7 @@ interface Hook {
   id: string;
   name: string;
   avatarUrl: string | null;
-  channel: { id: string; name: string; slug: string; /** a group's room: the group's name */ group?: string | null } | null;
+  channel: { id: string; name: string; slug: string; /** a group's room: the group's name */ group?: string | null; groupPrivate?: boolean } | null;
   allowMassMention: boolean;
   createdBy: UserBrief | null;
   lastUsedAt: string | null;
@@ -39,7 +40,7 @@ interface Hooks {
   items: Hook[];
   createBlock: string | null;
   /** the rooms a webhook (or a bot's rules) can use; a group's rooms carry the group's name and id */
-  channels: { id: string; name: string; slug: string; group?: string | null; groupId?: string | null }[];
+  channels: { id: string; name: string; slug: string; group?: string | null; groupId?: string | null; groupPrivate?: boolean }[];
   cap: number | null;
   used: number;
 }
@@ -323,11 +324,15 @@ type InstalledBot = {
 const ALL = "*";
 const plainRule = (command: string): BotCommandRuleDTO => ({ command, who: "everyone", roleIds: [], channelIds: [], groupIds: [], noGroups: false, cooldownSec: 0 });
 
+/** a room as people tell it apart: "#general", or a group's "🔒 Staff > #general" (groups can have a #general too) */
+const roomLabel = (c: { name: string; group?: string | null; groupPrivate?: boolean }) => (c.group ? `${c.groupPrivate ? "🔒 " : ""}${c.group} > #${c.name}` : `#${c.name}`);
+
 /** "Works in" in words */
 function whereText(r: BotCommandRuleDTO, channels: Hooks["channels"]) {
   if (r.noGroups) return "All rooms except groups";
-  const rooms = r.channelIds.map((id) => channels.find((c) => c.id === id)).filter(Boolean).map((c) => `#${c!.name}`);
-  const groups = (r.groupIds ?? []).map((id) => channels.find((c) => c.groupId === id)?.group).filter(Boolean) as string[];
+  // a group's room says which group (several groups can each have a #general)
+  const rooms = r.channelIds.map((id) => channels.find((c) => c.id === id)).filter(Boolean).map((c) => roomLabel(c!));
+  const groups = (r.groupIds ?? []).map((id) => channels.find((c) => c.groupId === id)).filter(Boolean).map((c) => `${c!.groupPrivate ? "🔒 " : ""}All of ${c!.group}`);
   const all = [...groups, ...rooms];
   return all.length ? (all.length > 2 ? `${all.slice(0, 2).join(", ")} +${all.length - 2}` : all.join(", ")) : "All rooms";
 }
@@ -458,15 +463,30 @@ function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels
 const COOLDOWN_CHOICES: [number, string][] = [[0, "No wait"], [10, "10 seconds"], [30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [600, "10 minutes"], [3600, "1 hour"]];
 
 type Where = "all" | "noGroups" | "chosen";
-const whereOf = (r: BotCommandRuleDTO): Where => (r.noGroups ? "noGroups" : r.channelIds.length || r.groupIds?.length ? "chosen" : "all");
+/** a rule being edited: `chosen` keeps "Chosen rooms or groups" picked while nothing is ticked yet */
+type EditRule = BotCommandRuleDTO & { chosen?: boolean };
+const whereOf = (r: EditRule): Where => (r.noGroups ? "noGroups" : r.chosen || r.channelIds.length || r.groupIds?.length ? "chosen" : "all");
 
 /** who, where and how often for one rule: the bot's default, or one command's own */
-function RuleFields({ r, set, roles, channels }: { r: BotCommandRuleDTO; set: (patch: Partial<BotCommandRuleDTO>) => void; roles: { id: string; name: string }[]; channels: Hooks["channels"] }) {
-  const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  const chip = (on: boolean) => cx("h-8 rounded-control border px-3 text-[13px] font-medium transition", on ? "border-ink bg-ink text-canvas" : "border-line bg-surface hover:bg-raised");
+function RuleFields({ r, set, roles, channels }: { r: EditRule; set: (patch: Partial<EditRule>) => void; roles: { id: string; name: string; color?: string | null }[]; channels: Hooks["channels"] }) {
   const where = whereOf(r);
-  const loose = channels.filter((c) => !c.group);
+  // rooms and groups in one list: the community's rooms, then each group (every room in it, or some of them)
   const groups = [...new Map(channels.filter((c) => c.groupId).map((c) => [c.groupId!, c.group!])).entries()];
+  const lockedGroup = (gid: string) => channels.some((c) => c.groupId === gid && c.groupPrivate);
+  const roomOptions: PickOption[] = [
+    ...channels.filter((c) => !c.groupId).map((c) => ({ id: c.id, label: `#${c.name}`, section: "Rooms" })),
+    ...groups.flatMap(([gid, gname]) => [
+      { id: `g:${gid}`, label: `All of ${gname}`, section: gname, hint: "Every room in it, new ones too", locked: lockedGroup(gid) },
+      ...(r.groupIds?.includes(gid) ? [] : channels.filter((c) => c.groupId === gid).map((c) => ({ id: c.id, label: `#${c.name}`, section: gname, indent: true, tag: gname, locked: !!c.groupPrivate }))),
+    ]),
+  ];
+  const roomValue = [...r.channelIds, ...(r.groupIds ?? []).map((g) => `g:${g}`)];
+  const setRooms = (next: string[]) => {
+    const groupIds = next.filter((x) => x.startsWith("g:")).map((x) => x.slice(2));
+    // a whole group picked: its single rooms aren't needed any more
+    const inPicked = new Set(channels.filter((c) => c.groupId && groupIds.includes(c.groupId)).map((c) => c.id));
+    set({ groupIds, channelIds: next.filter((x) => !x.startsWith("g:") && !inPicked.has(x)), chosen: true });
+  };
   return (
     <>
       <SelectField label="Who can use it" value={r.who} onChange={(e) => set({ who: e.target.value as BotCommandRuleDTO["who"] })}>
@@ -475,37 +495,15 @@ function RuleFields({ r, set, roles, channels }: { r: BotCommandRuleDTO; set: (p
         <option value="roles">People with certain roles</option>
       </SelectField>
       {r.who === "roles" && (
-        <div className="flex flex-wrap gap-1.5">
-          {roles.length ? roles.map((ro) => <button key={ro.id} type="button" aria-pressed={r.roleIds.includes(ro.id)} onClick={() => set({ roleIds: flip(r.roleIds, ro.id) })} className={chip(r.roleIds.includes(ro.id))}>{ro.name}</button>) : <p className="text-sm text-ink-muted">No roles yet. Make some in Roles.</p>}
-        </div>
+        <PickList label="Roles" placeholder="Pick roles" startOpen={!r.roleIds.length} options={roles.map((ro) => ({ id: ro.id, label: ro.name, dot: ro.color ?? null }))} value={r.roleIds} onChange={(roleIds) => set({ roleIds })} empty="No roles yet. Make some in Roles." error={!r.roleIds.length ? "Pick at least one role." : undefined} />
       )}
-      <SelectField label="Works in" value={where} onChange={(e) => { const w = e.target.value as Where; set(w === "all" ? { noGroups: false, channelIds: [], groupIds: [] } : w === "noGroups" ? { noGroups: true, channelIds: [], groupIds: [] } : { noGroups: false }); }}>
+      <SelectField label="Works in" value={where} onChange={(e) => { const w = e.target.value as Where; set(w === "all" ? { noGroups: false, channelIds: [], groupIds: [], chosen: false } : w === "noGroups" ? { noGroups: true, channelIds: [], groupIds: [], chosen: false } : { noGroups: false, chosen: true }); }}>
         <option value="all">All rooms</option>
         <option value="noGroups">All rooms except groups</option>
         <option value="chosen">Chosen rooms or groups</option>
       </SelectField>
       {where === "chosen" && (
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1.5">
-            {loose.map((ch) => <button key={ch.id} type="button" aria-pressed={r.channelIds.includes(ch.id)} onClick={() => set({ channelIds: flip(r.channelIds, ch.id) })} className={chip(r.channelIds.includes(ch.id))}>#{ch.name}</button>)}
-          </div>
-          {groups.map(([gid, gname]) => {
-            const whole = !!r.groupIds?.includes(gid);
-            return (
-              <div key={gid} className="rounded-control border border-line p-2">
-                <button type="button" aria-pressed={whole} onClick={() => set({ groupIds: flip(r.groupIds ?? [], gid) })} className={chip(whole)}>
-                  {gname} · every room
-                </button>
-                {!whole && (
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {channels.filter((c) => c.groupId === gid).map((ch) => <button key={ch.id} type="button" aria-pressed={r.channelIds.includes(ch.id)} onClick={() => set({ channelIds: flip(r.channelIds, ch.id) })} className={chip(r.channelIds.includes(ch.id))}>#{ch.name}</button>)}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-          {!r.channelIds.length && !r.groupIds?.length && <p className="text-xs text-danger">Pick at least one room or group.</p>}
-        </div>
+        <PickList label="Rooms and groups" placeholder="Pick rooms or groups" startOpen={!roomValue.length} options={roomOptions} value={roomValue} onChange={setRooms} error={!r.channelIds.length && !r.groupIds?.length ? "Pick at least one room or group." : undefined} />
       )}
       <SelectField label="Each person can use it once every" value={r.cooldownSec} onChange={(e) => set({ cooldownSec: Number(e.target.value) })} hint="Stops one person filling a room with the bot's answers.">
         {COOLDOWN_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
@@ -521,10 +519,10 @@ function RuleFields({ r, set, roles, channels }: { r: BotCommandRuleDTO; set: (p
 function CommandRules({ slug, bot, channels, focus, onClose, onSaved }: { slug: string; bot: InstalledBot; channels: Hooks["channels"]; focus: "default" | "commands"; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const roles = useRoles(slug).data?.items ?? [];
-  const [def, setDef] = useState<BotCommandRuleDTO>(() => ({ ...plainRule(ALL), ...(bot.rules.find((r) => r.command === ALL) ?? {}) }));
-  const [own, setOwn] = useState<Record<string, BotCommandRuleDTO | null>>(() => Object.fromEntries(bot.commands.map((c) => { const r = bot.rules.find((x) => x.command === c.name && x.own); return [c.name, r ? { ...plainRule(c.name), ...r } : null]; })));
+  const [def, setDef] = useState<EditRule>(() => ({ ...plainRule(ALL), ...(bot.rules.find((r) => r.command === ALL) ?? {}) }));
+  const [own, setOwn] = useState<Record<string, EditRule | null>>(() => Object.fromEntries(bot.commands.map((c) => { const r = bot.rules.find((x) => x.command === c.name && x.own); return [c.name, r ? { ...plainRule(c.name), ...r } : null]; })));
   const [busy, setBusy] = useState(false);
-  const bad = (r: BotCommandRuleDTO) => (r.who === "roles" && !r.roleIds.length ? "Pick at least one role, or choose Everyone." : whereOf(r) === "chosen" && !r.channelIds.length && !r.groupIds?.length ? "Pick at least one room or group." : null);
+  const bad = (r: EditRule) => (r.who === "roles" && !r.roleIds.length ? "Pick at least one role, or choose Everyone." : whereOf(r) === "chosen" && !r.channelIds.length && !r.groupIds?.length ? "Pick at least one room or group." : null);
   async function save() {
     const all = [def, ...bot.commands.map((c) => own[c.name] ?? { ...def, command: c.name })];
     const problem = all.map(bad).find(Boolean);
@@ -638,7 +636,7 @@ function RoomSelect({ label, channels, value, onChange, error }: { label: string
         <option key={c.id} value={c.id}>#{c.name}</option>
       ))}
       {groups.map((g) => (
-        <optgroup key={g} label={g}>
+        <optgroup key={g} label={channels.some((c) => c.group === g && c.groupPrivate) ? `🔒 ${g} (private group)` : g}>
           {channels.filter((c) => c.group === g).map((c) => (
             <option key={c.id} value={c.id}>#{c.name}</option>
           ))}
@@ -709,7 +707,7 @@ function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete }: { h: H
         name={h.name}
         avatarUrl={h.avatarUrl}
         label={`${h.name} options`}
-        sub={`Posts in #${h.channel?.name ?? "deleted channel"}${h.channel?.group ? ` (${h.channel.group})` : ""} · made by ${h.createdBy?.displayName ?? "someone"}`}
+        sub={`Posts in ${h.channel ? roomLabel(h.channel) : "a deleted channel"} · made by ${h.createdBy?.displayName ?? "someone"}`}
         status={status}
         menu={[
           { label: "Edit", icon: "edit", onSelect: onEdit },

@@ -58,6 +58,10 @@ function draw(src: CanvasImageSource, sw: number, sh: number, box: { w: number; 
 }
 
 export async function compressImage(kind: Exclude<UploadKind, "video">, file: Blob & { name?: string }, avatarPx: number = MEDIA_LIMITS.avatarPx): Promise<Compressed> {
+  // custom emoji are still pictures only (Dec 2026)
+  if (kind === "emoji" && !/^image\/(png|webp|jpeg|gif)$/.test(file.type)) throw new CompressError("Use a PNG, WebP or JPG picture (or a GIF with Pro).");
+  if (kind === "emoji" && file.type === "image/gif" && file.size > 256 * 1024) throw new CompressError("An animated emoji can be up to 256 KB. Try a smaller GIF.");
+  if (kind === "emoji" && file.size > UPLOAD_SPECS.emoji.maxPickBytes) throw new CompressError("Pick a picture under 1 MB.");
   if (file.type === "image/gif") {
     // keep animation: no resizing, just the size check the server also does
     const max = UPLOAD_SPECS[kind].variants.main!.maxBytes;

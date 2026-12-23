@@ -23,7 +23,7 @@ type List = { items: E[]; cap: number; plan: PlanId; canManage: boolean };
 const nameFrom = (file: string) => file.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 32) || "emoji";
 
 /**
- * Community settings → Emoji (owner, or "Manage emoji"): upload PNG, WebP or GIF (animated GIFs stay animated, at
+ * Community settings → Emoji (owner, or "Manage emoji"): upload PNG, WebP or JPG (Dec 2026: still pictures only; older GIFs stay animated, at
  * most 256 KB), give each a :name:, delete. How many depends on the owner's plan.
  */
 export function EmojiPanel({ slug }: { slug: string }) {
@@ -38,6 +38,12 @@ export function EmojiPanel({ slug }: { slug: string }) {
 
   async function pick(f: File | undefined) {
     if (!f) return;
+    // animated emoji: communities whose owner has Pro (the server checks too)
+    if (f.type === "image/gif" && data?.plan !== "pro") {
+      toast("Animated emoji need Pro. Use a PNG, WebP or JPG picture.", "error");
+      if (file.current) file.current.value = "";
+      return;
+    }
     setBusy(true);
     try {
       const up = await UploadService.upload("emoji", f);
@@ -82,7 +88,7 @@ export function EmojiPanel({ slug }: { slug: string }) {
       {limit.prompt}
       <SettingsBlock title="Custom emoji" intro="Members type :name: (or pick it from the smiley button) to use them here. Pro members can use them anywhere.">
         <div className="flex flex-wrap items-center gap-3">
-          <input ref={file} type="file" accept="image/png,image/gif,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+          <input ref={file} type="file" accept="image/png,image/webp,image/jpeg,image/gif" hidden onChange={(e) => void pick(e.target.files?.[0])} />
           <Button variant="primary" size="sm" onClick={() => file.current?.click()} loading={busy && !pending} disabled={full || !!pending}>
             <Icon name="plus" size={14} /> Upload emoji
           </Button>
@@ -90,7 +96,7 @@ export function EmojiPanel({ slug }: { slug: string }) {
             {data.items.length} of {data.cap} used · owner&apos;s {PLAN_NAMES[data.plan]} plan
           </span>
         </div>
-        <p className="mt-2 text-xs text-ink-muted">PNG, WebP or GIF (animated is fine), up to 256 KB. Square pictures look best.</p>
+        <p className="mt-2 text-xs text-ink-muted">PNG, WebP or JPG, under 1 MB. It&apos;s shrunk to 128×128 (nothing cut off); square pictures look best, and PNG or WebP keep a see-through background. {data?.plan === "pro" ? "Animated GIFs up to 256 KB too." : "Animated GIFs come with Pro."}</p>
         {full && data.plan !== "pro" && (
           <p className="mt-2 text-sm text-ink-muted">
             That&apos;s all {PLAN_NAMES[data.plan]} allows. <a href="/pricing" className="font-medium text-accent-text underline">See plans</a>

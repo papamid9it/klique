@@ -258,6 +258,29 @@ export function ChatPane({
     }
   }, [hasOlder, loadingOlder, loading, loadOlder]);
 
+  // a /command's bot "is thinking" (Dec 2026, like Discord), at the bottom where its answer will come; it goes once the
+  // answer is in, or says it didn't answer (and then goes by itself)
+  const [thinking, setThinking] = useState<{ bot: string; avatarUrl: string | null; failed?: string } | null>(null);
+  const thinkTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showThinking = (t: { bot: string; avatarUrl: string | null; failed?: string; answered?: boolean } | null) => {
+    if (thinkTimer.current) clearTimeout(thinkTimer.current);
+    setThinking(t);
+    if (t?.failed) thinkTimer.current = setTimeout(() => setThinking(null), 6000);
+    else if (t?.answered) thinkTimer.current = setTimeout(() => setThinking(null), 3000);
+  };
+  // the bot's answer showed up: it takes the row's place at once
+  const lastItem = chat.items[chat.items.length - 1];
+  useEffect(() => {
+    if (thinking && !thinking.failed && lastItem?.author.bot && lastItem.author.displayName === thinking.bot) setThinking(null);
+  }, [lastItem, thinking]);
+  // you sent something (a message, or a /command whose answer is on its way): down to the newest at once, and kept
+  // there while the answer and its pictures come in (the ResizeObserver above follows `atBottom`)
+  const pinToBottom = () => {
+    atBottom.current = true;
+    const el = scroller.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    setUnseen(0);
+  };
   const jumpToLatest = () => {
     const el = scroller.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
@@ -374,6 +397,7 @@ export function ChatPane({
                   );
                 })}
               </ul>
+              {thinking && <ThinkingRow t={thinking} />}
             </>
           )}
         </div>
@@ -394,7 +418,7 @@ export function ChatPane({
         )}
       </div>
 
-      <Composer source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} send={chat.send} onSent={() => (atBottom.current = true)} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
+      <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} send={chat.send} onSent={pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
 
       <ConfirmModal
         open={!!deleting}
@@ -489,7 +513,10 @@ function Composer({
   onPolled,
   emojiCommunity,
   group,
+  onThinking,
 }: {
+  /** a /command was sent: the bot's "is thinking" row shows until its answer is in (null: take it away) */
+  onThinking?: (t: { bot: string; avatarUrl: string | null; failed?: string; answered?: boolean } | null) => void;
   /** the community whose custom emoji the picker offers first */
   emojiCommunity?: string;
   /** a group's room: the group (its bots' commands work there too, Dec 2026) */
@@ -523,8 +550,13 @@ function Composer({
   // clicked, they open in a row above the box, so the words keep the full width. A picker that's open stays put
   const [toolsOpen, setToolsOpen] = useState(false);
   const fold = !!text.trim() && !emoji && !stickers;
-  // slash commands from the community's bots (loaded once someone starts with "/")
-  const wantsCommands = !!emojiCommunity && isMember && text.startsWith("/");
+  // slash commands from the community's bots: loaded quietly as soon as you start typing (or as you type "/"), so
+  // the "/" menu is ready when you get there; while it's still on its way, two placeholder rows show (Dec 2026)
+  const [primed, setPrimed] = useState(false);
+  useEffect(() => {
+    if (text && !primed) setPrimed(true);
+  }, [text, primed]);
+  const wantsCommands = !!emojiCommunity && isMember && (primed || text.startsWith("/"));
   const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`, { channel: channel.slug, ...(group ? { sub: group } : {}) }) : null, [wantsCommands, emojiCommunity, channel.slug, group], { key: `commands:${emojiCommunity ?? ""}:${group ?? ""}:${channel.slug}` });
   // the ones the community allows in this channel (the server checks again when it's used)
   const commands = { data: allCommands.data?.filter((c) => !c.channelIds?.length || c.channelIds.includes(channel.id)) };
@@ -647,11 +679,17 @@ function Composer({
       else for (const m of rest.matchAll(/([a-z0-9_-]+):\s*("([^"]*)"|\S+)/gi)) options[m[1].toLowerCase()] = m[3] ?? m[2];
       setText("");
       requestAnimationFrame(resize);
+      // like sending a message: straight down, with the bot "thinking" where its answer will appear (like Discord)
+      onSent();
+      onThinking?.({ bot: cmd.bot, avatarUrl: cmd.avatarUrl });
       try {
         const res = await new ApiClient().post<{ data: { answered: boolean; message?: string } }>(`/api/communities/${emojiCommunity}/channels/${channel.slug}/interactions${group ? `?sub=${encodeURIComponent(group)}` : ""}`, { botId: cmd.botId, command: cmd.name, options, text: rest });
         onSent();
-        if (!res.data.answered && res.data.message) toast(res.data.message);
+        // answered: its message goes out as this comes back, and takes the row's place when it shows (or in a moment);
+        // not answered: the row says so
+        onThinking?.(res.data.answered ? { bot: cmd.bot, avatarUrl: cmd.avatarUrl, answered: true } : { bot: cmd.bot, avatarUrl: cmd.avatarUrl, failed: res.data.message ?? `${cmd.bot} didn't answer. Try again.` });
       } catch (e) {
+        onThinking?.(null);
         setText(body);
         toast(errorMessage(e), "error");
       }
@@ -771,6 +809,19 @@ function Composer({
     >
       {/* over the chat's bottom edge, so nothing moves when someone starts or stops typing */}
       {!open && <TypingLine names={typing.names} className="pointer-events-none absolute right-4 bottom-full left-4 bg-gradient-to-t from-canvas to-transparent pt-2 sm:right-6 sm:left-6" />}
+      {!open && /^\/[a-z0-9_-]*$/i.test(text) && !allCommands.data && allCommands.loading && (
+        <div role="status" aria-label="Loading commands" className="absolute right-4 bottom-full left-4 z-20 mb-1 space-y-1 rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center gap-3 rounded-control px-2.5 py-2">
+              <Skeleton className="size-[26px] shrink-0 rounded-full" />
+              <span className="min-w-0 flex-1 space-y-1.5">
+                <Skeleton className={i ? "h-3.5 w-16" : "h-3.5 w-24"} />
+                <Skeleton className={i ? "h-3 w-40" : "h-3 w-32"} />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       {!open && slashOptions.length > 0 && (
         <ul ref={slashList} role="listbox" aria-label="Commands" className="absolute right-4 bottom-full left-4 z-20 mb-1 max-h-[292px] overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
           {slashOptions.map((c, i) => (
@@ -1078,4 +1129,30 @@ function useSlowMode(channel: ChannelDTO) {
     /** the server said no: wait what it says (or nothing, if it refused for another reason) */
     failed: (retryAfter?: number) => setFrom(retryAfter ? { at: Date.now(), wait: retryAfter } : null),
   };
+}
+
+/** a bot "is thinking" after a /command (or that it didn't answer), in the shape of a bot's message */
+function ThinkingRow({ t }: { t: { bot: string; avatarUrl: string | null; failed?: string } }) {
+  return (
+    <div role="status" aria-live="polite" className="flex items-start gap-3 px-4 py-2 sm:px-6">
+      <Avatar name={t.bot} src={t.avatarUrl} size={36} />
+      <div className="min-w-0 pt-0.5">
+        <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+          {t.bot} <span className="rounded bg-accent px-1 py-px font-mono text-[9.5px] leading-none font-bold tracking-wide text-accent-ink">BOT</span>
+        </p>
+        {t.failed ? (
+          <p className="text-[14px] text-ink-muted italic">{t.failed}</p>
+        ) : (
+          <p className="flex items-center gap-1.5 text-[14px] text-ink-muted">
+            is thinking
+            <span className="inline-flex gap-1" aria-hidden>
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="size-1.5 animate-pulse rounded-full bg-ink-muted" style={{ animationDelay: `${i * 180}ms` }} />
+              ))}
+            </span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
 }

@@ -120,8 +120,11 @@ export const UPLOAD_SPECS: Record<UploadKind, UploadSpec> = {
     label: "Emoji",
     resource: "image",
     folder: "emoji",
-    formats: ["png", "gif", "webp"],
-    maxPickBytes: 2 * MB,
+    // Dec 2026, standard and light: still PNG, WebP or JPG under 1 MB, shrunk to fit 128×128 (never cropped) and sent
+    // as WebP (PNG where the browser can't make WebP), at most 256 KB. Animated: a GIF of at most 256 KB, as it is, in
+    // communities whose owner has Pro (the server checks the plan).
+    formats: ["png", "webp", "jpg", "jpeg", "gif"],
+    maxPickBytes: 1 * MB,
     variants: { main: { types: ["image/webp", "image/png", "image/gif"], maxBytes: 256 * 1024 } },
   },
   /** profile effects (site admins only): a Lottie, .json or .lottie. Uploaded through the server (/api/admin/effect-files), which checks it. */

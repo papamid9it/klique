@@ -13,7 +13,7 @@ import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import { sid } from "./helpers";
 import { deleteUploads } from "./media.service";
-import { keyFromUrl } from "./r2";
+import { keyFromUrl, objectSize, objectStart } from "./r2";
 import { resolveSpaceFor } from "./spaces.service";
 import { getPlanConfig, planOf } from "./subscriptions.service";
 
@@ -49,6 +49,29 @@ export async function listEmoji(viewer: IUser, slug: string): Promise<{ items: E
   return { items: rows.map(toDto), cap, plan, canManage: !!access.perms?.includes("manageEmoji") };
 }
 
+/**
+ * A new emoji's file (Dec 2026): what's stored must really be a small PNG or WebP (its first bytes, not its name),
+ * at most 256 KB. The app and website shrink it to 128 px first, so this only stops something sent around them.
+ */
+async function assertEmojiFile(url: string, pro: boolean): Promise<{ animated: boolean }> {
+  const key = keyFromUrl(url);
+  if (!key) throw badRequest("Upload the emoji here.");
+  const [size, head] = await Promise.all([objectSize(key).catch(() => null), objectStart(key, 12).catch(() => null)]);
+  const gifByName = /\.gif(\?|#|$)/i.test(url);
+  // storage not reachable: the signed upload already limited its type and size; the plan still counts for a GIF
+  if (size === null || !head) {
+    if (gifByName && !pro) throw new ApiError(403, "Animated emoji need Pro.", { code: "plan_limit" });
+    return { animated: gifByName };
+  }
+  if (size > 256 * 1024) throw badRequest("That emoji is over 256 KB. Pick a picture under 1 MB and it's shrunk for you.");
+  const png = head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47;
+  const webp = String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WEBP";
+  const gif = String.fromCharCode(...head.slice(0, 4)) === "GIF8";
+  if (gif && !pro) throw new ApiError(403, "Animated emoji need Pro.", { code: "plan_limit" });
+  if (!png && !webp && !gif) throw badRequest("Use a PNG, WebP or JPG picture.");
+  return { animated: gif };
+}
+
 export async function createEmoji(viewer: IUser, slug: string, input: z.infer<typeof emojiCreateSchema>): Promise<EmojiDTO> {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw badRequest("Emoji belong to the community.");
@@ -62,8 +85,10 @@ export async function createEmoji(viewer: IUser, slug: string, input: z.infer<ty
     const theirs = sid(space.community.ownerId) === sid(viewer._id) && plan !== "pro";
     throw new ApiError(403, `This community is on its owner's ${PLAN_NAMES[plan]} plan: ${cap} emoji.${plan !== "pro" ? " The owner can upgrade for more, or delete one." : " Delete one to add another."}`, theirs ? { code: "plan_limit" } : {});
   }
+  // animated (a GIF): only for communities whose owner has Pro (Dec 2026); ones already added stay if Pro lapses
+  const { animated } = await assertEmojiFile(input.url, plan === "pro");
   try {
-    const e = await CommunityEmoji.create({ communityId: cid, name: input.name, url: input.url, animated: /\.gif(\?|#|$)/i.test(input.url), createdById: viewer._id });
+    const e = await CommunityEmoji.create({ communityId: cid, name: input.name, url: input.url, animated, createdById: viewer._id });
     void ModAction.create({ communityId: cid, actorId: viewer._id, action: "emoji.create", targetType: "emoji", targetId: e._id, label: `:${e.name}:`, authorId: null }).catch(() => {});
     return toDto(e);
   } catch (err) {

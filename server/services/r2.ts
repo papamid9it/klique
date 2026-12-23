@@ -105,6 +105,15 @@ export async function objectSize(key: string): Promise<number | null> {
   return Number.isFinite(n) ? n : null;
 }
 
+/** The first `n` bytes of one of our stored files (null: not found), to see what it really is. */
+export async function objectStart(key: string, n = 16): Promise<Uint8Array | null> {
+  const cfg = r2Config();
+  if (!cfg) return null;
+  const res = await client(cfg).fetch(objectUrl(cfg, key), { method: "GET", headers: { Range: `bytes=0-${n - 1}` } });
+  if (!res.ok) return null;
+  return new Uint8Array(await res.arrayBuffer()).slice(0, n);
+}
+
 /** Every object under a prefix, with when it was written. */
 export async function listObjects(prefix: string): Promise<{ key: string; lastModified: number; size: number }[]> {
   const cfg = r2Config();

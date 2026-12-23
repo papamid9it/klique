@@ -44,7 +44,7 @@ export interface WebhookDTO {
   name: string;
   avatarUrl: string | null;
   /** `group`: a group's room, that group's name (Dec 2026) */
-  channel: { id: string; name: string; slug: string; group: string | null } | null;
+  channel: { id: string; name: string; slug: string; group: string | null; groupPrivate?: boolean } | null;
   allowMassMention: boolean;
   createdBy: UserBrief | null;
   lastUsedAt: string | null;
@@ -54,7 +54,7 @@ export interface WebhooksDTO {
   items: WebhookDTO[];
   /** null when you can make one; otherwise why not, in words */
   createBlock: string | null;
-  channels: { id: string; name: string; slug: string; group: string | null; groupId: string | null }[];
+  channels: { id: string; name: string; slug: string; group: string | null; groupId: string | null; groupPrivate: boolean }[];
   /** null: no limit (site admins) */
   cap: number | null;
   /** webhooks and bots together (they share the limit) */
@@ -134,20 +134,20 @@ async function toDtos(rows: IWebhook[]): Promise<WebhookDTO[]> {
     Channel.find({ _id: { $in: rows.map((r) => r.channelId) } }).select("name slug subcommunityId").lean<Pick<IChannel, "_id" | "name" | "slug" | "subcommunityId">[]>(),
     loadBriefs(rows.map((r) => r.createdById)),
   ]);
-  const groupNames = await groupNamesOf(channels.map((c) => c.subcommunityId));
-  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groupNames.get(sid(c.subcommunityId)) ?? "Group") : null }]));
+  const groups = await groupsOf(channels.map((c) => c.subcommunityId));
+  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groups.get(sid(c.subcommunityId))?.name ?? "Group") : null, groupPrivate: c.subcommunityId ? !!groups.get(sid(c.subcommunityId))?.private : false }]));
   return rows.map((r) => ({ id: sid(r._id), name: r.name, avatarUrl: r.avatarUrl, channel: ch.get(sid(r.channelId)) ?? null, allowMassMention: !!r.allowMassMention, createdBy: people.get(sid(r.createdById)) ?? null, lastUsedAt: r.lastUsedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString() }));
 }
 
 const log = (actor: IUser, community: Types.ObjectId, action: string, hook: Pick<IWebhook, "_id" | "name">) =>
   ModAction.create({ communityId: community, actorId: actor._id, action, targetType: "webhook", targetId: hook._id, label: hook.name, authorId: null }).catch((e) => console.warn("[webhooks] couldn't log:", (e as Error).message));
 
-/** the names of the groups some rooms are in */
-async function groupNamesOf(ids: (Types.ObjectId | null | undefined)[]): Promise<Map<string, string>> {
+/** the groups some rooms are in: name and whether it's private (a lock beside its rooms) */
+async function groupsOf(ids: (Types.ObjectId | null | undefined)[]): Promise<Map<string, { name: string; private: boolean }>> {
   const want = [...new Set(ids.filter(Boolean).map((x) => sid(x!)))];
   if (!want.length) return new Map();
-  const subs = await Subcommunity.find({ _id: { $in: want } }).select("name").lean<{ _id: Types.ObjectId; name: string }[]>();
-  return new Map(subs.map((x) => [sid(x._id), x.name]));
+  const subs = await Subcommunity.find({ _id: { $in: want } }).select("name visibility").lean<{ _id: Types.ObjectId; name: string; visibility?: string }[]>();
+  return new Map(subs.map((x) => [sid(x._id), { name: x.name, private: x.visibility === "private" }]));
 }
 
 /** The community's webhooks, the channels one can post to, and whether you can make another. */
@@ -158,9 +158,10 @@ export async function listWebhooks(viewer: IUser, slug: string): Promise<Webhook
     // the community's rooms, then its groups' rooms (Dec 2026: webhooks can post in a group's room too)
     Channel.find({ communityId: community._id, type: { $in: ["text", "announcement"] }, topicId: null, parentChannelId: null }).sort({ position: 1, createdAt: 1 }).select("name slug subcommunityId").lean<Pick<IChannel, "_id" | "name" | "slug" | "subcommunityId">[]>(),
   ]);
-  const groupNames = await groupNamesOf(channels.map((c) => c.subcommunityId));
+  const groupInfo = await groupsOf(channels.map((c) => c.subcommunityId));
+  const groupNames = new Map([...groupInfo.entries()].map(([k, v]) => [k, v.name]));
   const limit = await capFor(viewer, community);
-  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: [...channels].sort((a, b) => Number(!!a.subcommunityId) - Number(!!b.subcommunityId)).map((c) => ({ id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groupNames.get(sid(c.subcommunityId)) ?? "Group") : null, groupId: c.subcommunityId ? sid(c.subcommunityId) : null })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
+  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: [...channels].sort((a, b) => Number(!!a.subcommunityId) - Number(!!b.subcommunityId)).map((c) => ({ id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groupNames.get(sid(c.subcommunityId)) ?? "Group") : null, groupId: c.subcommunityId ? sid(c.subcommunityId) : null, groupPrivate: c.subcommunityId ? !!groupInfo.get(sid(c.subcommunityId))?.private : false })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
 }
 
 /** Make one. The link (with its secret) comes back this once. */
