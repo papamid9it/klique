@@ -28,7 +28,7 @@ export function Sidebar({ withPanel = false }: { /** the panel beside the rail h
   const p = pathname.replace(/\/$/, "") || "/";
   const homeOn = p === "/" || p.startsWith("/search");
   const top: { href: string; label: string; icon: IconName; on: boolean }[] = [
-    { href: "/events", label: "Events", icon: "calendar", on: p.startsWith("/events") || p === "/kliques" },
+    { href: "/events", label: "Events", icon: "calendar", on: p.startsWith("/events") },
     { href: "/communities", label: "Communities", icon: "users", on: p === "/communities" },
   ];
   return (

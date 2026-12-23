@@ -22,7 +22,7 @@ import { formatPrice } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { softNavigate } from "@/lib/nav";
 import { useSubPage } from "@/lib/hooks/useSubPage";
-import { MoreButton } from "@/components/domain/space/SettingsList";
+import { MoreButton, RowMenu } from "@/components/domain/space/SettingsList";
 import { usePayments } from "@/lib/hooks/usePayments";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
 import { usePayWith } from "@/components/domain/payments/PayWith";
@@ -303,6 +303,8 @@ export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
   const { page: openId, open: setOpenId, back } = useSubPage("ad");
   const open = openId ? list.find((c) => c.id === openId) ?? null : null;
   const shown = list.filter((c) => FILTERS.find((x) => x.id === f)!.match(c.phase));
+  // each row's ⋯: open it, then what can be done now (pay, edit, cancel, run again)
+  const { menu, confirm } = useAdActions();
   if (open) return <AdPage c={open} onBack={back} />;
   return (
     <div className="space-y-4">
@@ -328,22 +330,32 @@ export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
       {shown.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
           {shown.map((c) => (
-            <li key={c.id}>
-              <button type="button" onClick={() => setOpenId(c.id)} className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-raised/50">
+            <li
+              key={c.id}
+              className="flex items-center gap-1 pr-2"
+              onContextMenu={(e) => {
+                const more = e.currentTarget.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+                if (!more) return;
+                e.preventDefault();
+                more.click();
+              }}
+            >
+              <button type="button" onClick={() => setOpenId(c.id)} className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-raised/50">
                 <Cover src={adThumb(c)} seed={c.id} interest="art" className="size-11 shrink-0 rounded-control" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] font-semibold">{c.title}</span>
                   <span className="block truncate text-[13px] text-ink-muted">{c.kind === "event" ? "Event" : c.kind === "community" ? "Community" : "Brand"} · {c.days} {c.days === 1 ? "day" : "days"}</span>
                 </span>
                 <PhaseBadge phase={c.phase} />
-                <Icon name="chevron-right" size={16} className="shrink-0 text-ink-muted" />
               </button>
+              <RowMenu label={`${c.title} options`} items={[{ label: "Open", icon: "chevron-right", onSelect: () => setOpenId(c.id) }, { type: "sep" }, ...menu(c)]} />
             </li>
           ))}
         </ul>
       ) : (
         <p className="rounded-card border border-dashed border-line p-8 text-center text-sm text-ink-muted">{list.length ? "No ads here." : "No ads yet. Make one to reach more people."}</p>
       )}
+      {confirm}
     </div>
   );
 }

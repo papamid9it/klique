@@ -202,10 +202,9 @@ export function CityPoster({
         <div className="mt-8 flex flex-wrap items-center gap-4 rounded-card border border-line bg-surface px-5 py-4">
           <div className="min-w-0 flex-1">
             <p className="text-[15px] font-semibold">{placeLabel && placeLabel !== "Everywhere" ? `Quiet week in ${placeLabel}` : "Quiet week near you"}</p>
-            <p className="text-sm text-ink-muted">Be the first: post an event, or start a klique and get people together.</p>
+            <p className="text-sm text-ink-muted">Be the first: post an event and get people together.</p>
           </div>
           <Link href="/events/new" className="inline-flex h-9 shrink-0 items-center rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink">Post an event</Link>
-          <Link href="/kliques?start=1" className="inline-flex h-9 shrink-0 items-center rounded-full bg-raised px-4 text-[13px] font-extrabold text-ink">Start a klique</Link>
         </div>
       )}
 
@@ -259,9 +258,11 @@ export function CityPoster({
   );
 }
 
-/** Kliques: yours first, then ones to join, each with n/max in the accent colour; then Start a klique. */
+/** Kliques: yours first, then ones to join in your communities, each with n/max in the accent colour. Kliques are
+ * started inside a community now (Dec 2026, like the app): no "Start a klique" here, and nothing shows with none. */
 function PosterKliques({ className }: { className?: string }) {
   const { forYou } = useHomeKliques();
+  if (!forYou.length) return null;
   return (
     <section aria-labelledby="poster-kliques" className={cx("min-w-0", className)}>
       <h2 id="poster-kliques" className={`${LABEL} mb-2`}>
@@ -281,9 +282,6 @@ function PosterKliques({ className }: { className?: string }) {
           ))}
         </ul>
       ) : null}
-      <Link href="/kliques?start=1" className="mt-4 flex h-11 items-center justify-center rounded-full bg-ink text-sm font-extrabold text-canvas transition hover:opacity-90">
-        Start a klique
-      </Link>
     </section>
   );
 }

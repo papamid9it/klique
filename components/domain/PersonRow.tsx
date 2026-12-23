@@ -19,7 +19,16 @@ export function PersonRow({ user, action, badge, onOpen }: { user: UserBrief; ac
     </>
   );
   return (
-    <div className="kq-live flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-3">
+    <div
+      className="kq-live flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card border border-line bg-surface p-3"
+      // right-click opens the row's ⋯ menu, when it has one
+      onContextMenu={(e) => {
+        const more = e.currentTarget.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+        if (!more) return;
+        e.preventDefault();
+        more.click();
+      }}
+    >
       {onOpen ? (
         <button type="button" onClick={onOpen} className="flex min-w-[11rem] flex-1 items-center gap-3 text-left">
           {who}

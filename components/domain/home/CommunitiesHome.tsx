@@ -16,7 +16,6 @@ import { SponsoredListRow, useHomepageAd } from "@/components/domain/ads/Sponsor
 import { LiveNowRow } from "@/components/domain/live/Live";
 import { Button } from "@/components/ui/Button";
 import { Cover } from "@/components/ui/Cover";
-import { Icon } from "@/components/ui/Icon";
 import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { communityNews, rankMyCommunities } from "@/lib/constants";
@@ -202,15 +201,16 @@ export function CommunitiesHome() {
   );
 }
 
-/** Kliques on Communities home: yours still to come first, then ones you could join, and always "Start a klique".
+/** Kliques on Communities home: yours still to come first, then ones you could join in your communities. Kliques are
+ * started inside a community now (Dec 2026, like the app): no "Start a klique" or "See all" here, and nothing with none.
  * In the main column on smaller screens, in the right panel on big ones. */
 export function HomeKliques({ cards }: { /** the side column's cards: event tag, spots and a progress bar */ cards?: boolean } = {}) {
   const { forYou, yours } = useHomeKliques();
+  if (!forYou.length) return null;
   return (
     <section aria-labelledby="kliques-for-you" className="min-w-0">
       <div className="mb-2 flex items-baseline justify-between">
         <h2 id="kliques-for-you" className={cards ? "text-lg font-semibold tracking-[-0.01em]" : "text-sm font-semibold text-ink-muted"}>Kliques</h2>
-        <Link href="/kliques" className="text-sm font-semibold text-ink-muted hover:text-ink">{cards ? "See all" : "See more"}</Link>
       </div>
       {cards ? (
         <div className="flex flex-col gap-2.5">
@@ -226,9 +226,6 @@ export function HomeKliques({ cards }: { /** the side column's cards: event tag,
               </span>
             </Link>
           ))}
-          <Link href="/kliques?start=1" className="flex h-11 items-center justify-center rounded-card border border-dashed border-line text-sm font-semibold hover:border-ink-muted/50">
-            Start a klique
-          </Link>
         </div>
       ) : (
       <div className="flex flex-col gap-2">
@@ -236,14 +233,6 @@ export function HomeKliques({ cards }: { /** the side column's cards: event tag,
           <Row key={k.id} href={crewHref(k)} src={k.coverImage} seed={k.id} interest={k.interest} title={k.title}
             line={`${yours.some((y) => y.id === k.id) ? "Yours · " : ""}${formatDateShort(k.meetupAt, k.timeZone)} · ${k.memberCount} of ${k.maxMembers} going`} />
         ))}
-        {/* always there, even with none */}
-        <Link href="/kliques?start=1" className="flex min-w-0 items-center gap-3 rounded-card border border-dashed border-line p-2 hover:border-ink-muted/50">
-          <span className="flex size-14 shrink-0 items-center justify-center rounded-control bg-raised text-ink-muted"><Icon name="plus" size={20} /></span>
-          <span className="min-w-0">
-            <span className="block truncate font-semibold">Start a klique</span>
-            <span className="block truncate text-sm text-ink-muted">Pick a plan, a time and a place. People join you.</span>
-          </span>
-        </Link>
       </div>
       )}
     </section>

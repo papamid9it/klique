@@ -827,7 +827,8 @@ async function startKlique(viewer: IUser, input: KliqueInput, where: { event: IE
 
 /** Is this event's community one with kliques off (its events get none either)? */
 async function eventKliquesOff(event: Pick<IEvent, "communityId">): Promise<boolean> {
-  if (!event.communityId) return false;
+  // every event is in a community (Dec 2026): one without has no kliques
+  if (!event.communityId) return true;
   const c = await Community.findById(event.communityId).select("kliquesOff official").lean<Pick<ICommunity, "kliquesOff" | "official">>();
   return !!c && !kliquesOn(c);
 }

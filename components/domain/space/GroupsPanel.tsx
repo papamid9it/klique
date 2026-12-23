@@ -9,7 +9,7 @@ import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
 import { LIMITS } from "@/lib/constants";
 import { GroupFormModal } from "./GroupFormModal";
-import { AddButton, ListTop, Row, Rows } from "./SettingsList";
+import { AddButton, ListTop, Row, RowMenu, Rows } from "./SettingsList";
 
 /**
  * Community settings → Groups (Dec 2026, as in the app): the groups you run, each with its picture and members, and
@@ -39,6 +39,17 @@ export function GroupsPanel({ slug, name, canCreate }: { slug: string; name: str
               tag={g.visibility === "private" ? <Icon name="lock" size={12} className="shrink-0 text-ink-muted" /> : undefined}
               sub={`${(g.memberCount ?? 0).toLocaleString("en-NG")} ${g.memberCount === 1 ? "member" : "members"}`}
               onClick={() => router.push(`/communities/${slug}?g=${g.slug}&settings=overview`)}
+              right={
+                <RowMenu
+                  label={`${g.name} options`}
+                  items={[
+                    { label: "Open group", icon: "chevron-right", onSelect: () => router.push(`/communities/${slug}?g=${g.slug}`) },
+                    { label: "Edit", icon: "edit", onSelect: () => router.push(`/communities/${slug}?g=${g.slug}&settings=overview`) },
+                    { type: "sep" },
+                    { label: "Delete", icon: "trash", danger: true, onSelect: () => router.push(`/communities/${slug}?g=${g.slug}&settings=delete`) },
+                  ]}
+                />
+              }
             />
           ))}
         </Rows>

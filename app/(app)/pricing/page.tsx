@@ -141,8 +141,8 @@ export default function PricingPage() {
               </ul>
               <div className="mt-6">
                 {!paid ? (
-                  <Button className="w-full" href={status === "authed" ? "/kliques" : "/signup"}>
-                    {status === "authed" ? "Find a klique" : "Join free"}
+                  <Button className="w-full" href={status === "authed" ? "/communities" : "/signup"}>
+                    {status === "authed" ? "Find a community" : "Join free"}
                   </Button>
                 ) : isCurrent ? (
                   <Button className="w-full" href="/settings?tab=plan">

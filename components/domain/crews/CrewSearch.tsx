@@ -57,7 +57,7 @@ export function CrewResults({ crews: c, empty, onStart }: { crews: EventCrews; e
           value={q}
           onChange={(e) => setQ(e.target.value)}
           maxLength={40}
-          placeholder="Search by plan or area: Yaba, Oshodi, Lekki…"
+          placeholder="Search by area: Yaba, Lekki…"
           className="h-11 w-full rounded-control border border-line bg-raised pr-10 pl-10 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none"
         />
         {busy && (

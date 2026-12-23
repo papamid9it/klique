@@ -87,7 +87,7 @@ export function CrewView({ id, embedded, onChanged, onRead, onMenu, tab }: { id:
   if (error || !crew)
     return (
       <Page>
-        <SpaceError status={status} message={error} onRetry={reload} backHref="/kliques" backLabel="Back to kliques" />
+        <SpaceError status={status} message={error} onRetry={reload} backHref="/communities" backLabel="Back to communities" />
       </Page>
     );
   return (
@@ -150,7 +150,7 @@ function Crew({ crew, tab, embedded, onChange, onGone, onRead, onMenu, reload }:
   const isHost = v.standing === "host";
   const inCrew = v.standing === "host" || v.standing === "member";
   // back to the kliques it sits with: its community's (on this event, if it has one), the event's page, or /kliques
-  const backHref = crew.space ? `/communities/${crew.space.slug}?${crew.space.sub ? `g=${crew.space.sub}&` : ""}view=kliques${crew.event ? `&e=${crew.event.id}` : ""}` : crew.event ? `/events/${crew.event.id}/kliques` : "/kliques";
+  const backHref = crew.space ? `/communities/${crew.space.slug}?${crew.space.sub ? `g=${crew.space.sub}&` : ""}view=kliques${crew.event ? `&e=${crew.event.id}` : ""}` : crew.event ? `/events/${crew.event.id}/kliques` : "/communities";
   const backLabel = crew.event ? crew.event.title : crew.community ? `Kliques in ${crew.community.name}` : "Kliques";
 
   async function act(key: string, fn: () => Promise<{ data: CrewDTO }>, done?: string) {

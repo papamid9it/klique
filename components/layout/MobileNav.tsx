@@ -24,7 +24,7 @@ export function MobileNav() {
   const items = [
     { href: "/", label: "Home", icon: "home" as const, active: pathname === "/" },
     // events and kliques together: Events | Kliques at the top of both pages
-    { href: "/events", label: "Events", icon: "calendar" as const, active: pathname.startsWith("/events") || pathname.startsWith("/kliques") },
+    { href: "/events", label: "Events", icon: "calendar" as const, active: pathname.startsWith("/events") },
     { href: "/communities", label: "Communities", icon: "users" as const, active: pathname === "/communities" || pathname.startsWith("/search") || pathname.startsWith("/saved") },
   ];
 

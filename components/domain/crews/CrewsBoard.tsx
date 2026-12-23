@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { EventService } from "@/app/services/EventService";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -155,27 +156,23 @@ function EventCrewList({ event, onChanged }: { event: EventDTO; onChanged: () =>
 
   return (
     <section aria-label={`Kliques for ${event.title}`} className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface p-3.5">
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{event.title}</p>
-          <p className="truncate text-xs text-ink-muted">
-            {formatDateShort(event.startsAt, event.timeZone)} · {event.venue}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" href={`/events/${event.id}`}>
-            Event details
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <Link href={`/events/${event.id}`} className="min-w-0 flex-1 hover:underline">
+          <span className="block truncate text-lg font-bold">{event.title}</span>
+          <span className="block truncate text-[13px] text-ink-muted">
+            {formatDateShort(event.startsAt, event.timeZone)}
+            {event.venue ? ` · ${event.venue}` : ""}
+          </span>
+        </Link>
+        {data?.canStart && (
+          <Button size="sm" variant="primary" onClick={start}>
+            <Icon name="plus" size={14} /> Start a klique
           </Button>
-          {data?.canStart && (
-            <Button size="sm" variant="primary" onClick={start}>
-              <Icon name="plus" size={14} /> Start a klique
-            </Button>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* outside the community (or group), or not signed in: say what it takes, before the list */}
-      {data && !data.canJoin && !data.mine && data.startBlockedReason && data.total > 0 && (
+      {/* can't start one (not in the community, the month's starts used up, already in one): why, before the list */}
+      {data && !data.canStart && !data.mine && data.startBlockedReason && data.total > 0 && (
         <p className="flex items-center gap-2 rounded-control border border-line bg-raised px-3.5 py-2.5 text-sm">
           <Icon name="lock" size={15} className="shrink-0 text-ink-muted" />
           {data.startBlockedReason}
@@ -186,18 +183,13 @@ function EventCrewList({ event, onChanged }: { event: EventDTO; onChanged: () =>
         onStart={data?.canStart ? start : undefined}
         empty={
         <div className="rounded-card border border-dashed border-line p-6 text-center">
-          <p className="text-sm font-medium">No kliques for this one yet</p>
-          <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">{data?.canStart ? "Start one from your area. Pick a public meetup spot, and people heading the same way can join you." : (data?.startBlockedReason ?? "")}</p>
-          {data?.canStart && (
-            <Button variant="primary" className="mt-3" onClick={start}>
-              <Icon name="plus" size={15} /> Start a klique
-            </Button>
-          )}
+          <p className="text-sm font-medium">No kliques yet</p>
+          {!data?.canStart && data?.startBlockedReason && <p className="mx-auto mt-1 max-w-sm text-sm text-ink-muted">{data.startBlockedReason}</p>}
         </div>
         }
       />
       <p className="text-xs text-ink-muted">
-        Kliques disappear a day after the event. Meet in public places.
+        Meet in public places.
       </p>
 
       {starting && (

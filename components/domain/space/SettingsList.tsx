@@ -5,6 +5,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { useSubPageShown } from "@/components/ui/SettingsShell";
+import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
 
 /**
  * The one pattern for community settings (Dec 2026, like the Groups page people liked): a short line on top with one
@@ -68,7 +69,20 @@ export function Row({ icon, dot, image, imageName, title, sub, tag, onClick, rig
     </>
   );
   return (
-    <li className="flex items-center gap-1 pr-2">
+    // right-click opens the row's ⋯ menu, when it has one
+    <li
+      className="flex items-center gap-1 pr-2"
+      onContextMenu={
+        right
+          ? (e) => {
+              const more = e.currentTarget.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+              if (!more) return;
+              e.preventDefault();
+              more.click();
+            }
+          : undefined
+      }
+    >
       {onClick ? (
         <button type="button" onClick={onClick} className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left transition hover:bg-raised/50">
           {body}
@@ -129,4 +143,9 @@ export function SaveTop({ form, label = "Save", busy, disabled }: { form: string
       {label}
     </button>
   );
+}
+
+/** a row's ⋯ menu (right-clicking the row opens it too) */
+export function RowMenu({ items, label }: { items: MenuEntry[]; label: string }) {
+  return <Dropdown items={items} align="right" width={200} label={label} trigger={({ props }) => <MoreButton label={label} {...props} />} />;
 }

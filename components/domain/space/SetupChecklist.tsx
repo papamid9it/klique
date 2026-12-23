@@ -16,17 +16,22 @@ import { cx } from "@/components/ui/cx";
  * closes it (remembered on this device). Two "well done" moments, each shown once on any device: 5 people joined, and
  * all four done.
  */
+/** whether this community's card was closed on this device (hidden on the server, where there's no device) */
+function readHidden(key: string) {
+  if (typeof window === "undefined") return true;
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function SetupChecklist({ c, onGo, onInvite }: { c: CommunityDTO; onGo: (href: string) => void; onInvite: () => void }) {
   const key = `klique.setup-hidden.${c.id}`;
-  const [hidden, setHidden] = useState(true);
+  // read straight away (Dec 2026): it used to start hidden and appear a moment later, pushing the rooms under it down
+  const [hidden, setHidden] = useState(() => readHidden(key));
   const [seenNow, setSeenNow] = useState<string[]>([]);
-  useEffect(() => {
-    try {
-      setHidden(localStorage.getItem(key) === "1");
-    } catch {
-      setHidden(false);
-    }
-  }, [key]);
+  useEffect(() => setHidden(readHidden(key)), [key]);
   const s = c.setup;
   if (!s) return null;
   const others = Math.max(0, (c.memberCount ?? 1) - 1);

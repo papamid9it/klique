@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { TopicService } from "@/app/services/TopicService";
 import { ConfirmModal } from "@/components/domain/space/parts";
-import { AddButton, ListTop, Row, Rows } from "@/components/domain/space/SettingsList";
+import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Switch } from "@/components/ui/Field";
 import { useApi } from "@/lib/hooks/useApi";
@@ -82,7 +82,7 @@ export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /*
           ) : list.length ? (
             <Rows>
               {list.map((b) => (
-                <Row key={b.id} icon="topics" title={b.name} sub={`${b.postPolicy === "admins" ? "Admins post" : "Everyone posts"} · ${b.topicCount} ${b.topicCount === 1 ? "post" : "posts"}`} onClick={() => setEditing({ board: b })} />
+                <Row key={b.id} icon="topics" title={b.name} sub={`${b.postPolicy === "admins" ? "Admins post" : "Everyone posts"} · ${b.topicCount} ${b.topicCount === 1 ? "post" : "posts"}`} onClick={() => setEditing({ board: b })} right={<RowMenu label={`${b.name} options`} items={[{ label: "Edit", icon: "edit", onSelect: () => setEditing({ board: b }) }, { type: "sep" }, { label: "Delete", icon: "trash", danger: true, onSelect: () => setDeleting(b) }]} />} />
               ))}
             </Rows>
           ) : (

@@ -13,7 +13,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
-import { AddButton, ListTop, SaveTop, SubPage } from "./SettingsList";
+import { AddButton, ListTop, RowMenu, SaveTop, SubPage } from "./SettingsList";
 import { useSubPage } from "@/lib/hooks/useSubPage";
 import { useApi } from "@/lib/hooks/useApi";
 import { PERMISSIONS, ROLE_COLORS, type Permission } from "@/lib/roles";
@@ -177,44 +177,52 @@ export function RolesPanel({ slug }: { slug: string }) {
               </span>
             )}
           </li>
-          {roles.map((r) => (
-            <li key={r.id} className="flex items-center gap-3 px-4 py-3">
-              <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ background: r.color ?? "var(--ink-muted)" }} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold" style={r.color ? { color: r.color } : undefined}>
-                  {r.icon && <span className="mr-1">{r.icon}</span>}
-                  {r.name}
-                  {r.builtin && <span className="ml-2 text-[12px] font-normal text-ink-muted">built in</span>}
-                </p>
-                <p className="truncate text-xs text-ink-muted">
-                  {r.memberCount ?? 0} {(r.memberCount ?? 0) === 1 ? "person" : "people"} · {r.builtin === "admin" ? "Can do everything" : powersLine(r.permissions)}
-                  {r.selfAssignable ? " · members can pick it" : ""}
-                </p>
-              </div>
-              {mine(r) ? (
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => void move(r, -1)} aria-label={`Move ${r.name} up`} className="inline-flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-raised hover:text-ink">
-                    <Icon name="chevron-up" size={16} />
-                  </button>
-                  <button type="button" onClick={() => void move(r, 1)} aria-label={`Move ${r.name} down`} className="inline-flex size-8 items-center justify-center rounded-control text-ink-muted hover:bg-raised hover:text-ink">
-                    <Icon name="chevron-down" size={16} />
-                  </button>
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(r)}>
-                    Edit
-                  </Button>
-                  {!r.builtin && (
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(r)} aria-label={`Delete ${r.name}`}>
-                      <Icon name="trash" size={14} />
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <span className="text-[12px] text-ink-muted" title="It's at or above your own highest role">
-                  <Icon name="lock" size={13} />
-                </span>
-              )}
-            </li>
-          ))}
+          {roles.map((r) => {
+            const movable = roles.filter(mine);
+            const at = movable.findIndex((x) => x.id === r.id);
+            return (
+              <li
+                key={r.id}
+                className="flex items-center gap-1 pr-2"
+                onContextMenu={(e) => {
+                  const more = e.currentTarget.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]');
+                  if (!more) return;
+                  e.preventDefault();
+                  more.click();
+                }}
+              >
+                <button type="button" disabled={!mine(r)} onClick={() => setEditing(r)} className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left transition enabled:hover:bg-raised/50">
+                  <span aria-hidden="true" className="size-3 shrink-0 rounded-full" style={{ background: r.color ?? "var(--ink-muted)" }} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold" style={r.color ? { color: r.color } : undefined}>
+                      {r.icon && <span className="mr-1">{r.icon}</span>}
+                      {r.name}
+                      {r.builtin && <span className="ml-2 text-[12px] font-normal text-ink-muted">built in</span>}
+                    </span>
+                    <span className="block truncate text-xs text-ink-muted">
+                      {r.memberCount ?? 0} {(r.memberCount ?? 0) === 1 ? "person" : "people"} · {r.builtin === "admin" ? "Can do everything" : powersLine(r.permissions)}
+                      {r.selfAssignable ? " · members can pick it" : ""}
+                    </span>
+                  </span>
+                </button>
+                {mine(r) ? (
+                  <RowMenu
+                    label={`${r.name} options`}
+                    items={[
+                      { label: "Edit", icon: "edit", onSelect: () => setEditing(r) },
+                      ...(at > 0 ? ([{ label: "Move up", icon: "chevron-up", onSelect: () => void move(r, -1) }] as MenuEntry[]) : []),
+                      ...(at >= 0 && at < movable.length - 1 ? ([{ label: "Move down", icon: "chevron-down", onSelect: () => void move(r, 1) }] as MenuEntry[]) : []),
+                      ...(!r.builtin ? ([{ type: "sep" }, { label: "Delete", icon: "trash", danger: true, onSelect: () => setRemoving(r) }] as MenuEntry[]) : []),
+                    ]}
+                  />
+                ) : (
+                  <span className="inline-flex size-9 items-center justify-center text-ink-muted" title="It's at or above your own highest role">
+                    <Icon name="lock" size={13} />
+                  </span>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </SettingsBlock>
       {editingOwner && (

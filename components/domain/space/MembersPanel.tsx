@@ -19,7 +19,8 @@ import { cx } from "@/components/ui/cx";
 import { useSteps } from "@/lib/hooks/useSteps";
 import type { MemberDTO, Role } from "@/lib/types";
 import { ConfirmModal, RoleBadge } from "./parts";
-import { SubPage } from "./SettingsList";
+import { RowMenu, SubPage } from "./SettingsList";
+import type { MenuEntry } from "@/components/ui/Dropdown";
 import { useSubPage } from "@/lib/hooks/useSubPage";
 import { AddMembersModal } from "./AddMembersModal";
 import { LIMITS } from "@/lib/constants";
@@ -215,9 +216,15 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
                 </span>
               )}
               {now && +now - +new Date(m.joinedAt) < 14 * 86_400_000 && <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-muted">New</span>}
-              <button type="button" onClick={() => setOpenId(m.user.id)} aria-label={`Open ${m.user.displayName}`} className="inline-flex size-8 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
-                <Icon name="chevron-right" size={15} />
-              </button>
+              <RowMenu
+                label={`${m.user.displayName} options`}
+                items={[
+                  { label: "Open", icon: "chevron-right", onSelect: () => setOpenId(m.user.id) },
+                  ...(!subSlug && m.canEditRoles ? ([{ label: "Roles", icon: "shield", onSelect: () => setEditingRoles(m) }] as MenuEntry[]) : []),
+                  ...(m.canTimeout ? ([{ label: isTimedOut(m, now) ? "Unmute" : "Mute", icon: "clock", onSelect: () => setTimingOut({ m, lifting: isTimedOut(m, now) }) }] as MenuEntry[]) : []),
+                  ...(m.canRemove ? ([{ type: "sep" }, { label: "Remove", icon: "logout", danger: true, onSelect: () => setRemoving({ m, ban: false }) }, { label: "Ban", icon: "ban", danger: true, onSelect: () => setRemoving({ m, ban: true }) }] as MenuEntry[]) : []),
+                ]}
+              />
             </div>
           }
         />

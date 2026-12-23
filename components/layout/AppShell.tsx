@@ -134,7 +134,7 @@ function Shell({ children }: { children: ReactNode }) {
   // Communities home: the same home panel as every other page, the city poster across the rest (no suggestions rail).
   // Everyone gets it, signed in or out (Dec 2026: the For you / Popular feed home is gone)
   const cityHome = home;
-  const wide = ["/events", "/kliques", "/saved", "/communities", "/search", "/notifications"].includes(pathname.replace(/\/$/, ""));
+  const wide = ["/events", "/saved", "/communities", "/search", "/notifications"].includes(pathname.replace(/\/$/, ""));
   const rail = home && !cityHome;
 
   return (

@@ -17,11 +17,11 @@ import { PlanBadge } from "@/components/domain/account/PlanTab";
 import { audienceTag } from "./AudienceFields";
 
 /**
- * Where an event's kliques live: the "Kliques" view of its community (or group), opened on that event.
- * Events outside any community have a kliques page of their own (/events/<id>/kliques).
+ * Where an event's kliques live: the "Kliques" view of its community (or group), opened on that event. Every event is
+ * in a community (Dec 2026); one without (none can be made) just opens its own page.
  */
 export function crewsHref(e: Pick<EventDTO, "id" | "community" | "subcommunity">): string {
-  if (!e.community) return `/events/${e.id}/kliques`;
+  if (!e.community) return `/events/${e.id}`;
   const q = new URLSearchParams();
   if (e.subcommunity) q.set("g", e.subcommunity.slug);
   q.set("view", "kliques");

@@ -15,7 +15,7 @@ import { Modal } from "@/components/ui/Modal";
 import { SettingsBlock, useSubPageShown } from "@/components/ui/SettingsShell";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { AddButton, ListTop, MoreButton, Row, Rows, SubPage } from "./SettingsList";
+import { AddButton, ListTop, MoreButton, Row, RowMenu, Rows, SubPage } from "./SettingsList";
 import { relativeStamp } from "@/lib/format";
 import { POST_EVENTS, READ_MESSAGES } from "@/lib/roles";
 import { useApi, useNow } from "@/lib/hooks/useApi";
@@ -158,6 +158,28 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
     }
   }
 
+  async function removeBot(b: InstalledBot) {
+    if (!(await confirm({ title: `Remove ${b.name}?`, body: "It leaves the community and its role goes. You can add it again with its invite link.", confirmLabel: "Remove" }))) return;
+    try {
+      await api.delete(`/api/communities/${slug}/bots/${b.id}`);
+      bots.setData((all) => (all ? all.filter((x) => x.id !== b.id) : all));
+      toast("Bot removed", "success");
+      void bots.reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+  async function digestOff() {
+    if (!(await confirm({ title: "Turn off event reminders?", body: "No more weekly events post. You can turn it on again any time.", confirmLabel: "Turn off" }))) return;
+    try {
+      await api.put(`/api/communities/${slug}/event-digest`, { channelId: null });
+      digest.setData((d) => (d ? { ...d, channelId: null } : d));
+      toast("Event reminders are off", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  }
+
   if (loading && !data) return <Skeleton className="h-60 w-full rounded-card" />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
 
@@ -193,12 +215,40 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
           )}
           <Rows>
             {onWelcome && <Row icon="heart" title="Welcome bot" sub="Says hello to new members" onClick={onWelcome} />}
-            {digest.data?.channelId && <Row icon="calendar" title="Event reminders" sub={`On · #${data.channels.find((c) => c.id === digest.data?.channelId)?.name ?? "a room"} on Mondays`} onClick={() => setView({ kind: "digest" })} />}
+            {digest.data?.channelId && <Row icon="calendar" title="Event reminders" sub={`On · #${data.channels.find((c) => c.id === digest.data?.channelId)?.name ?? "a room"} on Mondays`} onClick={() => setView({ kind: "digest" })} right={<RowMenu label="Event reminders options" items={[{ label: "Open", icon: "chevron-right", onSelect: () => setView({ kind: "digest" }) }, { type: "sep" }, { label: "Turn off", icon: "x", danger: true, onSelect: () => void digestOff() }]} />} />}
             {data.items.map((h) => (
-              <Row key={h.id} image={h.avatarUrl} imageName={h.name} title={h.name} tag={<BotTag />} sub={`Webhook · ${h.channel ? roomLabel(h.channel) : "deleted room"} · ${h.lastUsedAt && now ? `last post ${relativeStamp(h.lastUsedAt, now)}` : "not used yet"}`} onClick={() => setView({ kind: "hook", id: h.id })} />
+              <Row
+                key={h.id}
+                image={h.avatarUrl}
+                imageName={h.name}
+                title={h.name}
+                tag={<BotTag />}
+                sub={`Webhook · ${h.channel ? roomLabel(h.channel) : "deleted room"} · ${h.lastUsedAt && now ? `last post ${relativeStamp(h.lastUsedAt, now)}` : "not used yet"}`}
+                onClick={() => setView({ kind: "hook", id: h.id })}
+                right={<RowMenu label={`${h.name} options`} items={[{ label: "Open", icon: "chevron-right", onSelect: () => setView({ kind: "hook", id: h.id }) }, { label: "Edit", icon: "edit", onSelect: () => setEditing(h) }, { label: "New link", icon: "link", onSelect: () => void renew(h) }, { type: "sep" }, { label: "Delete webhook", icon: "trash", danger: true, onSelect: () => setRemoving(h) }]} />}
+              />
             ))}
             {(bots.data ?? []).map((b) => (
-              <Row key={b.id} image={b.avatarUrl} imageName={b.name} title={b.name} tag={<BotTag />} sub={`${b.disabled || b.failures >= 3 ? "Not answering" : "Working"} · ${b.commands.length} ${b.commands.length === 1 ? "command" : "commands"}`} onClick={() => setView({ kind: "bot", id: b.id })} />
+              <Row
+                key={b.id}
+                image={b.avatarUrl}
+                imageName={b.name}
+                title={b.name}
+                tag={<BotTag />}
+                sub={`${b.disabled || b.failures >= 3 ? "Not answering" : "Working"} · ${b.commands.length} ${b.commands.length === 1 ? "command" : "commands"}`}
+                onClick={() => setView({ kind: "bot", id: b.id })}
+                right={
+                  <RowMenu
+                    label={`${b.name} options`}
+                    items={[
+                      { label: "Open", icon: "chevron-right", onSelect: () => setView({ kind: "bot", id: b.id }) },
+                      { label: "Copy invite link", icon: "link", onSelect: () => void navigator.clipboard.writeText(b.inviteUrl).then(() => toast("Invite link copied", "success"), () => toast("Couldn't copy it.", "error")) },
+                      { type: "sep" },
+                      { label: "Remove bot", icon: "trash", danger: true, onSelect: () => void removeBot(b) },
+                    ]}
+                  />
+                }
+              />
             ))}
           </Rows>
           {!data.items.length && !bots.data?.length && <p className="mt-3 text-center text-[13px] text-ink-muted">No webhooks or bots yet. Tap Add.</p>}
