@@ -42,6 +42,9 @@ const PRICING_KEY = "adPricing";
 
 /* ------------------------------ pricing ------------------------------ */
 
+/** an ad's own page in Your ads (Dec 2026): where its notifications open (web /ads?ad=…, the app's ad screen) */
+const adHref = (id: Types.ObjectId | string) => `/ads?tab=ads&ad=${sid(id)}`;
+
 export async function getAdPricing(): Promise<AdPricing> {
   const row = await AppSetting.findById(PRICING_KEY).lean();
   return pricingOf(row?.value);
@@ -484,7 +487,7 @@ async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple"
     {
       title: live ? `Your ad is live: ${claimed.title}` : `Your ad is booked: ${claimed.title}`,
       body: live ? `It runs until ${dateLabel(endsAt)}.` : `It starts ${dateLabel(startsAt)} and runs until ${dateLabel(endsAt)}.`,
-      data: { href: "/ads" },
+      data: { href: adHref(claimed._id) },
     },
     { category: "ads", ref: `ad:${sid(claimed._id)}` },
   );
@@ -600,11 +603,11 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
         const event = !r.anyone && !r.interests.length && c.eventId ? await Event.findById(c.eventId).select("interest").lean<Pick<IEvent, "interest">>() : null;
         await Ad.updateOne({ _id: c.adId }, { $set: { advertiser: r.advertiser, title: r.title, body: r.body, imageUrl: r.imageUrl, videoUrl: r.videoUrl, ctaLabel: r.ctaLabel, url: r.url, interests: r.anyone ? [] : r.interests.length ? r.interests : event?.interest ? [event.interest] : [] } });
       }
-      notify([c.userId], { title: `Your change is live: ${r.title}`, body: "Your running ad now shows the new version.", data: { href: "/ads" } }, { category: "ads", ref });
+      notify([c.userId], { title: `Your change is live: ${r.title}`, body: "Your running ad now shows the new version.", data: { href: adHref(c._id) } }, { category: "ads", ref });
     } else {
       if (!note.trim()) throw badRequest("Tell them why, so they know what to change.");
       await AdCampaign.updateOne({ _id: c._id }, { $set: { revision: null, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
-      notify([c.userId], { title: `Your change wasn't approved: ${c.title}`, body: `${note.trim()} Your ad keeps running as it was.`, data: { href: "/ads" } }, { category: "ads", ref });
+      notify([c.userId], { title: `Your change wasn't approved: ${c.title}`, body: `${note.trim()} Your ad keeps running as it was.`, data: { href: adHref(c._id) } }, { category: "ads", ref });
     }
     return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
   }
@@ -623,7 +626,7 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
         : action === "changes"
           ? { title: `Your ad needs a change: ${c.title}`, body: note.trim() }
           : { title: `Your ad wasn't approved: ${c.title}`, body: note.trim() };
-    notify([c.userId], { ...msg, data: { href: "/ads" } }, { category: "ads", ref });
+    notify([c.userId], { ...msg, data: { href: adHref(c._id) } }, { category: "ads", ref });
   }
   return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
 }
@@ -637,7 +640,7 @@ export async function runAdLifecycle(now = new Date()): Promise<number> {
   for (const c of soon) {
     const claimed = await AdCampaign.updateOne({ _id: c._id, endingSoonSentAt: null }, { $set: { endingSoonSentAt: now } });
     if (!claimed.modifiedCount || c.days < 2) continue; // a one-day ad doesn't need a warning
-    await notifyNow([c.userId], { title: `Your ad ends tomorrow: ${c.title}`, body: "Want it to keep running? Send it again from Your ads.", data: { href: "/ads" } }, { category: "ads", ref: `ad:${sid(c._id)}` });
+    await notifyNow([c.userId], { title: `Your ad ends tomorrow: ${c.title}`, body: "Want it to keep running? Send it again from Your ads.", data: { href: adHref(c._id) } }, { category: "ads", ref: `ad:${sid(c._id)}` });
     sent++;
   }
   const done = await AdCampaign.find({ status: "paid", endedSentAt: null, endsAt: { $lte: now } }).limit(100).lean<IAdCampaign[]>();
@@ -647,7 +650,7 @@ export async function runAdLifecycle(now = new Date()): Promise<number> {
     const a = c.adId ? await Ad.findById(c.adId).select("impressions clicks").lean<Pick<IAd, "impressions" | "clicks">>() : null;
     await notifyNow(
       [c.userId],
-      { title: `Your ad has ended: ${c.title}`, body: `${count(a?.impressions ?? 0, "view")}, ${count(a?.clicks ?? 0, "tap")}.`, data: { href: "/ads" } },
+      { title: `Your ad has ended: ${c.title}`, body: `${count(a?.impressions ?? 0, "view")}, ${count(a?.clicks ?? 0, "tap")}.`, data: { href: adHref(c._id) } },
       { category: "ads", ref: `ad:${sid(c._id)}` },
     );
     sent++;
