@@ -19,7 +19,7 @@ import type { CommunityCardDTO } from "@/lib/types";
 
 export function CommunitiesBrowser({ initialInterest, scope = "discover" }: { initialInterest?: InterestId; scope?: "discover" | "joined" }) {
   const categories = useCategories();
-  const { where, ready } = usePlace();
+  const { where, ready, picked } = usePlace();
   const [interest, setInterest] = useState<InterestId | "">(initialInterest ?? "");
   // Follow the sidebar's ?interest= links without remounting (a remount blanks the grid and flickers).
   const [seenInitial, setSeenInitial] = useState(initialInterest);
@@ -31,8 +31,8 @@ export function CommunitiesBrowser({ initialInterest, scope = "discover" }: { in
   const dq = useDebounced(q);
 
   const { items, loading, loadingMore, error, hasMore, loadMore, reload } = usePaged<CommunityCardDTO>(
-    (page) => CommunityService.list({ where: scope === "joined" ? undefined : where, interest: interest || undefined, q: dq || undefined, scope, page }),
-    [where, interest, dq, scope],
+    (page) => CommunityService.list({ where: scope === "joined" ? undefined : where, ...(picked && scope !== "joined" ? { only: "1" as const } : {}), interest: interest || undefined, q: dq || undefined, scope, page }),
+    [where, picked, interest, dq, scope],
     { keepPrevious: true, key: `communities:${scope}:${where}:${interest}:${dq}`, wait: !ready },
   );
   // joined, left or made one (here or in another screen): the list follows at once

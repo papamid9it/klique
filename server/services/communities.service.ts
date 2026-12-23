@@ -3,7 +3,7 @@ import { mainCauseOf } from "./causes.service";
 import { canGoLive, liveOf } from "./live.service";
 import { searchFilter } from "./search-terms";
 import { audienceRefusal } from "@/lib/constants";
-import { countriesOf, getCityEntry, getCountry, parseScope, placeForReach, reachError, reachFilter, reachOf, type Reach, type ReachPlace, type Scope } from "@/lib/places";
+import { countriesOf, getCityEntry, getCountry, inPlaceFilter, parseScope, placeForReach, reachError, reachFilter, reachOf, type Reach, type ReachPlace, type Scope } from "@/lib/places";
 import { forgetAdultCommunities, isAdult } from "../policies/adult";
 import { deleteUploads } from "./media.service";
 import { sameFile } from "@/lib/focal";
@@ -108,11 +108,12 @@ export async function listCommunities(viewer: IUser | null, q: ListQuery): Promi
   }
 
   const where = parseScope(q.where);
-  // a place only lifts the communities based there in the popular list (anyone anywhere can still find the rest);
-  // newest first and your own still keep to it
+  // a place picked in the filter (`only`): just communities based there (Dec 2026: picking Lagos still showed every
+  // community). Where you live, not picked: it lifts those up the popular list, and the rest still show; newest first
+  // and your own keep to it (communities reaching wider count there: a Nigeria-wide one is in Lagos)
   const popular = !(q.sort === "new" || q.scope === "joined");
-  // (communities reaching wider count too: a Nigeria-wide one is in Lagos, a worldwide one everywhere)
-  if (where && !popular) Object.assign(filter, reachFilter(where));
+  if (where && q.only) Object.assign(filter, inPlaceFilter(where));
+  else if (where && !popular) Object.assign(filter, reachFilter(where));
   if (q.interest) filter.interest = q.interest;
   if (q.q) {
     Object.assign(filter, searchFilter(q.q, ["name", "description", "neighborhood", "city", "interest"]));

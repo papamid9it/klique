@@ -210,6 +210,8 @@ export const communityListQuery = pageQuery.extend({
   /** only verified (and Klique's own) communities */
   verified: z.preprocess((v) => v === "1" || v === "true" || v === true, z.boolean()).default(false),
   sort: z.enum(["popular", "new"]).default("popular"),
+  /** the place was picked in the filter (not just where the person lives): only communities based there */
+  only: z.preprocess((v) => v === "1" || v === "true" || v === true, z.boolean()).default(false),
 });
 
 /** a paid group's price in Hype (0: not paid); only the community's owner sets it */

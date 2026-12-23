@@ -3,7 +3,7 @@
 import { useAuth } from "@/components/providers/AuthProvider";
 import { PagePanel, PanelItem } from "./PagePanel";
 
-/** The Communities page's panel (also on Saved): Home, Discover, My communities, Sponsored, Saved. */
+/** The Communities page's panel: Home, Discover, My communities, Sponsored (Saved went, Dec 2026: it held events, which have their own under Events). */
 export function CommunitiesPanel({ section }: { section: "discover" | "joined" | "sponsored" | "saved" }) {
   const { status } = useAuth();
   const authed = status === "authed";
@@ -27,13 +27,6 @@ export function CommunitiesPanel({ section }: { section: "discover" | "joined" |
             Sponsored
           </PanelItem>
         </li>
-        {authed && (
-          <li>
-            <PanelItem href="/saved" icon="bookmark" on={section === "saved"}>
-              Saved
-            </PanelItem>
-          </li>
-        )}
       </ul>
     </PagePanel>
   );

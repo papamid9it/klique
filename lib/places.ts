@@ -213,6 +213,19 @@ export function reachFilter(s: Scope | null | undefined): Record<string, unknown
   return { $or: [...here, ...(region && s.level === "city" ? [{ country: s.country, region, city: blank }] : []), ...wider] };
 }
 
+/**
+ * Things based in a place, and nothing wider (Dec 2026, Discover's place filter): a country, everything in it; a state,
+ * itself and its cities; a city, itself. Unlike reachFilter, worldwide and country-wide ones aren't added: someone who
+ * picks Lagos sees Lagos.
+ */
+export function inPlaceFilter(s: Scope | null | undefined): Record<string, unknown> {
+  if (!s || s.level === "world") return {};
+  if (s.level === "continent") return { $or: [{ country: { $in: countriesOf(s.continent).map((x) => x.code) } }, { country: { $in: [null, ""] }, continent: s.continent }] };
+  if (s.level === "country") return { country: s.country };
+  if (s.level === "region") return { country: s.country, region: s.region };
+  return { country: s.country, city: s.city };
+}
+
 /** "Lagos, Nigeria" — city and country, the way you'd write it on a flyer. A continent's name; "Worldwide" for a place with none. */
 export function placeLabel(p: (Partial<Place> & { continent?: string | null }) | null | undefined): string {
   if (!p?.country) return p?.continent ? continentName(p.continent) : p?.city ? prettify(p.city) : "Anywhere";

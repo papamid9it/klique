@@ -11,6 +11,8 @@ const api = new ApiClient();
 export interface CommunityListParams {
   /** where to look, e.g. "country:GH" (see lib/places.ts) */
   where?: string;
+  /** "1": the place was picked in the filter: only communities based there */
+  only?: "1";
   interest?: InterestId;
   q?: string;
   /** "joined" lists the signed-in user's communities (including private ones they belong to). */

@@ -60,6 +60,9 @@ export async function registerPushToken(viewer: IUser, token: string, platform: 
   const can = features.filter((f): f is PushFeature => (PUSH_FEATURES as readonly string[]).includes(f));
   // a phone belongs to whoever is signed in on it now (and an app update re-registers with what it can do now)
   await PushToken.updateOne({ token }, { $set: { userId: viewer._id, platform, features: can } }, { upsert: true });
+  // old addresses from earlier installs pile up (Dec 2026: one account had 51): keep the few seen most recently
+  const stale = await PushToken.find({ userId: viewer._id }).sort({ updatedAt: -1 }).skip(KEEP_TOKENS).select("_id").lean<{ _id: Types.ObjectId }[]>();
+  if (stale.length) await PushToken.deleteMany({ _id: { $in: stale.map((x) => x._id) } });
   return { registered: true };
 }
 
@@ -162,17 +165,43 @@ async function deliverPhones(ids: string[], p: PushPayload) {
         : { to: r.token, title: clip(p.title, 60), body: clip(p.body), data, sound: "default", priority: "high", channelId: "default", ...rich, mutableContent: true },
     );
     try {
-      const res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify(messages) });
-      const json = (await res.json()) as { data?: { status: string; details?: { error?: string } }[] };
-      // phones that uninstalled the app: forget them
-      // a bad key or an app without its Firebase or Apple setup: nothing arrives, so say why in the logs
-      for (const t of json.data ?? []) if (t.status === "error" && t.details?.error !== "DeviceNotRegistered") console.warn("[push] Expo refused a push:", t.details?.error);
-      const dead = (json.data ?? []).flatMap((t, idx) => (t.status === "error" && t.details?.error === "DeviceNotRegistered" ? [chunk[idx].token] : []));
-      if (dead.length) await PushToken.deleteMany({ token: { $in: dead } });
+      await sendExpo(messages, headers);
     } catch (err) {
       console.warn("[push] send failed:", (err as Error)?.message);
     }
   }
+}
+
+/** how many phone addresses one account keeps (its newest): a few phones, never every old install */
+const KEEP_TOKENS = 5;
+/** Expo's answers that mean an address will never work again: forget it */
+const DEAD = new Set(["DeviceNotRegistered", "InvalidCredentials", "MismatchSenderId"]);
+
+type ExpoMessage = { to: string } & Record<string, unknown>;
+type ExpoAnswer = { data?: { status: string; details?: { error?: string } }[]; errors?: { code?: string; details?: Record<string, string[]> }[] };
+
+/**
+ * One request to Expo. Addresses from different builds of the app (an old test build, a new one) can't go in the same
+ * request: Expo turns the whole request down, so NOBODY in it got the push (Dec 2026: why someone stopped getting
+ * notifications until they reinstalled). Then each build's addresses are sent on their own.
+ */
+async function sendExpo(messages: ExpoMessage[], headers: Record<string, string>, split = true): Promise<void> {
+  const res = await fetch(ENDPOINT, { method: "POST", headers, body: JSON.stringify(messages) });
+  const json = (await res.json().catch(() => ({}))) as ExpoAnswer;
+  const mixed = json.errors?.find((e) => e.code === "PUSH_TOO_MANY_EXPERIENCE_IDS");
+  if (mixed?.details && split) {
+    for (const tokens of Object.values(mixed.details)) {
+      const group = messages.filter((m) => tokens.includes(m.to));
+      if (group.length) await sendExpo(group, headers, false).catch((e) => console.warn("[push] send failed:", (e as Error)?.message));
+    }
+    return;
+  }
+  if (json.errors?.length) console.warn("[push] Expo turned the request down:", json.errors.map((e) => e.code).join(", "));
+  // a bad key or an app without its Firebase or Apple setup: nothing arrives, so say why in the logs
+  for (const t of json.data ?? []) if (t.status === "error" && !DEAD.has(t.details?.error ?? "")) console.warn("[push] Expo refused a push:", t.details?.error);
+  // phones that uninstalled the app, or addresses from a build that can never get them: forget them
+  const dead = (json.data ?? []).flatMap((t, idx) => (t.status === "error" && DEAD.has(t.details?.error ?? "") ? [messages[idx].to] : []));
+  if (dead.length) await PushToken.deleteMany({ token: { $in: dead } });
 }
 
 /** only a full https link works in a phone alert */

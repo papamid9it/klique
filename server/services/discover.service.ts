@@ -189,7 +189,7 @@ export async function search(viewer: IUser | null, input: z.infer<typeof searchQ
   };
   const cap = type === "all" ? SHOWN_WITH_ALL : Infinity;
   const [communityRows, eventRows, people] = await Promise.all([
-    wants("communities") ? listCommunities(viewer, { q, where, interest, page: 1, scope: "discover", verified, sort: sort === "new" ? "new" : "popular" }).then((r) => r.items) : Promise.resolve([] as CommunityCardDTO[]),
+    wants("communities") ? listCommunities(viewer, { q, where, interest, page: 1, scope: "discover", verified, only: false, sort: sort === "new" ? "new" : "popular" }).then((r) => r.items) : Promise.resolve([] as CommunityCardDTO[]),
     wants("events") ? listEvents(viewer, { q, where, interest, page: 1, price, format, date: when, scope: "all", past, sort: sort === "new" ? "new" : sort === "popular" ? "popular" : "soonest" }).then((r) => r.items) : Promise.resolve([] as EventDTO[]),
     wants("people") ? searchPeople(viewer, q, where, type === "people" ? 24 : 8) : Promise.resolve([]),
   ]);
