@@ -1380,7 +1380,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
-  // one category's products (Dec 2026: the chips under the search)
+  // one category's products (Dec 2026: picked in Filter)
   const [cat, setCat] = useState<string | null>(null);
   const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, cat, min, max]);
   // 20 at a time (photos are heavy): "See more" under the grid adds the next 20 (Jonah: a button, nothing loading by
@@ -1395,6 +1395,8 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const shop: ShopDTO = data;
   const open = shop.items.find((x) => x.id === openId) ?? null;
   const hasDigital = shop.items.some((x) => x.kind === "digital");
+  // the categories with something buyers can see in them
+  const cats = shop.categories.filter((name) => shop.items.some((x) => !x.hidden && (x.category ?? "").trim().toLowerCase() === name.toLowerCase()));
   const messageSeller = async (id: string) => {
     void CommunityService.countShopItem(slug, id, "tap").catch(() => {});
     try {
@@ -1409,7 +1411,9 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
     setOpenId(x.id);
     void CommunityService.countShopItem(slug, x.id, "view").catch(() => {});
   };
-  const filtered = !!(q || min || max || kind !== "all" || sort !== "new");
+  const filtered = !!(q || min || max || cat || kind !== "all" || sort !== "new");
+  // what the Filter pop-up has on (its button shows a dot)
+  const filterOn = !!(min || max || cat || kind !== "all");
   // a card's ⋯: Share and Report for buyers; Edit, Sold out, Hide and Delete for the shop's owner and staff
   const patchItem = async (x: ShopItemDTO, patch: Partial<ShopItemInput>, done: string) => {
     try {
@@ -1477,25 +1481,19 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
           <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.name}`} className="h-11 w-full rounded-full bg-raised pl-10 pr-4 text-[15px] outline-none" />
         </div>
-        <button type="button" onClick={() => setFilters((f) => !f)} aria-label="Filters" className={cx("grid size-11 place-items-center rounded-full", filters ? "bg-ink text-canvas" : "bg-raised")}><Icon name="sliders" size={17} /></button>
+        <button type="button" onClick={() => setFilters((f) => !f)} aria-label="Filters" className={cx("relative grid size-11 place-items-center rounded-full", filters || filterOn ? "bg-ink text-canvas" : "bg-raised")}><Icon name="sliders" size={17} />{filterOn && !filters ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" /> : null}</button>
       </div>
-      {/* the categories that have something in them: All · Jerseys · Caps … */}
-      {(() => {
-        const cats = shop.categories.filter((name) => shop.items.some((x) => !x.hidden && (x.category ?? "").trim().toLowerCase() === name.toLowerCase()));
-        return cats.length ? (
-          <div role="tablist" aria-label="Categories" className="flex gap-2 overflow-x-auto pb-1">
-            <Chip on={!cat} onClick={() => setCat(null)}>All</Chip>
-            {cats.map((name) => (
-              <Chip key={name} on={!!cat && cat.toLowerCase() === name.toLowerCase()} onClick={() => setCat(name)}>{name}</Chip>
-            ))}
-          </div>
-        ) : null;
-      })()}
       <div className="flex gap-2 overflow-x-auto pb-1">
         {SHOP_SORTS.map((s) => (
           <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>{s.label}</Chip>
         ))}
       </div>
+      {/* a category picked in Filter: its name, ✕ to clear it */}
+      {cat ? (
+        <button type="button" onClick={() => setCat(null)} aria-label={`Showing ${cat}. Clear`} className="inline-flex h-8 items-center gap-1.5 self-start rounded-full bg-ink px-3 text-[13px] font-bold text-canvas">
+          {cat} <Icon name="x" size={13} />
+        </button>
+      ) : null}
       {filters ? (
         <div className="space-y-3 rounded-[20px] bg-surface p-4">
           <p className="text-[13px] font-bold">Price (₦)</p>
@@ -1504,6 +1502,17 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
             <span className="text-ink-muted">–</span>
             <input value={max} inputMode="numeric" onChange={(e) => setMax(e.target.value.replace(/[^\d]/g, ""))} placeholder="Max" className="h-10 w-full rounded-full bg-raised px-4 text-[14px] outline-none" />
           </div>
+          {cats.length ? (
+            <>
+              <p className="text-[13px] font-bold">Category</p>
+              <div className="flex flex-wrap gap-2">
+                <Chip on={!cat} onClick={() => setCat(null)}>All</Chip>
+                {cats.map((name) => (
+                  <Chip key={name} on={!!cat && cat.toLowerCase() === name.toLowerCase()} onClick={() => setCat(name)}>{name}</Chip>
+                ))}
+              </div>
+            </>
+          ) : null}
           {hasDigital ? (
             <div className="flex gap-2">
               <Chip on={kind === "all"} onClick={() => setKind("all")}>All</Chip>
