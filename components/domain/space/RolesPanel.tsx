@@ -129,7 +129,8 @@ export function RolesPanel({ slug }: { slug: string }) {
         slug={slug}
         role={editing === "new" ? null : editing}
         onClose={() => setEditing(null)}
-        onSaved={async () => {
+        onSaved={async (saved) => {
+          if (saved) setData((d) => (d ? { ...d, items: d.items.map((r) => (r.id === saved.id ? saved : r)) } : d));
           setEditing(null);
           await reload();
         }}
@@ -235,6 +236,8 @@ export function RolesPanel({ slug }: { slug: string }) {
         confirmLabel="Delete role"
         onConfirm={async () => {
           await api.delete(`/api/communities/${slug}/roles/${removing!.id}`);
+          const gone = removing!.id;
+          setData((d) => (d ? { ...d, items: d.items.filter((r) => r.id !== gone) } : d));
           setRemoving(null);
           toast("Role deleted", "success");
           await reload();
@@ -276,7 +279,7 @@ function OwnerEmojiModal({ slug, icon, onClose, onSaved }: { slug: string; icon:
   );
 }
 
-function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role: RoleDTO | null; onClose: () => void; onSaved: () => void; /** settings: its own page ("‹ Back", Save at the top right) */ page?: boolean }) {
+function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role: RoleDTO | null; onClose: () => void; /** the role as saved (an edit), shown in the list before the server's copy comes */ onSaved: (role: RoleDTO | null) => void; /** settings: its own page ("‹ Back", Save at the top right) */ page?: boolean }) {
   const toast = useToast();
   const [name, setName] = useState(role?.name ?? "");
   const [color, setColor] = useState<string | null>(role?.color ?? ROLE_COLORS[5]);
@@ -296,7 +299,7 @@ function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role:
       if (role) await api.patch(`/api/communities/${slug}/roles/${role.id}`, body);
       else await api.post(`/api/communities/${slug}/roles`, body);
       toast(role ? "Role saved" : "Role made", "success");
-      onSaved();
+      onSaved(role ? { ...role, ...body } : null);
     } catch (err) {
       if (isApiError(err) && err.errors) setErrors(err.errors);
       toast(errorMessage(err), "error");

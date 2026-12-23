@@ -31,7 +31,11 @@ const roomIcon = (ch: ChannelDTO): IconName => (ch.visibility !== "all" ? "lock"
 export function RoomsPanel({ slug }: { slug: string }) {
   const toast = useToast();
   // the same copy the community's own room list uses, so a change shows there at once
-  const { data, loading, error, reload } = useApi(() => ChannelService.list({ slug }), [slug], { key: `channels:${slug}` });
+  const { data, loading, error, reload, setData } = useApi(() => ChannelService.list({ slug }), [slug], { key: `channels:${slug}` });
+  // saved on a room's page: this list, the section's page and the community's room list show it at once (the same
+  // copy), then the server's copy follows
+  const showRoom = (room: ChannelDTO | null, goneId?: string) =>
+    setData((d) => (d ? { ...d, channels: goneId ? d.channels.filter((c) => c.id !== goneId) : room ? d.channels.map((c) => (c.id === room.id ? { ...c, ...room } : c)) : d.channels } : d));
   const [creating, setCreating] = useState<{ categoryId: string | null } | null>(null);
   // a room's own page (?room=<slug>, over its section's page: Back returns there)
   const roomSub = useSubPage("room");
@@ -124,11 +128,13 @@ export function RoomsPanel({ slug }: { slug: string }) {
           categories={data.categories}
           channel={editingRoom}
           onClose={() => setEditing(null)}
-          onSaved={() => {
+          onSaved={(room) => {
+            showRoom(room);
             setEditing(null);
             void reload();
           }}
           onDeleted={() => {
+            showRoom(null, editingRoom.id);
             setEditing(null);
             void reload();
           }}

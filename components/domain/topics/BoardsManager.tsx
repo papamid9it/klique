@@ -36,6 +36,8 @@ export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /*
         onConfirm={async () => {
           if (!deleting) return;
           await TopicService.removeBoard(slug, deleting.id);
+          const gone = deleting.id;
+          boards.setData((all) => (all ? all.filter((x) => x.id !== gone) : all));
           toast("Board deleted", "success");
           void boards.reload();
           sub.back();
@@ -52,7 +54,9 @@ export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /*
           board={editing.board}
           onClose={() => setEditing(null)}
           onDelete={editing.board ? () => setDeleting(editing.board!) : undefined}
-          onSaved={() => {
+          onSaved={(saved) => {
+            // the list (and the community's board list: the same copy) shows it now; the server's copy follows
+            boards.setData((all) => (all ? (all.some((x) => x.id === saved.id) ? all.map((x) => (x.id === saved.id ? saved : x)) : [...all, saved]) : all));
             toast(editing.board ? "Board saved" : "Board made", "success");
             setEditing(null);
             void boards.reload();
