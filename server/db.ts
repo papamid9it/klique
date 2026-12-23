@@ -27,7 +27,13 @@ export async function connectDb(): Promise<typeof mongoose> {
     cache.promise = mongoose
       .connect(mongoUri(), {
         serverSelectionTimeoutMS: 6000,
-        maxPoolSize: 10,
+        // each running copy of the server keeps only a few connections, and lets idle ones go (Dec 2026: the
+        // database warned at 80% of its connection limit; every copy held up to 10, plus the ones that check on it)
+        maxPoolSize: 3,
+        minPoolSize: 0,
+        maxIdleTimeMS: 15_000,
+        // who holds a connection shows in the database's own lists: the live site, or someone's computer
+        appName: process.env.VERCEL ? "klique-vercel" : "klique-local",
         autoIndex: process.env.NODE_ENV !== "production",
       })
       // one-off data changes that must land before anything reads the data (each runs once per database)
