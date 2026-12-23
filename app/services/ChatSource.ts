@@ -47,7 +47,8 @@ export function channelSource(space: SpaceRef, channelSlug: string, channelId?: 
     mentionable: (q) => ChannelService.mentionable(space, channelSlug, q),
     pin: (id, pinned) => ChannelService.pin(space, channelSlug, id, pinned),
     pins: () => ChannelService.pins(space, channelSlug),
-    ...(space.sub ? {} : { pressButton: (id: string, buttonId: string) => ChannelService.pressButton(space, channelSlug, id, buttonId) }),
+    // a group's rooms too (Dec 2026: bots work there)
+    pressButton: (id: string, buttonId: string) => ChannelService.pressButton(space, channelSlug, id, buttonId),
     // a group's channels and threads themselves have no thread list
     ...(space.sub || channelSlug.startsWith("t-") ? {} : { threads: () => ChannelService.threads(space, channelSlug) }),
     isLive: (e) => e.type === "channel" && (!channelId || e.channelId === channelId),

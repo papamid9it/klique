@@ -230,7 +230,7 @@ function BotModal({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => v
       <form onSubmit={save} className="space-y-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
           <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} error={errors.name} />
-          <ImageField kind="avatar" shape="round" label="Picture" value={avatarUrl} onChange={setAvatarUrl} fallback={<Avatar name={name || "Bot"} size={56} />} />
+          <ImageField kind="avatar" shape="round" light label="Picture" hint="PNG, JPG or WebP, under 1 MB." value={avatarUrl} onChange={setAvatarUrl} fallback={<Avatar name={name || "Bot"} size={56} />} />
         </div>
         <TextArea label="What it does" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={300} counter={300} />
         <TextField label="Endpoint (where events are sent)" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://your-bot.example.com/klique" error={errors.endpoint} hint="An https address. Klique POSTs signed events here; leave it empty if the bot only posts." />

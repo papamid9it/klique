@@ -173,7 +173,8 @@ export interface PointsGate {
   points: number;
   siteAdmin: boolean;
 }
-export const gateOf = (viewer: Pick<IUser, "points" | "email"> | null): PointsGate | undefined => (viewer ? { points: viewer.points ?? 0, siteAdmin: isSiteAdmin(viewer) } : undefined);
+// a bot never earns points, so points rules never apply to it (it could never post or answer a command otherwise)
+export const gateOf = (viewer: (Pick<IUser, "points" | "email"> & { bot?: IUser["bot"] }) | null): PointsGate | undefined => (viewer ? { points: viewer.bot?.appId ? Number.MAX_SAFE_INTEGER : (viewer.points ?? 0), siteAdmin: isSiteAdmin(viewer) } : undefined);
 
 /**
  * The points a space asks for that this person doesn't have (0 when they're fine). Owners, admins and site admins
@@ -336,7 +337,10 @@ async function rawSpaceAccess(space: Space, viewer: IUser | null): Promise<Space
     findMembership(viewer._id, community._id, null),
     findMembership(viewer._id, community._id, sub._id),
   ]);
-  return subAccessFrom(community, parentM, subM, isSiteAdmin(viewer), viewer.points ?? 0, await rolesOf(parentM));
+  // a bot added to the community counts as a member of its groups (Dec 2026: bots work in group rooms, for the
+  // group's members): it can see and answer in their rooms, like the community's own
+  const asMember = !subM && viewer.bot?.appId && activeRole(parentM) ? ({ ...parentM!, subcommunityId: sub._id, role: "member", roleIds: [] } as IMembership) : subM;
+  return subAccessFrom(community, parentM, asMember, isSiteAdmin(viewer), viewer.bot?.appId ? Number.MAX_SAFE_INTEGER : (viewer.points ?? 0), await rolesOf(parentM));
 }
 
 /* ---------------------------- assertions ---------------------------- */

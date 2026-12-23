@@ -16,6 +16,9 @@ import { cx } from "./cx";
  * Upload a picture (profile photo, cover…) with a preview and a progress bar.
  * When this kind of upload isn't set up on the server, it falls back to a plain link field.
  */
+/** bot and webhook pictures: the most a picked file can be */
+const LIGHT_MAX_BYTES = 1024 * 1024;
+
 export function ImageField({
   kind,
   label,
@@ -28,6 +31,7 @@ export function ImageField({
   reposition,
   required,
   noLinks,
+  light,
 }: {
   kind: Extract<UploadKind, "avatar" | "photo">;
   /** uploads only, no "Use a link" (ads, Dec 2026: their pictures must be on Klique) */
@@ -45,6 +49,8 @@ export function ImageField({
   reposition?: { aspect: number; round?: boolean; title?: string; description?: string };
   /** a picture must stay: it can be replaced but not removed */
   required?: boolean;
+  /** a bot's or webhook's picture (Dec 2026): PNG, JPG or WebP under 1 MB, shrunk to 256 px before it's sent */
+  light?: boolean;
 }) {
   const status = useUploadStatus();
   const input = useRef<HTMLInputElement>(null);
@@ -57,12 +63,14 @@ export function ImageField({
 
   async function pick(file: File | undefined) {
     if (!file) return;
+    if (light && !/^image\/(png|jpeg|webp)$/.test(file.type)) return setErr("Use a PNG, JPG or WebP picture.");
+    if (light && file.size > LIGHT_MAX_BYTES) return setErr("Pick a picture under 1 MB.");
     const problem = checkFile(kind, file);
     if (problem) return setErr(problem);
     setErr(null);
     setProgress(0);
     try {
-      const up = await UploadService.upload(kind, file, { onProgress: setProgress });
+      const up = await UploadService.upload(kind, file, { onProgress: setProgress, ...(light ? { avatarPx: 256 } : {}) });
       onChange(up.url);
       if (reposition) setPositioning(up.url); // straight on to choosing what shows
     } catch (e) {
@@ -97,7 +105,7 @@ export function ImageField({
           )}
         </div>
         <div className="min-w-0 flex-1 basis-44 space-y-2">
-          <input ref={input} type="file" hidden accept={spec.formats.map((f) => `.${f}`).join(",")} onChange={(e) => void pick(e.target.files?.[0])} aria-labelledby={id} />
+          <input ref={input} type="file" hidden accept={light ? ".png,.jpg,.jpeg,.webp" : spec.formats.map((f) => `.${f}`).join(",")} onChange={(e) => void pick(e.target.files?.[0])} aria-labelledby={id} />
           <div className="flex flex-wrap gap-2">
             {enabled && (
               <Button size="sm" variant="secondary" onClick={() => input.current?.click()} loading={busy}>

@@ -177,8 +177,13 @@ const COUNTRY_CURRENCY: Record<string, ShopCurrency> = {
   CM: "XAF", GA: "XAF", CG: "XAF", TD: "XAF", CF: "XAF", GQ: "XAF",
   IE: "EUR", FR: "EUR", DE: "EUR", ES: "EUR", IT: "EUR", NL: "EUR", BE: "EUR", PT: "EUR", AT: "EUR", FI: "EUR", GR: "EUR",
 };
-/** the currency someone sells in, from their country (naira when there's none for it) */
-export const currencyOf = (country?: string | null): ShopCurrency => COUNTRY_CURRENCY[(country ?? "").toUpperCase()] ?? "NGN";
+/**
+ * the currency someone sells in (Dec 2026, lib/fx): naira in Nigeria, US dollars anywhere else. Items priced before in
+ * another currency keep showing in it (`money`), but nobody picks one now.
+ */
+export const currencyOf = (country?: string | null): ShopCurrency => (!country || country.toUpperCase() === "NG" ? "NGN" : "USD");
+/** the old country table, for anything still asking which local currency a country had */
+export const localCurrencyOf = (country?: string | null): ShopCurrency => COUNTRY_CURRENCY[(country ?? "").toUpperCase()] ?? "NGN";
 export const isShopCurrency = (c: string): c is ShopCurrency => SHOP_CURRENCIES.some((x) => x.id === c);
 /** "GH₵1,200", "$15", "₦8,000" (0 is "Free") */
 export function money(n: number, currency: string | null | undefined = "NGN"): string {

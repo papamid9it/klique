@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { UploadService } from "@/app/services/UploadService";
 import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
@@ -21,7 +22,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
 import { AD_REACHES, AD_VIDEO_MAX_MB, AD_VIDEO_MAX_SECONDS, AD_VIDEO_MIN_SECONDS, INTERESTS_COST_EXTRA, defaultPlacements, placementsFor, MAX_AD_INTERESTS, adInterestFactor, adPrice, canPromoteEvent, type AdPlacement, type AdReach } from "@/lib/ads";
 import { getInterest, KLIQUE_SLUG, visibleCategories } from "@/lib/constants";
-import { formatPrice } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import { cityName, citiesIn, COUNTRIES, countryName, getCityEntry, parseScope, REGION_KIND, regionName, regionsOf } from "@/lib/places";
 import type { AdCampaignInput } from "@/lib/types";
@@ -41,6 +41,7 @@ const toDateInput = (iso: string | null | undefined) => (iso ? new Date(iso).toI
  * ?event=<id> or ?community=<slug> start with that picked; ?edit=<id> changes one you sent; ?again=<id> copies one.
  */
 function NewAdForm() {
+  const money = useMoney();
   const router = useRouter();
   const sp = useSearchParams();
   const toast = useToast();
@@ -305,7 +306,7 @@ function NewAdForm() {
                   </span>
                   <span className="block text-xs text-ink-muted">{pl.hint}</span>
                 </span>
-                <span className="shrink-0 font-mono text-sm">{p ? formatPrice(p.perDay[pl.id], "NGN") : ""}</span>
+                <span className="shrink-0 font-mono text-sm">{p ? money.checkout(p.perDay[pl.id]) : ""}</span>
               </label>
             ))}
           </div>
@@ -390,7 +391,7 @@ function NewAdForm() {
           {!running && (<>
           <p className="flex justify-between text-sm">
             <span className="text-ink-muted">Per day</span>
-            <span className="font-mono">{formatPrice(perDay, "NGN")}</span>
+            <span className="font-mono">{money.checkout(perDay)}</span>
           </p>
           <p className="flex justify-between text-sm">
             <span className="text-ink-muted">Days</span>
@@ -401,8 +402,10 @@ function NewAdForm() {
           )}
           <p className="flex justify-between border-t border-line pt-2 text-base font-semibold">
             <span>Total</span>
-            <span className="font-mono">{formatPrice(total, "NGN")}</span>
+            <span className="font-mono">{money.checkout(total)}</span>
           </p>
+          {/* dollars come from today's rate: the rate's source asks to be named */}
+          {money.credit && <p className="text-right text-[11px] text-ink-muted">US dollars at today&apos;s rate. {money.credit}</p>}
           </>)}
           <p className="text-xs text-ink-muted">
             Shown {placeName === "everywhere" ? "everywhere" : `in ${placeName}`} · {whoName}. {running ? "Already paid: no extra cost for this change." : ownKlique ? "Klique's own events are free and start straight away." : "You only pay after an admin approves it."}

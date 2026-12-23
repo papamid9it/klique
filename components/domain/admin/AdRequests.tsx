@@ -75,7 +75,7 @@ export function AdRequests() {
               <div className="min-w-0 space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <PhaseBadge phase={c.phase} />
-                  <span className="font-mono text-sm font-semibold">{formatPrice(c.amount, c.currency)}</span>
+                  <span className="font-mono text-sm font-semibold">{formatPrice(c.amount, c.currency)}{c.paidUsd ? ` · $${c.paidUsd.toFixed(2)} in dollars` : ""}</span>
                   <span className="text-xs text-ink-muted">· {c.days} {c.days === 1 ? "day" : "days"}{c.startOn ? ` from ${new Date(c.startOn).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</span>
                 </div>
                 <h3 className="text-[16px] font-semibold">{c.title}</h3>

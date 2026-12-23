@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import { usePayWith } from "@/components/domain/payments/PayWith";
 import { ANDROID_APP_URL } from "@/lib/constants";
 import Link from "next/link";
@@ -32,7 +33,6 @@ const FAQ: { q: string; a: string }[] = [
   { q: "Can I switch from Lite to Pro?", a: "Yes. Get Pro and it starts a new month straight away; Lite stops renewing." },
   { q: "I had Hype. What happened to it?", a: "Hype was replaced by plans. Any Hype you had left was turned into days of Lite, at the price you paid for it." },
 ];
-const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
 /** The plans page is full-screen (no side menus, components/layout/AppShell), like making a community: a way back top-left. */
 function Frame({ children }: { children: ReactNode }) {
@@ -71,6 +71,7 @@ function Frame({ children }: { children: ReactNode }) {
  * marked and the buttons go straight to the Paystack checkout; signed out, they ask you to sign in first.
  */
 export default function PricingPage() {
+  const money = useMoney();
   const toast = useToast();
   const { status, requireAuth } = useAuth();
   const plans = useApi(() => SubscriptionService.plans(), [], { key: "plans" });
@@ -127,7 +128,7 @@ export default function PricingPage() {
               </div>
               <p className="mt-1 text-sm text-ink-muted">{BLURB[p]}</p>
               <p className="mt-4 text-3xl font-semibold tracking-tight">
-                {paid ? naira(c.prices[p as PaidPlan]) : "₦0"}
+                {paid ? money.plan(p as PaidPlan, c.prices[p as PaidPlan]) : !money.known ? "…" : money.usd ? "$0" : "₦0"}
                 <span className="text-sm font-normal text-ink-muted"> / month</span>
               </p>
               <ul className="mt-5 flex-1 space-y-2.5 text-sm">

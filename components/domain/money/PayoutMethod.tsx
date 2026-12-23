@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
 import { CRYPTO_NETWORKS } from "@/lib/gifts";
+import { accountDigits } from "./AccountName";
 
 /**
  * Settings → Payout method (Dec 2026): where community money (causes, shop sales, paid groups) is paid,
@@ -155,7 +156,7 @@ export function PayoutMethodTab() {
                 )}
                 <div className="flex items-end gap-2">
                   <div className="min-w-0 flex-1">
-                    <TextField label="Account number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} error={errors.accountNumber} />
+                    <TextField label="Account number" inputMode="numeric" autoComplete="off" value={accountNumber} onChange={(e) => setAccountNumber(accountDigits(e.target.value))} error={errors.accountNumber} />
                   </div>
                   {list.length > 0 && (
                     <Button type="button" size="sm" className="mb-0.5" disabled={!bankCode || !/^\d{10}$/.test(accountNumber) || lookup === "checking"} onClick={() => setRecheck((n) => n + 1)}>

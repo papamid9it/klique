@@ -1,4 +1,5 @@
 import "server-only";
+import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
 import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, onSale, shopDecor, shopReportLabel, cleanShopLinks } from "@/lib/shop";
@@ -163,7 +164,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     trialDays: setting.trialDays ?? SHOP_TRIAL_DAYS,
     proPrice: await proPrice(),
     storage: canManage ? await storageOf(c, rows) : null,
-    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: currencyRates(setting) } : {}),
+    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: { ...currencyRates(setting), USD: await getNairaPerUsd() } } : {}),
     hypeOn: HYPE_ENABLED,
     // a shop already open before the terms existed counts as agreed (it isn't sent back through setup)
     termsAgreed: !!c.shop?.termsAt || !!c.shop?.on,
@@ -234,7 +235,8 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
 function cleanItem(input: Partial<ShopItemInput>, opts: { kind: "physical" | "digital"; currency: string; rate: number }) {
   const out: Record<string, unknown> = {};
   if (input.currency !== undefined) {
-    if (!isShopCurrency(input.currency)) throw badRequest("That currency isn't supported yet.");
+    // naira or dollars only (Dec 2026, lib/fx); an older item keeps the currency it already had
+    if (!isShopCurrency(input.currency) || (input.currency !== "NGN" && input.currency !== "USD" && input.currency !== opts.currency)) throw badRequest("Price it in naira (₦) or US dollars ($).");
     out.currency = input.currency;
   }
   if (input.name !== undefined) {
@@ -295,7 +297,8 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
   await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if ((await ShopItem.countDocuments({ communityId: c._id, removedAt: null })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
-  const rates = currencyRates(await shopSetting());
+  // dollars at today's rate (lib/fx); the rest from the admin's table, for items priced before Dec 2026
+  const rates = { ...currencyRates(await shopSetting()), USD: await getNairaPerUsd() };
   const currency = input.currency && isShopCurrency(input.currency) ? input.currency : currencyOf(viewer.country);
   const clean = cleanItem({ ...input, currency }, { kind: input.kind === "digital" ? "digital" : "physical", currency, rate: rates[currency] });
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
@@ -321,7 +324,8 @@ const saleOf = (x: Pick<IShopItem, "price" | "salePrice" | "saleEndsAt">) => onS
 
 export async function updateItem(viewer: IUser, slug: string, id: string, input: Partial<ShopItemInput>): Promise<ShopItemDTO> {
   const { row, community: c } = await ownItem(viewer, slug, id);
-  const rates = currencyRates(await shopSetting());
+  // dollars at today's rate (lib/fx); the rest from the admin's table, for items priced before Dec 2026
+  const rates = { ...currencyRates(await shopSetting()), USD: await getNairaPerUsd() };
   const currency = input.currency && isShopCurrency(input.currency) ? input.currency : (row.currency ?? "NGN");
   const kind = input.kind ?? row.kind;
   // the currency or kind changing re-prices it from what was typed (sent again with the change)

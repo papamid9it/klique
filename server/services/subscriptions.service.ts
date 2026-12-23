@@ -1,4 +1,5 @@
 import { accountChanged } from "./realtime";
+import { chargeFor, getFx, paidInFull } from "./fx.service";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { Types } from "mongoose";
@@ -174,8 +175,11 @@ export async function startCheckout(viewer: IUser, plan: PaidPlan, asked?: PayPr
   const amount = config.prices[plan];
   if (provider !== "paystack") {
     const reference = `ksb_${randomBytes(9).toString("hex")}`;
-    await SubscriptionCheckout.create({ userId: viewer._id, plan, amount, reference, provider });
-    const url = await startCharge(provider, { reference, amountNaira: amount, email: viewer.email, name: viewer.displayName, title: `Klique ${PLAN_NAMES[plan]} for 30 days` });
+    // outside Nigeria: dollars, at the plan's fixed dollar price (Admin → Plans, lib/fx)
+    const charge = await chargeFor(viewer, amount, (await getFx()).usd[plan]);
+    if (charge && provider !== "flutterwave") throw badRequest("Paying in dollars takes Flutterwave. Pick it to pay.");
+    await SubscriptionCheckout.create({ userId: viewer._id, plan, amount, reference, provider, charge: charge ? { currency: "USD", minor: charge.minor } : null });
+    const url = await startCharge(provider, { reference, amountNaira: amount, usd: charge?.usd ?? null, email: viewer.email, name: viewer.displayName, title: `Klique ${PLAN_NAMES[plan]} for 30 days` });
     return { authorizationUrl: url, reference };
   }
   const planCode = await paystackPlanCode(plan, amount);
@@ -196,8 +200,8 @@ type Paid = { status: string; amount: number; currency: string; paid_at?: string
 export async function fulfilCheckout(reference: string, paid: Paid) {
   const c = await SubscriptionCheckout.findOne({ reference }).lean<ISubscriptionCheckout>();
   if (!c || paid.status !== "success") return;
-  if (paid.currency !== "NGN" || paid.amount < c.amount * 100) {
-    console.warn("[plans] amount mismatch", reference, paid.amount, c.amount * 100);
+  if (!paidInFull(paid, c.amount, c.charge)) {
+    console.warn("[plans] amount mismatch", reference, paid.currency, paid.amount, c.charge?.minor ?? c.amount * 100);
     return;
   }
   const claimed = await SubscriptionCheckout.findOneAndUpdate({ _id: c._id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } }).lean();

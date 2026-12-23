@@ -67,6 +67,8 @@ export interface IAdCampaign {
   pastRefs?: string[];
   /** when the current checkout was started: cancelling is held back for an hour after, in case it's being paid */
   paymentStartedAt?: Date | null;
+  /** paid in dollars (Dec 2026, lib/fx): the dollar amount asked, in cents, locked when the checkout opened */
+  paymentCharge?: { currency: "USD"; minor: number } | null;
   /** money that came in for this ad when it couldn't start it (cancelled, changed, a different amount): refund it */
   latePayment?: { reference: string; amount: number; at: Date } | null;
   /** the Paystack checkout for paymentRef, reused if they press Pay again */
@@ -115,6 +117,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     paymentRef: { type: String, default: null },
     pastRefs: { type: [String], default: [] },
     paymentStartedAt: { type: Date, default: null },
+    paymentCharge: { type: new Schema({ currency: { type: String, enum: ["USD"], required: true }, minor: { type: Number, required: true, min: 1 } }, { _id: false }), default: null },
     latePayment: { type: Schema.Types.Mixed, default: null },
     paymentUrl: { type: String, default: null },
     paymentMethod: { type: String, enum: ["paystack", "flutterwave", "opay", "manual", "apple", "google", null], default: null },

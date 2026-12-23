@@ -17,7 +17,9 @@ import { webhookCardsSchema } from "./cards";
 import { postWebhookMessage } from "./channels.service";
 import { githubMessage, type GithubPayload } from "./github-webhook";
 import { sid } from "./helpers";
-import { keyFromUrl } from "./r2";
+import { keyFromUrl, objectSize } from "./r2";
+import { Subcommunity } from "../models/Subcommunity";
+import { deleteUploads } from "./media.service";
 import { resolveSpaceFor } from "./spaces.service";
 import { PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { getPlanConfig, planOf } from "./subscriptions.service";
@@ -41,7 +43,8 @@ export interface WebhookDTO {
   id: string;
   name: string;
   avatarUrl: string | null;
-  channel: { id: string; name: string; slug: string } | null;
+  /** `group`: a group's room, that group's name (Dec 2026) */
+  channel: { id: string; name: string; slug: string; group: string | null } | null;
   allowMassMention: boolean;
   createdBy: UserBrief | null;
   lastUsedAt: string | null;
@@ -51,7 +54,7 @@ export interface WebhooksDTO {
   items: WebhookDTO[];
   /** null when you can make one; otherwise why not, in words */
   createBlock: string | null;
-  channels: { id: string; name: string; slug: string }[];
+  channels: { id: string; name: string; slug: string; group: string | null; groupId: string | null }[];
   /** null: no limit (site admins) */
   cap: number | null;
   /** webhooks and bots together (they share the limit) */
@@ -64,7 +67,14 @@ export const webhookCreateSchema = z.object({
   avatarUrl: z.union([z.string().trim().url(), z.literal(""), z.null()]).optional(),
   allowMassMention: z.boolean().optional().default(false),
 });
-export const webhookUpdateSchema = z.object({ regenerate: z.boolean().optional(), allowMassMention: z.boolean().optional(), name: z.string().trim().min(1).max(40).optional() });
+export const webhookUpdateSchema = z.object({
+  regenerate: z.boolean().optional(),
+  allowMassMention: z.boolean().optional(),
+  name: z.string().trim().min(1, "Give it a name.").max(40, "Up to 40 characters.").optional(),
+  // Edit (Dec 2026): its picture (null: none) and the room it posts in, as when making it
+  avatarUrl: z.union([z.string().trim().url(), z.literal(""), z.null()]).optional(),
+  channelId: z.string().regex(/^[a-f0-9]{24}$/i, "Pick a channel.").optional(),
+});
 export const webhookRunSchema = z
   .object({
     content: z.string({ error: "`content` must be text." }).trim().max(2000, "`content` can be up to 2000 characters.").optional(),
@@ -84,6 +94,15 @@ export const webhookUrl = (id: string, token: string) => `${appUrl().replace(/^h
 /** names that would pass for Klique itself aren't allowed */
 const fakeName = (n: string) => /\bklique\b|\badmin\b|\bmoderator\b|\bofficial\b/i.test(n);
 const ownUpload = (u: string | null | undefined) => (u && keyFromUrl(u) ? u : null);
+/** a bot's or webhook's picture: one of our uploads, and light (Dec 2026: the app and website shrink it to 256 px first) */
+export const BOT_PICTURE_MAX_BYTES = 1024 * 1024;
+export async function assertLightPicture(url: string | null | undefined) {
+  if (!url) return;
+  const key = keyFromUrl(url);
+  if (!key) throw badRequest("Upload the picture here.");
+  const size = await objectSize(key).catch(() => null);
+  if (size !== null && size > BOT_PICTURE_MAX_BYTES) throw badRequest("Pick a picture under 1 MB.");
+}
 
 async function manage(viewer: IUser, slug: string) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
@@ -112,25 +131,36 @@ function createBlock(viewer: IUser, community: ICommunity, count: number, { cap,
 
 async function toDtos(rows: IWebhook[]): Promise<WebhookDTO[]> {
   const [channels, people] = await Promise.all([
-    Channel.find({ _id: { $in: rows.map((r) => r.channelId) } }).select("name slug").lean<Pick<IChannel, "_id" | "name" | "slug">[]>(),
+    Channel.find({ _id: { $in: rows.map((r) => r.channelId) } }).select("name slug subcommunityId").lean<Pick<IChannel, "_id" | "name" | "slug" | "subcommunityId">[]>(),
     loadBriefs(rows.map((r) => r.createdById)),
   ]);
-  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug }]));
+  const groupNames = await groupNamesOf(channels.map((c) => c.subcommunityId));
+  const ch = new Map(channels.map((c) => [sid(c._id), { id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groupNames.get(sid(c.subcommunityId)) ?? "Group") : null }]));
   return rows.map((r) => ({ id: sid(r._id), name: r.name, avatarUrl: r.avatarUrl, channel: ch.get(sid(r.channelId)) ?? null, allowMassMention: !!r.allowMassMention, createdBy: people.get(sid(r.createdById)) ?? null, lastUsedAt: r.lastUsedAt?.toISOString() ?? null, createdAt: r.createdAt.toISOString() }));
 }
 
 const log = (actor: IUser, community: Types.ObjectId, action: string, hook: Pick<IWebhook, "_id" | "name">) =>
   ModAction.create({ communityId: community, actorId: actor._id, action, targetType: "webhook", targetId: hook._id, label: hook.name, authorId: null }).catch((e) => console.warn("[webhooks] couldn't log:", (e as Error).message));
 
+/** the names of the groups some rooms are in */
+async function groupNamesOf(ids: (Types.ObjectId | null | undefined)[]): Promise<Map<string, string>> {
+  const want = [...new Set(ids.filter(Boolean).map((x) => sid(x!)))];
+  if (!want.length) return new Map();
+  const subs = await Subcommunity.find({ _id: { $in: want } }).select("name").lean<{ _id: Types.ObjectId; name: string }[]>();
+  return new Map(subs.map((x) => [sid(x._id), x.name]));
+}
+
 /** The community's webhooks, the channels one can post to, and whether you can make another. */
 export async function listWebhooks(viewer: IUser, slug: string): Promise<WebhooksDTO> {
   const community = await manage(viewer, slug);
   const [rows, channels] = await Promise.all([
     Webhook.find({ communityId: community._id }).sort({ createdAt: -1 }).lean<IWebhook[]>(),
-    Channel.find({ communityId: community._id, subcommunityId: null, type: { $in: ["text", "announcement"] }, topicId: null }).sort({ position: 1, createdAt: 1 }).select("name slug").lean<Pick<IChannel, "_id" | "name" | "slug">[]>(),
+    // the community's rooms, then its groups' rooms (Dec 2026: webhooks can post in a group's room too)
+    Channel.find({ communityId: community._id, type: { $in: ["text", "announcement"] }, topicId: null, parentChannelId: null }).sort({ position: 1, createdAt: 1 }).select("name slug subcommunityId").lean<Pick<IChannel, "_id" | "name" | "slug" | "subcommunityId">[]>(),
   ]);
+  const groupNames = await groupNamesOf(channels.map((c) => c.subcommunityId));
   const limit = await capFor(viewer, community);
-  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: channels.map((c) => ({ id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
+  return { items: await toDtos(rows), createBlock: createBlock(viewer, community, rows.length + (community.bots?.length ?? 0), limit), channels: [...channels].sort((a, b) => Number(!!a.subcommunityId) - Number(!!b.subcommunityId)).map((c) => ({ id: sid(c._id), name: c.name.toLowerCase(), slug: c.slug, group: c.subcommunityId ? (groupNames.get(sid(c.subcommunityId)) ?? "Group") : null, groupId: c.subcommunityId ? sid(c.subcommunityId) : null })), cap: limit.cap, used: rows.length + (community.bots?.length ?? 0) };
 }
 
 /** Make one. The link (with its secret) comes back this once. */
@@ -139,9 +169,10 @@ export async function createWebhook(viewer: IUser, slug: string, input: z.infer<
   const block = createBlock(viewer, community, (await Webhook.countDocuments({ communityId: community._id })) + (community.bots?.length ?? 0), await capFor(viewer, community));
   if (block) throw forbidden(block);
   if (fakeName(input.name)) throw badRequest("Pick a name that doesn't look like Klique or its staff.");
-  const channel = await Channel.findOne({ _id: input.channelId, communityId: community._id, subcommunityId: null }).lean<IChannel>();
-  if (!channel || channel.type === "voice" || channel.topicId) throw badRequest("Pick a text or announcement channel.");
+  const channel = await Channel.findOne({ _id: input.channelId, communityId: community._id }).lean<IChannel>();
+  if (!channel || channel.type === "voice" || channel.topicId || channel.parentChannelId) throw badRequest("Pick a text or announcement channel.");
   if (input.avatarUrl && !ownUpload(input.avatarUrl)) throw badRequest("Upload the picture here.");
+  await assertLightPicture(input.avatarUrl);
   const token = newToken();
   const hook = await Webhook.create({ communityId: community._id, channelId: channel._id, name: input.name, avatarUrl: input.avatarUrl || null, tokenHash: hash(token), allowMassMention: !!input.allowMassMention, createdById: viewer._id });
   void log(viewer, community._id, "webhook.create", hook);
@@ -161,8 +192,22 @@ export async function updateWebhook(viewer: IUser, slug: string, id: string, pat
     if (fakeName(patch.name)) throw badRequest("Pick a name that doesn't look like Klique or its staff.");
     set.name = patch.name;
   }
+  if (patch.avatarUrl !== undefined) {
+    const next = patch.avatarUrl || null;
+    if (next && !ownUpload(next)) throw badRequest("Upload the picture here.");
+    await assertLightPicture(next);
+    set.avatarUrl = next;
+  }
+  if (patch.channelId && patch.channelId !== sid(hook.channelId)) {
+    const channel = await Channel.findOne({ _id: patch.channelId, communityId: community._id }).lean<IChannel>();
+    if (!channel || channel.type === "voice" || channel.topicId || channel.parentChannelId) throw badRequest("Pick a text or announcement channel.");
+    set.channelId = channel._id;
+  }
   const next = await Webhook.findByIdAndUpdate(hook._id, { $set: set }, { returnDocument: "after" }).lean<IWebhook>();
   if (patch.regenerate) void log(viewer, community._id, "webhook.regenerate", hook);
+  if (patch.name || patch.avatarUrl !== undefined || patch.channelId) void log(viewer, community._id, "webhook.edit", hook);
+  // its old picture, once nothing uses it any more
+  if (set.avatarUrl !== undefined && hook.avatarUrl && hook.avatarUrl !== set.avatarUrl) deleteUploads([hook.avatarUrl]);
   return { webhook: (await toDtos([next!]))[0], url: token ? webhookUrl(sid(hook._id), token) : null };
 }
 

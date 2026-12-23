@@ -16,7 +16,7 @@ import { paystack } from "./promotions.service";
 export type Charged = { status: string; amount: number; currency: string; paid_at?: string };
 
 /** What a checkout needs: our reference, naira, who pays, and a line on what it's for. */
-export type ChargeInput = { reference: string; amountNaira: number; email: string; name: string; title: string };
+export type ChargeInput = { reference: string; amountNaira: number; email: string; name: string; title: string; /** paying in dollars (outside Nigeria, Dec 2026): this many, instead of the naira */ usd?: number | null };
 
 /**
  * Where people come back to: /api/pay/back, which sends them on to the right page (Hype, Plan or Ads) by the
@@ -55,8 +55,9 @@ async function flutterwaveStart(c: ChargeInput): Promise<string> {
     headers: { Authorization: `Bearer ${cfg.secretKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       tx_ref: c.reference,
-      amount: c.amountNaira,
-      currency: "NGN",
+      // outside Nigeria: US dollars (the account must have USD collection switched on at Flutterwave)
+      amount: c.usd ? c.usd : c.amountNaira,
+      currency: c.usd ? "USD" : "NGN",
       redirect_url: `${appUrl()}/api/pay/back`,
       customer: { email: c.email, name: c.name },
       customizations: { title: "Klique", description: c.title },
@@ -97,6 +98,7 @@ function op() {
 }
 
 async function opayStart(c: ChargeInput): Promise<string> {
+  if (c.usd) throw new ApiError(400, "OPay takes naira only. Pay with Flutterwave for dollars.");
   const cfg = op();
   const res = await fetch(`${cfg.baseUrl}/api/v1/international/cashier/create`, {
     method: "POST",

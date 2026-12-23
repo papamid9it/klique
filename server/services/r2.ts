@@ -95,6 +95,16 @@ export async function deleteObject(key: string, bucket?: string): Promise<void> 
   if (!res.ok && res.status !== 404) throw new Error(`R2 delete ${key} failed (${res.status})`);
 }
 
+/** How big one of our stored files is, in bytes (null: not found, or R2 isn't set up). */
+export async function objectSize(key: string): Promise<number | null> {
+  const cfg = r2Config();
+  if (!cfg) return null;
+  const res = await client(cfg).fetch(objectUrl(cfg, key), { method: "HEAD" });
+  if (!res.ok) return null;
+  const n = Number(res.headers.get("content-length"));
+  return Number.isFinite(n) ? n : null;
+}
+
 /** Every object under a prefix, with when it was written. */
 export async function listObjects(prefix: string): Promise<{ key: string; lastModified: number; size: number }[]> {
   const cfg = r2Config();

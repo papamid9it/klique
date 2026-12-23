@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import { useState } from "react";
 import { usePayments } from "@/lib/hooks/usePayments";
 import type { PayProvider } from "@/lib/types";
@@ -22,7 +23,9 @@ function remembered(): PayProvider | null {
 export function usePayWith(): { provider: PayProvider | undefined; picker: React.ReactNode } {
   const pay = usePayments();
   const [picked, setPicked] = useState<PayProvider | null>(remembered);
-  const live = pay?.providers ?? [];
+  // paying in dollars (outside Nigeria, lib/fx): Flutterwave only, the one that takes dollars
+  const money = useMoney();
+  const live = (pay?.providers ?? []).filter((p) => !money.usd || p.id === "flutterwave");
   const provider = live.find((p) => p.id === picked)?.id ?? live[0]?.id;
   const choose = (id: PayProvider) => {
     setPicked(id);

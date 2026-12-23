@@ -50,7 +50,25 @@ function frontDoor(req: NextRequest): NextResponse | null {
   return NextResponse.rewrite(to);
 }
 
+/**
+ * Which money to show (Dec 2026, lib/fx): naira in Nigeria, US dollars elsewhere, from where the request comes from
+ * (Vercel's country header). Kept in a small cookie the page reads before anything loads, so prices show in the right
+ * currency from the first paint instead of flicking from ₦ to $. The server still decides what a checkout charges.
+ */
+const CURRENCY_COOKIE = "klique_cur";
+function stampCurrency(req: NextRequest, res: NextResponse): NextResponse {
+  const country = req.headers.get("x-vercel-ip-country");
+  if (!country) return res;
+  const cur = country.toUpperCase() === "NG" ? "NGN" : "USD";
+  if (req.cookies.get(CURRENCY_COOKIE)?.value !== cur) res.cookies.set(CURRENCY_COOKIE, cur, { path: "/", sameSite: "lax", maxAge: 60 * 60 * 24 * 30 });
+  return res;
+}
+
 export function proxy(req: NextRequest) {
+  return stampCurrency(req, route(req));
+}
+
+function route(req: NextRequest): NextResponse {
   const door = frontDoor(req);
   if (door) return door;
 

@@ -1,8 +1,9 @@
 import "server-only";
+import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import type { z } from "zod";
 import { DEFAULT_MONEY_CONFIG, moneyConfigOf, type MoneyConfig } from "@/lib/money";
-import { cryptoNetwork, nairaPerUsd, payoutDayFor } from "@/lib/gifts";
+import { cryptoNetwork, payoutDayFor } from "@/lib/gifts";
 import type { CommunityMoneyDTO, DonationButtonDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -262,8 +263,7 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   let usd: number | null = null;
   let rate: number | null = null;
   if (bank.bankCode.startsWith("crypto:")) {
-    const { getGiftConfig } = await import("./gifts.service");
-    rate = nairaPerUsd(await getGiftConfig());
+    rate = await getNairaPerUsd();
     if (!rate) throw badRequest("Dollar payouts aren't set up yet. Try again soon: what your community earned is kept.");
     usd = Math.floor((amount / rate) * 100) / 100;
   }
@@ -375,14 +375,16 @@ export async function buildPayoutBank(viewer: IUser, input: z.infer<typeof payou
 type AccountLookup = { status: "found"; accountName: string } | { status: "not_found" } | { status: "unavailable" };
 
 /** Ask the bank (through Flutterwave) whose account this is. "unavailable": Flutterwave isn't set up or didn't answer. */
-async function lookUpAccount(bankCode: string | undefined, accountNumber: string): Promise<AccountLookup> {
+export async function lookUpAccount(bankCode: string | undefined, accountNumber: string): Promise<AccountLookup> {
   if (!providerConnected("flutterwave") || !bankCode || bankCode.startsWith("crypto:")) return { status: "unavailable" };
   try {
     const r = await flutterwave<{ account_name: string }>("/accounts/resolve", { method: "POST", body: { account_number: accountNumber, account_bank: bankCode } });
     return r?.account_name ? { status: "found", accountName: r.account_name } : { status: "not_found" };
   } catch (e) {
     // Flutterwave answered "that account number is invalid" (its own message), or didn't answer at all
-    return e instanceof ApiError && e.message.startsWith("Flutterwave:") && /invalid/i.test(e.message) ? { status: "not_found" } : { status: "unavailable" };
+    // (its wording varies: "invalid", "could not resolve", "not found"); with test keys it only knows its own test
+    // accounts, so a real number shows as not found in development
+    return e instanceof ApiError && e.message.startsWith("Flutterwave:") && /invalid|could not resolve|unable to resolve|not found|no account/i.test(e.message) ? { status: "not_found" } : { status: "unavailable" };
   }
 }
 

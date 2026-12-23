@@ -52,7 +52,8 @@ export function timeLeft(c: AdCampaignDTO, now: Date | null): string {
   return "";
 }
 
-export function phaseLine(c: AdCampaignDTO, now: Date | null): string {
+/** `price`: how to show the amount to pay (useMoney().checkout: naira, or dollars outside Nigeria) */
+export function phaseLine(c: AdCampaignDTO, now: Date | null, price: (naira: number) => string = (n) => formatPrice(n, c.currency)): string {
   const left = c.endsAt && now ? Math.max(0, Math.ceil((+new Date(c.endsAt) - +now) / DAY)) : null;
   switch (c.phase) {
     case "pending":
@@ -62,7 +63,7 @@ export function phaseLine(c: AdCampaignDTO, now: Date | null): string {
     case "rejected":
       return "You can change it and send it again.";
     case "approved":
-      return `Pay ${formatPrice(c.amount, c.currency)} to start it${c.startOn ? ` on ${day(c.startOn)}` : " straight away"}. It then runs for ${c.days} ${c.days === 1 ? "day" : "days"}.`;
+      return `Pay ${price(c.amount)} to start it${c.startOn ? ` on ${day(c.startOn)}` : " straight away"}. It then runs for ${c.days} ${c.days === 1 ? "day" : "days"}.`;
     case "scheduled":
       return `Starts ${day(c.startsAt!)} · ends ${day(c.endsAt!)}${now ? ` · ${timeLeft(c, now)}` : ""}`;
     case "live":

@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { createPortal } from "react-dom";
 import { HypeCoin } from "./HypeCoin";
@@ -232,6 +233,7 @@ function celebrate(el: HTMLElement | null, g: GiftDTO) {
 }
 
 function GiftTray({ target, anchor, initial, onClose, onSent }: { target: GiftTarget; /** the button it opened from: it stays beside it */ anchor: HTMLElement; /** a gift to start picked (tapped in a gift row) */ initial?: string; onClose: () => void; /** sent: celebrate it */ onSent?: (g: GiftDTO) => void }) {
+  const money = useMoney();
   const toast = useToast();
   const ref = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<GiftTrayDTO | null>(trayCache);
@@ -426,7 +428,7 @@ function GiftTray({ target, anchor, initial, onClose, onSent }: { target: GiftTa
                   return (
                     <button key={p.naira} type="button" role="radio" aria-checked={on} onClick={() => setPackNaira(p.naira)} className={cx("flex flex-col items-center justify-center gap-0.5 rounded-control border bg-raised/60 px-1 py-2.5 transition", on ? "border-2 border-ink" : "border-line hover:bg-raised")}>
                       <span className="flex items-center gap-1 font-mono text-[14px] font-semibold tabular-nums"><HypeCoin size={14} />{p.hype.toLocaleString("en-NG")}</span>
-                      <span className="text-[12px] text-ink-muted">₦{p.naira.toLocaleString("en-NG")}</span>
+                      <span className="text-[12px] text-ink-muted">{money.hype(p.hype, p.naira)}</span>
 
                     </button>
                   );
@@ -438,7 +440,7 @@ function GiftTray({ target, anchor, initial, onClose, onSent }: { target: GiftTa
           {wallet?.canBuyWeb && (
             <div className="shrink-0 border-t border-line px-3 py-2.5">
               <button type="button" onClick={() => void topUpAndSend()} disabled={paying || !enough || !chosen} className="inline-flex min-h-9 w-full items-center justify-center rounded-full bg-ink px-3 py-1.5 text-sm font-semibold text-canvas transition disabled:opacity-40">
-                {paying ? "Opening checkout…" : short && picked ? `Get ${picked.name} - ₦${chosen.toLocaleString("en-NG")}` : `Get ${hypeForNaira(chosen).toLocaleString("en-NG")} Hype - ₦${chosen.toLocaleString("en-NG")}`}
+                {paying ? "Opening checkout…" : short && picked ? `Get ${picked.name} - ${money.hype(hypeForNaira(chosen), chosen)}` : `Get ${hypeForNaira(chosen).toLocaleString("en-NG")} Hype - ${money.hype(hypeForNaira(chosen), chosen)}`}
               </button>
               <p className="mt-1.5 text-center text-[11.5px] text-ink-muted">Hype can&apos;t be refunded or swapped for cash.</p>
             </div>

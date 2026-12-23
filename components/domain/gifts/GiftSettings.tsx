@@ -1,11 +1,13 @@
 "use client";
-import { ANDROID_APP_URL } from "@/lib/constants";
+
+import { useMoney } from "@/lib/hooks/useMoney";import { ANDROID_APP_URL } from "@/lib/constants";
 
 import { Icon } from "@/components/ui/Icon";
 import { useEffect, useState } from "react";
 import { usePayNames, usePayWith } from "@/components/domain/payments/PayWith";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { GiftService } from "@/app/services/GiftService";
+import { AccountNameField, accountDigits, useAccountName } from "@/components/domain/money/AccountName";
 import { MoneyService } from "@/app/services/MoneyService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +40,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
  * history. Hype is only for gifts: it can't be cashed out or refunded.
  */
 export function HypeTab() {
+  const money = useMoney();
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => GiftService.wallet(), [], { key: "gift-wallet" });
   const [amount, setAmount] = useState("");
@@ -125,21 +128,22 @@ export function HypeTab() {
                 </span>
                 <span>
                   <span className="block font-mono text-xl font-semibold tabular-nums">{p.hype.toLocaleString("en-NG")}</span>
-                  <span className="block text-xs text-ink-muted">{naira(p.naira)}</span>
+                  <span className="block text-xs text-ink-muted">{money.hype(p.hype, p.naira)}</span>
                 </span>
               </button>
             );
           })}
         </div>
-        <div className="w-48">
+        {/* outside Nigeria: the packs only, at their fixed dollar prices (lib/fx) */}
+        {!money.usd && <div className="w-48">
           <TextField label="Or any amount (₦)" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ""))} placeholder="2500" />
-        </div>
+        </div>}
         {data.canBuyWeb && payWith.picker}
         <Button type="button" variant="primary" className="w-full" disabled={!data.canBuyWeb || !buyNaira || busy !== null} loading={busy !== null} onClick={() => buyNaira && void buy(buyNaira)}>
-          {buyNaira ? `Get ${hype(hypeForNaira(buyNaira))} · ${naira(buyNaira)}` : "Pick a pack"}
+          {buyNaira ? `Get ${hype(hypeForNaira(buyNaira))} · ${money.hype(hypeForNaira(buyNaira), buyNaira)}` : "Pick a pack"}
         </Button>
         <p className="text-xs text-ink-muted">
-          Any amount from {naira(data.customMin)} to {naira(data.customMax)}, in steps of ₦{HYPE_NAIRA}. Paid securely with {payNames}. Hype can&apos;t be refunded or cashed out. See the{" "}
+          {money.usd ? "Paid in US dollars" : <>Any amount from {naira(data.customMin)} to {naira(data.customMax)}, in steps of ₦{HYPE_NAIRA}. Paid</>} securely with {payNames}. Hype can&apos;t be refunded or cashed out. See the{" "}
           <a href="/terms/payments#gifts" className="underline">
             payment terms
           </a>
@@ -200,14 +204,21 @@ export function EarningsTab() {
   const [rules, setRules] = useState(false);
   const [receipt, setReceipt] = useState<PayoutDTO | null>(null);
   const list = banks.data ?? [];
+  // the name on the account, from the bank (Dec 2026: as on Payout method); only for a new Nigerian account
+  const nameLookup = useAccountName(bankCode, accountNumber, { off: !asking || useSaved || !!data?.abroad, hasBanks: list.length > 0 });
 
   async function submit(e: React.FormEvent, d: GiftEarningsDTO) {
     e.preventDefault();
+    const newBank = !(useSaved && !!d.bank) && !d.abroad;
+    if (newBank && !nameLookup.found && !(nameLookup.typed && accountName.trim())) {
+      toast(nameLookup.notFound ? "That account number isn't at this bank. Check both." : "Wait for the account name to show.", "error");
+      return;
+    }
     setBusy(true);
     setErrors({});
     try {
       const saved = useSaved && !!d.bank;
-      const res = await GiftService.requestPayout(saved ? { useSaved: true } : d.abroad ? { network: network as "usdt-trc20" | "usdt-bep20", address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: accountName.trim() || undefined });
+      const res = await GiftService.requestPayout(saved ? { useSaved: true } : d.abroad ? { network: network as "usdt-trc20" | "usdt-bep20", address: address.trim() } : { bankCode: bankCode || undefined, bankName: bankName.trim(), accountNumber: accountNumber.trim(), accountName: nameLookup.typed ? accountName.trim() || undefined : undefined });
       setData(res.data);
       setAsking(false);
       toast(`Payout requested. It will be paid ${payoutDayLabel(res.data.nextPayoutOn)}.`, "success");
@@ -304,8 +315,11 @@ export function EarningsTab() {
                   ) : (
                     <TextField label="Bank" value={bankName} onChange={(e) => setBankName(e.target.value)} maxLength={80} error={errors.bankCode} />
                   )}
-                  <TextField label="Account number" inputMode="numeric" maxLength={10} value={accountNumber} onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, ""))} error={errors.accountNumber} />
-                  {!list.length && <TextField label="Name on the account" value={accountName} onChange={(e) => setAccountName(e.target.value)} maxLength={120} error={errors.accountName} />}
+                  {/* no maxLength: a pasted "0123 456 789" keeps all its digits (spaces and dashes go) */}
+                  <TextField label="Account number" inputMode="numeric" autoComplete="off" value={accountNumber} onChange={(e) => setAccountNumber(accountDigits(e.target.value))} error={errors.accountNumber} />
+                  <div className="sm:col-span-2">
+                    <AccountNameField l={nameLookup} name={accountName} onName={setAccountName} error={errors.accountName} />
+                  </div>
                 </div>
               )}
               <p className="text-xs text-ink-muted">{(useSaved && data.bank ? data.bank.bankCode?.startsWith("crypto:") : abroad) ? "The network (gas) fee is taken from your payout." : "Bank transfer charges are taken from your payout."}</p>

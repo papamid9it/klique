@@ -1,11 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ApiClient, { errorMessage, isApiError } from "@/app/ApiCore";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { SelectField, Switch, TextField } from "@/components/ui/Field";
+import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
 import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Modal } from "@/components/ui/Modal";
@@ -27,7 +29,7 @@ interface Hook {
   id: string;
   name: string;
   avatarUrl: string | null;
-  channel: { id: string; name: string; slug: string } | null;
+  channel: { id: string; name: string; slug: string; /** a group's room: the group's name */ group?: string | null } | null;
   allowMassMention: boolean;
   createdBy: UserBrief | null;
   lastUsedAt: string | null;
@@ -36,7 +38,8 @@ interface Hook {
 interface Hooks {
   items: Hook[];
   createBlock: string | null;
-  channels: { id: string; name: string; slug: string }[];
+  /** the rooms a webhook (or a bot's rules) can use; a group's rooms carry the group's name and id */
+  channels: { id: string; name: string; slug: string; group?: string | null; groupId?: string | null }[];
   cap: number | null;
   used: number;
 }
@@ -123,6 +126,7 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
   const [making, setMaking] = useState(false);
   const [shown, setShown] = useState<{ name: string; url: string } | null>(null);
   const [removing, setRemoving] = useState<Hook | null>(null);
+  const [editing, setEditing] = useState<Hook | null>(null);
 
   async function renew(h: Hook) {
     if (!(await confirm({ title: "Make a new link?", body: "The old link stops working straight away; anything using it must get the new one.", confirmLabel: "New link" }))) return;
@@ -178,33 +182,20 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
 
       <SettingsBlock>
         {data.items.length ? (
-          <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+          <div className="space-y-3">
             {data.items.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Avatar name={h.name} src={h.avatarUrl} size={36} />
-                <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-semibold">
-                    <span className="truncate">{h.name}</span>
-                    <BotTag />
-                  </p>
-                  <p className="truncate text-xs text-ink-muted">
-                    Posts in #{h.channel?.name ?? "deleted channel"} · made by {h.createdBy?.displayName ?? "someone"} · {h.lastUsedAt && now ? `last used ${relativeStamp(h.lastUsedAt, now)}` : "not used yet"}
-                  </p>
-                  <div className="mt-2 max-w-sm">
-                    <Switch checked={h.allowMassMention} onChange={(v) => void setMass(h, v)} status={busy?.id === h.id && busy.what === "mass" ? "saving" : undefined} label="Can ping @everyone and @here" />
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" onClick={() => void renew(h)} loading={busy?.id === h.id && busy.what === "renew"}>
-                    New link
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setRemoving(h)}>
-                    Delete
-                  </Button>
-                </div>
-              </li>
+              <WebhookCard
+                key={h.id}
+                h={h}
+                now={now}
+                busy={busy?.id === h.id ? busy.what : null}
+                onRenew={() => void renew(h)}
+                onMass={(v) => void setMass(h, v)}
+                onEdit={() => setEditing(h)}
+                onDelete={() => setRemoving(h)}
+              />
             ))}
-          </ul>
+          </div>
         ) : (
           <EmptyState icon="link" title="No webhooks yet">
             Make one, then paste its link into the other app.
@@ -214,6 +205,7 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
 
       <BotsBlock slug={slug} channels={data.channels} />
 
+      <div id="webhook-help" className="scroll-mt-20" />
       <SettingsBlock title="How to use it">
         <p className="mb-2 text-sm text-ink-muted">Send a POST request with JSON to the webhook&apos;s link. Only <code>content</code> is needed (up to 2000 characters). Up to 30 messages a minute.</p>
         <pre className="overflow-x-auto rounded-control border border-line bg-raised p-3 font-mono text-[12px] leading-relaxed">{`curl -X POST "YOUR_WEBHOOK_LINK" \\
@@ -233,6 +225,19 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
         <p className="mt-2 text-xs text-ink-muted">Keep the link secret: anyone with it can post as this webhook. If it leaks, press New link and the old one stops working. Only you, the owner, can manage webhooks. They belong to the community, so they keep working if you hand it to a new owner.</p>
       </SettingsBlock>
 
+      {editing && (
+        <NewWebhook
+          slug={slug}
+          hook={editing}
+          channels={data.channels}
+          onClose={() => setEditing(null)}
+          onMade={async () => {
+            setEditing(null);
+            toast("Webhook saved", "success");
+            await reload();
+          }}
+        />
+      )}
       {making && (
         <NewWebhook
           slug={slug}
@@ -296,14 +301,49 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
   );
 }
 
-/** The community's bots (added with their invite links), each removable. */
+type InstalledBot = {
+  id: string;
+  name: string;
+  description: string;
+  avatarUrl: string | null;
+  user: UserBrief | null;
+  commands: { name: string; description?: string; options?: { name: string; required: boolean }[] }[];
+  readMessages: boolean;
+  postEvents: boolean;
+  asksPostEvents: boolean;
+  /** each command's own rule (`own: false`: it follows the bot's default), then the default itself (command "*") */
+  rules: (BotCommandRuleDTO & { own?: boolean })[];
+  maker: string | null;
+  role: { id: string; name: string; color: string | null } | null;
+  failures: number;
+  disabled: boolean;
+  inviteUrl: string;
+};
+
+const ALL = "*";
+const plainRule = (command: string): BotCommandRuleDTO => ({ command, who: "everyone", roleIds: [], channelIds: [], groupIds: [], noGroups: false, cooldownSec: 0 });
+
+/** "Works in" in words */
+function whereText(r: BotCommandRuleDTO, channels: Hooks["channels"]) {
+  if (r.noGroups) return "All rooms except groups";
+  const rooms = r.channelIds.map((id) => channels.find((c) => c.id === id)).filter(Boolean).map((c) => `#${c!.name}`);
+  const groups = (r.groupIds ?? []).map((id) => channels.find((c) => c.groupId === id)?.group).filter(Boolean) as string[];
+  const all = [...groups, ...rooms];
+  return all.length ? (all.length > 2 ? `${all.slice(0, 2).join(", ")} +${all.length - 2}` : all.join(", ")) : "All rooms";
+}
+/** "Who can use it" in words */
+const whoText = (r: BotCommandRuleDTO, roles: { id: string; name: string }[]) => (r.who === "mods" ? "Owner, admins and moderators" : r.who === "roles" ? roles.filter((x) => r.roleIds.includes(x.id)).map((x) => x.name).join(", ") || "Chosen roles" : "Everyone");
+
+/** The community's bots (added with their invite links), each as a card (Dec 2026 redesign). */
 function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels"] }) {
   const toast = useToast();
-  const { data, reload } = useApi(() => api.get<Envelope<{ id: string; name: string; description: string; avatarUrl: string | null; user: UserBrief | null; commands: { name: string; description?: string }[]; readMessages: boolean; postEvents: boolean; asksPostEvents: boolean; rules: BotCommandRuleDTO[] }[]>>(`/api/communities/${slug}/bots`), [slug], { key: `bots:${slug}` });
+  const router = useRouter();
+  const { data, reload } = useApi(() => api.get<Envelope<InstalledBot[]>>(`/api/communities/${slug}/bots`), [slug], { key: `community-bots:${slug}` });
   const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
-  const [ruling, setRuling] = useState<string | null>(null);
-  const ruled = data?.find((b) => b.id === ruling) ?? null;
+  const [ruling, setRuling] = useState<{ id: string; focus: "default" | "commands" } | null>(null);
+  const ruled = data?.find((b) => b.id === ruling?.id) ?? null;
   const [saving, setSaving] = useState<string | null>(null);
+  const roles = useRoles(slug).data?.items ?? [];
   const setAccess = async (id: string, change: { readMessages?: boolean; postEvents?: boolean }) => {
     setSaving(id);
     try {
@@ -320,38 +360,84 @@ function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels
       {!data?.length ? (
         <p className="text-sm text-ink-muted">No bots yet.</p>
       ) : (
-        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-          {data.map((b) => (
-            <li key={b.id} className="flex items-center gap-3 px-4 py-3">
-              <Avatar name={b.name} src={b.avatarUrl} size={36} />
-              <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 text-sm font-semibold">
-                  <span className="truncate">{b.name}</span>
-                  <BotTag />
-                </p>
-                <p className="truncate text-xs text-ink-muted">{b.commands.length ? b.commands.map((c) => `/${c.name}`).join(" ") : b.description || `@${b.user?.handle ?? ""}`}</p>
-                <div className="mt-2 max-w-sm">
-                  <Switch checked={b.readMessages} onChange={(v) => void setAccess(b.id, { readMessages: v })} status={saving === b.id ? "saving" : undefined} label="Can read messages" hint={READ_MESSAGES.hint} />
-                </div>
-                {(b.asksPostEvents || b.postEvents) && (
-                  <div className="mt-2 max-w-sm">
-                    <Switch checked={b.postEvents} onChange={(v) => void setAccess(b.id, { postEvents: v })} status={saving === b.id ? "saving" : undefined} label="Can post events" hint={POST_EVENTS.hint} />
-                  </div>
+        <div className="space-y-3">
+          {data.map((b) => {
+            const def = b.rules.find((r) => r.command === ALL) ?? plainRule(ALL);
+            const own = b.rules.filter((r) => r.command !== ALL && r.own);
+            const down = b.disabled || b.failures >= 3;
+            return (
+              <article key={b.id} className="overflow-hidden rounded-card border border-line bg-surface">
+                <CardHead
+                  name={b.name}
+                  avatarUrl={b.avatarUrl}
+                  label={`${b.name} options`}
+                  sub={`@${b.user?.handle ?? ""}${b.maker ? ` · made by ${b.maker}` : ""}`}
+                  status={down ? { tone: "bad", text: "Not answering" } : { tone: "good", text: "Working" }}
+                  menu={[
+                    { label: "Copy invite link", icon: "link", onSelect: () => void navigator.clipboard.writeText(b.inviteUrl).then(() => toast("Invite link copied", "success"), () => toast("Couldn't copy it.", "error")) },
+                    { label: "Edit its role", icon: "shield", onSelect: () => router.push(`/communities/${slug}?settings=roles`) },
+                    { type: "sep" },
+                    { label: "Remove bot", icon: "trash", danger: true, onSelect: () => setRemoving({ id: b.id, name: b.name }) },
+                  ]}
+                />
+                {down && (
+                  <p className="border-t border-danger/25 bg-danger/8 px-4 py-2.5 text-[12.5px] text-danger">
+                    {b.disabled ? (
+                      <><b>Klique stopped sending it anything</b> after many tries with no answer. Its maker can switch it back on by saving its address in their Developers settings.</>
+                    ) : (
+                      <><b>Its last {b.failures} {b.failures === 1 ? "try" : "tries"} got no answer.</b> Commands may not work until its maker fixes it.</>
+                    )}
+                  </p>
                 )}
                 {b.commands.length > 0 && (
-                  <button type="button" onClick={() => setRuling(b.id)} className="mt-2 text-sm font-medium text-accent-text underline underline-offset-2">
-                    Who can use its commands{b.rules.some((r) => r.who !== "everyone" || r.channelIds.length || r.cooldownSec) ? " (limited)" : " (everyone)"}
-                  </button>
+                  <div className="border-t border-line px-4 py-3">
+                    <p className="mb-1.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+                      <span>
+                        {b.commands.length} {b.commands.length === 1 ? "command" : "commands"}
+                        {own.length ? ` · ${own.length} with their own limits` : ""}
+                      </span>
+                      <button type="button" onClick={() => setRuling({ id: b.id, focus: "commands" })} className="font-semibold text-accent-text hover:underline">
+                        Limit who and where
+                      </button>
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {b.commands.map((c) => (
+                        <span key={c.name} title={c.description || undefined} className="rounded-full border border-line bg-raised px-2.5 py-0.5 font-mono text-[12px] font-medium">
+                          /{c.name}
+                          {c.options?.map((o) => <span key={o.name} className="ml-1 text-ink-muted">{o.name}</span>)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
-              </div>
-              <Button size="sm" variant="ghost" onClick={() => setRemoving({ id: b.id, name: b.name })}>
-                Remove
-              </Button>
-            </li>
-          ))}
-        </ul>
+                <CardRow title="Works in" hint="The rooms its commands work in" onClick={() => setRuling({ id: b.id, focus: "default" })}>
+                  <span className="shrink-0 text-[13px] text-ink-muted">{whereText(def, channels)} ›</span>
+                </CardRow>
+                <CardRow title="Who can use it" onClick={() => setRuling({ id: b.id, focus: "default" })}>
+                  <span className="shrink-0 text-[13px] text-ink-muted">{whoText(def, roles)} ›</span>
+                </CardRow>
+                <CardRow title="Read messages" hint={b.readMessages ? READ_MESSAGES.hint : "Off: it only hears its commands and button presses."}>
+                  <Switch checked={b.readMessages} onChange={(v) => void setAccess(b.id, { readMessages: v })} status={saving === b.id ? "saving" : undefined} label="" aria-label="Read messages" />
+                </CardRow>
+                {(b.asksPostEvents || b.postEvents) && (
+                  <CardRow title="Can post events" hint={POST_EVENTS.hint}>
+                    <Switch checked={b.postEvents} onChange={(v) => void setAccess(b.id, { postEvents: v })} status={saving === b.id ? "saving" : undefined} label="" aria-label="Can post events" />
+                  </CardRow>
+                )}
+                {b.role && (
+                  <CardRow title="Role" hint="What the bot can see and do, like any member">
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 py-0.5 text-[12.5px] font-medium">
+                      <span aria-hidden className="size-2 rounded-full" style={{ background: b.role.color ?? "var(--color-ink-muted)" }} />
+                      {b.role.name}
+                    </span>
+                  </CardRow>
+                )}
+              </article>
+            );
+          })}
+        </div>
       )}
-      {ruled && <CommandRules slug={slug} bot={ruled} channels={channels} onClose={() => setRuling(null)} onSaved={() => void reload()} />}
+      {ruled && <CommandRules slug={slug} bot={ruled} channels={channels} focus={ruling!.focus} onClose={() => setRuling(null)} onSaved={() => void reload()} />}
       <ConfirmModal
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -371,20 +457,81 @@ function BotsBlock({ slug, channels }: { slug: string; channels: Hooks["channels
 
 const COOLDOWN_CHOICES: [number, string][] = [[0, "No wait"], [10, "10 seconds"], [30, "30 seconds"], [60, "1 minute"], [300, "5 minutes"], [600, "10 minutes"], [3600, "1 hour"]];
 
-/** For each of a bot's commands: who may use it, in which channels, and how often. Everyone, everywhere, no wait unless set. */
-function CommandRules({ slug, bot, channels, onClose, onSaved }: { slug: string; bot: { id: string; name: string; commands: { name: string; description?: string }[]; rules: BotCommandRuleDTO[] }; channels: Hooks["channels"]; onClose: () => void; onSaved: () => void }) {
-  const toast = useToast();
-  const roles = useRoles(slug).data?.items ?? [];
-  const [rules, setRules] = useState<BotCommandRuleDTO[]>(() => bot.commands.map((c) => bot.rules.find((r) => r.command === c.name) ?? { command: c.name, who: "everyone", roleIds: [], channelIds: [], cooldownSec: 0 }));
-  const [busy, setBusy] = useState(false);
-  const set = (i: number, patch: Partial<BotCommandRuleDTO>) => setRules((list) => list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+type Where = "all" | "noGroups" | "chosen";
+const whereOf = (r: BotCommandRuleDTO): Where => (r.noGroups ? "noGroups" : r.channelIds.length || r.groupIds?.length ? "chosen" : "all");
+
+/** who, where and how often for one rule: the bot's default, or one command's own */
+function RuleFields({ r, set, roles, channels }: { r: BotCommandRuleDTO; set: (patch: Partial<BotCommandRuleDTO>) => void; roles: { id: string; name: string }[]; channels: Hooks["channels"] }) {
   const flip = (list: string[], id: string) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
   const chip = (on: boolean) => cx("h-8 rounded-control border px-3 text-[13px] font-medium transition", on ? "border-ink bg-ink text-canvas" : "border-line bg-surface hover:bg-raised");
+  const where = whereOf(r);
+  const loose = channels.filter((c) => !c.group);
+  const groups = [...new Map(channels.filter((c) => c.groupId).map((c) => [c.groupId!, c.group!])).entries()];
+  return (
+    <>
+      <SelectField label="Who can use it" value={r.who} onChange={(e) => set({ who: e.target.value as BotCommandRuleDTO["who"] })}>
+        <option value="everyone">Everyone</option>
+        <option value="mods">Owner, admins and moderators</option>
+        <option value="roles">People with certain roles</option>
+      </SelectField>
+      {r.who === "roles" && (
+        <div className="flex flex-wrap gap-1.5">
+          {roles.length ? roles.map((ro) => <button key={ro.id} type="button" aria-pressed={r.roleIds.includes(ro.id)} onClick={() => set({ roleIds: flip(r.roleIds, ro.id) })} className={chip(r.roleIds.includes(ro.id))}>{ro.name}</button>) : <p className="text-sm text-ink-muted">No roles yet. Make some in Roles.</p>}
+        </div>
+      )}
+      <SelectField label="Works in" value={where} onChange={(e) => { const w = e.target.value as Where; set(w === "all" ? { noGroups: false, channelIds: [], groupIds: [] } : w === "noGroups" ? { noGroups: true, channelIds: [], groupIds: [] } : { noGroups: false }); }}>
+        <option value="all">All rooms</option>
+        <option value="noGroups">All rooms except groups</option>
+        <option value="chosen">Chosen rooms or groups</option>
+      </SelectField>
+      {where === "chosen" && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-1.5">
+            {loose.map((ch) => <button key={ch.id} type="button" aria-pressed={r.channelIds.includes(ch.id)} onClick={() => set({ channelIds: flip(r.channelIds, ch.id) })} className={chip(r.channelIds.includes(ch.id))}>#{ch.name}</button>)}
+          </div>
+          {groups.map(([gid, gname]) => {
+            const whole = !!r.groupIds?.includes(gid);
+            return (
+              <div key={gid} className="rounded-control border border-line p-2">
+                <button type="button" aria-pressed={whole} onClick={() => set({ groupIds: flip(r.groupIds ?? [], gid) })} className={chip(whole)}>
+                  {gname} · every room
+                </button>
+                {!whole && (
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {channels.filter((c) => c.groupId === gid).map((ch) => <button key={ch.id} type="button" aria-pressed={r.channelIds.includes(ch.id)} onClick={() => set({ channelIds: flip(r.channelIds, ch.id) })} className={chip(r.channelIds.includes(ch.id))}>#{ch.name}</button>)}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {!r.channelIds.length && !r.groupIds?.length && <p className="text-xs text-danger">Pick at least one room or group.</p>}
+        </div>
+      )}
+      <SelectField label="Each person can use it once every" value={r.cooldownSec} onChange={(e) => set({ cooldownSec: Number(e.target.value) })} hint="Stops one person filling a room with the bot's answers.">
+        {COOLDOWN_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </SelectField>
+    </>
+  );
+}
+
+/**
+ * Who can use a bot and where (Dec 2026): its default for every command ("Works in", "Who can use it", how often),
+ * then any command that needs its own. Everyone, every room, no wait unless set.
+ */
+function CommandRules({ slug, bot, channels, focus, onClose, onSaved }: { slug: string; bot: InstalledBot; channels: Hooks["channels"]; focus: "default" | "commands"; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const roles = useRoles(slug).data?.items ?? [];
+  const [def, setDef] = useState<BotCommandRuleDTO>(() => ({ ...plainRule(ALL), ...(bot.rules.find((r) => r.command === ALL) ?? {}) }));
+  const [own, setOwn] = useState<Record<string, BotCommandRuleDTO | null>>(() => Object.fromEntries(bot.commands.map((c) => { const r = bot.rules.find((x) => x.command === c.name && x.own); return [c.name, r ? { ...plainRule(c.name), ...r } : null]; })));
+  const [busy, setBusy] = useState(false);
+  const bad = (r: BotCommandRuleDTO) => (r.who === "roles" && !r.roleIds.length ? "Pick at least one role, or choose Everyone." : whereOf(r) === "chosen" && !r.channelIds.length && !r.groupIds?.length ? "Pick at least one room or group." : null);
   async function save() {
-    if (rules.some((r) => r.who === "roles" && !r.roleIds.length)) return toast("Pick at least one role, or choose Everyone.", "error");
+    const all = [def, ...bot.commands.map((c) => own[c.name] ?? { ...def, command: c.name })];
+    const problem = all.map(bad).find(Boolean);
+    if (problem) return toast(problem, "error");
     setBusy(true);
     try {
-      await api.patch(`/api/communities/${slug}/bots/${bot.id}`, { rules });
+      await api.patch(`/api/communities/${slug}/bots/${bot.id}`, { rules: all.map((r) => ({ command: r.command, who: r.who, roleIds: r.roleIds, channelIds: r.channelIds, groupIds: r.groupIds ?? [], noGroups: !!r.noGroups, cooldownSec: r.cooldownSec })) });
       toast("Saved", "success");
       onSaved();
       onClose();
@@ -395,33 +542,33 @@ function CommandRules({ slug, bot, channels, onClose, onSaved }: { slug: string;
     }
   }
   return (
-    <Modal open onClose={onClose} title={`Who can use ${bot.name}`} description="By default everyone who can post in a channel can use every command. The owner, admins and moderators can always use them and never wait." size="lg">
+    <Modal open onClose={onClose} title={`Who can use ${bot.name}`} description="The owner, admins and moderators can always use it and never wait." size="lg">
       <div className="space-y-5">
-        {rules.map((r, i) => (
-          <section key={r.command} className="space-y-3 rounded-card border border-line p-4">
-            <p className="font-mono text-sm font-semibold">/{r.command}<span className="ml-2 font-sans font-normal text-ink-muted">{bot.commands[i]?.description}</span></p>
-            <SelectField label="Who can use it" value={r.who} onChange={(e) => set(i, { who: e.target.value as BotCommandRuleDTO["who"] })}>
-              <option value="everyone">Everyone</option>
-              <option value="mods">Owner, admins and moderators</option>
-              <option value="roles">People with certain roles</option>
-            </SelectField>
-            {r.who === "roles" && (
-              <div className="flex flex-wrap gap-1.5">
-                {roles.length ? roles.map((ro) => <button key={ro.id} type="button" aria-pressed={r.roleIds.includes(ro.id)} onClick={() => set(i, { roleIds: flip(r.roleIds, ro.id) })} className={chip(r.roleIds.includes(ro.id))}>{ro.name}</button>) : <p className="text-sm text-ink-muted">No roles yet. Make some in Roles.</p>}
-              </div>
-            )}
-            <div>
-              <p className="text-[13px] font-medium">Where</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                <button type="button" aria-pressed={!r.channelIds.length} onClick={() => set(i, { channelIds: [] })} className={chip(!r.channelIds.length)}>Every channel</button>
-                {channels.map((ch) => <button key={ch.id} type="button" aria-pressed={r.channelIds.includes(ch.id)} onClick={() => set(i, { channelIds: flip(r.channelIds, ch.id) })} className={chip(r.channelIds.includes(ch.id))}>#{ch.name}</button>)}
-              </div>
+        <section className="space-y-3 rounded-card border border-line p-4">
+          <p className="text-sm font-semibold">Every command</p>
+          <RuleFields r={def} set={(p) => setDef((r) => ({ ...r, ...p }))} roles={roles} channels={channels} />
+        </section>
+        {bot.commands.length > 0 && (
+          <details open={focus === "commands"} className="rounded-card border border-line p-4">
+            <summary className="cursor-pointer text-sm font-semibold">One command at a time</summary>
+            <p className="mt-1 text-xs text-ink-muted">A command with its own limits ignores the ones above.</p>
+            <div className="mt-3 space-y-3">
+              {bot.commands.map((c) => {
+                const r = own[c.name];
+                return (
+                  <section key={c.name} className="space-y-3 rounded-control border border-line p-3">
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" checked={!!r} onChange={(e) => setOwn((o) => ({ ...o, [c.name]: e.target.checked ? { ...def, command: c.name } : null }))} className="size-4 accent-[var(--accent-text)]" />
+                      <span className="font-mono text-sm font-semibold">/{c.name}</span>
+                      <span className="text-sm text-ink-muted">{r ? "its own limits" : "like every command"}</span>
+                    </label>
+                    {r && <RuleFields r={r} set={(p) => setOwn((o) => ({ ...o, [c.name]: { ...o[c.name]!, ...p } }))} roles={roles} channels={channels} />}
+                  </section>
+                );
+              })}
             </div>
-            <SelectField label="Each person can use it once every" value={r.cooldownSec} onChange={(e) => set(i, { cooldownSec: Number(e.target.value) })} hint="Stops one person filling a channel with the bot's answers.">
-              {COOLDOWN_CHOICES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </SelectField>
-          </section>
-        ))}
+          </details>
+        )}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button variant="primary" loading={busy} onClick={() => void save()}>Save</Button>
@@ -435,15 +582,16 @@ export function BotTag() {
   return <span className="rounded bg-accent px-1 py-px font-mono text-[9.5px] leading-none font-bold tracking-wide text-accent-ink">BOT</span>;
 }
 
-function NewWebhook({ slug, channels, onClose, onMade }: { slug: string; channels: Hooks["channels"]; onClose: () => void; onMade: (name: string, url: string) => void }) {
+/** Make a webhook, or (with `hook`) change its name, picture or room (Dec 2026: no more deleting and making it again). */
+function NewWebhook({ slug, hook, channels, onClose, onMade }: { slug: string; hook?: Hook; channels: Hooks["channels"]; onClose: () => void; onMade: (name: string, url: string) => void }) {
   const toast = useToast();
-  const [name, setName] = useState("");
-  const [channelId, setChannelId] = useState(channels[0]?.id ?? "");
-  const [avatarUrl, setAvatarUrl] = useState("");
+  const [name, setName] = useState(hook?.name ?? "");
+  const [channelId, setChannelId] = useState(hook?.channel?.id ?? channels[0]?.id ?? "");
+  const [avatarUrl, setAvatarUrl] = useState(hook?.avatarUrl ?? "");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   return (
-    <Modal open onClose={onClose} title="New webhook" description="Pick the channel it posts in and how its messages look." size="sm">
+    <Modal open onClose={onClose} title={hook ? `Edit ${hook.name}` : "New webhook"} description={hook ? "Its link stays the same." : "Pick the channel it posts in and how its messages look."} size="sm">
       <form
         className="space-y-4"
         noValidate
@@ -452,8 +600,13 @@ function NewWebhook({ slug, channels, onClose, onMade }: { slug: string; channel
           setBusy(true);
           setErrors({});
           try {
-            const res = await api.post<Envelope<{ webhook: Hook; url: string }>>(`/api/communities/${slug}/webhooks`, { name: name.trim(), channelId, avatarUrl: avatarUrl || null });
-            onMade(res.data.webhook.name, res.data.url);
+            if (hook) {
+              await api.patch(`/api/communities/${slug}/webhooks/${hook.id}`, { name: name.trim(), channelId, avatarUrl: avatarUrl || null });
+              onMade(name.trim(), "");
+            } else {
+              const res = await api.post<Envelope<{ webhook: Hook; url: string }>>(`/api/communities/${slug}/webhooks`, { name: name.trim(), channelId, avatarUrl: avatarUrl || null });
+              onMade(res.data.webhook.name, res.data.url);
+            }
           } catch (err) {
             if (isApiError(err) && err.errors) setErrors(err.errors);
             toast(errorMessage(err), "error");
@@ -462,21 +615,120 @@ function NewWebhook({ slug, channels, onClose, onMade }: { slug: string; channel
         }}
       >
         <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} placeholder="Event alerts" error={errors.name} />
-        <SelectField label="Posts in" value={channelId} onChange={(e) => setChannelId(e.target.value)} error={errors.channelId}>
-          {channels.map((c) => (
-            <option key={c.id} value={c.id}>
-              #{c.name}
-            </option>
-          ))}
-        </SelectField>
-        <ImageField kind="avatar" shape="round" label="Picture (optional)" value={avatarUrl} onChange={setAvatarUrl} fallback={<Avatar name={name || "Bot"} size={64} />} />
+        <RoomSelect label="Posts in" channels={channels} value={channelId} onChange={setChannelId} error={errors.channelId} />
+        <ImageField kind="avatar" shape="round" light label="Picture (optional)" hint="PNG, JPG or WebP, under 1 MB." value={avatarUrl} onChange={setAvatarUrl} fallback={<Avatar name={name || "Bot"} size={64} />} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button type="submit" variant="primary" loading={busy} disabled={!name.trim() || !channelId}>
-            Make webhook
+            {hook ? "Save" : "Make webhook"}
           </Button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** a room picker: the community's rooms, then each group's under its name (Dec 2026) */
+function RoomSelect({ label, channels, value, onChange, error }: { label: string; channels: Hooks["channels"]; value: string; onChange: (id: string) => void; error?: string }) {
+  const loose = channels.filter((c) => !c.group);
+  const groups = [...new Set(channels.filter((c) => c.group).map((c) => c.group!))];
+  return (
+    <SelectField label={label} value={value} onChange={(e) => onChange(e.target.value)} error={error}>
+      {loose.map((c) => (
+        <option key={c.id} value={c.id}>#{c.name}</option>
+      ))}
+      {groups.map((g) => (
+        <optgroup key={g} label={g}>
+          {channels.filter((c) => c.group === g).map((c) => (
+            <option key={c.id} value={c.id}>#{c.name}</option>
+          ))}
+        </optgroup>
+      ))}
+    </SelectField>
+  );
+}
+
+/* ------------------------------ the cards (Dec 2026 redesign) ------------------------------ */
+
+/** a card's top: picture, name with BOT, a line under it, how it's doing at the right, then ⋯ */
+function CardHead({ name, avatarUrl, sub, status, menu, label }: { name: string; avatarUrl: string | null; sub: React.ReactNode; status: { tone: "good" | "bad" | "idle"; text: string }; menu: MenuEntry[]; label: string }) {
+  return (
+    <div className="flex items-center gap-3 px-4 py-3.5">
+      <Avatar name={name} src={avatarUrl} size={40} />
+      <div className="min-w-0 flex-1">
+        <p className="flex items-center gap-1.5 text-[14px] font-semibold">
+          <span className="truncate">{name}</span>
+          <BotTag />
+        </p>
+        <p className="truncate text-xs text-ink-muted">{sub}</p>
+      </div>
+      <span className="hidden shrink-0 items-center gap-1.5 text-xs text-ink-muted sm:inline-flex">
+        <span aria-hidden className={cx("size-[7px] rounded-full", status.tone === "good" ? "bg-[#5ee08a]" : status.tone === "bad" ? "bg-danger" : "bg-ink-muted/50")} />
+        {status.text}
+      </span>
+      <Dropdown
+        items={menu}
+        align="right"
+        width={200}
+        label={label}
+        trigger={({ props }) => (
+          <button {...props} aria-label={label} className="inline-flex size-8 shrink-0 items-center justify-center rounded-control border border-line bg-raised text-ink-muted transition hover:text-ink">
+            <Icon name="more" size={16} />
+          </button>
+        )}
+      />
+    </div>
+  );
+}
+
+/** one setting on a card: its name and a short line on the left, the switch (or value) at the right edge */
+function CardRow({ title, hint, children, onClick }: { title: string; hint?: string; children: React.ReactNode; onClick?: () => void }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[13.5px] font-semibold">{title}</span>
+        {hint && <span className="block max-w-[52ch] text-xs text-ink-muted">{hint}</span>}
+      </span>
+      {children}
+    </>
+  );
+  return onClick ? (
+    <button type="button" onClick={onClick} className="flex w-full items-center gap-4 border-t border-line px-4 py-3 text-left transition hover:bg-raised/50">
+      {body}
+    </button>
+  ) : (
+    <div className="flex items-center gap-4 border-t border-line px-4 py-3">{body}</div>
+  );
+}
+
+function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete }: { h: Hook; now: Date | null; busy: "mass" | "renew" | null; onRenew: () => void; onMass: (on: boolean) => void; onEdit: () => void; onDelete: () => void }) {
+  const status = h.lastUsedAt && now ? { tone: "good" as const, text: `Last post ${relativeStamp(h.lastUsedAt, now)}` } : { tone: "idle" as const, text: "Not used yet" };
+  return (
+    <article className="overflow-hidden rounded-card border border-line bg-surface">
+      <CardHead
+        name={h.name}
+        avatarUrl={h.avatarUrl}
+        label={`${h.name} options`}
+        sub={`Posts in #${h.channel?.name ?? "deleted channel"}${h.channel?.group ? ` (${h.channel.group})` : ""} · made by ${h.createdBy?.displayName ?? "someone"}`}
+        status={status}
+        menu={[
+          { label: "Edit", icon: "edit", onSelect: onEdit },
+          { label: "Delete webhook", icon: "trash", danger: true, onSelect: onDelete },
+        ]}
+      />
+      <div className="border-t border-line px-4 py-3">
+        <p className="mb-1.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
+          <span>Secret link (shown once when made)</span>
+          <a href="#webhook-help" className="font-semibold text-accent-text hover:underline">How to use it</a>
+        </p>
+        <div className="flex items-center gap-2 rounded-control border border-line bg-raised py-1.5 pr-1.5 pl-3 font-mono text-[12px] text-ink-muted">
+          <span className="min-w-0 flex-1 truncate">https://www.getklique.app/api/hooks/{h.id.slice(0, 8)}••••••••••••</span>
+          <Button size="sm" onClick={onRenew} loading={busy === "renew"}>New link</Button>
+        </div>
+      </div>
+      <CardRow title="Can ping @everyone and @here" hint="Off is safer if the link ever leaks.">
+        <Switch checked={h.allowMassMention} onChange={onMass} status={busy === "mass" ? "saving" : undefined} label="" aria-label="Can ping @everyone and @here" />
+      </CardRow>
+    </article>
   );
 }

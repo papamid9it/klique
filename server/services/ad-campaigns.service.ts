@@ -1,4 +1,5 @@
 import "server-only";
+import { chargeFor, paidInFull } from "./fx.service";
 import { randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import type { z } from "zod";
@@ -109,6 +110,8 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       startOn: c.startOn?.toISOString() ?? null,
       amount: c.amount,
       currency: c.currency,
+      // paid (or being paid) in dollars: the exact dollars asked (Dec 2026, lib/fx)
+      ...(c.paymentCharge ? { paidUsd: c.paymentCharge.minor / 100 } : {}),
       reviewNote: c.reviewNote,
       revision: c.revision ? { advertiser: c.revision.advertiser, title: c.revision.title, body: c.revision.body, imageUrl: c.revision.imageUrl, videoUrl: c.revision.videoUrl, ctaLabel: c.revision.ctaLabel, url: c.revision.url, interests: c.revision.interests, anyone: c.revision.anyone, at: new Date(c.revision.at).toISOString() } : null,
       latePayment: c.latePayment ? { reference: c.latePayment.reference, amount: c.latePayment.amount, at: new Date(c.latePayment.at).toISOString() } : null,
@@ -416,9 +419,12 @@ export async function payCampaign(viewer: IUser, id: string, asked?: PayProvider
     if (was === provider) return { authorizationUrl: c.paymentUrl, reference: c.paymentRef };
   }
   const reference = `kad_${randomBytes(9).toString("hex")}`;
-  await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentRef: reference, paymentProvider: provider, paymentUrl: null, paymentStartedAt: new Date() }, ...(c.paymentRef ? { $addToSet: { pastRefs: c.paymentRef } } : {}) });
+  // outside Nigeria: dollars, the naira price at today's rate rounded up to a clean price (lib/fx), locked now
+  const charge = await chargeFor(viewer, c.amount);
+  if (charge && provider !== "flutterwave") throw badRequest("Paying in dollars takes Flutterwave. Pick it to pay.");
+  await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentRef: reference, paymentProvider: provider, paymentUrl: null, paymentStartedAt: new Date(), paymentCharge: charge ? { currency: "USD", minor: charge.minor } : null }, ...(c.paymentRef ? { $addToSet: { pastRefs: c.paymentRef } } : {}) });
   if (provider !== "paystack") {
-    const url = await startCharge(provider, { reference, amountNaira: c.amount, email: viewer.email, name: viewer.displayName, title: `Ad: ${c.title}`.slice(0, 80) });
+    const url = await startCharge(provider, { reference, amountNaira: c.amount, usd: charge?.usd ?? null, email: viewer.email, name: viewer.displayName, title: `Ad: ${c.title}`.slice(0, 80) });
     await AdCampaign.updateOne({ _id: c._id }, { $set: { paymentUrl: url } });
     return { authorizationUrl: url, reference };
   }
@@ -489,7 +495,7 @@ export async function fulfilCampaign(reference: string, paid: { status: string; 
   const c = await byRef(reference);
   if (!c || paid.status !== "success") return;
   // the normal case: this ad's open checkout, approved and waiting, paid in full
-  if (c.paymentRef === reference && c.status === "approved" && paid.currency === c.currency && paid.amount >= c.amount * 100) {
+  if (c.paymentRef === reference && c.status === "approved" && paidInFull(paid, c.amount, c.paymentCharge)) {
     await startRun(c, c.paymentProvider ?? "paystack", paid.paid_at ? new Date(paid.paid_at) : new Date());
     return;
   }

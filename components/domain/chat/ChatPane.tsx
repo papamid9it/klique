@@ -394,7 +394,7 @@ export function ChatPane({
         )}
       </div>
 
-      <Composer source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} send={chat.send} onSent={() => (atBottom.current = true)} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} />
+      <Composer source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} send={chat.send} onSent={() => (atBottom.current = true)} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
 
       <ConfirmModal
         open={!!deleting}
@@ -488,9 +488,12 @@ function Composer({
   closedNote,
   onPolled,
   emojiCommunity,
+  group,
 }: {
   /** the community whose custom emoji the picker offers first */
   emojiCommunity?: string;
+  /** a group's room: the group (its bots' commands work there too, Dec 2026) */
+  group?: string | null;
   /** a poll was posted: fetch the chat so it shows */
   onPolled: () => void;
   source: ChatSource;
@@ -522,7 +525,7 @@ function Composer({
   const fold = !!text.trim() && !emoji && !stickers;
   // slash commands from the community's bots (loaded once someone starts with "/")
   const wantsCommands = !!emojiCommunity && isMember && text.startsWith("/");
-  const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`) : null, [wantsCommands, emojiCommunity], { key: `commands:${emojiCommunity ?? ""}` });
+  const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`, { channel: channel.slug, ...(group ? { sub: group } : {}) }) : null, [wantsCommands, emojiCommunity, channel.slug, group], { key: `commands:${emojiCommunity ?? ""}:${group ?? ""}:${channel.slug}` });
   // the ones the community allows in this channel (the server checks again when it's used)
   const commands = { data: allCommands.data?.filter((c) => !c.channelIds?.length || c.channelIds.includes(channel.id)) };
   // the "/" menu: the community's bots' commands matching what's typed so far
@@ -645,7 +648,7 @@ function Composer({
       setText("");
       requestAnimationFrame(resize);
       try {
-        const res = await new ApiClient().post<{ data: { answered: boolean; message?: string } }>(`/api/communities/${emojiCommunity}/channels/${channel.slug}/interactions`, { botId: cmd.botId, command: cmd.name, options, text: rest });
+        const res = await new ApiClient().post<{ data: { answered: boolean; message?: string } }>(`/api/communities/${emojiCommunity}/channels/${channel.slug}/interactions${group ? `?sub=${encodeURIComponent(group)}` : ""}`, { botId: cmd.botId, command: cmd.name, options, text: rest });
         onSent();
         if (!res.data.answered && res.data.message) toast(res.data.message);
       } catch (e) {

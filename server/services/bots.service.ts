@@ -19,6 +19,7 @@ import { Membership } from "../models/Membership";
 import { ModAction } from "../models/ModAction";
 import { User, type IUser } from "../models/User";
 import { Webhook } from "../models/Webhook";
+import { Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { isSiteAdmin } from "../policies/hosting";
 import { canSeeChannel, spaceAccess, type Space, type SpaceAccess } from "../policies/access";
 import { loadBriefs } from "../serializers";
@@ -26,6 +27,7 @@ import { botMessageSchema, cardsSchema } from "./cards";
 import { recountMembers, sid } from "./helpers";
 import { resolveSpaceFor } from "./spaces.service";
 import { getPlanConfig, planOf } from "./subscriptions.service";
+import { assertLightPicture } from "./webhooks.service";
 
 /**
  * Bots (models/BotApp). Pro members make them in Settings → Developers; a community's owner (or a role with "Manage
@@ -107,6 +109,7 @@ export async function createBot(viewer: IUser, input: z.infer<typeof botCreateSc
   if (!canCreate) throw forbidden(reason ?? "You can't make a bot.");
   await rateLimitShared(`bot-create:${sid(viewer._id)}`, 10, 60 * 60_000);
   if (/\bklique\b|\badmin\b|\bofficial\b|\bmoderator\b/i.test(input.name)) throw badRequest("Pick a name that doesn't look like Klique or its staff.");
+  await assertLightPicture(input.avatarUrl);
   const appId = new Types.ObjectId();
   const token = newToken(appId);
   const user = await User.create({
@@ -136,7 +139,10 @@ export async function updateBot(viewer: IUser, id: string, patch: z.infer<typeof
   const set: Partial<IBotApp> = {};
   if (patch.name !== undefined) set.name = patch.name;
   if (patch.description !== undefined) set.description = patch.description;
-  if (patch.avatarUrl !== undefined) set.avatarUrl = patch.avatarUrl || null;
+  if (patch.avatarUrl !== undefined) {
+    await assertLightPicture(patch.avatarUrl);
+    set.avatarUrl = patch.avatarUrl || null;
+  }
   if (patch.endpoint !== undefined) Object.assign(set, { endpoint: patch.endpoint || null, failures: 0, disabledAt: null });
   if (patch.permissions !== undefined) set.permissions = patch.permissions.filter(isBotPermission);
   await BotApp.updateOne({ _id: a._id }, { $set: set });
@@ -257,21 +263,38 @@ export async function uninstallBot(viewer: IUser, slug: string, id: string) {
 
 export const COOLDOWNS = [0, 10, 30, 60, 300, 600, 3600] as const;
 const cooldownLabel = (s: number) => (s < 60 ? `${s} seconds` : s < 3600 ? `${s / 60} ${s === 60 ? "minute" : "minutes"}` : "hour");
+/** the rule name for a bot's default (who can use it, where), kept beside its commands' own rules */
+const ALL_COMMANDS = "*";
+
 export const botRulesSchema = z.array(
   z.object({
-    command: commandName,
+    // "*": the bot's own default, for every command without a rule of its own (Dec 2026)
+    command: z.union([z.literal(ALL_COMMANDS), commandName]),
     who: z.enum(["everyone", "mods", "roles"]),
     roleIds: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(50).default([]),
     channelIds: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(100).default([]),
+    groupIds: z.array(z.string().regex(/^[a-f0-9]{24}$/i)).max(50).default([]),
+    noGroups: z.boolean().default(false),
     cooldownSec: z.number().int().refine((n) => (COOLDOWNS as readonly number[]).includes(n), "Pick one of the cooldowns"),
   }),
 ).max(100);
 
-/** a command's rule here (nothing saved: everyone, every channel, no wait) */
+/**
+ * A command's rule here: its own, else the bot's default ("Works in" and "Who can use it" on its card, Dec 2026),
+ * else nothing saved: everyone, every channel, no wait.
+ */
 function ruleFor(c: ICommunity, botId: Types.ObjectId | string, command: string): BotCommandRuleDTO {
-  const r = (c.botRules ?? []).find((x) => sid(x.botId) === sid(botId) && x.command === command);
-  return r ? { command, who: r.who, roleIds: r.roleIds.map(sid), channelIds: r.channelIds.map(sid), cooldownSec: r.cooldownSec } : { command, who: "everyone", roleIds: [], channelIds: [], cooldownSec: 0 };
+  const mine = (x: NonNullable<ICommunity["botRules"]>[number]) => sid(x.botId) === sid(botId);
+  const r = (c.botRules ?? []).find((x) => mine(x) && x.command === command) ?? (c.botRules ?? []).find((x) => mine(x) && x.command === ALL_COMMANDS);
+  return r ? toRule(command, r) : { command, who: "everyone", roleIds: [], channelIds: [], groupIds: [], noGroups: false, cooldownSec: 0 };
 }
+const toRule = (command: string, r: NonNullable<ICommunity["botRules"]>[number]): BotCommandRuleDTO => ({ command, who: r.who, roleIds: r.roleIds.map(sid), channelIds: r.channelIds.map(sid), groupIds: (r.groupIds ?? []).map(sid), noGroups: !!r.noGroups, cooldownSec: r.cooldownSec });
+/** does a rule let it be used in this room? (every room; every room but the groups'; or the rooms and groups picked) */
+export const ruleAllows = (rule: Pick<BotCommandRuleDTO, "channelIds" | "groupIds" | "noGroups">, channel: { id: string; groupId: string | null }) => {
+  if (rule.noGroups && channel.groupId) return false;
+  const picked = rule.channelIds.length + (rule.groupIds?.length ?? 0);
+  return !picked || rule.channelIds.includes(channel.id) || (!!channel.groupId && !!rule.groupIds?.includes(channel.groupId));
+};
 /** owners, admins, moderators (and site admins): they pass every rule and never wait */
 const isStaff = (viewer: IUser, access: SpaceAccess) => access.role === "owner" || access.role === "admin" || access.canModerate || isSiteAdmin(viewer) || !!access.perms?.some((p) => p === "deleteMessages" || p === "timeout" || p === "kick" || p === "ban");
 /** may this person use it at all (whatever the channel)? */
@@ -288,22 +311,38 @@ export async function setBotRules(viewer: IUser, slug: string, id: string, rules
   if (!app) throw notFound("We couldn't find that bot.");
   const names = new Set(app.commands.map((c) => c.name));
   // only real commands, and only what differs from "everyone, everywhere, no wait"
-  const keep = rules.filter((r) => names.has(r.command) && (r.who !== "everyone" || r.channelIds.length || r.cooldownSec));
+  // (a command's rule is kept even when it says "everyone": it then overrides a narrower bot default)
+  const def = rules.find((r) => r.command === ALL_COMMANDS);
+  const plain = (r: (typeof rules)[number]) => r.who === "everyone" && !r.channelIds.length && !r.groupIds.length && !r.noGroups && !r.cooldownSec;
+  const key = (r: (typeof rules)[number]) => JSON.stringify([r.who, r.cooldownSec, r.noGroups, [...r.channelIds].sort(), [...r.groupIds].sort(), r.who === "roles" ? [...r.roleIds].sort() : []]);
+  const same = (r: (typeof rules)[number]) => !!def && key(r) === key(def);
+  const keep = rules.filter((r) => (r.command === ALL_COMMANDS ? !plain(r) : names.has(r.command) && (def && !plain(def) ? !same(r) : !plain(r))));
   const others = (space.community.botRules ?? []).filter((r) => sid(r.botId) !== id);
-  const mine = keep.map((r) => ({ botId: new Types.ObjectId(id), command: r.command, who: r.who, roleIds: r.who === "roles" ? r.roleIds.map((x) => new Types.ObjectId(x)) : [], channelIds: r.channelIds.map((x) => new Types.ObjectId(x)), cooldownSec: r.cooldownSec }));
+  const mine = keep.map((r) => ({ botId: new Types.ObjectId(id), command: r.command, who: r.who, roleIds: r.who === "roles" ? r.roleIds.map((x) => new Types.ObjectId(x)) : [], channelIds: r.noGroups ? [] : r.channelIds.map((x) => new Types.ObjectId(x)), groupIds: r.noGroups ? [] : r.groupIds.map((x) => new Types.ObjectId(x)), noGroups: r.noGroups, cooldownSec: r.cooldownSec }));
   await Community.updateOne({ _id: space.community._id }, { $set: { botRules: [...others, ...mine] } });
   void ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: "bot.add", targetType: "member", targetId: null, label: `${app.name}: who can use its commands changed`, authorId: null }).catch(() => {});
   const next = { ...space.community, botRules: [...others, ...mine] } as ICommunity;
-  return { rules: app.commands.map((c) => ruleFor(next, id, c.name)) };
+  return { rules: [...app.commands.map((c) => ownRule(next, id, c.name)), defaultRule(next, id)] };
 }
 
+/** a command's own rule (not the bot's default): what the "Limit" window shows for it */
+function ownRule(c: ICommunity, botId: Types.ObjectId | string, command: string): BotCommandRuleDTO & { own: boolean } {
+  const r = (c.botRules ?? []).find((x) => sid(x.botId) === sid(botId) && x.command === command);
+  return r ? { ...toRule(command, r), own: true } : { ...ruleFor(c, botId, command), own: false };
+}
+/** the bot's default: "Works in" and "Who can use it" on its card */
+const defaultRule = (c: ICommunity, botId: Types.ObjectId | string): BotCommandRuleDTO => ruleFor({ ...c, botRules: (c.botRules ?? []).filter((x) => sid(x.botId) !== sid(botId) || x.command === ALL_COMMANDS) } as ICommunity, botId, ALL_COMMANDS);
+
 /** A community's bots (for its settings), each with its commands' rules. */
-export async function communityBots(viewer: IUser, slug: string): Promise<(BotDTO & { readMessages: boolean; postEvents: boolean; asksPostEvents: boolean; rules: BotCommandRuleDTO[] })[]> {
+export async function communityBots(viewer: IUser, slug: string): Promise<(BotDTO & { readMessages: boolean; postEvents: boolean; asksPostEvents: boolean; rules: BotCommandRuleDTO[]; maker: string | null; role: { id: string; name: string; color: string | null } | null })[]> {
   const { space } = await resolveSpaceFor(viewer, slug);
-  const [rows, roles] = await Promise.all([BotApp.find({ _id: { $in: space.community.bots ?? [] } }).lean<IBotApp[]>(), CommunityRole.find({ communityId: space.community._id, botAppId: { $ne: null } }).select("botAppId readMessagesSince postEvents").lean<ICommunityRole[]>()]);
+  const [rows, roles] = await Promise.all([BotApp.find({ _id: { $in: space.community.bots ?? [] } }).lean<IBotApp[]>(), CommunityRole.find({ communityId: space.community._id, botAppId: { $ne: null } }).select("botAppId readMessagesSince postEvents name color").lean<ICommunityRole[]>()]);
   const reading = new Set(roles.filter((r) => r.readMessagesSince).map((r) => sid(r.botAppId!)));
   const posting = new Set(roles.filter((r) => r.postEvents).map((r) => sid(r.botAppId!)));
-  return Promise.all(rows.map(async (r) => ({ ...(await toDto(r, false)), readMessages: reading.has(sid(r._id)), postEvents: posting.has(sid(r._id)), asksPostEvents: r.permissions.includes(POST_EVENTS.id), rules: r.commands.map((c) => ruleFor(space.community, r._id, c.name)) })));
+  // who made each one, and its role here (the card shows both, Dec 2026)
+  const makers = await loadBriefs(rows.map((r) => r.ownerId));
+  const roleOf = new Map(roles.map((r) => [sid(r.botAppId!), { id: sid(r._id), name: r.name, color: r.color ?? null }]));
+  return Promise.all(rows.map(async (r) => ({ ...(await toDto(r, false)), readMessages: reading.has(sid(r._id)), postEvents: posting.has(sid(r._id)), asksPostEvents: r.permissions.includes(POST_EVENTS.id), rules: [...r.commands.map((c) => ownRule(space.community, r._id, c.name)), defaultRule(space.community, r._id)], maker: makers.get(sid(r.ownerId))?.displayName ?? null, role: roleOf.get(sid(r._id)) ?? null })));
 }
 
 /** Let a bot add events, or stop it (only a bot that asks for it). Events it already added stay. */
@@ -357,6 +396,7 @@ export async function botReadMessages(app: IBotApp, bot: IUser, channelId: strin
   const { space, access, channel } = await botChannel(bot, channelId);
   const role = await CommunityRole.findOne({ communityId: space.community._id, botAppId: app._id }).select("readMessagesSince").lean<ICommunityRole>();
   if (!role?.readMessagesSince) throw forbidden("This bot isn't allowed to read messages here. A community owner can turn on Read messages in its settings, under Webhooks.");
+  if (!groupReadAllowed(space.community, app._id, channel)) throw forbidden("This bot can't read this group's rooms. A community owner can pick the group under the bot's Works in.");
   const ch = await import("./channels.service");
   return ch.readMessagesAsBot(bot, space, access, channel.slug, role.readMessagesSince, q);
 }
@@ -389,9 +429,14 @@ export async function botIn(bot: IUser, communityId: string): Promise<{ space: S
 export async function botChannel(bot: IUser, channelId: string): Promise<{ space: Space; access: SpaceAccess; channel: IChannel }> {
   if (!Types.ObjectId.isValid(channelId)) throw notFound("No such channel.");
   const channel = await Channel.findById(channelId).lean<IChannel>();
-  if (!channel || channel.subcommunityId) throw notFound("No such channel.");
+  if (!channel) throw notFound("No such channel.");
   const { space, access } = await botIn(bot, sid(channel.communityId));
-  return { space, access, channel };
+  if (!channel.subcommunityId) return { space, access, channel };
+  // a group's room (Dec 2026): the bot is in its groups as a member, through the community
+  const sub = await Subcommunity.findById(channel.subcommunityId).lean<ISubcommunity>();
+  if (!sub) throw notFound("No such channel.");
+  const groupSpace = { community: space.community, sub };
+  return { space: groupSpace, access: await spaceAccess(groupSpace, bot), channel };
 }
 
 export async function registerCommands(app: IBotApp, commands: z.infer<typeof commandsSchema>["commands"]) {
@@ -470,15 +515,33 @@ export async function deliver(app: Pick<IBotApp, "_id" | "endpoint" | "signingSe
   }
 }
 
+/**
+ * Reading a group's room (Dec 2026): a bot counts as a member of every group, so its commands work there, but what
+ * people write in a group (private ones especially) only reaches it when the owner picked that group or room under
+ * the bot's "Works in". "All rooms" alone doesn't let it read groups.
+ */
+function groupReadAllowed(c: ICommunity, botId: Types.ObjectId | string, channel: Pick<IChannel, "_id" | "subcommunityId" | "parentChannelId">): boolean {
+  if (!channel.subcommunityId) return true;
+  const r = (c.botRules ?? []).find((x) => sid(x.botId) === sid(botId) && x.command === ALL_COMMANDS);
+  if (!r || r.noGroups) return false;
+  const room = sid(channel.parentChannelId ?? channel._id);
+  return (r.groupIds ?? []).some((g) => sid(g) === sid(channel.subcommunityId!)) || r.channelIds.some((x) => sid(x) === room);
+}
+
 /** A bot's right to hear about a channel: it can see it, and for what people wrote, it may read messages. */
 async function botMayHear(app: IBotApp, communityId: string, channel: IChannel, content: boolean): Promise<boolean> {
   if (content) {
     const role = await CommunityRole.findOne({ communityId, botAppId: app._id }).select("readMessagesSince").lean<ICommunityRole>();
     if (!role?.readMessagesSince) return false;
+    if (channel.subcommunityId) {
+      const c = await Community.findById(communityId).select("botRules").lean<ICommunity>();
+      if (!c || !groupReadAllowed(c, app._id, channel)) return false;
+    }
   }
   const bot = await User.findById(app.userId).lean<IUser>();
   if (!bot) return false;
-  const { access } = await botIn(bot, communityId);
+  // a group's room: the bot's access there (it's in the community's groups as a member)
+  const { access } = channel.subcommunityId ? await botChannel(bot, sid(channel._id)) : await botIn(bot, communityId);
   // a thread's guests are its channel's
   const invited = channel.visibility === "invite" && !!(await ChannelMember.exists({ channelId: channel.parentChannelId ?? channel._id, userId: bot._id }));
   return canSeeChannel(channel, access, invited);
@@ -486,11 +549,12 @@ async function botMayHear(app: IBotApp, communityId: string, channel: IChannel, 
 
 /**
  * Tell a community's bots something happened there (fire and forget; never the bot that did it). With `channel`, only
- * bots that can see that channel hear about it, never for a group's channels (bots aren't in groups). With `content`
+ * bots that can see that channel hear about it, a group's rooms too (bots count as members of the community's groups). With `content`
  * (it carries what someone wrote), only bots allowed to read messages.
  */
 export async function emitBotEvent(communityId: Types.ObjectId | string | null | undefined, type: string, data: Record<string, unknown>, opts: { except?: Types.ObjectId | string | null; channel?: IChannel; content?: boolean } = {}) {
-  if (!communityId || opts.channel?.subcommunityId) return;
+  // (a group's rooms too, since Dec 2026: only bots that can see them, through botMayHear)
+  if (!communityId) return;
   try {
     const c = await Community.findById(communityId).select("bots slug name").lean<Pick<ICommunity, "_id" | "bots" | "slug" | "name">>();
     if (!c?.bots?.length) return;
@@ -508,15 +572,19 @@ export async function emitBotEvent(communityId: Types.ObjectId | string | null |
 /* ------------------------------ slash commands ------------------------------ */
 
 /** The "/" menu: commands from the bots in this community. */
-export async function commandsHere(viewer: IUser, slug: string) {
-  const { space, access } = await resolveSpaceFor(viewer, slug);
+export async function commandsHere(viewer: IUser, slug: string, here?: { channel?: string | null; sub?: string | null }) {
+  const { space, access } = await resolveSpaceFor(viewer, slug, here?.sub ?? undefined);
   if (!access.isMember) return [];
   const apps = await BotApp.find({ _id: { $in: space.community.bots ?? [] }, disabledAt: null }).lean<IBotApp[]>();
-  // only the ones this person may use; `channelIds` (empty: anywhere) so the list can leave out the rest in a channel
+  // the room being typed in (with ?channel=): only commands allowed there; without it, `channelIds` as before
+  const room = here?.channel ? await Channel.findOne({ communityId: space.community._id, subcommunityId: space.sub?._id ?? null, slug: here.channel }).select("_id subcommunityId").lean<Pick<IChannel, "_id" | "subcommunityId">>() : null;
+  const at = room ? { id: sid(room._id), groupId: room.subcommunityId ? sid(room.subcommunityId) : null } : null;
+  // only the ones this person may use
   return apps.flatMap((a) =>
     a.commands.flatMap((c) => {
       const rule = ruleFor(space.community, a._id, c.name);
-      return mayUse(rule, viewer, access) ? [{ botId: sid(a._id), bot: a.name, avatarUrl: a.avatarUrl, ...c, channelIds: rule.channelIds }] : [];
+      if (!mayUse(rule, viewer, access) || (at && !ruleAllows(rule, at))) return [];
+      return [{ botId: sid(a._id), bot: a.name, avatarUrl: a.avatarUrl, ...c, channelIds: at ? [] : rule.channelIds }];
     }),
   );
 }
@@ -527,8 +595,9 @@ export const interactionSchema = z.object({ botId: z.string().regex(/^[a-f0-9]{2
  * Someone used a slash command: the bot gets an "interaction" event and has 4 seconds to answer with
  * `{ "content": "…" }` (posted in the channel by the bot), or it can post later through the API.
  */
-export async function runCommand(viewer: IUser, slug: string, channelSlug: string, input: z.infer<typeof interactionSchema>) {
-  const { space, access } = await resolveSpaceFor(viewer, slug);
+export async function runCommand(viewer: IUser, slug: string, channelSlug: string, input: z.infer<typeof interactionSchema>, sub?: string | null) {
+  // a group's room too (Dec 2026): `sub` is the group
+  const { space, access } = await resolveSpaceFor(viewer, slug, sub ?? undefined);
   const ch = await import("./channels.service");
   // the channel must be one they can post in (the same checks as a message)
   const { channel } = await ch.channelForPost(viewer, space, access, channelSlug);
@@ -541,7 +610,7 @@ export async function runCommand(viewer: IUser, slug: string, channelSlug: strin
   // the community's rules for this command: who, where, how often
   const rule = ruleFor(space.community, app._id, cmd.name);
   if (!mayUse(rule, viewer, access)) throw forbidden(rule.who === "mods" ? `Only the owner, admins and moderators can use /${cmd.name} here.` : `You need a certain role to use /${cmd.name} here.`);
-  if (rule.channelIds.length && !rule.channelIds.includes(sid(channel._id))) throw forbidden(`/${cmd.name} can't be used in #${channel.name}.`);
+  if (!ruleAllows(rule, { id: sid(channel._id), groupId: channel.subcommunityId ? sid(channel.subcommunityId) : null })) throw forbidden(`/${cmd.name} can't be used in #${channel.name}.`);
   if (rule.cooldownSec && !isStaff(viewer, access)) {
     try {
       await rateLimitShared(`cmd-cool:${sid(space.community._id)}:${sid(app._id)}:${cmd.name}:${sid(viewer._id)}`, 1, rule.cooldownSec * 1000);
@@ -576,9 +645,9 @@ const buttonAnswer = z.object({ notice: z.string().trim().min(1).max(200).option
  * with `{ notice }` (shown only to whoever pressed it), `{ update: { content?, cards? } }` (changes that message),
  * `{ content?, cards? }` (posts a new one), any mix of these, or nothing (it can act later through the API).
  */
-export async function pressCardButton(viewer: IUser, slug: string, channelSlug: string, messageId: string, buttonId: string): Promise<{ notice: string | null; changed?: Pick<ChannelMessageDTO, "body" | "cards" | "editedAt" | "mentions"> }> {
+export async function pressCardButton(viewer: IUser, slug: string, channelSlug: string, messageId: string, buttonId: string, sub?: string | null): Promise<{ notice: string | null; changed?: Pick<ChannelMessageDTO, "body" | "cards" | "editedAt" | "mentions"> }> {
   if (!/^[a-f0-9]{24}$/i.test(messageId)) throw notFound("That button isn't there any more.");
-  const { space, access } = await resolveSpaceFor(viewer, slug);
+  const { space, access } = await resolveSpaceFor(viewer, slug, sub ?? undefined);
   const ch = await import("./channels.service");
   const { channel, message, button } = await ch.findCardButton(viewer, space, access, channelSlug, messageId, buttonId);
   const app = await BotApp.findOne({ userId: message.authorId }).lean<IBotApp>();

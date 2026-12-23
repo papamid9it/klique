@@ -2222,6 +2222,8 @@ export type AdCampaignPhase = "pending" | "changes" | "rejected" | "approved" | 
 
 export interface AdCampaignDTO {
   id: Id;
+  /** its checkout is in US dollars (outside Nigeria, Dec 2026): the dollars asked, locked when it opened */
+  paidUsd?: number;
   kind: "event" | "community" | "brand";
   status: AdCampaignStatus;
   phase: AdCampaignPhase;
@@ -2499,8 +2501,12 @@ export interface BotCommandRuleDTO {
   /** everyone who can post there; the owner, admins and moderators; or people with these roles */
   who: "everyone" | "mods" | "roles";
   roleIds: string[];
-  /** only in these channels (empty: every channel) */
+  /** only in these channels (empty, with no groups either: every channel) */
   channelIds: string[];
+  /** and every room in these groups, new ones too (Dec 2026) */
+  groupIds?: string[];
+  /** every room except the groups' (Dec 2026) */
+  noGroups?: boolean;
   /** each person can use it once in this many seconds (0: no wait; owners, admins and moderators never wait) */
   cooldownSec: number;
 }

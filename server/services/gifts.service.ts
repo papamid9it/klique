@@ -1,11 +1,13 @@
 import "server-only";
+import { chargeFor, getFx, getNairaPerUsd, paidInFull } from "./fx.service";
+import { hypeUsd } from "@/lib/fx";
 import { publish, rtChannel } from "./realtime";
 import { randomBytes } from "node:crypto";
 import mongoose, { Types } from "mongoose";
 import type { z } from "zod";
-import { DEFAULT_GIFTS, GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED, giftsOnFor, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, nairaPerUsd, toUsd, cryptoNetwork, PAYOUT_WINDOW_START, payoutDayLabel, PAYOUT_DAY } from "@/lib/gifts";
+import { DEFAULT_GIFTS, GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED, giftsOnFor, GIFT_MAX_PRICE, GIFT_MIN_PRICE, HYPE_NAIRA, TOPUP_MAX, TOPUP_MIN, giftConfigOf, giftHype, giftTargetKey, hypeForNaira, payoutDayFor, receiverShare, earningStatus, type GiftConfig, type GiftTargetType, toUsd, cryptoNetwork, PAYOUT_WINDOW_START, payoutDayLabel, PAYOUT_DAY } from "@/lib/gifts";
 import type { AdminGiftsReportDTO, AdminStuckTopupDTO, GiftDTO, GiftEarningsDTO, GiftReceivedDTO, GiftSentDTO, GiftSummaryDTO, GiftWalletDTO, HypeEntryDTO, PayoutDTO } from "@/lib/types";
-import { adminEmails, appUrl, paystackConfig } from "../env";
+import { adminEmails, appUrl } from "../env";
 import { earningsOn, pickProvider, providerConnected, webPaymentsOn } from "./payments-setting";
 import { checkCharge, startCharge } from "./pay";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -227,11 +229,15 @@ export async function startTopup(viewer: IUser, input: z.infer<typeof giftTopupS
   const pack = config.webPacks.includes(amount) ? `web_${amount}` : "custom";
   // the company they picked (of those switched on), or the first one on
   const provider = await pickProvider(input.provider);
-  await HypeTopup.create({ userId: viewer._id, platform: "web", hype: hypeForNaira(amount), amount, storeFee: 0, pack, reference, provider });
+  // outside Nigeria: dollars, at the fixed price for this much Hype (lib/fx)
+  const fx = await getFx();
+  const charge = await chargeFor(viewer, amount, hypeUsd(hypeForNaira(amount), fx.usd));
+  if (charge && provider !== "flutterwave") throw badRequest("Paying in dollars takes Flutterwave. Pick it to pay.");
+  await HypeTopup.create({ userId: viewer._id, platform: "web", hype: hypeForNaira(amount), amount, storeFee: 0, pack, reference, provider, charge: charge ? { currency: "USD", minor: charge.minor } : null });
   // from the award tray: back to the same page (only ever this site), which checks the payment and sends the award
   const back = input.back && provider === "paystack" ? sameSiteBack(input.back, reference) : `${appUrl()}/settings?tab=hype&hype_ref=${reference}`;
   if (provider !== "paystack") {
-    const url = await startCharge(provider, { reference, amountNaira: amount, email: viewer.email, name: viewer.displayName, title: `${hypeForNaira(amount).toLocaleString("en-NG")} Hype` });
+    const url = await startCharge(provider, { reference, amountNaira: amount, usd: charge?.usd ?? null, email: viewer.email, name: viewer.displayName, title: `${hypeForNaira(amount).toLocaleString("en-NG")} Hype` });
     return { authorizationUrl: url, reference };
   }
   const data = await paystack<{ authorization_url: string }>("/transaction/initialize", {
@@ -300,8 +306,8 @@ async function addTopupHype(t: IHypeTopup, session: mongoose.ClientSession) {
 export async function fulfilTopup(reference: string, paid: { status: string; amount: number; currency: string }) {
   const t = await HypeTopup.findOne({ reference }).lean<IHypeTopup>();
   if (!t || t.status === "paid" || paid.status !== "success") return false;
-  if (paid.currency !== "NGN" || paid.amount < t.amount * 100) {
-    console.warn("[award-hype] amount mismatch", reference, paid.amount, t.amount * 100);
+  if (!paidInFull(paid, t.amount, t.charge)) {
+    console.warn("[award-hype] amount mismatch", reference, paid.currency, paid.amount, t.charge?.minor ?? t.amount * 100);
     return false;
   }
   return credit(t);
@@ -574,7 +580,7 @@ export async function sendGift(viewer: IUser, input: z.infer<typeof giftSendSche
   // a gift during a live shows on the stream itself (the pop and the chat line): no notification, which would only
   // open a stream that has ended by the time it's read. What it earned shows in Earnings as always.
   // what they earn, in their money: dollars outside Nigeria (Google Play's rate), naira at home
-  const usdRate = receiver.country && receiver.country.toUpperCase() !== "NG" ? nairaPerUsd(config) : null;
+  const usdRate = receiver.country && receiver.country.toUpperCase() !== "NG" ? await getNairaPerUsd() : null;
   const earnText = usdRate ? `$${toUsd(earned, usdRate).toFixed(2)}` : naira(earned);
   if (input.target.type !== "live") notify([t.authorId], { title: `${who} sent you an award: ${gift.name}`, body: earned > 0 ? `On ${t.label}. You earn ${earnText}.` : `On ${t.label}.`, data: { href: t.href } }, { category: "gifts", ref: `gift:${input.target.type}:${input.target.id}`, ...(input.anonymous ? {} : { actorId: viewer._id }) });
   return { balance, summary: (await summarise([input.target]))[giftTargetKey(input.target)] };
@@ -699,7 +705,7 @@ export async function getEarnings(viewer: IUser, before?: string): Promise<GiftE
   const waiting = payouts.find((p) => p.status === "requested") ?? null;
   const available = agg?.available ?? 0;
   const abroad = !!me?.country && me.country.toUpperCase() !== "NG";
-  const rate = nairaPerUsd(config);
+  const rate = await getNairaPerUsd();
   return {
     paused,
     receiverPercent: config.receiverPercent,
@@ -744,7 +750,7 @@ export async function requestGiftPayout(viewer: IUser, input: z.infer<typeof pay
   if (!config.earnCountries.includes((me?.country ?? "").toUpperCase())) throw forbidden(config.earnCountries.length === 1 && config.earnCountries[0] === "NG" ? "Payouts are only available in Nigeria for now." : "Payouts aren't open where you live yet.");
   // outside Nigeria: USDT to their wallet, in dollars at Google Play's rate (locked now)
   const abroad = (me?.country ?? "").toUpperCase() !== "NG";
-  const rate = abroad ? nairaPerUsd(config) : null;
+  const rate = abroad ? await getNairaPerUsd() : null;
   if (abroad && !rate) throw badRequest("Dollar payouts aren't set up yet. Try again soon: what you've earned is kept.");
   let bank: PayoutBank;
   if (input.useSaved && me?.payoutBank && (!abroad || me.payoutBank.bankCode.startsWith("crypto:"))) bank = me.payoutBank;
@@ -758,14 +764,14 @@ export async function requestGiftPayout(viewer: IUser, input: z.infer<typeof pay
   } else {
     if (!input.accountNumber || !/^\d{10}$/.test(input.accountNumber)) throw new ApiError(422, "Enter the 10-digit account number.", { errors: { accountNumber: "10 digits" } });
     if (!input.bankName) throw new ApiError(422, "Pick the bank.", { errors: { bankCode: "Required" } });
-    let accountName = (input.accountName ?? "").trim();
-    if (paystackConfig() && input.bankCode) {
-      const r = await paystack<{ account_name: string }>(`/bank/resolve?account_number=${input.accountNumber}&bank_code=${encodeURIComponent(input.bankCode)}`).catch(() => null);
-      if (!r) throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
-      accountName = r.account_name;
-    }
-    if (!accountName) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
-    bank = { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName };
+    // the bank says whose account it is, through Flutterwave (Dec 2026: Paystack is retired); the typed name is only
+    // kept, marked unchecked for the admin who pays it, when the bank can't be asked
+    const { lookUpAccount } = await import("./money.service");
+    const typed = (input.accountName ?? "").trim();
+    const r = await lookUpAccount(input.bankCode, input.accountNumber);
+    if (r.status === "not_found") throw new ApiError(422, "That account number doesn't match the bank. Check both.", { errors: { accountNumber: "Not found at this bank" } });
+    if (r.status !== "found" && !typed) throw new ApiError(422, "Enter the name on the account.", { errors: { accountName: "Required" } });
+    bank = r.status === "found" ? { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName: r.accountName } : { bankCode: input.bankCode ?? "", bankName: input.bankName, accountNumber: input.accountNumber, accountName: typed, nameChecked: false };
     await User.updateOne({ _id: viewer._id }, { $set: { payoutBank: bank } });
   }
   const now = new Date();

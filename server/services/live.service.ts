@@ -1,5 +1,5 @@
 import "server-only";
-import { nairaPerUsd } from "@/lib/gifts";
+import { getNairaPerUsd } from "./fx.service";
 import { youtubeFinish, youtubeOwnsBroadcast } from "./youtube.service";
 import { Types } from "mongoose";
 import type { LiveDTO, LiveNowDTO, LiveSummaryDTO } from "@/lib/types";
@@ -274,7 +274,7 @@ export async function liveSummary(viewer: IUser, slug: string, liveId: string): 
   const g = gifts[0];
   // outside Nigeria, what they earned shows in dollars (Google Play's rate), as on their Earnings page
   const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
-  const usdRate = abroad ? nairaPerUsd(await (await import("./gifts.service")).getGiftConfig()) : null;
+  const usdRate = abroad ? await getNairaPerUsd() : null;
   return { title: s.title, communityName: space.community.name, duration: Math.max(0, Math.round((+to - +from) / 1000)), peakViewers: s.peakViewers ?? 0, watched: s.watched ?? 0, loves: s.loves ?? 0, messages, hype: g?.hype ?? 0, givers: g?.givers.length ?? 0, earned: g?.earned ?? 0, ...(usdRate ? { usdRate } : {}) };
 }
 

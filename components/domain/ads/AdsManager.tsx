@@ -1,5 +1,7 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
+import { formatMoney } from "@/lib/fx";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -61,6 +63,9 @@ export function totalsOf(list: AdCampaignDTO[]) {
  * Going to a section. On Ads Manager's own page the tabs swap without a page load; from Create ad it's another page,
  * where only changing the address would leave you looking at the same form.
  */
+/** what an ad cost: the exact dollars paid when it was paid in dollars, else its price in the viewer's money */
+const paidText = (c: AdCampaignDTO, price: (naira: number) => string) => (c.status === "paid" && c.paidUsd ? formatMoney(c.paidUsd, "USD") : price(c.amount));
+
 function useAdsNav(tab: AdsTab) {
   const router = useRouter();
   return (href: string) => (tab === "create" ? router.push(href) : softNavigate(href));
@@ -68,6 +73,7 @@ function useAdsNav(tab: AdsTab) {
 
 /** Ads Manager's left panel: who's advertising, a summary and the sections. */
 export function AdsPanel({ tab }: { tab: AdsTab }) {
+  const money = useMoney();
   const go = useAdsNav(tab);
   const { user } = useAuth();
   const { data } = useMyAds();
@@ -119,7 +125,7 @@ export function AdsPanel({ tab }: { tab: AdsTab }) {
           </div>
           <div className="flex justify-between">
             <dt className="text-ink-muted">Total spent</dt>
-            <dd className="font-mono">{formatPrice(t.spent, "NGN")}</dd>
+            <dd className="font-mono">{money.checkout(t.spent)}</dd>
           </div>
         </dl>
       </section>
@@ -150,6 +156,7 @@ export function AdsMobileBar({ tab }: { tab: AdsTab }) {
 /* ------------------------------ actions ------------------------------ */
 
 function useAdActions() {
+  const money = useMoney();
   const router = useRouter();
   const toast = useToast();
   const { setData } = useMyAds();
@@ -171,8 +178,8 @@ function useAdActions() {
   const menu = (c: AdCampaignDTO): MenuEntry[] => [
     ...(c.phase === "approved" && c.canPayOnline
       ? providers.length > 1
-        ? providers.map((p): MenuEntry => ({ label: `Pay ${formatPrice(c.amount, c.currency)} with ${p.label}`, icon: "ticket", onSelect: () => void pay(c, p.id) }))
-        : ([{ label: `Pay ${formatPrice(c.amount, c.currency)}`, icon: "ticket", onSelect: () => void pay(c) }] as MenuEntry[])
+        ? providers.map((p): MenuEntry => ({ label: `Pay ${money.checkout(c.amount)} with ${p.label}`, icon: "ticket", onSelect: () => void pay(c, p.id) }))
+        : ([{ label: `Pay ${money.checkout(c.amount)}`, icon: "ticket", onSelect: () => void pay(c) }] as MenuEntry[])
       : []),
     ...(["pending", "changes", "rejected", "approved"].includes(c.phase) ? ([{ label: c.phase === "pending" ? "Edit" : "Change and resend", icon: "edit", onSelect: () => router.push(`/ads/new?edit=${c.id}`) }] as MenuEntry[]) : []),
     // running or about to: change its words, picture, link or who it's for, with no new payment (an admin OKs it)
@@ -212,6 +219,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 export function AdsOverview({ list }: { list: AdCampaignDTO[] }) {
+  const money = useMoney();
   const now = useNow();
   const t = totalsOf(list);
   const { pay, paying, confirm } = useAdActions();
@@ -230,7 +238,7 @@ export function AdsOverview({ list }: { list: AdCampaignDTO[] }) {
         <Stat label="Views" value={t.views.toLocaleString("en-NG")} hint="Times your ads were shown" />
         <Stat label="Taps" value={t.taps.toLocaleString("en-NG")} hint="Times people tapped them" />
         <Stat label="Tap rate" value={rate(t.views, t.taps)} hint="Taps ÷ views" />
-        <Stat label="Spent" value={formatPrice(t.spent, "NGN")} hint="All time" />
+        <Stat label="Spent" value={money.checkout(t.spent)} hint="All time" />
       </div>
 
       {attention.length > 0 && (
@@ -241,11 +249,11 @@ export function AdsOverview({ list }: { list: AdCampaignDTO[] }) {
               <Icon name={c.phase === "approved" ? "check" : "edit"} size={17} className="text-accent-text" />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold">{c.title}</p>
-                <p className="text-xs text-ink-muted">{c.phase === "approved" ? phaseLine(c, now) : `The Klique team asked for a change: ${c.reviewNote}`}</p>
+                <p className="text-xs text-ink-muted">{c.phase === "approved" ? phaseLine(c, now, money.checkout) : `The Klique team asked for a change: ${c.reviewNote}`}</p>
               </div>
               {c.phase === "approved" && c.canPayOnline ? (
                 <Button size="sm" variant="primary" loading={paying === c.id} onClick={() => void pay(c)}>
-                  Pay {formatPrice(c.amount, c.currency)}
+                  Pay {money.checkout(c.amount)}
                 </Button>
               ) : c.phase === "approved" ? (
                 <span className="basis-full pl-8 text-xs text-ink-muted sm:basis-auto sm:pl-0">We&apos;ll contact you about paying by transfer.</span>
@@ -306,6 +314,7 @@ export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
 
 /** Facebook-style ads table: one row per ad, its delivery status, schedule, results and cost. Cards on phones. */
 export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
+  const money = useMoney();
   const now = useNow();
   // ?ad=<id> (from "See promotion" on an event or community): that ad scrolled to and outlined
   const picked = useSearchParams().get("ad");
@@ -374,7 +383,7 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
                 <td className="px-3 py-3 text-right font-mono">{c.status === "paid" ? c.impressions.toLocaleString("en-NG") : "–"}</td>
                 <td className="px-3 py-3 text-right font-mono">{c.status === "paid" ? c.clicks.toLocaleString("en-NG") : "–"}</td>
                 <td className="px-3 py-3 text-right font-mono">{c.status === "paid" ? rate(c.impressions, c.clicks) : "–"}</td>
-                <td className="px-3 py-3 text-right font-mono whitespace-nowrap">{formatPrice(c.amount, c.currency)}</td>
+                <td className="px-3 py-3 text-right font-mono whitespace-nowrap">{paidText(c, money.checkout)}</td>
                 <td className="px-2 py-3">{actions(c)}</td>
               </tr>
             ))}
@@ -392,12 +401,12 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
                 <p className="truncate font-semibold">{c.title}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <PhaseBadge phase={c.phase} />
-                  <span className="font-mono text-xs text-ink-muted">{formatPrice(c.amount, c.currency)}</span>
+                  <span className="font-mono text-xs text-ink-muted">{paidText(c, money.checkout)}</span>
                 </div>
               </div>
               {actions(c)}
             </div>
-            <p className="mt-2 text-sm">{phaseLine(c, now)}</p>
+            <p className="mt-2 text-sm">{phaseLine(c, now, money.checkout)}</p>
             {c.status === "paid" && (
               <p className="mt-1 flex gap-4 font-mono text-xs text-ink-muted">
                 <span>{c.impressions.toLocaleString("en-NG")} {c.impressions === 1 ? "view" : "views"}</span>
@@ -416,13 +425,14 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
 /* ------------------------------ billing ------------------------------ */
 
 export function AdsBilling({ list }: { list: AdCampaignDTO[] }) {
+  const money = useMoney();
   const paid = list.filter((c) => c.status === "paid").sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""));
   const due = list.filter((c) => c.phase === "approved");
   const total = paid.reduce((s, c) => s + c.amount, 0);
   return (
     <div className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2">
-        <Stat label="Paid, all time" value={formatPrice(total, "NGN")} hint={`${paid.length} ${paid.length === 1 ? "ad" : "ads"}`} />
+        <Stat label="Paid, all time" value={money.checkout(total)} hint={`${paid.length} ${paid.length === 1 ? "ad" : "ads"}`} />
         <Stat label="Waiting for payment" value={formatPrice(due.reduce((s, c) => s + c.amount, 0), "NGN")} hint={due.length ? `${due.length} approved, not paid yet` : "Nothing due"} />
       </div>
       <section className="overflow-x-auto rounded-card border border-line bg-surface">
@@ -448,7 +458,7 @@ export function AdsBilling({ list }: { list: AdCampaignDTO[] }) {
                   <td className="px-4 py-3 whitespace-nowrap text-ink-muted">{c.paidAt ? short(c.paidAt) : "–"}</td>
                   <td className="max-w-[20rem] truncate px-3 py-3 font-medium">{c.title}</td>
                   <td className="px-3 py-3 text-ink-muted">{c.paymentMethod === "apple" ? "Apple" : c.paymentMethod === "google" ? "Google Play" : c.paymentMethod === "manual" ? "Bank transfer" : "Card (Paystack)"}</td>
-                  <td className="px-4 py-3 text-right font-mono">{formatPrice(c.amount, c.currency)}</td>
+                  <td className="px-4 py-3 text-right font-mono">{paidText(c, money.checkout)}</td>
                 </tr>
               ))
             )}
@@ -462,6 +472,7 @@ export function AdsBilling({ list }: { list: AdCampaignDTO[] }) {
 /* ------------------------------ help ------------------------------ */
 
 export function AdsHelp() {
+  const money = useMoney();
   const { data: p } = useApi(() => CampaignService.pricing(), [], { key: "ad-pricing" });
   const steps = [
     ["Create", "Pick what to promote, where on Klique it shows, who sees it, and for how many days. You see the price as you go."],
@@ -496,7 +507,7 @@ export function AdsHelp() {
                   <span className="block font-medium">{pl.label}</span>
                   <span className="block text-xs text-ink-muted">{pl.hint}</span>
                 </span>
-                <span className="font-mono whitespace-nowrap">{p ? `${formatPrice(p.perDay[pl.id], "NGN")}/day` : "…"}</span>
+                <span className="font-mono whitespace-nowrap">{p ? `${money.checkout(p.perDay[pl.id])}/day` : "…"}</span>
               </li>
             ))}
           </ul>

@@ -57,7 +57,7 @@ function draw(src: CanvasImageSource, sw: number, sh: number, box: { w: number; 
   return canvas;
 }
 
-export async function compressImage(kind: Exclude<UploadKind, "video">, file: Blob & { name?: string }): Promise<Compressed> {
+export async function compressImage(kind: Exclude<UploadKind, "video">, file: Blob & { name?: string }, avatarPx: number = MEDIA_LIMITS.avatarPx): Promise<Compressed> {
   if (file.type === "image/gif") {
     // keep animation: no resizing, just the size check the server also does
     const max = UPLOAD_SPECS[kind].variants.main!.maxBytes;
@@ -81,7 +81,7 @@ export async function compressImage(kind: Exclude<UploadKind, "video">, file: Bl
       return { files: [{ variant: "main", blob }], width: c.width, height: c.height, duration: null };
     }
     if (kind === "avatar") {
-      const c = draw(bmp, bmp.width, bmp.height, { w: MEDIA_LIMITS.avatarPx, h: MEDIA_LIMITS.avatarPx });
+      const c = draw(bmp, bmp.width, bmp.height, { w: avatarPx, h: avatarPx });
       return { files: [{ variant: "main", blob: await encode(c, 0.85) }], width: c.width, height: c.height, duration: null };
     }
     const big = draw(bmp, bmp.width, bmp.height, { w: MEDIA_LIMITS.photoPx, h: MEDIA_LIMITS.photoPx });

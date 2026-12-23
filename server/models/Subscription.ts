@@ -77,6 +77,8 @@ export interface ISubscriptionCheckout {
   reference: string;
   /** the company that took it (unset: Paystack, which renews monthly; the others sell 30 days at a time) */
   provider?: "paystack" | "flutterwave" | "opay";
+  /** paid in dollars (Dec 2026, lib/fx): the dollar amount asked, in cents, locked when the checkout opened */
+  charge?: { currency: "USD"; minor: number } | null;
   status: "pending" | "paid";
   paidAt: Date | null;
   createdAt: Date;
@@ -89,6 +91,7 @@ const CheckoutSchema = new Schema<ISubscriptionCheckout>(
     amount: { type: Number, required: true },
     reference: { type: String, required: true, unique: true },
     provider: { type: String, enum: ["paystack", "flutterwave", "opay"], default: undefined },
+    charge: { type: new Schema({ currency: { type: String, enum: ["USD"], required: true }, minor: { type: Number, required: true, min: 1 } }, { _id: false }), default: null },
     status: { type: String, enum: ["pending", "paid"], default: "pending" },
     paidAt: { type: Date, default: null },
   },

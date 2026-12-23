@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1036,6 +1037,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
  * already, plus "just what I need". Paying goes to Paystack and comes back here; nothing is spent by itself after.
  */
 export function HypeTopUp({ need, what, onClose }: { need: number; what?: string; onClose: () => void }) {
+  const money = useMoney();
   const toast = useToast();
   const { data: w } = useApi(() => GiftService.wallet(), [], { key: "gift-wallet" });
   const [busy, setBusy] = useState<number | null>(null);
@@ -1066,7 +1068,7 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
               <li key={p.naira}>
                 <button type="button" disabled={busy !== null} onClick={() => void pay(p.naira)} className={cx("flex h-12 w-full items-center gap-3 rounded-full px-4 text-left", p === best ? "bg-accent text-black" : "bg-raised hover:bg-line")}>
                   <span className="flex-1 text-[15px] font-extrabold">{p.hype.toLocaleString("en-NG")} Hype</span>
-                  <span className="text-[13px] font-bold">{busy === p.naira ? "Opening…" : `₦${p.naira.toLocaleString("en-NG")}`}</span>
+                  <span className="text-[13px] font-bold">{busy === p.naira ? "Opening…" : money.hype(p.hype, p.naira)}</span>
                 </button>
               </li>
             ))}
@@ -1746,10 +1748,10 @@ export function ShopNeedsPro() {
           </div>
         </div>
         <div>
-          <p className="text-sm font-medium">Currencies</p>
-          <p className="mb-2 text-[13px] text-ink-muted">Sellers price in their own currency. Digital products are sold in Hype (₦10 each), worked out at these rates: naira for one of each. Update them now and then; there are no live rates.</p>
+          <p className="text-sm font-medium">Older currencies</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Sellers now price in naira (Nigeria) or US dollars (everywhere else), and dollars use the daily rate in Plans → Dollar prices. These rates only count for products priced before in another currency.</p>
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {SHOP_CURRENCIES.filter((c) => c.id !== "NGN").map((c) => (
+            {SHOP_CURRENCIES.filter((c) => c.id !== "NGN" && c.id !== "USD").map((c) => (
               <li key={c.id} className="flex items-center gap-2 text-[13px]">
                 <span className="w-44 truncate"><b>{c.symbol}</b> {c.name}</span>
                 <span className="text-ink-muted">₦</span>

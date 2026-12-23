@@ -1,5 +1,6 @@
 "use client";
 
+import { useMoney } from "@/lib/hooks/useMoney";
 import { ANDROID_APP_URL } from "@/lib/constants";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +23,6 @@ import { TextArea } from "@/components/ui/Field";
 import { PointsCard } from "./PointsCard";
 
 const ORDER: PlanId[] = ["free", "lite", "pro"];
-const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
 type Limit = "create" | "join" | "mediaSlots" | "communitiesCreate" | "communitiesJoin" | "webhooks" | "emojiSlots";
 const WHAT: Record<Limit, { title: string; unit: string; icon: "pin" | "image" | "users" | "link" | "smile" }> = {
@@ -54,6 +54,7 @@ function limitOf(message: string): Limit | null {
  * Free, Lite and Pro give for that exact thing, and a way to more. Only ever shown at a limit, never before.
  */
 export function UpgradePrompt({ message, onClose }: { message: string | null; onClose: () => void }) {
+  const money = useMoney();
   const toast = useToast();
   const [sub, setSub] = useState<SubscriptionDTO | null>(null);
   const [busy, setBusy] = useState(false);
@@ -106,7 +107,7 @@ export function UpgradePrompt({ message, onClose }: { message: string | null; on
                 >
                   <p className="text-[12px] font-semibold tracking-wide text-ink-muted uppercase">{PLAN_NAMES[p]}{p === now ? " · you" : ""}</p>
                   <p className="text-xl font-bold">{value(p)}</p>
-                  <p className="text-[12px] text-ink-muted">{p === "free" ? WHAT[limit].unit : `${naira(sub.config.prices[p])}/mo`}</p>
+                  <p className="text-[12px] text-ink-muted">{p === "free" ? WHAT[limit].unit : `${money.plan(p, sub.config.prices[p])}/mo`}</p>
                 </button>
               ))}
             </div>
@@ -117,7 +118,7 @@ export function UpgradePrompt({ message, onClose }: { message: string | null; on
             <>
               {payWith.picker}
               <Button variant="primary" className="w-full" loading={busy} onClick={() => void buy()}>
-                Get {PLAN_NAMES[target]} · {naira(sub.config.prices[target])} a month
+                Get {PLAN_NAMES[target]} · {money.plan(target, sub.config.prices[target])} a month
               </Button>
             </>
           )}
@@ -190,6 +191,7 @@ export function PlanBadge({ plan, size = 15, className }: { plan: "team" | "lite
  * points sit underneath. Back from Paystack (?reference=ksb_…) the payment is checked before anything else.
  */
 export function PlanTab() {
+  const money = useMoney();
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => SubscriptionService.mine(), [], { key: "my-plan" });
   const [busy, setBusy] = useState<string | null>(null);
@@ -291,7 +293,7 @@ export function PlanTab() {
                   {current && <span className="rounded-full bg-accent px-2 py-0.5 text-[12px] font-semibold text-accent-ink">Current</span>}
                 </div>
                 <p className="mt-1 text-2xl font-semibold tracking-tight">
-                  {paid ? naira(c.prices[p as PaidPlan]) : "₦0"}
+                  {paid ? money.plan(p as PaidPlan, c.prices[p as PaidPlan]) : !money.known ? "…" : money.usd ? "$0" : "₦0"}
                   <span className="text-sm font-normal text-ink-muted"> / month</span>
                 </p>
                 <ul className="mt-4 flex-1 space-y-2 text-sm">

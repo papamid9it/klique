@@ -16,6 +16,8 @@ export interface UploadOptions {
   chat?: VideoLimits;
   /** a video ad (Dec 2026): 3 seconds to a minute, up to 100 MB (lib/ads), whatever the plan */
   ad?: boolean;
+  /** an avatar this many pixels square instead of the usual 1024 (bot and webhook pictures: 256, Dec 2026) */
+  avatarPx?: number;
 }
 
 /** The file shape this service needs. A web `File`, or `{ uri, name, size, type }` wrapped for React Native / Electron. */
@@ -85,7 +87,7 @@ export const UploadService = {
     let done: Compressed;
     try {
       opts.onProgress?.(0.02);
-      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share), limits) : await compressImage(kind, file);
+      done = kind === "video" ? await compressVideo(file, (p) => opts.onProgress?.(p * share), limits) : await compressImage(kind, file, opts.avatarPx);
     } catch (e) {
       if (e instanceof CompressError) throw new ApiRequestError(400, e.message, "invalid_file");
       throw new ApiRequestError(400, kind === "video" ? "Couldn't compress that video. Try a different file." : "Couldn't process that picture. Try a different file.", "invalid_file");

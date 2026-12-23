@@ -34,10 +34,16 @@ async function saved(): Promise<Saved> {
   return value;
 }
 
-/** The companies people can pay with on the website right now (switched on and connected). */
+/**
+ * Paystack is retired (Dec 2026: Klique takes payments through Flutterwave only, and OPay in naira). Its code stays to
+ * confirm payments and renewals made with it before, but no new payment starts there, whatever Admin says.
+ */
+export const RETIRED: PayProvider[] = ["paystack"];
+
+/** The companies people can pay with on the website right now (switched on, connected, and not retired). */
 export async function liveProviders(): Promise<PayProvider[]> {
   const s = await saved();
-  return (Object.keys(PROVIDER_LABEL) as PayProvider[]).filter((p) => s[p] && providerConnected(p));
+  return (Object.keys(PROVIDER_LABEL) as PayProvider[]).filter((p) => s[p] && providerConnected(p) && !RETIRED.includes(p));
 }
 
 /** Can a new payment start on the website: at least one company is on and connected. */
@@ -94,7 +100,8 @@ function envState(p: PayProvider): { missing: string[]; test: boolean } {
 export async function paymentsSetting(): Promise<PaymentsSettingDTO> {
   const s = await saved();
   return {
-    providers: (Object.keys(PROVIDER_LABEL) as PayProvider[]).map((id) => ({ id, label: PROVIDER_LABEL[id], on: s[id], connected: providerConnected(id), ...envState(id) })),
+    // (Paystack isn't offered any more: retired)
+    providers: (Object.keys(PROVIDER_LABEL) as PayProvider[]).filter((id) => !RETIRED.includes(id)).map((id) => ({ id, label: PROVIDER_LABEL[id], on: s[id], connected: providerConnected(id), ...envState(id) })),
     donations: s.donations,
     earnings: s.earnings,
     live: await liveProviders(),
@@ -105,6 +112,7 @@ export async function setPaymentsSetting(patch: Partial<Saved>): Promise<Payment
   const now = await saved();
   const next: Saved = { ...now, ...patch };
   for (const p of Object.keys(PROVIDER_LABEL) as PayProvider[]) {
+    if (next[p] && !now[p] && RETIRED.includes(p)) throw new ApiError(422, `${PROVIDER_LABEL[p]} isn't used any more. Use Flutterwave.`);
     if (next[p] && !now[p] && !providerConnected(p)) throw new ApiError(422, `${PROVIDER_LABEL[p]} isn't connected yet, so it can't be switched on.`);
   }
   await AppSetting.updateOne({ _id: KEY }, { $set: { value: next } }, { upsert: true });
