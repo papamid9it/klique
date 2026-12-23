@@ -5,6 +5,7 @@ import { errorMessage } from "@/app/ApiCore";
 import { ChannelService } from "@/app/services/ChannelService";
 import { CategoryModal, ChannelSettings, CreateChannelModal } from "@/components/domain/chat/ChannelFormModal";
 import { useToast } from "@/components/providers/ToastProvider";
+import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -30,6 +31,7 @@ const roomIcon = (ch: ChannelDTO): IconName => (ch.visibility !== "all" ? "lock"
  */
 export function RoomsPanel({ slug }: { slug: string }) {
   const toast = useToast();
+  const confirm = useConfirm();
   // the same copy the community's own room list uses, so a change shows there at once
   const { data, loading, error, reload, setData } = useApi(() => ChannelService.list({ slug }), [slug], { key: `channels:${slug}` });
   // saved on a room's page: this list, the section's page and the community's room list show it at once (the same
@@ -49,6 +51,29 @@ export function RoomsPanel({ slug }: { slug: string }) {
   const rooms = data.channels.filter((c) => !c.thread);
   const loose = rooms.filter((c) => !c.categoryId);
   const move = (ch: ChannelDTO, m: Move) => void ChannelService.move({ slug }, ch.slug, m).then(() => reload(), (e) => toast(errorMessage(e), "error"));
+  const removeRoom = async (ch: ChannelDTO) => {
+    if (!(await confirm({ title: `Delete #${ch.name}?`, body: "Every message in it is removed for everyone. This can't be undone.", confirmLabel: "Delete room" }))) return;
+    try {
+      await ChannelService.remove({ slug }, ch.slug);
+      showRoom(null, ch.id);
+      toast("Room deleted", "success");
+      void reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const removeSection = async (cat: ChannelCategoryDTO) => {
+    if (!(await confirm({ title: `Delete ${cat.name}?`, body: "Its rooms move to No section. No messages are lost.", confirmLabel: "Delete section" }))) return;
+    try {
+      await ChannelService.removeCategory(slug, cat.id);
+      // its rooms show under No section at once
+      setData((d) => (d ? { ...d, categories: d.categories.filter((c) => c.id !== cat.id), channels: d.channels.map((c) => (c.categoryId === cat.id ? { ...c, categoryId: null } : c)) } : d));
+      toast("Section deleted", "success");
+      void reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
   const moveSection = (cat: ChannelCategoryDTO, m: Move) => void ChannelService.moveCategory(slug, cat.id, m).then(() => reload(), (e) => toast(errorMessage(e), "error"));
 
   const list = (items: ChannelDTO[]) =>
@@ -61,6 +86,8 @@ export function RoomsPanel({ slug }: { slug: string }) {
             { type: "sep" },
             ...(i > 0 ? ([{ label: "Move up", icon: "arrowdown", onSelect: () => move(ch, "up") }] as MenuEntry[]) : []),
             ...(i < items.length - 1 ? ([{ label: "Move down", icon: "arrowdown", onSelect: () => move(ch, "down") }] as MenuEntry[]) : []),
+            { type: "sep" },
+            { label: "Delete", icon: "trash", danger: true, onSelect: () => void removeRoom(ch) },
           ];
           return (
             <Row
@@ -152,19 +179,13 @@ export function RoomsPanel({ slug }: { slug: string }) {
           title={opened ? opened.name : "No section"}
           onBack={back}
           action={<AddButton label="New room" onClick={() => setCreating({ categoryId: opened?.id ?? null })} />}
-          line={
-            <>
-              {inIt.length} {inIt.length === 1 ? "room" : "rooms"}
-              {opened && (
-                <>
-                  {" · "}
-                  <button type="button" onClick={() => setSection(opened)} className="font-semibold text-accent-text hover:underline">Edit section</button>
-                </>
-              )}
-            </>
-          }
+          line={`${inIt.length} ${inIt.length === 1 ? "room" : "rooms"}`}
         >
           {list(inIt)}
+          {/* and at the end of the rooms too, where you look for it */}
+          <button type="button" onClick={() => setCreating({ categoryId: opened?.id ?? null })} className="flex min-h-12 w-full items-center gap-2 rounded-card border border-dashed border-line px-4 text-[14px] font-semibold text-ink-muted transition hover:border-ink-muted hover:text-ink">
+            <Icon name="plus" size={15} /> New room
+          </button>
         </SubPage>
         {modals}
       </>
@@ -189,9 +210,11 @@ export function RoomsPanel({ slug }: { slug: string }) {
               right={
                 <Dropdown
                   items={[
-                    { label: "Rename or delete", icon: "edit", onSelect: () => setSection(cat) },
+                    { label: "Edit", icon: "edit", onSelect: () => setSection(cat) },
                     ...(i > 0 ? ([{ label: "Move up", icon: "arrowdown", onSelect: () => moveSection(cat, "up") }] as MenuEntry[]) : []),
                     ...(i < data.categories.length - 1 ? ([{ label: "Move down", icon: "arrowdown", onSelect: () => moveSection(cat, "down") }] as MenuEntry[]) : []),
+                    { type: "sep" },
+                    { label: "Delete", icon: "trash", danger: true, onSelect: () => void removeSection(cat) },
                   ]}
                   align="right"
                   width={190}

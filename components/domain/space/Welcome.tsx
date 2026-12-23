@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
-import { SaveBar, SettingsBlock } from "@/components/ui/SettingsShell";
+import { Row, Rows, SubPage } from "./SettingsList";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -142,15 +143,21 @@ export function WelcomeModal({ slug, name, onClose, onDone }: { slug: string; na
 }
 
 
-/** Community settings → Welcome (owners and admins). */
+/**
+ * Community settings → Welcome message (Dec 2026, like Groups): the switch, then a short list (Message, Rules, Roles
+ * to pick, Start here, Greeting in chat), each with what it's set to; a row opens its own page ("‹ Back", Save).
+ * Switches save the moment they change.
+ */
 export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
   const toast = useToast();
-  const { data, loading, error, reload } = useApi(() => api.get<Envelope<Welcome>>(`/api/communities/${slug}/welcome`), [slug], { key: `welcome-edit:${slug}` });
-  const channels = useApi(() => ChannelService.list({ slug }), [slug], { key: `welcome-ch:${slug}` });
+  const { data, loading, error, reload, setData } = useApi(() => api.get<Envelope<Welcome>>(`/api/communities/${slug}/welcome`), [slug], { key: `welcome-edit:${slug}` });
+  const channels = useApi(() => ChannelService.list({ slug }), [slug], { key: `channels:${slug}` });
   const [w, setW] = useState<Omit<Welcome, "roles" | "me"> | null>(null);
   const [rulesText, setRulesText] = useState("");
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(false);
+  // which part's page is open (?page=message|rules|roles|start|greet)
+  const sub = useSubPage();
   useEffect(() => {
     if (!data) return;
     setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText });
@@ -158,112 +165,169 @@ export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
   }, [data]);
   if ((loading && !data) || (data && !w)) return <Skeleton className="h-80 w-full rounded-card" />;
   if (error || !data || !w) return <ErrorState message={error} onRetry={reload} />;
-  const list = (channels.data?.channels ?? []).filter((c) => c.type !== "voice");
-  const body = { ...w, rules: ruleLines(rulesText).slice(0, 20), channels: w.channels.map((c) => ({ channelId: c.id, note: c.note })) };
-  const dirty = JSON.stringify(body) !== JSON.stringify({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels.map((c) => ({ channelId: c.id, note: c.note })), greetChannelId: data.greetChannelId, greetText: data.greetText });
+  const list = (channels.data?.channels ?? []).filter((c) => c.type !== "voice" && !c.thread);
+  const bodyOf = (x: typeof w, rules: string) => ({ ...x, rules: ruleLines(rules).slice(0, 20), channels: x.channels.map((c) => ({ channelId: c.id, note: c.note })) });
   const set = (patch: Partial<typeof w>) => setW({ ...w, ...patch });
+  const reset = () => {
+    setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText });
+    setRulesText(numbered(data.rules));
+  };
 
-  async function save() {
+  /** saves everything as it is now (with `patch`: a switch, saved the moment it's flipped) */
+  async function save(patch?: Partial<typeof w>, done?: () => void) {
+    const next = { ...w!, ...patch };
+    if (patch) setW(next);
     setBusy(true);
     try {
-      await api.put(`/api/communities/${slug}/welcome`, body);
+      await api.put(`/api/communities/${slug}/welcome`, bodyOf(next, rulesText));
+      // the list shows it straight away; the server's copy follows
+      setData((d) => (d ? { ...d, ...next, rules: ruleLines(rulesText).slice(0, 20) } : d));
       toast("Saved", "success");
-      await reload();
+      done?.();
+      void reload();
     } catch (e) {
+      if (patch) setW(w);
       toast(errorMessage(e), "error");
     } finally {
       setBusy(false);
     }
   }
+  const back = () => {
+    reset();
+    sub.back();
+  };
+  const saveTop = (
+    <button type="button" onClick={() => void save(undefined, sub.back)} disabled={busy} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink transition hover:opacity-90 disabled:opacity-40">
+      {busy ? <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-accent-ink/30 border-t-accent-ink" /> : null}
+      Save
+    </button>
+  );
+  const greetRoom = list.find((x) => x.id === w.greetChannelId);
+  const firstLine = (t: string) => t.trim().split("\n")[0] ?? "";
 
-  return (
-    <>
-      <SettingsBlock title="Welcome screen" intro="Shown once to each new member: your message, the rules, roles they can pick, and channels to start in.">
-        <Switch checked={w.enabled} onChange={(v) => set({ enabled: v })} label="Show a welcome screen" />
-        {w.enabled && (
-          <Button size="sm" className="mt-3" onClick={() => setPreview(true)} disabled={dirty} title={dirty ? "Save first" : undefined}>
-            <Icon name="eye" size={14} /> Preview
-          </Button>
-        )}
-      </SettingsBlock>
-      <fieldset disabled={!w.enabled} className="disabled:opacity-60">
-        <SettingsBlock title="Message">
-          <TextArea label="Welcome message" value={w.message} onChange={(e) => set({ message: e.target.value })} rows={4} maxLength={1000} counter={1000} placeholder={`Welcome to ${name}! We skate Freedom Park every Sunday…`} />
-        </SettingsBlock>
-        <SettingsBlock title="Rules">
-          <TextArea label="One rule per line" value={rulesText} onChange={(e) => setRulesText(renumber(e.target.value, rulesText))} rows={5} placeholder={"1. Be kind.\n2. No selling without asking an admin.\n3. No spam."} hint="Up to 20." />
-          <div className="mt-3">
-            <Switch checked={w.requireAccept} onChange={(v) => set({ requireAccept: v })} label="New members must accept the rules before posting" hint="Until they do, they can read but not post or react. Owners and admins don't need to." />
-          </div>
-        </SettingsBlock>
-        <SettingsBlock title="Roles to pick" intro="Roles marked “Members can give it to themselves” (in Roles) are offered here.">
-          {data.roles.length ? <p className="text-sm">{data.roles.map((r) => r.name).join(", ")}</p> : <p className="text-sm text-ink-muted">None yet. Open Roles, edit a role and switch on “Members can give it to themselves”.</p>}
-        </SettingsBlock>
-        <SettingsBlock title="Start here" intro="Up to 5 channels to point new members to, with a line about each.">
-          <div className="space-y-2">
-            {w.channels.map((c, i) => (
-              <div key={c.id} className="flex items-center gap-2">
-                <span className="w-32 shrink-0 truncate text-sm font-medium">#{c.name}</span>
-                <input value={c.note} maxLength={120} onChange={(e) => set({ channels: w.channels.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)) })} placeholder="What it's for" aria-label={`Note for #${c.name}`} className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm" />
-                <Button size="sm" variant="ghost" onClick={() => set({ channels: w.channels.filter((_, j) => j !== i) })} aria-label={`Remove #${c.name}`}>
-                  <Icon name="x" size={14} />
-                </Button>
-              </div>
+  if (sub.page === "message")
+    return (
+      <SubPage title="Message" line="The first thing new members read." onBack={back} action={saveTop}>
+        <TextArea label="Welcome message" value={w.message} onChange={(e) => set({ message: e.target.value })} rows={6} maxLength={1000} counter={1000} placeholder={`Welcome to ${name}! We skate Freedom Park every Sunday…`} />
+      </SubPage>
+    );
+  if (sub.page === "rules")
+    return (
+      <SubPage title="Rules" line="Numbered for you. Up to 20." onBack={back} action={saveTop}>
+        <TextArea label="One rule per line" value={rulesText} onChange={(e) => setRulesText(renumber(e.target.value, rulesText))} rows={8} placeholder={"1. Be kind.\n2. No selling without asking an admin.\n3. No spam."} />
+        <Switch checked={w.requireAccept} onChange={(v) => void save({ requireAccept: v })} label="Must accept before posting" hint="Until then they can read, not post. Owners and admins never need to." />
+      </SubPage>
+    );
+  if (sub.page === "roles")
+    return (
+      <SubPage title="Roles to pick" line="Roles with “Members can give it to themselves” switched on, in Roles." onBack={back}>
+        {data.roles.length ? (
+          <Rows>
+            {data.roles.map((r) => (
+              <Row key={r.id} dot={r.color} title={`${r.icon ? `${r.icon} ` : ""}${r.name}`} />
             ))}
-            {w.channels.length < 5 && (
-              <select
-                value=""
-                onChange={(e) => {
-                  const ch = list.find((x) => x.id === e.target.value);
-                  if (ch) set({ channels: [...w.channels, { id: ch.id, name: ch.name, slug: ch.slug, note: "" }] });
-                }}
-                aria-label="Add a channel"
-                className="h-9 rounded-control border border-line bg-raised px-2 text-sm"
-              >
-                <option value="">+ Add a channel</option>
-                {list.filter((x) => !w.channels.some((c) => c.id === x.id)).map((x) => (
-                  <option key={x.id} value={x.id}>
-                    #{x.name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-        </SettingsBlock>
-      </fieldset>
-      {/* on its own: it works with or without the welcome screen */}
-      <SettingsBlock title="Greeting" intro="When someone joins, post a hello for them in a channel you pick.">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <SelectField label="Channel" value={w.greetChannelId ?? ""} onChange={(e) => set({ greetChannelId: e.target.value || null })}>
-            <option value="">Off: don&apos;t post a greeting</option>
-            {list.map((x) => (
+          </Rows>
+        ) : (
+          <p className="rounded-card border border-dashed border-line px-4 py-6 text-center text-[14px] text-ink-muted">None yet. In Roles, open a role and switch on “Members can give it to themselves”.</p>
+        )}
+      </SubPage>
+    );
+  if (sub.page === "start")
+    return (
+      <SubPage title="Start here" line="Up to 5 rooms to point new members to." onBack={back} action={saveTop}>
+        {w.channels.length > 0 && (
+          <Rows>
+            {w.channels.map((c, i) => (
+              <li key={c.id} className="flex items-center gap-2 px-4 py-2.5">
+                <span className="w-28 shrink-0 truncate text-[15px] font-semibold">#{c.name}</span>
+                <input value={c.note} maxLength={120} onChange={(e) => set({ channels: w.channels.map((x, j) => (j === i ? { ...x, note: e.target.value } : x)) })} placeholder="What it's for (optional)" aria-label={`Note for #${c.name}`} className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm" />
+                <button type="button" onClick={() => set({ channels: w.channels.filter((_, j) => j !== i) })} aria-label={`Remove #${c.name}`} className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+                  <Icon name="x" size={15} />
+                </button>
+              </li>
+            ))}
+          </Rows>
+        )}
+        {w.channels.length < 5 && (
+          <SelectField
+            label="Add a room"
+            value=""
+            onChange={(e) => {
+              const ch = list.find((x) => x.id === e.target.value);
+              if (ch) set({ channels: [...w.channels, { id: ch.id, name: ch.name, slug: ch.slug, note: "" }] });
+            }}
+          >
+            <option value="">Pick a room</option>
+            {list.filter((x) => !w.channels.some((c) => c.id === x.id)).map((x) => (
               <option key={x.id} value={x.id}>
                 #{x.name}
               </option>
             ))}
           </SelectField>
-          <TextField label="Message" value={w.greetText} onChange={(e) => set({ greetText: e.target.value })} maxLength={300} placeholder="Welcome {user}! 👋" hint="Put {user} where their @username goes. {name} is their display name." />
-        </div>
-        {w.greetChannelId && (
-          <div className="mt-3 rounded-card border border-line bg-raised/50 p-3">
-            <p className="eyebrow mb-1.5">Preview in #{list.find((x) => x.id === w.greetChannelId)?.name ?? "channel"}</p>
-            <p className="text-[15px] break-words">
-              {greetPreview(w.greetText, name).map((part, i) =>
-                part.mention ? (
-                  <span key={i} className="rounded bg-accent/15 px-1 font-semibold text-accent-text">
-                    {part.text}
-                  </span>
-                ) : (
-                  <span key={i}>{part.text}</span>
-                ),
-              )}
-            </p>
-          </div>
         )}
-      </SettingsBlock>
-      <SaveBar dirty={dirty} busy={busy} onReset={() => data && (setW({ enabled: data.enabled, message: data.message, rules: data.rules, requireAccept: data.requireAccept, channels: data.channels, greetChannelId: data.greetChannelId, greetText: data.greetText }), setRulesText(numbered(data.rules)))} onSave={() => void save()} />
+      </SubPage>
+    );
+  if (sub.page === "greet")
+    return (
+      <SubPage title="Greeting in chat" line="A hello posted for each new member. Works with or without the welcome screen." onBack={back} action={saveTop}>
+        <SelectField label="Post it in" value={w.greetChannelId ?? ""} onChange={(e) => set({ greetChannelId: e.target.value || null })}>
+          <option value="">Off: no greeting</option>
+          {list.map((x) => (
+            <option key={x.id} value={x.id}>
+              #{x.name}
+            </option>
+          ))}
+        </SelectField>
+        {w.greetChannelId && (
+          <>
+            <TextField label="Message" value={w.greetText} onChange={(e) => set({ greetText: e.target.value })} maxLength={300} placeholder="Welcome {user}! 👋" hint="{user} becomes their @username, {name} their name." />
+            <div className="rounded-card border border-line bg-raised/50 p-3">
+              <p className="eyebrow mb-1.5">How it looks in #{greetRoom?.name ?? "the room"}</p>
+              <p className="text-[15px] break-words">
+                {greetPreview(w.greetText, name).map((part, i) =>
+                  part.mention ? (
+                    <span key={i} className="rounded bg-accent/15 px-1 font-semibold text-accent-text">
+                      {part.text}
+                    </span>
+                  ) : (
+                    <span key={i}>{part.text}</span>
+                  ),
+                )}
+              </p>
+            </div>
+          </>
+        )}
+      </SubPage>
+    );
+
+  const n = data.rules.length;
+  return (
+    <div className="space-y-4">
+      <Rows>
+        <li className="flex items-center gap-3 px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <Switch checked={w.enabled} onChange={(v) => void save({ enabled: v })} label="Welcome screen" hint="Shown once to each new member." />
+          </div>
+          {w.enabled && (
+            <Button size="sm" onClick={() => setPreview(true)}>
+              <Icon name="eye" size={14} /> Preview
+            </Button>
+          )}
+        </li>
+      </Rows>
+      {w.enabled && (
+        <Rows>
+          <Row icon="message" title="Message" sub={firstLine(data.message) || "Not written yet"} onClick={() => sub.open("message")} />
+          <Row icon="check" title="Rules" sub={n ? `${n} ${n === 1 ? "rule" : "rules"}${data.requireAccept ? " · must accept" : ""}` : "None"} onClick={() => sub.open("rules")} />
+          <Row icon="shield" title="Roles to pick" sub={data.roles.length ? data.roles.map((r) => r.name).join(", ") : "None"} onClick={() => sub.open("roles")} />
+          <Row icon="hash" title="Start here" sub={data.channels.length ? data.channels.map((c) => `#${c.name}`).join(", ") : "No rooms picked"} onClick={() => sub.open("start")} />
+        </Rows>
+      )}
+      <Rows>
+        <Row icon="heart" title="Greeting in chat" sub={data.greetChannelId ? `On · #${list.find((x) => x.id === data.greetChannelId)?.name ?? "a room"}` : "Off"} onClick={() => sub.open("greet")} />
+      </Rows>
       {preview && <WelcomeModal slug={slug} name={name} onClose={() => setPreview(false)} onDone={() => setPreview(false)} />}
-    </>
+    </div>
   );
 }
 
