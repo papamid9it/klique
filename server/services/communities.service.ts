@@ -17,6 +17,7 @@ import { rateLimitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Event } from "../models/Event";
 import { Crew } from "../models/Crew";
+import { FeedPost } from "../models/FeedPost";
 import { ShopItem } from "../models/ShopItem";
 import { chatOn, eventsOn, kliquesOn } from "../policies/features";
 import { Membership } from "../models/Membership";
@@ -211,18 +212,20 @@ export async function setSuppressEveryone(viewer: IUser, slug: string, on: boole
  * Something new in its Shop, Events or Kliques since this member last opened them (Dec 2026): a dot, no number.
  * Never opened: since they joined. Your own additions don't count.
  */
-async function newsFor(c: ICommunity, m: { seen?: { shop?: Date; events?: Date; kliques?: Date }; createdAt?: Date }, me: Types.ObjectId): Promise<NonNullable<CommunityDTO["news"]>> {
-  const since = (k: "shop" | "events" | "kliques") => m.seen?.[k] ?? m.createdAt ?? new Date(0);
-  const [shop, events, kliques] = await Promise.all([
+async function newsFor(c: ICommunity, m: { seen?: { shop?: Date; events?: Date; kliques?: Date; posts?: Date }; createdAt?: Date }, me: Types.ObjectId): Promise<NonNullable<CommunityDTO["news"]>> {
+  const since = (k: "shop" | "events" | "kliques" | "posts") => m.seen?.[k] ?? m.createdAt ?? new Date(0);
+  const [shop, events, kliques, posts] = await Promise.all([
     c.shop?.on ? ShopItem.exists({ communityId: c._id, removedAt: null, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
     eventsOn(c) ? Event.exists({ communityId: c._id, review: null, cancelled: false, createdAt: { $gt: since("events") }, hostId: { $ne: me } }) : null,
     kliquesOn(c) ? Crew.exists({ communityId: c._id, createdAt: { $gt: since("kliques") }, hostId: { $ne: me } }) : null,
+    // Posts too (Dec 2026): a new one from someone else since you last opened them
+    c.feedPolicy !== "off" ? FeedPost.exists({ communityId: c._id, createdAt: { $gt: since("posts") }, authorId: { $ne: me }, hiddenAt: null }) : null,
   ]);
-  return { ...(shop ? { shop: true } : {}), ...(events ? { events: true } : {}), ...(kliques ? { kliques: true } : {}) };
+  return { ...(shop ? { shop: true } : {}), ...(events ? { events: true } : {}), ...(kliques ? { kliques: true } : {}), ...(posts ? { posts: true } : {}) };
 }
 
 /** You opened its Shop, Events or Kliques: their dot goes. */
-export async function markSeen(viewer: IUser, slug: string, part: "shop" | "events" | "kliques") {
+export async function markSeen(viewer: IUser, slug: string, part: "shop" | "events" | "kliques" | "posts") {
   const space = await resolveSpace(slug);
   await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }, { $set: { [`seen.${part}`]: new Date() } });
   return { seen: part };

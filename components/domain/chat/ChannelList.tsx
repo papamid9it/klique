@@ -200,8 +200,9 @@ export function ChannelList({
     // members' events waiting for approval and join requests (owners, admins, and roles with "Approve and manage events")
     { id: "review", label: "To review", icon: "shield", badge: toReview, show: !!c.review },
     // the Posts section (pictures and videos), when the community has it turned on
-    { id: "posts", label: "Posts", icon: "image", show: c.feedPolicy !== "off" },
-    { id: "events", label: "Events", icon: "calendar", count: c.upcomingEventCount, show: c.eventsOn !== false, dot: !!news.events },
+    // a red dot for something new, never a number (Dec 2026): the numbers are on each room
+    { id: "posts", label: "Posts", icon: "image", show: c.feedPolicy !== "off", dot: !!news.posts },
+    { id: "events", label: "Events", icon: "calendar", show: c.eventsOn !== false, dot: !!news.events },
     // a community's own kliques (switched off: its events' kliques still show on each event)
     { id: "kliques", label: "Kliques", icon: "pin", show: c.kliquesOn, dot: !!news.kliques },
     // the member list is for owners, admins and moderators

@@ -259,7 +259,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   ) as (WorkspaceView | GroupView) | null;
   const [voice, setVoice] = useState<VoiceSnapshot | null>(null);
   // opening its Shop, Events or Kliques: their "something new" dot goes (here at once, and on the server)
-  const newsPart = !gSlug && (view === "shop" || view === "events" || view === "kliques") ? view : null;
+  const newsPart = !gSlug && (view === "shop" || view === "events" || view === "kliques" || view === "posts") ? view : null;
   const hasNews = !!(newsPart && c?.news?.[newsPart]);
   useEffect(() => {
     if (!newsPart || !hasNews) return;

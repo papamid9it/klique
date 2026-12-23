@@ -340,7 +340,7 @@ export interface CommunityDTO extends CommunityCardDTO {
   chatOn: boolean;
   eventsOn: boolean;
   /** members: something new since they last looked (a dot, no number): a shop item, an event, a klique */
-  news?: { shop?: boolean; events?: boolean; kliques?: boolean };
+  news?: { shop?: boolean; events?: boolean; kliques?: boolean; posts?: boolean };
   /** its Shop, when it's on (name and decoration for the button), or null */
   shop?: { name: string; decor?: string | null } | null;
   /** the viewer may post there */
