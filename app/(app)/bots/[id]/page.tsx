@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -33,6 +33,90 @@ function Can({ on, children }: { on?: boolean; children: React.ReactNode }) {
       <span aria-hidden className={cx("mt-px grid size-5 shrink-0 place-items-center rounded-full text-[11px] font-extrabold", on ? "bg-accent/15 text-accent-text" : "bg-raised")}>{on ? <Icon name="check" size={12} /> : "–"}</span>
       <span className="min-w-0">{children}</span>
     </li>
+  );
+}
+
+type Place = Invite["communities"][number];
+
+function PlacePic({ c, size }: { c: Pick<Place, "image" | "name">; size: number }) {
+  return c.image ? (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src={cdn(c.image, { w: size * 2 })} alt="" style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" />
+  ) : (
+    <Avatar name={c.name} size={size} />
+  );
+}
+
+const placeLine = (c: Place) => (c.already ? "Already added" : c.full ? `All ${c.cap} bot and webhook slots used` : `${(c.members ?? 0).toLocaleString("en-NG")} ${c.members === 1 ? "member" : "members"}`);
+
+/** "Add to": the picked community, and a drop-down list of the rest (a search box once there are many) */
+function CommunityPicker({ list, value, onChange }: { list: Place[]; value: string; onChange: (slug: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  const picked = list.find((c) => c.slug === value);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("keydown", key);
+    };
+  }, [open]);
+  const shown = q.trim() ? list.filter((c) => c.name.toLowerCase().includes(q.trim().toLowerCase())) : list;
+  return (
+    <div ref={box} className="relative">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((v) => !v)} className={cx("flex w-full items-center gap-3 rounded-2xl border bg-raised px-3 py-2.5 text-left transition", open ? "border-accent-text" : "border-line hover:border-ink-muted")}>
+        {picked ? <PlacePic c={picked} size={36} /> : <span className="size-9 shrink-0 rounded-full bg-surface" />}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[15px] font-semibold">{picked?.name ?? "Pick a community"}</span>
+          {picked && <span className="block truncate text-[12.5px] text-ink-muted">{placeLine(picked)}</span>}
+        </span>
+        <Icon name="arrowdown" size={16} className={cx("shrink-0 text-ink-muted transition", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
+          {list.length > 6 && (
+            <div className="border-b border-line p-2">
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your communities" aria-label="Search your communities" className="h-9 w-full rounded-control bg-raised px-3 text-[14px] outline-none placeholder:text-ink-muted" />
+            </div>
+          )}
+          <ul role="listbox" aria-label="Community" className="max-h-[280px] overflow-y-auto p-1.5">
+            {shown.length === 0 && <li className="px-3 py-4 text-center text-[13px] text-ink-muted">No community called that.</li>}
+            {shown.map((c) => {
+              const off = c.already || c.full;
+              const on = c.slug === value;
+              return (
+                <li key={c.slug}>
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={on}
+                    disabled={off}
+                    onClick={() => {
+                      onChange(c.slug);
+                      setOpen(false);
+                      setQ("");
+                    }}
+                    className={cx("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition", on ? "bg-raised" : "hover:bg-raised", off && "cursor-not-allowed opacity-50 hover:bg-transparent")}
+                  >
+                    <PlacePic c={c} size={32} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14.5px] font-semibold">{c.name}</span>
+                      <span className="block truncate text-[12px] text-ink-muted">{placeLine(c)}</span>
+                    </span>
+                    {on && <Icon name="check" size={15} className="shrink-0 text-accent-text" />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -162,36 +246,7 @@ export default function BotInvitePage() {
           ) : (
             <>
               <h2 className="mb-2 text-[13px] font-bold tracking-wide text-ink-muted uppercase">Add to</h2>
-              <ul role="radiogroup" aria-label="Community" className="max-h-[248px] space-y-1 overflow-y-auto">
-                {data.communities.map((c) => {
-                  const off = c.already || c.full;
-                  const on = !off && pick === c.slug;
-                  return (
-                    <li key={c.slug}>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        disabled={off}
-                        onClick={() => setCommunity(c.slug)}
-                        className={cx("flex w-full items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition", on ? "border-accent-text bg-raised" : "border-transparent hover:bg-raised", off && "cursor-not-allowed opacity-50 hover:bg-transparent")}
-                      >
-                        {c.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={cdn(c.image, { w: 80 })} alt="" className="size-10 shrink-0 rounded-full object-cover" />
-                        ) : (
-                          <Avatar name={c.name} size={40} />
-                        )}
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[15px] font-semibold">{c.name}</span>
-                          <span className="block truncate text-[12.5px] text-ink-muted">{c.already ? "Already added" : c.full ? `All ${c.cap} bot and webhook slots used` : `${(c.members ?? 0).toLocaleString("en-NG")} ${c.members === 1 ? "member" : "members"}`}</span>
-                        </span>
-                        <span className={cx("grid size-5 shrink-0 place-items-center rounded-full border-2", on ? "border-accent-text bg-accent-text text-canvas" : "border-line")}>{on && <Icon name="check" size={12} />}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+              <CommunityPicker list={data.communities} value={pick} onChange={setCommunity} />
 
               <h2 className="mt-6 mb-2 text-[13px] font-bold tracking-wide text-ink-muted uppercase">It will be able to</h2>
               <ul className="space-y-0.5">
