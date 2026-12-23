@@ -661,8 +661,11 @@ export async function adminDeleteCommunity(admin: IUser, id: string, note = "", 
 
 /** The tab counts in the admin menu. */
 export async function adminSummary(): Promise<AdminSummaryDTO> {
-  const [reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification] = await Promise.all([reportCounts(), EventDraft.countDocuments({ status: "pending" }), AdCampaign.countDocuments({ status: "pending" }), Payout.countDocuments({ status: "requested" }), Community.countDocuments({ "verificationRequest.status": "pending" })]);
-  return { reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification };
+  // ads: new requests, changes to running ads, and money that came in for an ad that couldn't start (refund it)
+  const [reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification] = await Promise.all([reportCounts(), EventDraft.countDocuments({ status: "pending" }), AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] }), Payout.countDocuments({ status: "requested" }), Community.countDocuments({ "verificationRequest.status": "pending" })]);
+  // everything waiting on an admin: the account bar's badge (Dec 2026)
+  const total = (reports.open ?? 0) + pendingDrafts + pendingAds + pendingPayouts + pendingVerification;
+  return { reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification, total };
 }
 
 /** an ObjectId for a moment: windows a collection by its _id index (an _id starts with its creation time) */

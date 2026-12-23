@@ -21,6 +21,8 @@ import { AD_PLACEMENTS, AD_REACHES } from "@/lib/ads";
 import { formatPrice } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { softNavigate } from "@/lib/nav";
+import { useSubPage } from "@/lib/hooks/useSubPage";
+import { MoreButton } from "@/components/domain/space/SettingsList";
 import { usePayments } from "@/lib/hooks/usePayments";
 import type { AdCampaignDTO, AdCampaignPhase, PayProvider } from "@/lib/types";
 import { usePayWith } from "@/components/domain/payments/PayWith";
@@ -296,13 +298,12 @@ const FILTERS: { id: "all" | "live" | "review" | "action" | "ended"; label: stri
  * its own page with everything about it and what you can do now. ?ad=<id> (from "See promotion") opens that ad.
  */
 export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
-  const router = useRouter();
-  const sp = useSearchParams();
   const [f, setF] = useState<(typeof FILTERS)[number]["id"]>("all");
-  const [openId, setOpenId] = useState<string | null>(() => sp.get("ad"));
+  // an ad's own page: ?ad=<id> (Back returns to the list)
+  const { page: openId, open: setOpenId, back } = useSubPage("ad");
   const open = openId ? list.find((c) => c.id === openId) ?? null : null;
   const shown = list.filter((c) => FILTERS.find((x) => x.id === f)!.match(c.phase));
-  if (open) return <AdPage c={open} onBack={() => { setOpenId(null); if (sp.get("ad")) router.replace("/ads?tab=ads", { scroll: false }); }} />;
+  if (open) return <AdPage c={open} onBack={back} />;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -356,6 +357,8 @@ function AdPage({ c, onBack }: { c: AdCampaignDTO; onBack: () => void }) {
   const now = useNow();
   const { paying, menu, confirm } = useAdActions();
   const actions = menu(c).filter((m): m is Extract<MenuEntry, { onSelect: () => void }> => "onSelect" in m);
+  const main = actions.find((a) => !a.danger) ?? null;
+  const rest: MenuEntry[] = actions.filter((a) => a !== main);
   const facts: [string, string][] = [
     ["What", c.kind === "event" ? `Event: ${c.event?.title ?? c.title}` : c.kind === "community" ? `Community: ${c.community?.name ?? c.title}` : `Brand: ${c.advertiser || c.title}`],
     ["Where on Klique", c.placements.map(placementLabel).join(", ")],
@@ -366,9 +369,20 @@ function AdPage({ c, onBack }: { c: AdCampaignDTO; onBack: () => void }) {
   ];
   return (
     <div className="space-y-4">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink">
-        <Icon name="arrow-left" size={13} /> Your ads
-      </button>
+      {/* the top: "‹ Back", and what you can do now at the right (the main one, then ⋯) */}
+      <div className="flex min-h-9 items-center justify-between gap-2">
+        <button type="button" onClick={onBack} className="-ml-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-ink hover:bg-raised">
+          <Icon name="arrow-left" size={15} /> Back
+        </button>
+        <div className="flex items-center gap-2">
+          {main && (
+            <Button size="sm" variant="primary" loading={/^Pay/.test(main.label) && paying === c.id} onClick={main.onSelect}>
+              {main.label}
+            </Button>
+          )}
+          {rest.length > 0 && <Dropdown items={rest} align="right" width={200} label="Ad options" trigger={({ props }) => <MoreButton label="Ad options" {...props} />} />}
+        </div>
+      </div>
       <div className="flex items-start gap-4 rounded-card border border-line bg-surface p-4">
         <Cover src={adThumb(c)} seed={c.id} interest="art" className="size-20 shrink-0 rounded-control" />
         <div className="min-w-0 flex-1">
@@ -390,13 +404,6 @@ function AdPage({ c, onBack }: { c: AdCampaignDTO; onBack: () => void }) {
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap gap-2">
-        {actions.map((a) => (
-          <Button key={a.label} variant={/^Pay/.test(a.label) ? "primary" : a.danger ? "ghost" : "secondary"} className={a.danger ? "text-danger" : undefined} loading={/^Pay/.test(a.label) && paying === c.id} onClick={a.onSelect}>
-            {a.label}
-          </Button>
-        ))}
-      </div>
       {confirm}
     </div>
   );

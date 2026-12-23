@@ -1,5 +1,6 @@
 "use client";
 
+import { setAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 import { PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
 import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
 import Link from "next/link";
@@ -119,6 +120,10 @@ function Console({ children }: { children: ReactNode }) {
   const { data: summary, reload } = useApi(() => AdminService.summary(), []);
   const [menuOpen, setMenuOpen] = useState(false);
   const refresh = useCallback(() => void reload(), [reload]);
+  // the account bar's badge follows what the console counts
+  useEffect(() => {
+    if (summary) setAdminAlerts(summary.total);
+  }, [summary]);
 
   return (
     <AdminCtx.Provider value={{ summary, refresh }}>

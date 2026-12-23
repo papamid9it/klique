@@ -1977,6 +1977,8 @@ export interface AdminSummaryDTO {
   pendingVerification: number;
   /** community payouts waiting to be sent */
   pendingPayouts: number;
+  /** all of the above that waits on an admin (open reports, events to check, ads, payouts, verification) */
+  total: number;
 }
 
 export type AdminUserFilter = "all" | "new" | "admins" | "suspended" | "unverified";

@@ -13,7 +13,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
-import { AddButton, ListTop } from "./SettingsList";
+import { AddButton, ListTop, SaveTop, SubPage } from "./SettingsList";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import { useApi } from "@/lib/hooks/useApi";
 import { PERMISSIONS, ROLE_COLORS, type Permission } from "@/lib/roles";
 import type { Envelope, RoleDTO } from "@/lib/types";
@@ -84,7 +85,10 @@ export function RoleChip({ role, className }: { role: Pick<RoleDTO, "name" | "co
 export function RolesPanel({ slug }: { slug: string }) {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useRoles(slug);
-  const [editing, setEditing] = useState<RoleDTO | "new" | null>(null);
+  // a role's own page (?page=<id>, or "new")
+  const sub = useSubPage();
+  const editing: RoleDTO | "new" | null = sub.page === "new" ? "new" : sub.page ? (data?.items.find((r) => r.id === sub.page) ?? null) : null;
+  const setEditing = (r: RoleDTO | "new" | null) => (r ? sub.open(r === "new" ? "new" : r.id) : sub.back());
   const [removing, setRemoving] = useState<RoleDTO | null>(null);
   const [editingOwner, setEditingOwner] = useState(false);
   if (loading && !data) return <Skeleton className="h-60 w-full rounded-card" />;
@@ -117,6 +121,20 @@ export function RolesPanel({ slug }: { slug: string }) {
     }
   }
 
+  if (editing)
+    return (
+      <RoleModal
+        page
+        key={editing === "new" ? "new" : editing.id}
+        slug={slug}
+        role={editing === "new" ? null : editing}
+        onClose={() => setEditing(null)}
+        onSaved={async () => {
+          setEditing(null);
+          await reload();
+        }}
+      />
+    );
   return (
     <>
       {/* Dec 2026, simpler: the roles, with one "+ Create role" on top (ready-made ones, or your own) */}
@@ -198,17 +216,6 @@ export function RolesPanel({ slug }: { slug: string }) {
           ))}
         </ul>
       </SettingsBlock>
-      {editing && (
-        <RoleModal
-          slug={slug}
-          role={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={async () => {
-            setEditing(null);
-            await reload();
-          }}
-        />
-      )}
       {editingOwner && (
         <OwnerEmojiModal
           slug={slug}
@@ -269,7 +276,7 @@ function OwnerEmojiModal({ slug, icon, onClose, onSaved }: { slug: string; icon:
   );
 }
 
-function RoleModal({ slug, role, onClose, onSaved }: { slug: string; role: RoleDTO | null; onClose: () => void; onSaved: () => void }) {
+function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role: RoleDTO | null; onClose: () => void; onSaved: () => void; /** settings: its own page ("‹ Back", Save at the top right) */ page?: boolean }) {
   const toast = useToast();
   const [name, setName] = useState(role?.name ?? "");
   const [color, setColor] = useState<string | null>(role?.color ?? ROLE_COLORS[5]);
@@ -297,8 +304,8 @@ function RoleModal({ slug, role, onClose, onSaved }: { slug: string; role: RoleD
     }
   }
   return (
-    <Modal open onClose={onClose} title={role ? `Edit ${role.name}` : "New role"} description={role ? undefined : "It goes just under your own highest role. You can move it after."}>
-      <form onSubmit={save} className="space-y-5" noValidate>
+    <RoleFrame page={page} role={role} onClose={onClose} busy={busy} disabled={!name.trim()}>
+      <form id="role-form" onSubmit={save} className="space-y-5" noValidate>
         <div className="grid gap-4 sm:grid-cols-[1fr_7rem]">
           <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} maxLength={32} placeholder="Moderator" error={errors.name} />
           <TextField label="Emoji (optional)" value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} placeholder="🛡️" />
@@ -334,13 +341,36 @@ function RoleModal({ slug, role, onClose, onSaved }: { slug: string; role: RoleD
           )}
         </fieldset>
         {!fixed && <Switch checked={self} onChange={setSelf} label="Members can give it to themselves" hint="It's offered on the welcome screen when they join (for fun roles like interests, not powers)." />}
-        <div className="flex justify-end gap-2">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>
-            {role ? "Save" : "Make role"}
-          </Button>
-        </div>
+        {!page && (
+          <div className="flex justify-end gap-2">
+            <Button onClick={onClose}>Cancel</Button>
+            <Button type="submit" variant="primary" loading={busy} disabled={!name.trim()}>
+              {role ? "Save" : "Make role"}
+            </Button>
+          </div>
+        )}
       </form>
+    </RoleFrame>
+  );
+}
+
+/** a role's form: its own page in settings, or a pop-up */
+function RoleFrame({ page, role, onClose, busy, disabled, children }: { page?: boolean; role: RoleDTO | null; onClose: () => void; busy: boolean; disabled: boolean; children: React.ReactNode }) {
+  if (page)
+    return (
+      <SubPage
+        title={role ? `${role.icon ? `${role.icon} ` : ""}${role.name}` : "New role"}
+        line={role ? undefined : "It goes just under your own highest role. You can move it after."}
+        lead={<span aria-hidden className="ml-1 size-3.5 shrink-0 rounded-full" style={{ background: role?.color ?? "var(--color-ink-muted)" }} />}
+        onBack={onClose}
+        action={<SaveTop form="role-form" label={role ? "Save" : "Make role"} busy={busy} disabled={disabled} />}
+      >
+        {children}
+      </SubPage>
+    );
+  return (
+    <Modal open onClose={onClose} title={role ? `Edit ${role.name}` : "New role"} description={role ? undefined : "It goes just under your own highest role. You can move it after."}>
+      {children}
     </Modal>
   );
 }

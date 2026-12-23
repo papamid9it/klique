@@ -11,6 +11,7 @@ import { PRESENCES } from "@/lib/constants";
 import { useInDesktopApp } from "@/lib/hooks/useInDesktopApp";
 import { useInstalledWebApp } from "@/lib/hooks/useInstalledWebApp";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
+import { useAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 
 /**
  * Your account menu: your status, profile, ads, settings, admin, sign out. One menu used from the sidebar's profile card,
@@ -34,6 +35,8 @@ export function useAccountMenu(): MenuEntry[] | null {
   // in the desktop app, "Desktop app" (go and download it) makes no sense
   const inApp = useInDesktopApp();
   const installedWeb = useInstalledWebApp();
+  // site admins: how many things wait in the console
+  const waiting = useAdminAlerts();
   if (!user) return null;
   return [
     // your status: one row, the four choices beside it
@@ -52,7 +55,7 @@ export function useAccountMenu(): MenuEntry[] | null {
     { label: "Plan & points", icon: "coin", onSelect: () => router.push("/settings?tab=plan") },
     { label: "Settings", icon: "sliders", onSelect: () => router.push("/settings") },
     ...(inApp || installedWeb ? [] : ([{ label: "Desktop app", icon: "download", onSelect: () => router.push("/download") }] as MenuEntry[])),
-    ...(user.isAdmin ? ([{ label: "Admin console", icon: "shield", onSelect: () => router.push("/admin") }] as MenuEntry[]) : []),
+    ...(user.isAdmin ? ([{ label: "Admin console", icon: "shield", hint: waiting ? `${waiting > 99 ? "99+" : waiting} waiting` : undefined, onSelect: () => router.push("/admin") }] as MenuEntry[]) : []),
     { type: "sep" },
     { label: "Sign out", icon: "logout", danger: true, onSelect: () => askSignOut() },
   ];

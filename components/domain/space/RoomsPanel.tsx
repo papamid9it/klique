@@ -10,6 +10,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import type { ChannelCategoryDTO, ChannelDTO, Move } from "@/lib/types";
 import { AddButton, ListTop, Row, Rows, SubPage } from "./SettingsList";
 
@@ -24,18 +25,20 @@ const roomIcon = (ch: ChannelDTO): IconName => (ch.visibility !== "all" ? "lock"
 
 /**
  * Community settings → Chat rooms (Dec 2026, the website had none: rooms were only managed from the room list): first
- * the sections ("+ New section", and "No section" for rooms in none); a section opens its rooms ("+ New room" makes
- * one there); a room opens its own settings (the same form as the room list's Edit).
+ * the sections ("+ New section", and "No section" for rooms in none); a section opens its own page (‹ Back, "+ New
+ * room"); a room opens its own settings (the same form as the room list's Edit).
  */
 export function RoomsPanel({ slug }: { slug: string }) {
   const toast = useToast();
   // the same copy the community's own room list uses, so a change shows there at once
   const { data, loading, error, reload } = useApi(() => ChannelService.list({ slug }), [slug], { key: `channels:${slug}` });
   const [creating, setCreating] = useState<{ categoryId: string | null } | null>(null);
-  const [editing, setEditing] = useState<{ channel: ChannelDTO; tab: "overview" | "permissions" } | null>(null);
+  // a room's own page (?room=<slug>, over its section's page: Back returns there)
+  const roomSub = useSubPage("room");
+  const setEditing = (e: { channel: ChannelDTO; tab: "overview" | "permissions" } | null) => (e ? roomSub.open(e.channel.slug) : roomSub.back());
   const [section, setSection] = useState<ChannelCategoryDTO | "new" | null>(null);
-  // the section whose rooms are open ("none": rooms in no section; null: the list of sections)
-  const [openSection, setOpenSection] = useState<string | null>(null);
+  // the section whose rooms are open, as its own page (?page=<id>, "none": rooms in no section; none: the sections)
+  const { page: openSection, open: setOpenSection, back } = useSubPage();
 
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-card" />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
@@ -97,23 +100,6 @@ export function RoomsPanel({ slug }: { slug: string }) {
           }}
         />
       )}
-      {editing && (
-        <ChannelSettings
-          space={{ slug, sub: null }}
-          categories={data.categories}
-          channel={editing.channel}
-          initialTab={editing.tab}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            void reload();
-          }}
-          onDeleted={() => {
-            setEditing(null);
-            void reload();
-          }}
-        />
-      )}
       {section && (
         <CategoryModal
           slug={slug}
@@ -127,6 +113,29 @@ export function RoomsPanel({ slug }: { slug: string }) {
       )}
     </>
   );
+  const editingRoom = roomSub.page ? rooms.find((c) => c.slug === roomSub.page) ?? null : null;
+  if (editingRoom)
+    return (
+      <>
+        <ChannelSettings
+          page
+          key={editingRoom.id}
+          space={{ slug, sub: null }}
+          categories={data.categories}
+          channel={editingRoom}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            void reload();
+          }}
+          onDeleted={() => {
+            setEditing(null);
+            void reload();
+          }}
+        />
+        {modals}
+      </>
+    );
   // Dec 2026, two levels: the sections first (and "No section" for rooms in none); one opens its rooms
   const opened = openSection === "none" ? null : data.categories.find((c) => c.id === openSection) ?? null;
   if (openSection && (openSection === "none" || opened)) {
@@ -135,12 +144,20 @@ export function RoomsPanel({ slug }: { slug: string }) {
       <>
         <SubPage
           title={opened ? opened.name : "No section"}
-          onBack={() => setOpenSection(null)}
-          action={opened ? <button type="button" onClick={() => setSection(opened)} className="text-[13px] font-semibold text-accent-text hover:underline">Edit section</button> : undefined}
+          onBack={back}
+          action={<AddButton label="New room" onClick={() => setCreating({ categoryId: opened?.id ?? null })} />}
+          line={
+            <>
+              {inIt.length} {inIt.length === 1 ? "room" : "rooms"}
+              {opened && (
+                <>
+                  {" · "}
+                  <button type="button" onClick={() => setSection(opened)} className="font-semibold text-accent-text hover:underline">Edit section</button>
+                </>
+              )}
+            </>
+          }
         >
-          <ListTop line={`${inIt.length} ${inIt.length === 1 ? "room" : "rooms"}`}>
-            <AddButton label="New room" onClick={() => setCreating({ categoryId: opened?.id ?? null })} />
-          </ListTop>
           {list(inIt)}
         </SubPage>
         {modals}

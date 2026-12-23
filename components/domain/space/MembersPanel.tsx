@@ -19,6 +19,8 @@ import { cx } from "@/components/ui/cx";
 import { useSteps } from "@/lib/hooks/useSteps";
 import type { MemberDTO, Role } from "@/lib/types";
 import { ConfirmModal, RoleBadge } from "./parts";
+import { SubPage } from "./SettingsList";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import { AddMembersModal } from "./AddMembersModal";
 import { LIMITS } from "@/lib/constants";
 import { EntryAnswers } from "./EntryQuestions";
@@ -59,18 +61,17 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
   const [editingRoles, setEditingRoles] = useState<MemberDTO | null>(null);
   const [namingMod, setNamingMod] = useState<MemberDTO | null>(null);
   const [timingOut, setTimingOut] = useState<{ m: MemberDTO; lifting: boolean } | null>(null);
-  const [openId, setOpenId] = useState<string | null>(null);
+  // a member's own page (?page=<user id>; Back returns to the list)
+  const { page: openId, open: openMember, back: closeMember } = useSubPage();
+  const setOpenId = (id: string | null) => (id ? openMember(id) : closeMember());
   // "are you sure?" for what changes someone's standing with one click
   const [passing, setPassing] = useState<MemberDTO | null>(null);
   const [asking, setAsking] = useState<{ title: string; description: string; label: string; danger?: boolean; run: () => Promise<void> } | null>(null);
   const [postBanning, setPostBanning] = useState<MemberDTO | null>(null);
   const [eventBanning, setEventBanning] = useState<MemberDTO | null>(null);
   const opened = openId ? (items.find((x) => x.user.id === openId) ?? null) : null;
-  // an option that opens its own window: this one closes first
-  const swap = (next: () => void) => {
-    setOpenId(null);
-    next();
-  };
+  // an option that opens its own window, over the member's page
+  const swap = (next: () => void) => next();
   // a choice in the member window, with a few words on what it does (as in the app)
   const option = (label: string, icon: IconName, onClick: () => void, busy = false, danger = false, hint?: string) => (
     <button type="button" key={label} disabled={busy} onClick={onClick} className={cx("flex min-h-10 w-full items-center gap-2.5 rounded-control px-3 py-1.5 text-left text-sm font-medium hover:bg-raised disabled:opacity-60", danger && "text-danger")}>
@@ -224,11 +225,11 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
 
   return (
     <div className="space-y-2">
-      {addBar}
-      {search}
-      {rows}
+      {!opened && addBar}
+      {!opened && search}
+      {!opened && rows}
       {opened && (
-        <Modal open onClose={() => setOpenId(null)} title={opened.user.displayName} description={`@${opened.user.handle} · Joined ${new Date(opened.joinedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`} size="sm">
+        <SubPage onBack={() => setOpenId(null)} title={opened.user.displayName} line={`@${opened.user.handle} · Joined ${new Date(opened.joinedAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}>
           <div className="space-y-4">
             <div className="flex items-center gap-3">
               <Avatar name={opened.user.displayName} src={opened.user.avatarUrl} frame={opened.user.avatarFrame} size={56} />
@@ -266,7 +267,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
               {section("Owner only", [iOwn && opened.user.id !== user?.id && option("Make owner", "shield", () => swap(() => setHandingOver(opened)), false, false, "Hand the community over. You stay an admin")])}
             </div>
           </div>
-        </Modal>
+        </SubPage>
       )}
       {passing && <LivePassModal slug={slug} m={passing} onClose={() => setPassing(null)} onDone={() => (setPassing(null), void reload())} />}
       {eventBanning && (
@@ -293,7 +294,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
           }}
         />
       )}
-      {steps.canMore && (
+      {steps.canMore && !opened && (
         <div className="flex justify-center pt-2">
           <Button onClick={steps.more} loading={steps.waiting}>See more</Button>
         </div>

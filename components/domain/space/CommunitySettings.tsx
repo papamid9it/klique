@@ -35,6 +35,7 @@ import { EmojiPanel } from "./EmojiPanel";
 import { PostTagsEditor } from "./PostTagsEditor";
 import { CommunityTabsEditor } from "./CommunityTabs";
 import { RoomsPanel } from "./RoomsPanel";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import { Row, Rows, SubPage } from "./SettingsList";
 import { GroupsPanel } from "./GroupsPanel";
 import { BoardsManager } from "@/components/domain/topics/BoardsManager";
@@ -99,8 +100,10 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const setPrivacy = (next: boolean) => privacySave.run(() => saveTo({ privacy: next ? "private" : "public" }, next ? "Community is now private" : "Community is now public"), next);
 
   // Who can join: which of its pages is open (null: the list of them)
-  const [joinPage, setJoinPage] = useState<"privacy" | "waiting" | "invites" | "questions" | "points" | null>(null);
-  useEffect(() => setJoinPage(null), [active]);
+  // (its own page, ?page=<id>: the browser's Back returns to the list)
+  const joinSub = useSubPage();
+  const joinPage = active === "joining" ? (joinSub.page as "privacy" | "waiting" | "invites" | "questions" | "points" | null) : null;
+  const setJoinPage = (id: "privacy" | "waiting" | "invites" | "questions" | "points" | null) => (id ? joinSub.open(id) : joinSub.back());
   // people waiting to be let in: shown first, with a count, like the app
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {

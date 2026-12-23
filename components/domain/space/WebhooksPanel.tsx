@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import ApiClient, { errorMessage, isApiError } from "@/app/ApiCore";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -12,13 +12,14 @@ import { PickList, type PickOption } from "@/components/ui/PickList";
 import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Modal } from "@/components/ui/Modal";
-import { SettingsBlock } from "@/components/ui/SettingsShell";
+import { SettingsBlock, useSubPageShown } from "@/components/ui/SettingsShell";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { AddButton, ListTop, Row, Rows, SubPage } from "./SettingsList";
+import { AddButton, ListTop, MoreButton, Row, Rows, SubPage } from "./SettingsList";
 import { relativeStamp } from "@/lib/format";
 import { POST_EVENTS, READ_MESSAGES } from "@/lib/roles";
 import { useApi, useNow } from "@/lib/hooks/useApi";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import type { BotCommandRuleDTO, Envelope, UserBrief } from "@/lib/types";
 import { cx } from "@/components/ui/cx";
 import { useRoles } from "./RolesPanel";
@@ -121,8 +122,11 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
   const [shown, setShown] = useState<{ name: string; url: string } | null>(null);
   const [removing, setRemoving] = useState<Hook | null>(null);
   const [editing, setEditing] = useState<Hook | null>(null);
-  // which row's page is open (null: the list)
-  const [view, setView] = useState<{ kind: "hook" | "bot"; id: string } | { kind: "digest" } | null>(null);
+  // which row's page is open, as its own page (?page=hook:<id>, bot:<id> or digest; none: the list)
+  const sub = useSubPage();
+  const [pageKind, pageId] = (sub.page ?? "").split(":");
+  const view = pageKind === "digest" ? { kind: "digest" as const } : (pageKind === "hook" || pageKind === "bot") && pageId ? { kind: pageKind as "hook" | "bot", id: pageId } : null;
+  const setView = (v: { kind: "hook" | "bot"; id: string } | { kind: "digest" } | null) => (v ? sub.open(v.kind === "digest" ? "digest" : `${v.kind}:${v.id}`) : sub.back());
   const [linking, setLinking] = useState(false);
   const bots = useApi(() => api.get<Envelope<InstalledBot[]>>(`/api/communities/${slug}/bots`), [slug], { key: `community-bots:${slug}` });
   const digest = useApi(() => api.get<Envelope<{ channelId: string | null; lastAt: string | null }>>(`/api/communities/${slug}/event-digest`), [slug], { key: `event-digest:${slug}` });
@@ -208,8 +212,8 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
       )}
 
       {view?.kind === "hook" && viewedHook && (
-        <SubPage title={viewedHook.name} onBack={() => setView(null)}>
-          <WebhookCard h={viewedHook} now={now} busy={busy?.id === viewedHook.id ? busy.what : null} onRenew={() => void renew(viewedHook)} onMass={(v) => void setMass(viewedHook, v)} onEdit={() => setEditing(viewedHook)} onDelete={() => setRemoving(viewedHook)} />
+        <div className="space-y-4">
+          <WebhookCard onBack={() => setView(null)} h={viewedHook} now={now} busy={busy?.id === viewedHook.id ? busy.what : null} onRenew={() => void renew(viewedHook)} onMass={(v) => void setMass(viewedHook, v)} onEdit={() => setEditing(viewedHook)} onDelete={() => setRemoving(viewedHook)} />
       <div id="webhook-help" className="scroll-mt-20" />
       <SettingsBlock title="How to use it">
         <p className="mb-2 text-sm text-ink-muted">Send a POST request with JSON to the webhook&apos;s link. Only <code>content</code> is needed (up to 2000 characters). Up to 30 messages a minute.</p>
@@ -229,13 +233,11 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
         </p>
         <p className="mt-2 text-xs text-ink-muted">Keep the link secret: anyone with it can post as this webhook. If it leaks, press New link and the old one stops working. Only you, the owner, can manage webhooks. They belong to the community, so they keep working if you hand it to a new owner.</p>
       </SettingsBlock>
-        </SubPage>
+        </div>
       )}
 
       {view?.kind === "bot" && (
-        <SubPage title={bots.data?.find((b) => b.id === view.id)?.name ?? "Bot"} onBack={() => setView(null)}>
-          <BotsBlock slug={slug} channels={data.channels} only={view.id} onRemoved={() => setView(null)} />
-        </SubPage>
+        <BotsBlock slug={slug} channels={data.channels} only={view.id} onBack={() => setView(null)} onRemoved={() => setView(null)} />
       )}
 
 
@@ -355,7 +357,7 @@ function whereText(r: BotCommandRuleDTO, channels: Hooks["channels"]) {
 const whoText = (r: BotCommandRuleDTO, roles: { id: string; name: string }[]) => (r.who === "mods" ? "Owner, admins and moderators" : r.who === "roles" ? roles.filter((x) => r.roleIds.includes(x.id)).map((x) => x.name).join(", ") || "Chosen roles" : "Everyone");
 
 /** The community's bots (added with their invite links), each as a card (Dec 2026 redesign). */
-function BotsBlock({ slug, channels, only, onRemoved }: { slug: string; channels: Hooks["channels"]; /** just this bot (its own page) */ only?: string; onRemoved?: () => void }) {
+function BotsBlock({ slug, channels, only, onBack, onRemoved }: { slug: string; channels: Hooks["channels"]; /** just this bot (its own page) */ only?: string; /** its own page: "‹ Back" at the top */ onBack?: () => void; onRemoved?: () => void }) {
   const toast = useToast();
   const router = useRouter();
   const { data, reload } = useApi(() => api.get<Envelope<InstalledBot[]>>(`/api/communities/${slug}/bots`), [slug], { key: `community-bots:${slug}` });
@@ -386,8 +388,9 @@ function BotsBlock({ slug, channels, only, onRemoved }: { slug: string; channels
             const own = b.rules.filter((r) => r.command !== ALL && r.own);
             const down = b.disabled || b.failures >= 3;
             return (
-              <article key={b.id} className="overflow-hidden rounded-card border border-line bg-surface">
+              <Fragment key={b.id}>
                 <CardHead
+                  onBack={onBack}
                   name={b.name}
                   avatarUrl={b.avatarUrl}
                   label={`${b.name} options`}
@@ -400,6 +403,7 @@ function BotsBlock({ slug, channels, only, onRemoved }: { slug: string; channels
                     { label: "Remove bot", icon: "trash", danger: true, onSelect: () => setRemoving({ id: b.id, name: b.name }) },
                   ]}
                 />
+              <article className="overflow-hidden rounded-card border border-line bg-surface [&>*:first-child]:border-t-0">
                 {down && (
                   <p className="border-t border-danger/25 bg-danger/8 px-4 py-2.5 text-[12.5px] text-danger">
                     {b.disabled ? (
@@ -453,6 +457,7 @@ function BotsBlock({ slug, channels, only, onRemoved }: { slug: string; channels
                   </CardRow>
                 )}
               </article>
+              </Fragment>
             );
           })}
         </div>
@@ -665,7 +670,8 @@ function RoomSelect({ label, channels, value, onChange, error }: { label: string
 /* ------------------------------ the cards (Dec 2026 redesign) ------------------------------ */
 
 /** a card's top: picture, name with BOT, a line under it, how it's doing at the right, then ⋯ */
-function CardHead({ name, avatarUrl, sub, status, menu, label }: { name: string; avatarUrl: string | null; sub: React.ReactNode; status: { tone: "good" | "bad" | "idle"; text: string }; menu: MenuEntry[]; label: string }) {
+function CardHead({ name, avatarUrl, sub, status, menu, label, onBack }: { name: string; avatarUrl: string | null; sub: React.ReactNode; status: { tone: "good" | "bad" | "idle"; text: string }; menu: MenuEntry[]; label: string; /** its own page: the head is the page's top ("‹ Back", ⋯) and title */ onBack?: () => void }) {
+  if (onBack) return <PageHead name={name} avatarUrl={avatarUrl} sub={sub} status={status} menu={menu} label={label} onBack={onBack} />;
   return (
     <div className="flex items-center gap-3 px-4 py-3.5">
       <Avatar name={name} src={avatarUrl} size={40} />
@@ -695,6 +701,35 @@ function CardHead({ name, avatarUrl, sub, status, menu, label }: { name: string;
   );
 }
 
+/** a bot's or webhook's own page, its top: "‹ Back" and ⋯, then its picture, name, BOT and how it's doing */
+function PageHead({ name, avatarUrl, sub, status, menu, label, onBack }: { name: string; avatarUrl: string | null; sub: React.ReactNode; status: { tone: "good" | "bad" | "idle"; text: string }; menu: MenuEntry[]; label: string; onBack: () => void }) {
+  useSubPageShown();
+  return (
+    <div>
+      <div className="mb-4 flex min-h-9 items-center justify-between gap-2">
+        <button type="button" onClick={onBack} className="-ml-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-ink hover:bg-raised">
+          <Icon name="arrow-left" size={15} /> Back
+        </button>
+        <Dropdown items={menu} align="right" width={200} label={label} trigger={({ props }) => <MoreButton label={label} {...props} />} />
+      </div>
+      <div className="mb-4 flex min-w-0 items-center gap-3">
+        <Avatar name={name} src={avatarUrl} size={52} />
+        <div className="min-w-0 flex-1">
+          <p className="flex min-w-0 items-center gap-2">
+            <span className="truncate text-xl font-semibold tracking-[-0.02em]">{name}</span>
+            <BotTag />
+          </p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] text-ink-muted">
+            <span aria-hidden className={cx("size-[7px] shrink-0 rounded-full", status.tone === "good" ? "bg-[#5ee08a]" : status.tone === "bad" ? "bg-danger" : "bg-ink-muted/50")} />
+            <span className="shrink-0">{status.text}</span>
+            <span className="truncate">· {sub}</span>
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** one setting on a card: its name and a short line on the left, the switch (or value) at the right edge */
 function CardRow({ title, hint, children, onClick }: { title: string; hint?: string; children: React.ReactNode; onClick?: () => void }) {
   const body = (
@@ -715,11 +750,12 @@ function CardRow({ title, hint, children, onClick }: { title: string; hint?: str
   );
 }
 
-function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete }: { h: Hook; now: Date | null; busy: "mass" | "renew" | null; onRenew: () => void; onMass: (on: boolean) => void; onEdit: () => void; onDelete: () => void }) {
+function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete, onBack }: { h: Hook; now: Date | null; busy: "mass" | "renew" | null; onRenew: () => void; onMass: (on: boolean) => void; onEdit: () => void; onDelete: () => void; /** its own page: "‹ Back" at the top */ onBack?: () => void }) {
   const status = h.lastUsedAt && now ? { tone: "good" as const, text: `Last post ${relativeStamp(h.lastUsedAt, now)}` } : { tone: "idle" as const, text: "Not used yet" };
   return (
-    <article className="overflow-hidden rounded-card border border-line bg-surface">
+    <>
       <CardHead
+        onBack={onBack}
         name={h.name}
         avatarUrl={h.avatarUrl}
         label={`${h.name} options`}
@@ -730,6 +766,7 @@ function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete }: { h: H
           { label: "Delete webhook", icon: "trash", danger: true, onSelect: onDelete },
         ]}
       />
+    <article className="overflow-hidden rounded-card border border-line bg-surface [&>*:first-child]:border-t-0">
       <div className="border-t border-line px-4 py-3">
         <p className="mb-1.5 flex items-center justify-between gap-2 text-xs text-ink-muted">
           <span>Secret link (shown once when made)</span>
@@ -744,5 +781,6 @@ function WebhookCard({ h, now, busy, onRenew, onMass, onEdit, onDelete }: { h: H
         <Switch checked={h.allowMassMention} onChange={onMass} status={busy === "mass" ? "saving" : undefined} label="" aria-label="Can ping @everyone and @here" />
       </CardRow>
     </article>
+    </>
   );
 }

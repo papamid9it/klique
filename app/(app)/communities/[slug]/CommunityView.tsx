@@ -383,6 +383,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const setSettings = (tab: string | null) => {
     const q = new URLSearchParams(sp.toString());
     if (q.get("view") === "manage") q.delete("view");
+    // a row's own page (?page=) belongs to the tab it was opened from
+    q.delete("page");
     if (tab) q.set("settings", tab);
     else q.delete("settings");
     const qs = q.toString();

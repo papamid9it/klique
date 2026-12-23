@@ -1,7 +1,7 @@
 "use client";
 
 import { confirmLeave, useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
@@ -22,6 +22,17 @@ export interface SettingsItem {
 export interface SettingsGroup {
   title?: string;
   items: SettingsItem[];
+}
+
+/** a row's own page is showing (SubPage): the shell hides its title, the page has "‹ Back" there instead */
+const SubPageContext = createContext<((on: boolean) => void) | null>(null);
+export function useSubPageShown() {
+  const set = useContext(SubPageContext);
+  useEffect(() => {
+    if (!set) return;
+    set(true);
+    return () => set(false);
+  }, [set]);
 }
 
 /**
@@ -54,6 +65,7 @@ export function SettingsShell({
   const onSelect = (id: string) => void confirmLeave().then((ok) => ok && selectNow(id));
   const [menu, setMenu] = useState(false); // phones: showing the category list
   const [mounted, setMounted] = useState(false);
+  const [subPage, setSubPage] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -135,13 +147,13 @@ export function SettingsShell({
       <div className={cx("min-w-0 md:h-dvh md:flex-[2.1] md:overflow-y-auto", menu ? "hidden md:block" : "block")}>
         <div className="flex gap-10 px-4 pt-5 pb-28 md:px-10 md:pt-14">
           <main className="min-w-0 flex-1 md:max-w-[46rem]">
-            <div className="mb-6 flex items-center gap-2">
+            <div className={cx("mb-6 flex items-center gap-2", subPage && "hidden")}>
               <button type="button" onClick={() => setMenu(true)} aria-label="Back to settings menu" className="-ml-1 inline-flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-raised md:hidden">
                 <Icon name="arrow-left" size={18} />
               </button>
               <h2 className="text-xl font-semibold tracking-[-0.02em]">{title}</h2>
             </div>
-            {children}
+            <SubPageContext.Provider value={setSubPage}>{children}</SubPageContext.Provider>
           </main>
           <div className="hidden shrink-0 md:block">
             <button type="button" onClick={onClose} aria-label="Close settings (Esc)" className="group sticky top-0 flex flex-col items-center gap-1.5">

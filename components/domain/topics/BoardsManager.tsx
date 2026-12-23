@@ -7,6 +7,7 @@ import { AddButton, ListTop, Row, Rows } from "@/components/domain/space/Setting
 import { useToast } from "@/components/providers/ToastProvider";
 import { Switch } from "@/components/ui/Field";
 import { useApi } from "@/lib/hooks/useApi";
+import { useSubPage } from "@/lib/hooks/useSubPage";
 import type { BoardDTO } from "@/lib/types";
 import type { SaveStatus } from "@/lib/hooks/useAutoSave";
 import { BoardFormModal } from "./BoardFormModal";
@@ -19,9 +20,47 @@ export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /*
   const toast = useToast();
   // the same key as the channel list's, so it updates there too
   const boards = useApi(() => TopicService.boards(slug), [slug], { key: `boards:${slug}` });
-  const [editing, setEditing] = useState<{ board?: BoardDTO } | null>(null);
+  // a board's own page (?page=<id>, or "new")
+  const sub = useSubPage();
+  const editing = sub.page === "new" ? {} : sub.page ? (boards.data?.find((b) => b.id === sub.page) ? { board: boards.data.find((b) => b.id === sub.page) } : null) : null;
+  const setEditing = (e: { board?: BoardDTO } | null) => (e ? sub.open(e.board?.id ?? "new") : sub.back());
   const [deleting, setDeleting] = useState<BoardDTO | null>(null);
   const list = boards.data ?? [];
+  const confirmDelete = (
+      <ConfirmModal
+        open={!!deleting}
+        onClose={() => setDeleting(null)}
+        title={`Delete ${deleting?.name}?`}
+        description={deleting && deleting.topicCount > 0 ? `Its ${deleting.topicCount} ${deleting.topicCount === 1 ? "post" : "posts"} and all their replies go too. This can't be undone.` : "This can't be undone."}
+        confirmLabel="Delete board"
+        onConfirm={async () => {
+          if (!deleting) return;
+          await TopicService.removeBoard(slug, deleting.id);
+          toast("Board deleted", "success");
+          void boards.reload();
+          sub.back();
+        }}
+      />
+  );
+  if (editing)
+    return (
+      <>
+        <BoardFormModal
+          page
+          key={editing.board?.id ?? "new"}
+          slug={slug}
+          board={editing.board}
+          onClose={() => setEditing(null)}
+          onDelete={editing.board ? () => setDeleting(editing.board!) : undefined}
+          onSaved={() => {
+            toast(editing.board ? "Board saved" : "Board made", "success");
+            setEditing(null);
+            void boards.reload();
+          }}
+        />
+        {confirmDelete}
+      </>
+    );
   return (
     <div className="space-y-4">
       <Rows>
@@ -47,32 +86,6 @@ export function BoardsManager({ slug, on, onToggle, saving }: { slug: string; /*
           )}
         </>
       )}
-      {editing && (
-        <BoardFormModal
-          slug={slug}
-          board={editing.board}
-          onClose={() => setEditing(null)}
-          onDelete={editing.board ? () => (setDeleting(editing.board!), setEditing(null)) : undefined}
-          onSaved={() => {
-            toast(editing.board ? "Board saved" : "Board made", "success");
-            setEditing(null);
-            void boards.reload();
-          }}
-        />
-      )}
-      <ConfirmModal
-        open={!!deleting}
-        onClose={() => setDeleting(null)}
-        title={`Delete ${deleting?.name}?`}
-        description={deleting && deleting.topicCount > 0 ? `Its ${deleting.topicCount} ${deleting.topicCount === 1 ? "post" : "posts"} and all their replies go too. This can't be undone.` : "This can't be undone."}
-        confirmLabel="Delete board"
-        onConfirm={async () => {
-          if (!deleting) return;
-          await TopicService.removeBoard(slug, deleting.id);
-          toast("Board deleted", "success");
-          void boards.reload();
-        }}
-      />
     </div>
   );
 }

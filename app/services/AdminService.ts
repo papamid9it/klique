@@ -5,7 +5,8 @@ const api = new ApiClient();
 
 /** Site-admin tools behind /admin. Every call answers 403 for anyone not in ADMIN_EMAILS. */
 export const AdminService = {
-  summary: () => api.get<Envelope<AdminSummaryDTO>>("/api/admin/summary"),
+  /** fresh: counted now (the console, after acting); otherwise up to a minute old (the account bar's badge) */
+  summary: (fresh = true) => api.get<Envelope<AdminSummaryDTO>>("/api/admin/summary", fresh ? { fresh: 1 } : undefined),
 
   reports: (status: ReportStatus, page = 1) => api.get<Envelope<Paginated<ReportDTO>>>("/api/admin/reports", { status, page }),
   actOnReport: (id: string, action: ReportAction, note?: string) => api.post<Envelope<{ status: ReportStatus }>>(`/api/admin/reports/${id}`, { action, note }),

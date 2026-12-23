@@ -16,6 +16,8 @@ import { SLOW_MODE_STEPS, VOICE_ENABLED, slowModeLabel } from "@/lib/constants";
 import { useDebounced } from "@/lib/hooks/useApi";
 import type { ChannelCategoryDTO, ChannelDTO, ChannelType, ChannelVisibility, UserBrief, RoleOverrideDTO } from "@/lib/types";
 import { RoleOverrides } from "@/components/domain/space/RoleOverrides";
+import { SubPage } from "@/components/domain/space/SettingsList";
+import { useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 
 const TYPE_CARDS: { id: ChannelType; icon: "hash" | "megaphone" | "mic"; title: string; hint: string; soon?: boolean }[] = [
@@ -165,6 +167,7 @@ export function ChannelSettings({
   onClose,
   onSaved,
   onDeleted,
+  page,
 }: {
   space: SpaceRef;
   channel: ChannelDTO;
@@ -173,6 +176,8 @@ export function ChannelSettings({
   onClose: () => void;
   onSaved: (c: ChannelDTO) => void;
   onDeleted: () => void;
+  /** community settings (Dec 2026): its own page, everything on one page, "‹ Back" and Save at the top */
+  page?: boolean;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -192,6 +197,8 @@ export function ChannelSettings({
   const [deleting, setDeleting] = useState(false);
 
   const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
+  // its own page has no Save bar at the bottom: leaving with changes still asks first
+  useUnsavedGuard(!!page && dirty);
 
   useEffect(() => {
     if (channel.visibility !== "invite") return;
@@ -272,17 +279,8 @@ export function ChannelSettings({
     { items: [{ id: "delete", label: "Delete channel", icon: "trash", danger: true }] },
   ];
 
-  return (
-    <SettingsShell
-      heading={`${inGroup ? "Group channel" : "Channel"} settings`}
-      groups={groups}
-      active={tab}
-      onSelect={setTab}
-      onClose={onClose}
-      title={tab === "overview" ? "Overview" : tab === "permissions" ? "Permissions" : "Delete channel"}
-    >
-      {tab === "overview" && (
-        <div className="space-y-5">
+  const overviewPart = (
+    <div className="space-y-5">
           <TextField label="Channel name" value={name} onChange={(e) => setName(e.target.value.toLowerCase())} maxLength={40} autoCapitalize="none" hint="Small letters only." error={errs.name} />
           <TextArea label="Channel topic" value={topic} onChange={(e) => setTopic(e.target.value)} maxLength={200} counter={200} placeholder="Let everyone know how to use this channel." error={errs.topic} />
           {!inGroup && (
@@ -306,10 +304,9 @@ export function ChannelSettings({
           )}
           {type !== "voice" && <Switch checked={voiceNotes} onChange={setVoiceNotes} label="Voice notes" hint="Let members send voice notes in this channel and its threads. Off by default." />}
         </div>
-      )}
-
-      {tab === "permissions" && (
-        <div className="space-y-6">
+  );
+  const permissionsPart = (
+    <div className="space-y-6">
           <SettingsBlock title="Who can post" intro="Everyone who can see the channel can read it.">
             <div className="space-y-2">
               {TYPE_CARDS.map((t) => (
@@ -359,21 +356,18 @@ export function ChannelSettings({
             </SettingsBlock>
           )}
         </div>
-      )}
-
-      {tab === "delete" && (
-        <SettingsBlock danger>
+  );
+  const deletePart = (
+    <SettingsBlock danger>
           <p className="text-sm font-medium">Delete #{channel.name}</p>
           <p className="mt-1 mb-4 text-sm text-ink-muted">Every message in it is removed for everyone. This can&apos;t be undone.</p>
           <Button variant="danger" onClick={() => setDeleting(true)}>
             <Icon name="trash" size={15} /> Delete channel
           </Button>
         </SettingsBlock>
-      )}
-
-      {tab !== "delete" && <SaveBar dirty={dirty} busy={busy} onReset={reset} onSave={() => void save()} disabled={name.trim().length < 2} />}
-
-      <ConfirmModal
+  );
+  const confirmDelete = (
+    <ConfirmModal
         open={deleting}
         onClose={() => setDeleting(false)}
         title={`Delete #${channel.name}?`}
@@ -385,6 +379,40 @@ export function ChannelSettings({
           onDeleted();
         }}
       />
+  );
+  if (page)
+    return (
+      <SubPage
+        title={`#${channel.name}`}
+        onBack={onClose}
+        action={
+          <button type="button" onClick={() => void save()} disabled={busy || !dirty || name.trim().length < 2} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink transition hover:opacity-90 disabled:opacity-40">
+            {busy ? <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-accent-ink/30 border-t-accent-ink" /> : null}
+            Save
+          </button>
+        }
+      >
+        {overviewPart}
+        <div className="border-t border-line pt-6">{permissionsPart}</div>
+        <div className="border-t border-line pt-6">{deletePart}</div>
+        {confirmDelete}
+      </SubPage>
+    );
+  return (
+    <SettingsShell
+      heading={`${inGroup ? "Group channel" : "Channel"} settings`}
+      groups={groups}
+      active={tab}
+      onSelect={setTab}
+      onClose={onClose}
+      title={tab === "overview" ? "Overview" : tab === "permissions" ? "Permissions" : "Delete channel"}
+    >
+      {tab === "overview" && overviewPart}
+      {tab === "permissions" && permissionsPart}
+      {tab === "delete" && deletePart}
+      {tab !== "delete" && <SaveBar dirty={dirty} busy={busy} onReset={reset} onSave={() => void save()} disabled={name.trim().length < 2} />}
+
+      {confirmDelete}
     </SettingsShell>
   );
 }

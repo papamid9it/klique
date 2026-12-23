@@ -6,6 +6,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { PresenceDot } from "@/components/domain/profile/ProfileParts";
 import { UserMenu } from "./UserMenu";
+import { useAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 
 /**
  * Your account at the bottom left on big screens (Dec 2026, like Discord's user panel): one bar across the icon rail
@@ -14,6 +15,8 @@ import { UserMenu } from "./UserMenu";
  */
 export function UserBar() {
   const { user, status } = useAuth();
+  // site admins: the console, with how many things wait there
+  const waiting = useAdminAlerts();
   if (status !== "authed" || !user) return null;
   return (
     <div className="relative z-20 -ml-[76px] shrink-0 border-t border-line bg-canvas px-2 py-2">
@@ -32,7 +35,17 @@ export function UserBar() {
             </button>
           )}
         />
-        <Link href="/settings#mood" title="Change the mood" aria-label="Change the mood" className="ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">
+        {user.isAdmin && (
+          <Link href="/admin" title={waiting ? `Admin console: ${waiting} waiting` : "Admin console"} aria-label={waiting ? `Admin console, ${waiting} waiting` : "Admin console"} className="relative ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">
+            <Icon name="shield" size={18} />
+            {waiting > 0 && (
+              <span aria-hidden="true" className="absolute -top-1 -right-1 inline-flex min-w-[18px] items-center justify-center rounded-full bg-danger px-1 text-[11px] leading-[18px] font-bold text-white ring-2 ring-surface">
+                {waiting > 9 ? "9+" : waiting}
+              </span>
+            )}
+          </Link>
+        )}
+        <Link href="/settings#mood" title="Change the mood" aria-label="Change the mood" className={user.isAdmin ? "inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink" : "ml-auto inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink"}>
           <Icon name="sliders" size={18} />
         </Link>
         <Link href="/settings" title="Settings" aria-label="Settings" className="inline-flex size-9 shrink-0 items-center justify-center rounded-control text-ink-muted transition hover:bg-raised hover:text-ink">

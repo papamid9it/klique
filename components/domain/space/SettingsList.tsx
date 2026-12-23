@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
+import { useSubPageShown } from "@/components/ui/SettingsShell";
 
 /**
  * The one pattern for community settings (Dec 2026, like the Groups page people liked): a short line on top with one
@@ -81,18 +82,51 @@ export function Row({ icon, dot, image, imageName, title, sub, tag, onClick, rig
   );
 }
 
-/** a row's own page, inside the settings pane: "‹ Back" then its title */
-export function SubPage({ title, onBack, children, action }: { title: ReactNode; onBack: () => void; children: ReactNode; action?: ReactNode }) {
+/**
+ * A row's own page (Dec 2026, like the Groups page): a top bar with "‹ Back" at the left and the page's main action
+ * (or ⋯) at the right, then its title (with a picture, a tag and a short line when it has them). Inside settings it
+ * takes the place of the section's title.
+ */
+export function SubPage({ title, onBack, children, action, lead, tag, line }: { title: ReactNode; onBack: () => void; children: ReactNode; /** top right: the main action, or a ⋯ menu */ action?: ReactNode; /** a picture before the title */ lead?: ReactNode; /** beside the title (BOT, a status) */ tag?: ReactNode; /** one muted line under the title */ line?: ReactNode }) {
+  useSubPageShown();
   return (
     <div>
-      <button type="button" onClick={onBack} className="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink">
-        <Icon name="arrow-left" size={13} /> Back
-      </button>
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <h3 className="min-w-0 truncate text-lg font-bold">{title}</h3>
-        {action}
+      <div className="mb-4 flex min-h-9 items-center justify-between gap-2">
+        <button type="button" onClick={onBack} className="-ml-2 inline-flex h-9 items-center gap-1 rounded-full px-2 text-[14px] font-semibold text-ink hover:bg-raised">
+          <Icon name="arrow-left" size={15} /> Back
+        </button>
+        {action && <div className="flex items-center gap-2">{action}</div>}
+      </div>
+      <div className="mb-4 flex min-w-0 items-center gap-3">
+        {lead}
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="min-w-0 truncate text-xl font-semibold tracking-[-0.02em]">{title}</h2>
+            {tag}
+          </div>
+          {line && <p className="mt-0.5 text-[13px] text-ink-muted">{line}</p>}
+        </div>
       </div>
       <div className="space-y-4">{children}</div>
     </div>
+  );
+}
+
+/** the round ⋯ button for a page's or row's menu */
+export function MoreButton({ label, ...props }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return (
+    <button type="button" {...props} aria-label={label} className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+      <Icon name="more" size={17} />
+    </button>
+  );
+}
+
+/** a page's Save, at its top right (it submits the page's form by its id) */
+export function SaveTop({ form, label = "Save", busy, disabled }: { form: string; label?: string; busy?: boolean; disabled?: boolean }) {
+  return (
+    <button type="submit" form={form} disabled={disabled || busy} aria-busy={busy || undefined} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink transition hover:opacity-90 disabled:opacity-40">
+      {busy ? <span aria-hidden className="size-3.5 animate-spin rounded-full border-2 border-accent-ink/30 border-t-accent-ink" /> : null}
+      {label}
+    </button>
   );
 }
