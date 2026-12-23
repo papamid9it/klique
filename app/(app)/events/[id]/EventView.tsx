@@ -44,7 +44,7 @@ import type { EventDTO } from "@/lib/types";
 import { EventCrewsRow } from "@/components/domain/crews/EventCrews";
 import { EventPanel } from "@/components/domain/events/EventPanel";
 import { crewsHref } from "@/components/domain/crews/parts";
-import { promotionHref, promotionLine, useMyPromotion } from "@/components/domain/ads/promotion";
+import { promotionHref, useMyPromotion } from "@/components/domain/ads/promotion";
 import { canPromoteEvent } from "@/lib/ads";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { MoreText } from "@/components/ui/MoreText";
@@ -438,7 +438,7 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
                   promotion ? (
                     // already promoted (Dec 2026): to that ad instead of a second one
                     <Button href={promotionHref(promotion)} variant="secondary" className="w-full">
-                      <Icon name="megaphone" size={15} /> See promotion <span className="font-normal text-ink-muted">· {promotionLine(promotion)}</span>
+                      <Icon name="megaphone" size={15} /> See promotion
                     </Button>
                   ) : (
                     <Button href={`/ads/new?event=${event.id}`} variant="secondary" className="w-full">

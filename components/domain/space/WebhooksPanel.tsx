@@ -92,17 +92,17 @@ function DigestForm({ slug, data, onDone }: { slug: string; data: Hooks; onDone:
 }
 
 /** "A bot from a link": paste its invite link, then add it on the bot's own page */
-function BotLinkModal({ onClose }: { onClose: () => void }) {
+function BotLinkModal({ slug, onClose }: { slug: string; onClose: () => void }) {
   const router = useRouter();
   const [link, setLink] = useState("");
   const id = /\/bots\/([a-f0-9]{24})\b/i.exec(link)?.[1] ?? (/^[a-f0-9]{24}$/i.test(link.trim()) ? link.trim() : null);
   return (
     <Modal open onClose={onClose} title="Add a bot from a link" description="Paste the invite link its maker shared." size="sm">
       <div className="space-y-3">
-        <TextField label="Invite link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.getklique.app/bots/…" autoFocus error={link.trim() && !id ? "That isn't a bot's invite link." : undefined} />
+        <TextField label="Invite link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.getklique.app/bots/…" autoFocus error={link.trim() && !id ? "That isn't a bot's invite link. It looks like getklique.app/bots/…" : undefined} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!id} onClick={() => router.push(`/bots/${id}`)}>
+          <Button variant="primary" disabled={!id} onClick={() => router.push(`/bots/${id}?community=${encodeURIComponent(slug)}`)}>
             Continue
           </Button>
         </div>
@@ -166,9 +166,9 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
           <ListTop line={data.cap === null ? `${data.items.length + (bots.data?.length ?? 0)} added` : `${data.used} of ${data.cap} used`}>
             <Dropdown
               items={[
-                ...(onWelcome ? ([{ label: "Welcome bot · says hello to new members", icon: "heart", onSelect: onWelcome }] as MenuEntry[]) : []),
-                { label: "Event reminders · the week's events on Mondays", icon: "calendar", onSelect: () => setView({ kind: "digest" }) },
-                { label: "Webhook · another app posts here", icon: "link", disabled: !!data.createBlock, onSelect: () => setMaking(true) },
+                ...(onWelcome ? ([{ label: "Welcome bot", icon: "heart", onSelect: onWelcome }] as MenuEntry[]) : []),
+                { label: "Event reminders", icon: "calendar", onSelect: () => setView({ kind: "digest" }) },
+                { label: "Webhook", icon: "link", disabled: !!data.createBlock, onSelect: () => setMaking(true) },
                 { label: "A bot from a link", icon: "plus", disabled: !!data.createBlock, onSelect: () => setLinking(true) },
               ]}
               align="right"
@@ -239,7 +239,7 @@ export function WebhooksPanel({ slug, onWelcome }: { slug: string; /** opens the
       )}
 
 
-      {linking && <BotLinkModal onClose={() => setLinking(false)} />}
+      {linking && <BotLinkModal slug={slug} onClose={() => setLinking(false)} />}
       {editing && (
         <NewWebhook
           slug={slug}

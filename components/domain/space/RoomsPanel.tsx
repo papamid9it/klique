@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
 import type { ChannelCategoryDTO, ChannelDTO, Move } from "@/lib/types";
-import { AddButton, ListTop, Row, Rows, RowsHeading } from "./SettingsList";
+import { AddButton, ListTop, Row, Rows, SubPage } from "./SettingsList";
 
 const slowLabel = (s: number) => (s >= 3600 ? `${s / 3600}h` : s >= 60 ? `${s / 60}m` : `${s}s`);
 
@@ -23,8 +23,9 @@ function roomLine(ch: ChannelDTO, main: boolean) {
 const roomIcon = (ch: ChannelDTO): IconName => (ch.visibility !== "all" ? "lock" : ch.type === "announcement" ? "megaphone" : "hash");
 
 /**
- * Community settings → Chat rooms (Dec 2026, the website had none: rooms were only managed from the room list): the
- * rooms under their sections, "+ New room", and each room's own settings (the same form as the room list's Edit).
+ * Community settings → Chat rooms (Dec 2026, the website had none: rooms were only managed from the room list): first
+ * the sections ("+ New section", and "No section" for rooms in none); a section opens its rooms ("+ New room" makes
+ * one there); a room opens its own settings (the same form as the room list's Edit).
  */
 export function RoomsPanel({ slug }: { slug: string }) {
   const toast = useToast();
@@ -33,6 +34,8 @@ export function RoomsPanel({ slug }: { slug: string }) {
   const [creating, setCreating] = useState<{ categoryId: string | null } | null>(null);
   const [editing, setEditing] = useState<{ channel: ChannelDTO; tab: "overview" | "permissions" } | null>(null);
   const [section, setSection] = useState<ChannelCategoryDTO | "new" | null>(null);
+  // the section whose rooms are open ("none": rooms in no section; null: the list of sections)
+  const [openSection, setOpenSection] = useState<string | null>(null);
 
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-card" />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
@@ -80,50 +83,8 @@ export function RoomsPanel({ slug }: { slug: string }) {
       <p className="rounded-card border border-dashed border-line px-4 py-3 text-[13px] text-ink-muted">No rooms here yet.</p>
     );
 
-  return (
+  const modals = (
     <>
-      <ListTop line={`${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`}>
-        {/* one "+ New": a room, or a section (a heading rooms sit under) */}
-        <Dropdown
-          items={[
-            { label: "Room", icon: "hash", onSelect: () => setCreating({ categoryId: null }) },
-            { label: "Section", icon: "folder", onSelect: () => setSection("new") },
-          ]}
-          align="right"
-          width={180}
-          label="New"
-          trigger={({ props }) => <AddButton label="New" {...props} />}
-        />
-      </ListTop>
-      {loose.length > 0 && list(loose)}
-      {data.categories.map((cat, i) => (
-        <div key={cat.id}>
-          <RowsHeading
-            action={
-              <Dropdown
-                items={[
-                  { label: "Edit section", icon: "edit", onSelect: () => setSection(cat) },
-                  { label: "New room here", icon: "plus", onSelect: () => setCreating({ categoryId: cat.id }) },
-                  ...(i > 0 ? ([{ label: "Move up", icon: "arrowdown", onSelect: () => moveSection(cat, "up") }] as MenuEntry[]) : []),
-                  ...(i < data.categories.length - 1 ? ([{ label: "Move down", icon: "arrowdown", onSelect: () => moveSection(cat, "down") }] as MenuEntry[]) : []),
-                ]}
-                align="right"
-                width={190}
-                label={`${cat.name} options`}
-                trigger={({ props }) => (
-                  <button {...props} className="text-[12.5px] font-semibold text-accent-text hover:underline">
-                    Edit section
-                  </button>
-                )}
-              />
-            }
-          >
-            {cat.name}
-          </RowsHeading>
-          {list(rooms.filter((c) => c.categoryId === cat.id))}
-        </div>
-      ))}
-
       {creating && (
         <CreateChannelModal
           space={{ slug, sub: null }}
@@ -166,4 +127,73 @@ export function RoomsPanel({ slug }: { slug: string }) {
       )}
     </>
   );
+  // Dec 2026, two levels: the sections first (and "No section" for rooms in none); one opens its rooms
+  const opened = openSection === "none" ? null : data.categories.find((c) => c.id === openSection) ?? null;
+  if (openSection && (openSection === "none" || opened)) {
+    const inIt = rooms.filter((c) => (openSection === "none" ? !c.categoryId : c.categoryId === openSection));
+    return (
+      <>
+        <SubPage
+          title={opened ? opened.name : "No section"}
+          onBack={() => setOpenSection(null)}
+          action={opened ? <button type="button" onClick={() => setSection(opened)} className="text-[13px] font-semibold text-accent-text hover:underline">Edit section</button> : undefined}
+        >
+          <ListTop line={`${inIt.length} ${inIt.length === 1 ? "room" : "rooms"}`}>
+            <AddButton label="New room" onClick={() => setCreating({ categoryId: opened?.id ?? null })} />
+          </ListTop>
+          {list(inIt)}
+        </SubPage>
+        {modals}
+      </>
+    );
+  }
+  return (
+    <>
+      <ListTop line={`${data.categories.length} ${data.categories.length === 1 ? "section" : "sections"} · ${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}`}>
+        <AddButton label="New section" onClick={() => setSection("new")} />
+      </ListTop>
+      <Rows>
+        {loose.length > 0 && <Row icon="hash" title="No section" sub={`${loose.length} ${loose.length === 1 ? "room" : "rooms"} at the top`} onClick={() => setOpenSection("none")} />}
+        {data.categories.map((cat, i) => {
+          const n = rooms.filter((c) => c.categoryId === cat.id).length;
+          return (
+            <Row
+              key={cat.id}
+              icon="folder"
+              title={cat.name}
+              sub={`${n} ${n === 1 ? "room" : "rooms"}`}
+              onClick={() => setOpenSection(cat.id)}
+              right={
+                <Dropdown
+                  items={[
+                    { label: "Rename or delete", icon: "edit", onSelect: () => setSection(cat) },
+                    ...(i > 0 ? ([{ label: "Move up", icon: "arrowdown", onSelect: () => moveSection(cat, "up") }] as MenuEntry[]) : []),
+                    ...(i < data.categories.length - 1 ? ([{ label: "Move down", icon: "arrowdown", onSelect: () => moveSection(cat, "down") }] as MenuEntry[]) : []),
+                  ]}
+                  align="right"
+                  width={190}
+                  label={`${cat.name} options`}
+                  trigger={({ props }) => (
+                    <button {...props} aria-label={`${cat.name} options`} className="inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+                      <Icon name="more" size={16} />
+                    </button>
+                  )}
+                />
+              }
+            />
+          );
+        })}
+      </Rows>
+      {!loose.length && !data.categories.length && <p className="mt-3 text-center text-[13px] text-ink-muted">No sections yet. Rooms you make show under No section.</p>}
+      {(!data.categories.length || !loose.length) && (
+        <div className="mt-3">
+          <button type="button" onClick={() => setCreating({ categoryId: null })} className="text-[13px] font-semibold text-accent-text hover:underline">
+            + New room without a section
+          </button>
+        </div>
+      )}
+      {modals}
+    </>
+  );
 }
+

@@ -142,7 +142,8 @@ export default function BotInvitePage() {
   const toast = useToast();
   const { status, requireAuth } = useAuth();
   const { data, loading, error, reload } = useApi(() => api.get<Envelope<Invite>>(`/api/bots/${id}`), [id, status], { key: `bot-invite:${id}:${status}` });
-  const [community, setCommunity] = useState("");
+  // ?community=<slug> (from Bots and apps → "A bot from a link"): that one picked to start with
+  const [community, setCommunity] = useState(() => (typeof window === "undefined" ? "" : (new URLSearchParams(window.location.search).get("community") ?? "")));
   const [perms, setPerms] = useState<Set<string> | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -164,7 +165,8 @@ export default function BotInvitePage() {
   // reading messages is only ever on if you tick it
   const chosen = perms ?? new Set(data.bot.permissions.filter((p) => p !== READ_MESSAGES.id));
   const places = data.communities.filter((c) => !c.already && !c.full);
-  const pick = community || places[0]?.slug || "";
+  // the one asked for (or picked), if it can take the bot; else the first that can
+  const pick = (places.some((p) => p.slug === community) ? community : "") || places[0]?.slug || "";
   const asks = BOT_PERMISSIONS.filter((p) => data.bot.permissions.includes(p.id));
   const target = data.communities.find((c) => c.slug === pick);
   // the big ones it didn't ask for, said plainly so owners aren't surprised

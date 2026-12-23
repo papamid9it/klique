@@ -291,23 +291,113 @@ const FILTERS: { id: "all" | "live" | "review" | "action" | "ended"; label: stri
   { id: "ended", label: "Ended", match: (p) => p === "ended" || p === "rejected" || p === "cancelled" },
 ];
 
+/**
+ * Ads Manager → Your ads (Dec 2026, like Groups): a list (picture, title, where it is), "+ New ad" on top; an ad opens
+ * its own page with everything about it and what you can do now. ?ad=<id> (from "See promotion") opens that ad.
+ */
 export function AdsTablePage({ list }: { list: AdCampaignDTO[] }) {
+  const router = useRouter();
+  const sp = useSearchParams();
   const [f, setF] = useState<(typeof FILTERS)[number]["id"]>("all");
+  const [openId, setOpenId] = useState<string | null>(() => sp.get("ad"));
+  const open = openId ? list.find((c) => c.id === openId) ?? null : null;
   const shown = list.filter((c) => FILTERS.find((x) => x.id === f)!.match(c.phase));
+  if (open) return <AdPage c={open} onBack={() => { setOpenId(null); if (sp.get("ad")) router.replace("/ads?tab=ads", { scroll: false }); }} />;
   return (
     <div className="space-y-4">
-      <div role="tablist" aria-label="Filter ads" className="no-bar flex gap-1.5 overflow-x-auto">
-        {FILTERS.map((x) => {
-          const n = list.filter((c) => x.match(c.phase)).length;
-          return (
-            <button key={x.id} type="button" role="tab" aria-selected={f === x.id} onClick={() => setF(x.id)} className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold", f === x.id ? "border-transparent bg-accent text-accent-ink" : "border-line bg-surface text-ink-muted hover:text-ink")}>
-              {x.label}
-              <span className="font-mono text-[12px] opacity-80">{n}</span>
-            </button>
-          );
-        })}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[13px] text-ink-muted">{list.length} {list.length === 1 ? "ad" : "ads"}</p>
+        <Link href="/ads/new" className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink transition hover:opacity-90">
+          <Icon name="plus" size={14} /> New ad
+        </Link>
       </div>
-      {shown.length ? <AdsTable list={shown} /> : <p className="rounded-card border border-dashed border-line p-8 text-center text-sm text-ink-muted">No ads here.</p>}
+      {list.length > 6 && (
+        <div role="tablist" aria-label="Filter ads" className="no-bar flex gap-1.5 overflow-x-auto">
+          {FILTERS.map((x) => {
+            const n = list.filter((c) => x.match(c.phase)).length;
+            return (
+              <button key={x.id} type="button" role="tab" aria-selected={f === x.id} onClick={() => setF(x.id)} className={cx("inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold", f === x.id ? "border-transparent bg-accent text-accent-ink" : "border-line bg-surface text-ink-muted hover:text-ink")}>
+                {x.label}
+                <span className="font-mono text-[12px] opacity-80">{n}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {shown.length ? (
+        <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+          {shown.map((c) => (
+            <li key={c.id}>
+              <button type="button" onClick={() => setOpenId(c.id)} className="flex min-h-[64px] w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-raised/50">
+                <Cover src={adThumb(c)} seed={c.id} interest="art" className="size-11 shrink-0 rounded-control" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-semibold">{c.title}</span>
+                  <span className="block truncate text-[13px] text-ink-muted">{c.kind === "event" ? "Event" : c.kind === "community" ? "Community" : "Brand"} · {c.days} {c.days === 1 ? "day" : "days"}</span>
+                </span>
+                <PhaseBadge phase={c.phase} />
+                <Icon name="chevron-right" size={16} className="shrink-0 text-ink-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-card border border-dashed border-line p-8 text-center text-sm text-ink-muted">{list.length ? "No ads here." : "No ads yet. Make one to reach more people."}</p>
+      )}
+    </div>
+  );
+}
+
+const adThumb = (c: AdCampaignDTO) => c.event?.coverImage ?? c.community?.coverImage ?? c.imageUrl;
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** one ad's own page: what it shows, where and to whom, when, what it cost, how it's doing, and what you can do now */
+function AdPage({ c, onBack }: { c: AdCampaignDTO; onBack: () => void }) {
+  const money = useMoney();
+  const now = useNow();
+  const { paying, menu, confirm } = useAdActions();
+  const actions = menu(c).filter((m): m is Extract<MenuEntry, { onSelect: () => void }> => "onSelect" in m);
+  const facts: [string, string][] = [
+    ["What", c.kind === "event" ? `Event: ${c.event?.title ?? c.title}` : c.kind === "community" ? `Community: ${c.community?.name ?? c.title}` : `Brand: ${c.advertiser || c.title}`],
+    ["Where on Klique", c.placements.map(placementLabel).join(", ")],
+    ["Who sees it", `${c.reach === "world" ? "Everywhere" : c.placeLabel}${c.interests?.length ? ` · into ${c.interests.join(", ")}` : ""}`],
+    ["When", c.startsAt && c.endsAt ? `${day(c.startsAt)} – ${day(c.endsAt)}` : `${c.days} ${c.days === 1 ? "day" : "days"}${c.startOn ? ` from ${day(c.startOn)}` : ", from when it's paid"}`],
+    ["Cost", paidText(c, money.checkout)],
+    ...(c.impressions || c.clicks ? ([["Results", `${c.impressions.toLocaleString("en-NG")} views · ${c.clicks.toLocaleString("en-NG")} taps`]] as [string, string][]) : []),
+  ];
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink">
+        <Icon name="arrow-left" size={13} /> Your ads
+      </button>
+      <div className="flex items-start gap-4 rounded-card border border-line bg-surface p-4">
+        <Cover src={adThumb(c)} seed={c.id} interest="art" className="size-20 shrink-0 rounded-control" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="truncate text-lg font-bold">{c.title}</h3>
+            <PhaseBadge phase={c.phase} />
+          </div>
+          {c.body && <p className="mt-1 line-clamp-2 text-[14px] text-ink-muted">{c.body}</p>}
+          <p className="mt-2 text-[13px] text-ink-muted">{phaseLine(c, now, money.checkout)}{c.phase === "live" ? ` · ${timeLeft(c, now)}` : ""}</p>
+          {c.reviewNote && c.phase === "changes" && <p className="mt-2 text-[13px] text-danger">The Klique team asked for a change: {c.reviewNote}</p>}
+          {c.revision && <p className="mt-2 text-[13px] text-ink-muted">Change waiting for approval.</p>}
+        </div>
+      </div>
+      <dl className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface text-[14px]">
+        {facts.map(([k, v]) => (
+          <div key={k} className="flex gap-4 px-4 py-3">
+            <dt className="w-32 shrink-0 text-ink-muted">{k}</dt>
+            <dd className="min-w-0 flex-1">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="flex flex-wrap gap-2">
+        {actions.map((a) => (
+          <Button key={a.label} variant={/^Pay/.test(a.label) ? "primary" : a.danger ? "ghost" : "secondary"} className={a.danger ? "text-danger" : undefined} loading={/^Pay/.test(a.label) && paying === c.id} onClick={a.onSelect}>
+            {a.label}
+          </Button>
+        ))}
+      </div>
+      {confirm}
     </div>
   );
 }
