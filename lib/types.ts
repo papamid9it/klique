@@ -476,6 +476,8 @@ export interface FeedPostDTO {
   /** the viewer's vote: 1 up, -1 down, 0 none */
   myVote: 1 | -1 | 0;
   commentCount: number;
+  /** views: each person once a day, not the poster's own (Dec 2026) */
+  viewCount: number;
   createdAt: ISODate;
   editedAt: ISODate | null;
   /** the viewer is a member of its community (may vote and comment) */

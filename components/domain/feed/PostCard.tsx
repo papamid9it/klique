@@ -1,12 +1,13 @@
 "use client";
 
+import { useViewOnScreen, viewsText } from "@/lib/views";
 import { WhoReacted } from "./WhoReacted";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { PostTag } from "./PostTag";
 import { checkReels, reelsReady } from "@/lib/reels-ready";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { FeedService } from "@/app/services/FeedService";
 import { SpaceService } from "@/app/services/SpaceService";
@@ -93,6 +94,9 @@ export function VoteControl({ post: p, onChange }: { post: FeedPostDTO; onChange
  * comments, then the caption. `trending` marks a post from a public community you're not in, with a Join button.
  */
 export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCommunity, trending }: { post: FeedPostDTO; onChange: (p: FeedPostDTO) => void; onRemoved: () => void; onOpenComments: () => void; showCommunity?: boolean; trending?: boolean }) {
+  // a view (Dec 2026): at least half of it on screen for a second (a video: 2), not while scrolling past
+  const card = useRef<HTMLElement>(null);
+  useViewOnScreen(card, p.id, p.media.some((m) => m.kind === "video") ? 2000 : 1000);
   // someone else loved it or commented: its counts update at once
   useRealtimeEvent(
     () => void FeedService.get(p.community.slug, p.id).then((r) => onChange(r.data), () => {}),
@@ -157,7 +161,7 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
   ];
 
   return (
-    <article className="rounded-card border border-line bg-surface p-4" aria-label={`Post by ${p.author.displayName}`}>
+    <article ref={card} className="rounded-card border border-line bg-surface p-4" aria-label={`Post by ${p.author.displayName}`}>
       {trending && (
         <p className="mb-2.5 flex items-center gap-1.5 text-[12px] font-medium text-ink-muted">
           <Icon name="asterisk" size={12} className="text-accent-text" /> Suggested · from {p.community.name}
@@ -232,11 +236,17 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
       <div className="mt-1.5 -ml-1.5 flex flex-wrap items-center gap-0.5">
         <VoteControl post={p} onChange={onChange} />
         <button type="button" onClick={onOpenComments} aria-label={`${p.commentCount} comments`} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 px-1.5 text-[14px] font-semibold text-ink transition hover:text-ink-muted">
-          <Icon name="message" size={21} />
+          <Icon name="comments" size={22} />
           {p.commentCount > 0 && <span className="tabular-nums">{compactCount(p.commentCount)}</span>}
         </button>
         <ShareButton path={postHref(p)} text={p.title || p.caption ? `${(p.title || p.caption).slice(0, 80)} · ${p.community.name}` : `A post in ${p.community.name}`} variant="pill" size="sm" iconOnly />
         <GiftButton target={{ type: "post", id: p.id }} authorId={p.author.id} off={!!p.community.explicit} variant="pill" />
+        {/* views (Dec 2026): shown once there are some */}
+        {p.viewCount > 0 && (
+          <span className="ml-auto inline-flex items-center gap-1 pr-1 text-[13px] font-semibold text-ink-muted" title="Views">
+            <Icon name="play" size={12} className="fill-current" /> {viewsText(p.viewCount)}
+          </span>
+        )}
       </div>
 
       {fitting && (

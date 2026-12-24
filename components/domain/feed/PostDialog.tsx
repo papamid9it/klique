@@ -1,5 +1,6 @@
 "use client";
 
+import { useViewAfter, viewsText } from "@/lib/views";
 import { useEffect, useRef, useState } from "react";
 import { setPathUnderneath, softNavigate } from "@/lib/nav";
 import { FeedMedia } from "./FeedMedia";
@@ -60,6 +61,8 @@ export function PostView({ post, onChange, onClose, focusComment }: { post: Feed
   const now = useNow();
   const vote = useVote(post, onChange);
   const style = textStyleOf(post);
+  // a view: open for a second (a video plays meanwhile)
+  useViewAfter(post.id, true, post.media.some((m) => m.kind === "video") ? 2000 : 1000);
   return (
     <div className="relative flex h-full flex-col lg:flex-row">
       {onClose && (
@@ -115,11 +118,15 @@ export function PostView({ post, onChange, onClose, focusComment }: { post: Feed
               <div className="-ml-1.5 flex flex-wrap items-center gap-0.5">
                 <VoteControl post={post} onChange={onChange} />
                 <span className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 px-1.5 text-[14px] font-semibold text-ink" aria-label={`${post.commentCount} comments`}>
-                  <Icon name="message" size={21} />
+                  <Icon name="comments" size={22} />
                   {post.commentCount > 0 && <span className="tabular-nums">{compactCount(post.commentCount)}</span>}
                 </span>
                 <ShareButton path={postHref(post)} text={post.title || post.caption ? `${(post.title || post.caption).slice(0, 80)} · ${post.community.name}` : `A post in ${post.community.name}`} variant="pill" size="sm" iconOnly />
                 <GiftButton target={{ type: "post", id: post.id }} authorId={post.author.id} off={!!post.community.explicit} variant="pill" />
+                {/* views, like TikTok and Instagram */}
+                <span className="ml-auto inline-flex items-center gap-1 pr-1 text-[13px] font-semibold text-ink-muted">
+                  <Icon name="play" size={12} className="fill-current" /> {viewsText(post.viewCount)}
+                </span>
               </div>
             </div>
           }

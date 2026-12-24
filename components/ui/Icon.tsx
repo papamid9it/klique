@@ -44,6 +44,9 @@ const PATHS = {
   timer: <><circle cx="12" cy="13.5" r="7.5" /><path d="M12 9.5v4l2.5 1.5M9.5 3h5M12 3v3M18.5 6.5l1.5-1.5" /></>,
   more: <><circle cx="5.5" cy="12" r="1.2" fill="currentColor" /><circle cx="12" cy="12" r="1.2" fill="currentColor" /><circle cx="18.5" cy="12" r="1.2" fill="currentColor" /></>,
   heart: <path d="M12 20.5s-8-4.9-8-10.7A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8c0 5.8-8 10.7-8 10.7z" />,
+  // reels and posts (Dec 2026, TikTok-like): a round speech bubble with three dots, and a curved arrow forward
+  comments: <><path d="M12 3.5c4.97 0 9 3.36 9 7.5s-4.03 7.5-9 7.5c-1.06 0-2.08-.15-3.02-.44L4 20l1.3-3.7C3.85 14.97 3 13.08 3 11c0-4.14 4.03-7.5 9-7.5z" /><path d="M8 11h.01M12 11h.01M16 11h.01" strokeWidth={2.6} /></>,
+  forward: <path d="M13.5 5v4C7 9.5 4 13.5 3.5 19c2-3 4.8-4.4 10-4.5V19l7-7z" />,
   eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
   user: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20.5c.7-4 3.7-6 7.5-6s6.8 2 7.5 6" /></>,
   edit: <><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z" /><path d="m13.5 6.5 4 4" /></>,

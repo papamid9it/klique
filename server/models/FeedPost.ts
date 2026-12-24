@@ -42,6 +42,8 @@ export interface IFeedPost {
   upCount: number;
   downCount: number;
   commentCount: number;
+  /** people who viewed it (once a day each: see PostView) */
+  viewCount?: number;
   editedAt: Date | null;
   createdAt: Date;
 }
@@ -68,6 +70,7 @@ const FeedPostSchema = new Schema<IFeedPost>(
     upCount: { type: Number, default: 0 },
     downCount: { type: Number, default: 0 },
     commentCount: { type: Number, default: 0 },
+    viewCount: { type: Number, default: 0 },
     editedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },

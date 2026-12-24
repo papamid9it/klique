@@ -9,6 +9,7 @@ import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import { after } from "next/server";
 import { AppSetting } from "../models/AppSetting";
 import { FeedSeen } from "../models/FeedSeen";
+import { PostView } from "../models/PostView";
 import { emitPost, emitRemoved } from "./realtime";
 import { Community, type ICommunity } from "../models/Community";
 import { FeedComment, FeedPost, FeedVote, type IFeedComment, type IFeedPost } from "../models/FeedPost";
@@ -108,6 +109,7 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
         downCount: p.downCount,
         myVote: voteOf.get(sid(p._id)) ?? 0,
         commentCount: p.commentCount,
+        viewCount: p.viewCount ?? 0,
         createdAt: p.createdAt.toISOString(),
         editedAt: p.editedAt ? p.editedAt.toISOString() : null,
         isMember: role !== undefined,
@@ -829,4 +831,23 @@ export async function whoReactedToComment(viewer: IUser | null, space: Space, ac
   const rows = await Reaction.find({ targetType: "feedComment", targetId: c._id, ...(hidden.length ? { userId: { $nin: hidden } } : {}) }).sort({ _id: -1 }).limit(200).select("userId kind").lean<{ userId: Types.ObjectId; kind: string }[]>();
   const people = await loadBriefs(rows.map((r) => r.userId));
   return { items: rows.flatMap((r) => (people.get(sid(r.userId)) ? [{ user: people.get(sid(r.userId))!, kind: r.kind }] : [])), total: rows.length };
+}
+
+/**
+ * Views (Dec 2026, like TikTok and Instagram): the apps send the posts someone really looked at (a video watched 2
+ * seconds, a picture open for 1), a few at a time. Each person counts once a day per post (signed out: per hashed
+ * IP); the poster's own looks don't count. One write for the new ones, one to add them up.
+ */
+export async function countViews(viewer: IUser | null, ipKey: string, ids: string[]): Promise<{ counted: number }> {
+  const unique = [...new Set(ids)].filter((x) => Types.ObjectId.isValid(x)).slice(0, 30);
+  if (!unique.length) return { counted: 0 };
+  const posts = await FeedPost.find({ _id: { $in: unique } }).select("_id authorId").lean<{ _id: Types.ObjectId; authorId: Types.ObjectId }[]>();
+  const theirs = posts.filter((p) => !viewer || sid(p.authorId) !== sid(viewer._id));
+  if (!theirs.length) return { counted: 0 };
+  const who = viewer ? `u:${sid(viewer._id)}` : `ip:${ipKey}`;
+  const at = new Date();
+  const res = await PostView.bulkWrite(theirs.map((p) => ({ updateOne: { filter: { postId: p._id, who }, update: { $setOnInsert: { postId: p._id, who, at } }, upsert: true } })), { ordered: false }).catch(() => null);
+  const fresh = res ? Object.keys(res.upsertedIds ?? {}).map((i) => theirs[Number(i)]._id) : [];
+  if (fresh.length) await FeedPost.updateMany({ _id: { $in: fresh } }, { $inc: { viewCount: 1 } });
+  return { counted: fresh.length };
 }

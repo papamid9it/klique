@@ -23,19 +23,25 @@ import { Spinner } from "@/components/ui/Button";
 import { cdn, videoPoster, videoSrc } from "@/lib/cdn";
 import { isDataSaver } from "@/lib/data-saver";
 import { compactCount } from "@/lib/format";
+import { useViewAfter, viewsText } from "@/lib/views";
 import type { EventDTO, FeedPostDTO } from "@/lib/types";
 import { postHref, useVote } from "./PostCard";
 import { PostDialog } from "./PostDialog";
 import { RichText } from "./RichText";
 import { usePlace } from "@/components/providers/PlaceProvider";
 
+/**
+ * One of the reel's buttons down the right side (Dec 2026, TikTok-like): a big white icon straight on the picture with
+ * a soft shadow so it reads on anything (no circle behind it), its count under it. `on`: its colour when chosen (a
+ * loved heart turns red and fills).
+ */
 function RailButton({ icon, label, count, on, filled, onClick }: { icon: IconName; label: string; count?: number; /** its colour when it's chosen */ on?: string; filled?: boolean; onClick: () => void }) {
   return (
-    <button type="button" aria-label={label} title={label} aria-pressed={!!on} onClick={onClick} className="flex w-12 flex-col items-center gap-1 text-white">
-      <span className={cx("inline-flex size-11 items-center justify-center rounded-full backdrop-blur transition", on ?? "bg-white/15 hover:bg-white/25")}>
-        <Icon name={icon} size={21} className={filled ? "fill-current" : undefined} />
+    <button type="button" aria-label={label} title={label} aria-pressed={!!on} onClick={onClick} className="flex w-12 flex-col items-center gap-0.5 text-white transition active:scale-90">
+      <span className={cx("inline-flex size-11 items-center justify-center drop-shadow-[0_1px_3px_rgba(0,0,0,.55)]", on)}>
+        <Icon name={icon} size={32} strokeWidth={1.9} className={filled ? "fill-current" : undefined} />
       </span>
-      {count !== undefined && <span className="text-xs font-semibold drop-shadow">{compactCount(count)}</span>}
+      {count !== undefined && <span className="text-[13px] font-semibold tabular-nums [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{compactCount(count)}</span>}
     </button>
   );
 }
@@ -158,6 +164,8 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
     }, 280);
   };
   const backdrop = item.kind === "video" ? (item.poster ?? videoPoster(item.url)) : item.url;
+  // a view: the video playing 2 seconds, a picture 1
+  useViewAfter(p.id, active && !held, item.kind === "video" ? 2000 : 1000);
 
   useEffect(() => {
     const v = video.current;
@@ -248,15 +256,23 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
                 {more ? "See less" : "See more"}
               </button>
             )}
+            {/* views, like TikTok and Instagram */}
+            <p className="pointer-events-none mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-white/85">
+              <Icon name="play" size={12} className="fill-current" /> {viewsText(p.viewCount)}
+            </p>
             {/* a video: how far it's played and the time, under the caption (Dec 2026, like TikTok); drag it to move */}
             {item.kind === "video" && <ReelLine key={item.url} video={video} line={line} />}
           </div>
         </div>
         <div className="absolute right-1.5 bottom-20 flex flex-col items-center gap-2.5 sm:static sm:self-end sm:pb-2">
-          <RailButton icon="heart" filled={p.myVote === 1} label={p.myVote === 1 ? "Take your love back" : "Love"} count={p.upCount} on={p.myVote === 1 ? "bg-[#ff3040] text-white" : undefined} onClick={() => void vote(1)} />
-          <RailButton icon="message" label="Comments" count={p.commentCount} onClick={onComments} />
-          <RailButton icon="send" label="Share" onClick={share} />
-          <RailButton icon="flag" label="Report" onClick={onReport} />
+          {/* the community at the top, like TikTok's face over its buttons */}
+          <Link href={`/communities/${p.community.slug}?view=posts`} aria-label={p.community.name} title={p.community.name} className="mb-1 size-11 overflow-hidden rounded-full border-2 border-white bg-white drop-shadow-[0_1px_3px_rgba(0,0,0,.5)]">
+            <Cover src={p.community.coverImage} seed={p.community.id} interest={p.community.interest} initialsOf={p.community.name} className="size-full !rounded-none" small />
+          </Link>
+          <RailButton icon="heart" filled={p.myVote === 1} label={p.myVote === 1 ? "Take your love back" : "Love"} count={p.upCount} on={p.myVote === 1 ? "text-[#ff3040]" : undefined} onClick={() => void vote(1)} />
+          <RailButton icon="comments" label="Comments" count={p.commentCount} onClick={onComments} />
+          <RailButton icon="forward" label="Share" onClick={share} />
+          <RailButton icon="more" label="Report" onClick={onReport} />
         </div>
       </div>
     </section>
