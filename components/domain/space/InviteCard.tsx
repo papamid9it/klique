@@ -46,7 +46,7 @@ export function InviteCard({ c, onJoined }: { c: CommunityDTO; onJoined: (next: 
             )}
             <span className="inline-flex items-center gap-1.5">
               <span className="size-2 rounded-full bg-ink-muted" aria-hidden="true" />
-              {c.memberCount == null ? "Private" : `${members.toLocaleString("en-NG")} ${members === 1 ? "member" : "members"}`}
+              {c.memberCount == null ? (c.privacy === "private" ? "Private" : "Public") : `${members.toLocaleString("en-NG")} ${members === 1 ? "member" : "members"}`}
             </span>
           </p>
           {c.description && <p className="mx-auto mt-4 line-clamp-4 max-w-sm text-sm leading-relaxed text-ink-muted">{c.description}</p>}

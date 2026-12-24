@@ -59,7 +59,7 @@ function CommunityListRow({ c, onNavigate }: { c: CommunityCardDTO; onNavigate: 
           {c.privacy === "private" && <Icon name="lock" size={12} className="shrink-0 text-ink-muted" />}
         </span>
         <span className="eyebrow mt-0.5 block truncate">
-          {getInterest(c.interest).short} · {c.memberCount === null ? "Private" : membersText(c.memberCount)}
+          {getInterest(c.interest).short} · {c.memberCount == null ? (c.privacy === "private" ? "Private" : "Public") : membersText(c.memberCount)}
         </span>
       </span>
       <Icon name="chevron-right" size={15} className="shrink-0 text-ink-muted" />

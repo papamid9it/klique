@@ -26,7 +26,8 @@ export function InterestTile({ interest, size = 44, className }: { interest: Com
 }
 
 export function MemberCount({ community }: { community: Pick<CommunityCardDTO, "memberCount" | "locked" | "privacy"> }) {
-  if (community.memberCount === null) return <>Private</>;
+  // no number: a private one's locked card, or its owner hides the count (Dec 2026)
+  if (community.memberCount == null) return <>{community.privacy === "private" ? "Private" : "Public"}</>;
   return <>{membersText(community.memberCount)}</>;
 }
 

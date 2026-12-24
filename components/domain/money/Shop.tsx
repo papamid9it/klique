@@ -1305,6 +1305,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
         heroRef={heroRef}
         owner={shop.canManage}
         blocked={!!open || adding || !!editingItem || naming !== null || !!replacing || filters}
+        plainHero={!look?.front}
         left={embedded ? null : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>}
         right={<Dropdown items={menu} align="right" width={208} label="Shop menu" trigger={({ props }) => <button {...props} type="button" aria-label="Shop menu" className={roundTop}><Icon name="more" size={18} /></button>} />}
         search={
@@ -1510,8 +1511,8 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
       {preview && outsider ? (
         <div className="sticky bottom-0 z-20 mt-auto px-4 pt-16 pb-5 text-center" style={{ background: "linear-gradient(transparent, var(--canvas) 34%)" }}>
           <div className="mx-auto max-w-md rounded-[20px] border border-[color-mix(in_srgb,var(--ci)_22%,transparent)] p-3.5 text-[14px] leading-[19px]" style={{ background: "var(--cb)", color: "var(--ci)" }}>
-            <b className="mb-0.5 block text-[17px]">{preview.total > preview.items.length ? `Join to see all ${preview.total}` : preview.total ? "Join to buy" : `Join ${preview.community.name}`}</b>
-            It&apos;s free. You can message the seller and buy.
+            <b className="mb-0.5 block text-[17px]">{outsider.viewer.pendingRequest ? "Waiting to be accepted" : preview.total > preview.items.length ? `Join to see all ${preview.total}` : preview.total ? "Join to buy" : "Join to hear about new products"}</b>
+            {outsider.viewer.pendingRequest ? "You'll see the whole shop once an owner accepts you." : "It's free. You can message the seller and buy."}
             <div className="mt-3">
               <JoinButton
                 size="md"

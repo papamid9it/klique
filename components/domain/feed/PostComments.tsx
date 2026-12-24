@@ -317,14 +317,15 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
         <Avatar name={c.author.displayName} src={c.author.avatarUrl} frame={c.author.avatarFrame} size={reply ? 26 : 32} badge={c.roleBadge ? { icon: c.roleBadge.icon, label: c.roleBadge.name } : null} />
       </ProfileTrigger>
       <div className="group min-w-0 flex-1">
-        <p className="flex flex-wrap items-baseline gap-x-2 text-[12.5px] text-ink-muted">
-          <ProfileTrigger handle={c.author.handle} className="text-[14px] font-semibold text-ink hover:underline">
-            <UserName name={c.author.displayName} effect={c.author.nameEffect} />
-            {c.author.badge && <PlanBadge plan={c.author.badge} size={13} className="ml-[2px]" />}
+        {/* one line: a long name gives way (…), its badge, the date and "edited" always stay beside it */}
+        <p className="flex min-w-0 items-baseline gap-x-2 text-[12.5px] text-ink-muted">
+          <ProfileTrigger handle={c.author.handle} className="flex min-w-0 items-center text-[14px] font-semibold text-ink hover:underline">
+            <span className="min-w-0 truncate"><UserName name={c.author.displayName} effect={c.author.nameEffect} /></span>
+            {c.author.badge && <PlanBadge plan={c.author.badge} size={13} className="ml-[2px] shrink-0" />}
           </ProfileTrigger>
           {/* the date beside the name (Dec 2026), as on the post's own caption */}
-          <time dateTime={c.createdAt} className="text-[13px]">{now ? relativeStamp(c.createdAt, now) : ""}</time>
-          <EditedTag at={c.editedAt} />
+          <time dateTime={c.createdAt} className="shrink-0 text-[13px]">{now ? relativeStamp(c.createdAt, now) : ""}</time>
+          <span className="shrink-0"><EditedTag at={c.editedAt} /></span>
         </p>
         {c.deleted ? (
           <p className="mt-0.5 text-[14px] text-ink-muted italic">Comment deleted</p>

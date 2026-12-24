@@ -37,7 +37,7 @@ function CommunityTile({ c, onChange }: { c: CommunityCardDTO; onChange: (c: Com
           <span className="truncate">{c.name}</span>
           <VerifiedCheck on={c.verified} size={13} />
         </Link>
-        <p className="font-mono text-[12px] text-ink-muted">{c.memberCount === null ? "Private" : `${compactCount(c.memberCount)} members`}</p>
+        <p className="font-mono text-[12px] text-ink-muted">{c.memberCount == null ? (c.privacy === "private" ? "Private" : "Public") : `${compactCount(c.memberCount)} members`}</p>
         <JoinButton community={c} onChange={onChange} />
       </div>
     </li>

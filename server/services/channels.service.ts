@@ -202,7 +202,9 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     slowModeExempt: slowModeExempt(ctx.access, !!ctx.siteAdmin),
     // Discord's "Mention @everyone, @here and all roles"
     canMassMention: ctx.access.isMember && (ctx.access.canManage || !!ctx.siteAdmin || !!ctx.membersMass || !!ctx.access.perms?.includes("mentionEveryone")),
-    audience: c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
+    // how many can see it, for the "Notify N people?" check before @everyone: only to those who can send one (a
+    // community's member count isn't everyone's to see, Dec 2026)
+    audience: !(ctx.access.isMember && (ctx.access.canManage || !!ctx.siteAdmin || !!ctx.membersMass || !!ctx.access.perms?.includes("mentionEveryone"))) ? 0 : c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
   };
 }
 

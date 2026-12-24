@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { LIMITS, isInterestId, type InterestId } from "@/lib/constants";
-import { CURRENCIES, formatDateShort, eventPrice } from "@/lib/format";
+import { CURRENCIES, formatDateShort, eventPrice, membersText } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/hooks/useApi";
 import { isHttpLink, normalizeLink } from "@/lib/links";
 import { wallToIso } from "@/lib/timezones";
@@ -520,7 +520,7 @@ function AdminCommunityPicker({ value, name, officialName, onChange, error }: { 
                   className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-sm transition hover:bg-raised"
                 >
                   <span className="min-w-0 flex-1 truncate font-semibold">{c.name}</span>
-                  <span className="font-mono text-[12px] text-ink-muted">{c.memberCount} members</span>
+                  {c.memberCount != null ? <span className="font-mono text-[12px] text-ink-muted">{membersText(c.memberCount)}</span> : null}
                   {c.privacy === "private" && <Icon name="lock" size={12} className="text-ink-muted" />}
                 </button>
               </li>
