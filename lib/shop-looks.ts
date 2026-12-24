@@ -12,7 +12,7 @@
 
 export type LookPart = "front" | "back" | "cards" | "tags" | "btn";
 export const LOOK_PARTS: LookPart[] = ["front", "back", "cards", "tags", "btn"];
-export const LOOK_PART_NAMES: Record<LookPart, string> = { front: "Front", back: "Backdrop", cards: "Cards", tags: "Price tags", btn: "Shop button" };
+export const LOOK_PART_NAMES: Record<LookPart, string> = { front: "Front", back: "Backdrop", cards: "Product cards", tags: "Price tags", btn: "Shop button" };
 /** a single part's default price in Hype, paid once (Admin → Plans → Shop can change each) */
 export const LOOK_PART_PRICES: Record<LookPart, number> = { front: 400, cards: 300, back: 250, btn: 250, tags: 200 };
 

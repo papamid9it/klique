@@ -121,7 +121,7 @@ function Row({ r, slug, d, onChanged, onReport, onEditMine, onDeleteMine, mineBo
       {r.body ? <p className="whitespace-pre-line text-[15px] leading-relaxed">{r.body}</p> : null}
       {r.reply && !replying ? (
         // the shop's answer: indented, with its picture and name, so it never reads as part of the review
-        <div className="ml-4 border-l-2 border-line pl-3">
+        <div className="ml-4 rounded-r-xl border-l-[3px] border-ink-muted bg-raised p-2.5 pl-3">
           <p className="flex items-center gap-1.5 text-[12.5px] font-bold">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {d.seller?.image ? <img src={cdn(d.seller.image, { w: 48 })} alt="" className="size-5 rounded-full object-cover" /> : <span className="inline-flex size-5 items-center justify-center rounded-full bg-accent text-accent-ink"><Icon name="bag" size={11} /></span>}
@@ -135,7 +135,7 @@ function Row({ r, slug, d, onChanged, onReport, onEditMine, onDeleteMine, mineBo
           <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={SHOP_REPLY_MAX} rows={3} placeholder={`Reply as ${shopName} (shown to everyone)`} className="w-full resize-none rounded-[14px] bg-raised p-3 text-[15px] outline-none" />
           <div className="flex gap-2">
             <button type="button" onClick={() => setReplying(false)} className="h-10 flex-1 rounded-full bg-raised text-[14px] font-bold">Cancel</button>
-            <button type="button" disabled={busy || !text.trim()} onClick={() => void send()} className="h-10 flex-1 rounded-full bg-accent text-[14px] font-extrabold text-black disabled:opacity-50">{r.reply ? "Save reply" : "Reply"}</button>
+            <button type="button" disabled={busy || !text.trim()} onClick={() => void send()} className="h-10 flex-1 rounded-full bg-accent text-[14px] font-extrabold text-accent-ink disabled:opacity-50">{r.reply ? "Save reply" : "Reply"}</button>
           </div>
         </div>
       ) : null}
@@ -191,7 +191,7 @@ function WriteReview({ slug, item, mine, onClose, onSaved }: { slug: string; ite
           <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={SHOP_REVIEW_MAX} rows={5} placeholder="What did you like? How was the seller?" className="w-full resize-none rounded-[16px] bg-raised p-3.5 text-[15px] outline-none" />
         </label>
         <p className="text-[12px] text-ink-muted">Shown with your name. One review per product; you can change it later.</p>
-        <button type="button" disabled={!stars || busy} onClick={() => void save()} className="h-12 w-full rounded-full bg-accent text-[15px] font-extrabold text-black disabled:opacity-50">{mine ? "Save review" : "Post review"}</button>
+        <button type="button" disabled={!stars || busy} onClick={() => void save()} className="h-12 w-full rounded-full bg-accent text-[15px] font-extrabold text-accent-ink disabled:opacity-50">{mine ? "Save review" : "Post review"}</button>
         {mine ? <button type="button" onClick={() => void remove()} className="h-10 w-full text-[14px] font-bold text-danger">Delete my review</button> : null}
       </div>
     </Modal>
@@ -246,7 +246,7 @@ function AllReviews({ slug, item, first, onClose, onWrite, onReport, onDeleteMin
             <button key={f.label} type="button" aria-pressed={stars === f.id} onClick={() => (setStars(f.id), setRows([]), void load(f.id))} className={cx("h-9 shrink-0 rounded-full px-4 text-[14px] font-extrabold", stars === f.id ? "bg-ink text-canvas" : "bg-raised")}>{f.label}</button>
           ))}
         </div>
-        {onWrite && !first.mine ? <button type="button" onClick={onWrite} className="h-11 w-full rounded-full bg-accent text-[15px] font-extrabold text-black">Write a review</button> : null}
+        {onWrite && !first.mine ? <button type="button" onClick={onWrite} className="h-11 w-full rounded-full bg-accent text-[15px] font-extrabold text-accent-ink">Write a review</button> : null}
         <ul className="max-h-[60dvh] overflow-y-auto">
           {rows.map((r) => <Row key={r.id} r={r} slug={slug} d={first} onReport={onReport} onEditMine={onWrite} onDeleteMine={onDeleteMine} onChanged={(x) => setRows((l) => l.map((o) => (o.id === x.id ? x : o)))} />)}
           {!rows.length && !loading ? <li className="py-8 text-center text-[14px] text-ink-muted">No reviews with this filter yet.</li> : null}
@@ -305,7 +305,7 @@ export function ProductReviews({ slug, item }: { slug: string; item: ShopItemDTO
           <Row r={d.mine} slug={slug} d={d} mineBox onReport={setReporting} onEditMine={write} onDeleteMine={() => void removeMine()} onChanged={load} />
         </ul>
       ) : canWrite ? (
-        <button type="button" onClick={write} className="h-12 w-full rounded-full bg-accent text-[15px] font-extrabold text-black transition hover:opacity-90">Write a review</button>
+        <button type="button" onClick={write} className="h-12 w-full rounded-full bg-accent text-[15px] font-extrabold text-accent-ink transition hover:opacity-90">Write a review</button>
       ) : d.whyNot ? (
         <CantReview why={user ? d.whyNot : "Sign in to write a review."} />
       ) : null}

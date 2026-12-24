@@ -61,5 +61,5 @@ export function ChatBackgroundSettings() {
 }
 
 function Bubble({ text, mine }: { text: string; mine?: boolean }) {
-  return <span className={mine ? "max-w-[78%] self-end rounded-[20px] bg-accent px-3.5 py-2 text-[14px] text-black" : "max-w-[78%] self-start rounded-[20px] bg-raised px-3.5 py-2 text-[14px] text-ink"}>{text}</span>;
+  return <span className={mine ? "max-w-[78%] self-end rounded-[20px] bg-accent px-3.5 py-2 text-[14px] text-accent-ink" : "max-w-[78%] self-start rounded-[20px] bg-raised px-3.5 py-2 text-[14px] text-ink"}>{text}</span>;
 }

@@ -197,13 +197,13 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
           { label: "Create a community", icon: "plus", onSelect: () => (softNavigate("/communities/new"), onNavigate?.()) },
         ]}
         trigger={({ props }) => (
-          <button {...props} title="Add a community" aria-label="Add a community" className={cx("flex items-center justify-center rounded-full border border-dashed text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12", tour ? "border-transparent bg-accent text-black ring-4 ring-accent/40" : "border-line")}>
+          <button {...props} title="Add a community" aria-label="Add a community" className={cx("flex items-center justify-center rounded-full border border-dashed text-ink-muted transition hover:border-ink hover:text-ink", horizontal ? "size-11" : "size-12", tour ? "border-transparent bg-accent text-accent-ink ring-4 ring-accent/40" : "border-line")}>
             <Icon name="plus" size={18} />
           </button>
         )}
       />
       {tour && (
-        <div role="status" className="absolute top-1/2 left-full ml-3 w-60 -translate-y-1/2 rounded-[18px] bg-accent p-3.5 text-black shadow-xl">
+        <div role="status" className="absolute top-1/2 left-full ml-3 w-60 -translate-y-1/2 rounded-[18px] bg-accent p-3.5 text-accent-ink shadow-xl">
           <p className="text-[15px] font-extrabold">Tap + to join your first community</p>
           <button type="button" onClick={skipTour} className="mt-1 text-[13px] font-bold underline">Skip</button>
         </div>

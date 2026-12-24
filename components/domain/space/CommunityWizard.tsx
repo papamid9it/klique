@@ -89,7 +89,7 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
   return (
     <div role="dialog" aria-modal="true" aria-label="Create a community" className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-0 sm:p-6">
       {limit.prompt}
-      <div className={cx("flex h-full w-full max-w-[480px] flex-col overflow-hidden p-5 sm:h-auto sm:max-h-[92dvh] sm:rounded-[32px]", lime ? "bg-accent text-black" : "bg-canvas text-ink")}>
+      <div className={cx("flex h-full w-full max-w-[480px] flex-col overflow-hidden p-5 sm:h-auto sm:max-h-[92dvh] sm:rounded-[32px]", lime ? "bg-accent text-accent-ink" : "bg-canvas text-ink")}>
         <div className="flex h-11 shrink-0 items-center justify-between">
           {intro && !slide && !onCancel ? (
             <Link href="/communities" aria-label="Close" className="grid size-11 place-items-center rounded-full bg-black/10"><Icon name="x" size={18} /></Link>
@@ -115,7 +115,7 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
               </div>
             ) : (
               <div className="space-y-4">
-                <span className="grid size-16 place-items-center rounded-[22px] bg-accent text-black"><Icon name={SLIDES[2].icon} size={30} /></span>
+                <span className="grid size-16 place-items-center rounded-[22px] bg-accent text-accent-ink"><Icon name={SLIDES[2].icon} size={30} /></span>
                 <h2 className="text-[32px] leading-tight font-black">{SLIDES[2].title}</h2>
                 <p className="text-[15px] text-ink-muted">{SLIDES[2].body} Please read the rules first.</p>
                 <ol className="rounded-[20px] bg-surface px-4 py-1">
@@ -148,7 +148,7 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
                 <p className="mb-2 text-[15px] font-semibold">What&apos;s it about?</p>
                 <div className="flex flex-wrap gap-2">
                   {categories.map((c) => (
-                    <button key={c.id} type="button" aria-pressed={interest === c.id} onClick={() => setInterest(c.id as InterestId)} className={cx("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition", interest === c.id ? "bg-accent text-black" : "bg-raised text-ink hover:bg-line")}>
+                    <button key={c.id} type="button" aria-pressed={interest === c.id} onClick={() => setInterest(c.id as InterestId)} className={cx("inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition", interest === c.id ? "bg-accent text-accent-ink" : "bg-raised text-ink hover:bg-line")}>
                       <span aria-hidden>{c.glyph}</span> {c.name}
                     </button>
                   ))}
@@ -198,14 +198,14 @@ export function CommunityWizard({ onSubmit, onCancel }: { onSubmit: (input: Comm
           slide < 2 ? (
             <button type="button" onClick={() => setSlide(slide + 1)} className="h-14 w-full shrink-0 rounded-full bg-black text-[17px] font-extrabold text-white">Next</button>
           ) : (
-            <button type="button" disabled={!agreed} onClick={() => setStep(0)} className="h-14 w-full shrink-0 rounded-full bg-accent text-[17px] font-extrabold text-black disabled:bg-raised disabled:text-ink-muted">Create my community</button>
+            <button type="button" disabled={!agreed} onClick={() => setStep(0)} className="h-14 w-full shrink-0 rounded-full bg-accent text-[17px] font-extrabold text-accent-ink disabled:bg-raised disabled:text-ink-muted">Create my community</button>
           )
         ) : step === 0 ? (
           <button type="button" disabled={name.trim().length < 3 || !coverImage.trim()} onClick={() => setStep(1)} className="h-14 w-full shrink-0 rounded-full bg-ink text-[17px] font-extrabold text-canvas disabled:bg-raised disabled:text-ink-muted">Next</button>
         ) : step === 1 ? (
           <button type="button" onClick={() => setStep(2)} className="h-14 w-full shrink-0 rounded-full bg-ink text-[17px] font-extrabold text-canvas">Next</button>
         ) : (
-          <button type="button" disabled={busy || !anyTab} onClick={() => void create()} className="h-14 w-full shrink-0 rounded-full bg-accent text-[17px] font-extrabold text-black disabled:opacity-50">{busy ? "Creating…" : "Create community"}</button>
+          <button type="button" disabled={busy || !anyTab} onClick={() => void create()} className="h-14 w-full shrink-0 rounded-full bg-accent text-[17px] font-extrabold text-accent-ink disabled:opacity-50">{busy ? "Creating…" : "Create community"}</button>
         )}
       </div>
     </div>

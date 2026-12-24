@@ -271,7 +271,7 @@ export function MediaViewer({ items, start, onClose: closeProp, actions }: { ite
         )}
         {(cur.mine || cur.canDownload) && (
           // a spinner while it downloads, then a lime tick for a moment (Dec 2026)
-          <button type="button" disabled={!!saving} onClick={() => void save(cur.url)} aria-label={saving === "done" ? "Downloaded" : "Download"} title="Download" aria-live="polite" className={cx(btn, saving === "done" && "!bg-accent !text-black")}>
+          <button type="button" disabled={!!saving} onClick={() => void save(cur.url)} aria-label={saving === "done" ? "Downloaded" : "Download"} title="Download" aria-live="polite" className={cx(btn, saving === "done" && "!bg-accent !text-accent-ink")}>
             {saving === "busy" ? <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" /> : <Icon name={saving === "done" ? "check" : "download"} size={18} />}
           </button>
         )}

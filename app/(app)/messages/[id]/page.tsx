@@ -646,7 +646,7 @@ export default function ConversationPage() {
                         <span className={cx("transition-opacity", m.pending && "opacity-45")}><StickerView id={m.sticker} url={m.stickerUrl} size={84} /></span>
                       </div>
                     )}
-                    <div id={`msg-${m.id}`} className={cx("rounded-[20px] px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "bg-accent text-black" : m.mentions?.some((x) => x.id === user?.id) ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (m.mine ? "rounded-br-md" : "rounded-bl-md"))}>
+                    <div id={`msg-${m.id}`} className={cx("rounded-[20px] px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "bg-accent text-accent-ink" : m.mentions?.some((x) => x.id === user?.id) ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (m.mine ? "rounded-br-md" : "rounded-bl-md"))}>
                       {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
                       {m.mentions?.length ? <ChatBody text={bodyWords(m.body)} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={bodyWords(m.body)} plain={(words) => <EmojiText text={words} />} />}
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}

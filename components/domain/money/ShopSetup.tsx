@@ -43,7 +43,7 @@ export function ShopSetup({ slug, shop, communityName, onClose, onDone }: { slug
   const field = "h-12 w-full rounded-[16px] bg-raised px-4 text-[16px] outline-none";
   return (
     <div role="dialog" aria-modal="true" aria-label="Set up your shop" className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-0 sm:p-6">
-      <div className={cx("flex h-full w-full max-w-[440px] flex-col overflow-hidden p-5 sm:h-auto sm:max-h-[90dvh] sm:rounded-[32px]", lime ? "bg-accent text-black" : "bg-canvas text-ink")}>
+      <div className={cx("flex h-full w-full max-w-[440px] flex-col overflow-hidden p-5 sm:h-auto sm:max-h-[90dvh] sm:rounded-[32px]", lime ? "bg-accent text-accent-ink" : "bg-canvas text-ink")}>
         <div className="flex h-11 items-center justify-between">
           <button type="button" aria-label={step ? "Back" : "Close"} onClick={() => (step ? setStep(step - 1) : onClose())} className={cx("grid size-11 place-items-center rounded-full", lime ? "bg-black/10" : "bg-raised")}>
             <Icon name={step ? "chevron-left" : "x"} size={18} />

@@ -109,7 +109,7 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
 
       {/* points (and Hype, where buying it is on): one row each */}
       <button type="button" onClick={() => go("plan")} className="flex items-center gap-3 rounded-[22px] bg-surface p-3.5 text-left transition hover:bg-raised">
-        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-black"><Icon name="heart" size={20} /></span>
+        <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"><Icon name="heart" size={20} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[20px] font-extrabold tabular-nums">{ng(user?.points ?? 0)} points</span>
           <span className="block text-[12.5px] text-ink-muted">{GIFTS_ANY_ENABLED ? "From likes, awards and showing up at events" : "From likes and showing up at events"}</span>

@@ -37,7 +37,7 @@ import { orderChannels } from "./order";
 import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
-import { ShopButton, shopHref } from "@/components/domain/money/Shop";
+import { shopHref } from "@/components/domain/money/Shop";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
 export { orderChannels };
@@ -716,13 +716,8 @@ export function ChannelList({
           </div>
         )}
         {/* its Shop, while it's open (Dec 2026) */}
-        {/* a normal row like the others (Dec 2026, the desktop polish); a shop with a decorated button keeps its button */}
+        {/* a normal row like the others (Dec 2026, the desktop polish) */}
         {!c.locked && c.shop ? (
-          c.shop.decor ? (
-            <div className="mb-3 pt-3">
-              <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} lookBtn={c.shop.lookBtn} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
-            </div>
-          ) : (
             // a touch bigger than the rows around it (Dec 2026): the bag in the accent colour, so the Shop stands out
             <ul className="mb-1">
               <li>
@@ -733,7 +728,6 @@ export function ChannelList({
                 </SoftLink>
               </li>
             </ul>
-          )
         ) : null}
         <ul className="space-y-0.5">
           {nav

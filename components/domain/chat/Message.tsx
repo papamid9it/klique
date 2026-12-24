@@ -336,7 +336,7 @@ export const Message = memo(function Message({
           {m.deleted ? (
             <div className="rounded-[20px] border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">Message deleted</div>
           ) : postCard && !text && !m.replyTo && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId ? null : (
-            <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-black" : m.mentionsMe ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
+            <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-accent-ink" : m.mentionsMe ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
               {m.replyTo && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
               {sticker}
               {words}

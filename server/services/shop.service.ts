@@ -3,8 +3,8 @@ import { claimThenCharge } from "./look-claim";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_DECOR_DAYS, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, isShopDecorKey, onSale, shopDecor, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
-import type { ShopDTO, ShopDecorDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
+import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
+import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
@@ -17,7 +17,7 @@ import { loadBriefs } from "../serializers";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
-import { SHOP_TRIAL_DAYS, currencyRates, decorOffers, lookOffers, lookPrices, shopSetting, storageCaps } from "./shop-setting";
+import { SHOP_TRIAL_DAYS, lookOffers, lookPrices, shopSetting, storageCaps } from "./shop-setting";
 import { LOOK_PARTS, isShopLookKey, lookCost, shopLook, type ShopLookParts } from "@/lib/shop-looks";
 import { resolveSpaceFor } from "./spaces.service";
 import { planOf } from "./subscriptions.service";
@@ -33,7 +33,7 @@ import { planOf } from "./subscriptions.service";
  * and each community's first month of shop is free. Checked here, on the server.
  *
  * Members hear about new items and sales (category "shop"): at most one notification a day from each shop.
- * The owner can put a decoration on the Shop button (a Christmas hat), bought with Hype for 30 days.
+ * The owner dresses it in a shop look (lib/shop-looks), parts bought once with Hype and kept for good.
  */
 
 const DAY_MS = 86_400_000;
@@ -110,11 +110,6 @@ async function proPrice(): Promise<number> {
   return (await getPlanConfig()).prices.pro;
 }
 
-/** its decoration while it lasts */
-const live = (d: { key: string; until: Date } | null | undefined): ShopDecorDTO | null => (d?.key && d.until && +new Date(d.until) > Date.now() ? { key: d.key, until: new Date(d.until).toISOString() } : null);
-/** the Shop button's decoration, and the shop page's, while they last */
-const decorOf = (c: ICommunity) => live(c.shop?.decor);
-const pageDecorOf = (c: ICommunity) => live(c.shop?.pageDecor);
 /** what the shop wears now (looks still in the list) and every part it owns */
 const lookOnOf = (c: ICommunity): ShopDecorShopDTO["lookOn"] => {
   const out: ShopDecorShopDTO["lookOn"] = {};
@@ -129,12 +124,12 @@ const ownedOf = (c: ICommunity) => (c.shop?.look?.owned ?? []).filter((x) => typ
 const paidOf = (c: ICommunity): Record<string, number> => Object.fromEntries(Object.entries(c.shop?.look?.paid ?? {}).filter(([k, v]) => isShopLookKey(k) && typeof v === "number" && v > 0));
 const lookOf = (c: ICommunity) => lookOnOf(c) as NonNullable<ShopDTO["look"]>;
 
-/** For the community page's Shop button: its name (and decoration) while it's on and allowed, else null. */
-export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: string | null; lookBtn: string | null; look: NonNullable<ShopDTO["look"]> } | null> {
+/** For the community page's Shop button: its name and look while it's on and allowed, else null (`decor`: always null, for older apps). */
+export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: null; lookBtn: string | null; look: NonNullable<ShopDTO["look"]> } | null> {
   if (!c.shop?.on) return null;
   if (!(await access(c)).allowed) return null;
   // the whole look too: the apps know it before the shop opens (no plain shop first)
-  return { name: "Shop", decor: decorOf(c)?.key ?? null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c) };
+  return { name: "Shop", decor: null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c) };
 }
 
 export async function loadShop(viewer: IUser | null, slug: string) {
@@ -171,8 +166,9 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     seller: briefs.get(sid(c.ownerId)) ?? null,
     categories: shopCategories(c.shop?.categories, rows),
     items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
-    decor: decorOf(c),
-    pageDecor: pageDecorOf(c),
+    // the old decorations were removed (Dec 2026): always none, still sent for older apps
+    decor: null,
+    pageDecor: null,
     look: lookOf(c),
     canManage,
     canToggle,
@@ -182,7 +178,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     trialDays: setting.trialDays ?? SHOP_TRIAL_DAYS,
     proPrice: await proPrice(),
     storage: canManage ? await storageOf(c, rows) : null,
-    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: { ...currencyRates(setting), USD: await getNairaPerUsd() } } : {}),
+    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: { NGN: 1, USD: await getNairaPerUsd() } } : {}),
     hypeOn: HYPE_ENABLED,
     // a shop already open before the terms existed counts as agreed (it isn't sent back through setup)
     termsAgreed: !!c.shop?.termsAt || !!c.shop?.on,
@@ -237,7 +233,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   }
   if (!c.shop) {
     // first time: the whole object, so the defaults are there
-    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, decor: null, pageDecor: null, notifiedAt: null, termsAt: null, termsBy: null } } });
+    await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, notifiedAt: null, termsAt: null, termsBy: null } } });
   }
   if (Object.keys(set).length) await Community.updateOne({ _id: c._id }, { $set: set });
   return getShop(viewer, slug);
@@ -250,11 +246,13 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
  * them so; a digital one in another currency keeps what was typed (localPrice, localSale) and is priced in naira at
  * `rate` naira per unit (it's sold in Hype: ₦10 each, rounded up).
  */
+const OLD_CURRENCY = "Price it in naira (₦) or US dollars ($). If you don't see that choice, update the Klique app.";
+
 function cleanItem(input: Partial<ShopItemInput>, opts: { kind: "physical" | "digital"; currency: string; rate: number }) {
   const out: Record<string, unknown> = {};
   if (input.currency !== undefined) {
-    // naira or dollars only (Dec 2026, lib/fx); an older item keeps the currency it already had
-    if (!isShopCurrency(input.currency) || (input.currency !== "NGN" && input.currency !== "USD" && input.currency !== opts.currency)) throw badRequest("Price it in naira (₦) or US dollars ($).");
+    // naira or dollars only (Dec 2026, lib/fx): an older app sending another currency is refused
+    if (!isShopCurrency(input.currency)) throw badRequest(OLD_CURRENCY);
     out.currency = input.currency;
   }
   if (input.name !== undefined) {
@@ -370,10 +368,11 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
   if (!canManage) throw forbidden("Only this community's owner and admins can add items.");
   await rateLimitShared(`shop-add:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if ((await ShopItem.countDocuments({ communityId: c._id, removedAt: null })) >= SHOP_MAX_ITEMS) throw badRequest(`A shop can have up to ${SHOP_MAX_ITEMS} items.`);
-  // dollars at today's rate (lib/fx); the rest from the admin's table, for items priced before Dec 2026
-  const rates = { ...currencyRates(await shopSetting()), USD: await getNairaPerUsd() };
+  // dollars at today's rate (lib/fx); none sent: the seller's own (naira in Nigeria, dollars elsewhere)
+  if (input.currency && !isShopCurrency(input.currency)) throw badRequest(OLD_CURRENCY);
   const currency = input.currency && isShopCurrency(input.currency) ? input.currency : currencyOf(viewer.country);
-  const clean = cleanItem({ ...input, currency }, { kind: input.kind === "digital" ? "digital" : "physical", currency, rate: rates[currency] });
+  const rate = currency === "USD" ? await getNairaPerUsd() : 1;
+  const clean = cleanItem({ ...input, currency }, { kind: input.kind === "digital" ? "digital" : "physical", currency, rate });
   checkSale(clean.price as number, clean.salePrice as number | null | undefined);
   // every product has at least one photo (Dec 2026)
   if (!(clean.images as string[] | undefined)?.length) throw badRequest(NEED_PHOTO);
@@ -398,12 +397,13 @@ const saleOf = (x: Pick<IShopItem, "price" | "salePrice" | "saleEndsAt">) => onS
 
 export async function updateItem(viewer: IUser, slug: string, id: string, input: Partial<ShopItemInput>): Promise<ShopItemDTO> {
   const { row, community: c } = await ownItem(viewer, slug, id);
-  // dollars at today's rate (lib/fx); the rest from the admin's table, for items priced before Dec 2026
-  const rates = { ...currencyRates(await shopSetting()), USD: await getNairaPerUsd() };
+  if (input.currency && !isShopCurrency(input.currency)) throw badRequest(OLD_CURRENCY);
   const currency = input.currency && isShopCurrency(input.currency) ? input.currency : (row.currency ?? "NGN");
+  // an item in one of the removed older currencies (none were left, Dec 2026) is priced again in ₦ or $ before it's changed
+  if (!isShopCurrency(currency)) throw badRequest("Pick naira (₦) or US dollars ($) for this item's price.");
   const kind = input.kind ?? row.kind;
-  // the currency or kind changing re-prices it from what was typed (sent again with the change)
-  const clean = cleanItem(input, { kind, currency, rate: rates[currency as keyof typeof rates] ?? 1 });
+  // the currency or kind changing re-prices it from what was typed (sent again with the change); dollars at today's rate
+  const clean = cleanItem(input, { kind, currency, rate: currency === "USD" ? await getNairaPerUsd() : 1 });
   const price = (clean.price as number | undefined) ?? row.price;
   const sale = clean.salePrice !== undefined ? (clean.salePrice as number | null) : row.salePrice;
   checkSale(price, sale);
@@ -537,52 +537,25 @@ export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDT
   return out;
 }
 
-/* ------------------------------ decorations ------------------------------ */
+/* ------------------------------ Decorate ------------------------------ */
 
-/** The decorations the owner can put on the Shop button, their prices, and their Hype. */
+/** Decorate (the owner): the shop looks on sale and their prices, the owner's Hype, and what the shop owns and wears. */
 export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDecorShopDTO> {
   const { community: c, canToggle } = await loadShop(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   const [s, me] = await Promise.all([shopSetting(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>()]);
-  // the 15 old decorations aren't sold any more (Dec 2026, shop looks): one already on keeps showing until it ends
-  return { offers: decorOffers(s).map((o) => ({ ...o, on: false })), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c), currentPage: pageDecorOf(c), looks: lookOffers(s), partPrices: lookPrices(s).part, lookOn: lookOnOf(c), owned: ownedOf(c), paid: paidOf(c) };
+  // offers / current / currentPage: the old 30-day decorations (removed Dec 2026), always empty, for older apps
+  return { offers: [], current: null, currentPage: null, hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), looks: lookOffers(s), partPrices: lookPrices(s).part, lookOn: lookOnOf(c), owned: ownedOf(c), paid: paidOf(c) };
 }
 
 /**
- * Put a decoration on the Shop button for 30 days, paid with Hype now (the same one again adds 30 days from when it
- * would end; another one replaces it). `key` null takes it off (nothing is refunded). Site admins pay nothing.
+ * The old 30-day Shop decorations (removed Dec 2026, none were on): an older app putting one on is told they're no
+ * longer sold; taking one off changes nothing. Nothing is charged.
  */
-export async function setDecor(viewer: IUser, slug: string, key: string | null, place: "button" | "page" = "button"): Promise<ShopDecorShopDTO> {
-  const { community: c, canToggle } = await loadShop(viewer, slug);
+export async function setDecor(viewer: IUser, slug: string, key: string | null): Promise<ShopDecorShopDTO> {
+  const { canToggle } = await loadShop(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
-  // one on the button and one on the page, each on its own
-  if (key === null) {
-    await Community.updateOne({ _id: c._id }, { $set: { [place === "page" ? "shop.pageDecor" : "shop.decor"]: null } });
-    return getDecorShop(viewer, slug);
-  }
-  if (!isShopDecorKey(key)) throw badRequest("We don't know that decoration.");
-  if (!c.shop) throw badRequest("Open your shop first.");
-  const free = isSiteAdmin(viewer);
-  const offer = decorOffers(await shopSetting()).find((o) => o.key === key);
-  // the old decorations aren't sold any more (Dec 2026): shop looks took their place
-  if (!free) throw badRequest("These decorations aren't sold any more. Try a shop look instead.");
-  // paid ones need Hype switched on; free ones (price 0) don't
-  if (!HYPE_ENABLED && !free && (offer?.price ?? 0) > 0) throw badRequest("Shop decorations are coming soon.");
-  await rateLimitShared(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
-  const onPage = offer?.place === "page" || shopDecor(key)?.place === "page";
-  const current = onPage ? pageDecorOf(c) : decorOf(c);
-  const from = current?.key === key ? +new Date(current.until) : Date.now();
-  // a price of 0 (Admin → Plans) is free: no Hype taken, no balance needed
-  if (!free && offer!.price > 0) {
-    const gifts = await import("./gifts.service");
-    const balance = await gifts.moveHype(viewer._id, -offer!.price, "shop", `${shopDecor(key)?.name ?? "Decoration"} on ${c.name}'s shop, ${SHOP_DECOR_DAYS} days`, `shop-decor:${sid(c._id)}:${key}`);
-    if (balance === null) {
-      const have = (await User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>())?.giftHype ?? 0;
-      throw conflict(`You need ${offer!.price - have} more Hype for this.`);
-    }
-    await gifts.spendFree(viewer._id, offer!.price);
-  }
-  await Community.updateOne({ _id: c._id }, { $set: { [onPage ? "shop.pageDecor" : "shop.decor"]: { key, until: new Date(from + SHOP_DECOR_DAYS * DAY_MS) } } });
+  if (key !== null) throw badRequest("Shop decorations are no longer sold. Update the Klique app to dress your shop in a shop look.");
   return getDecorShop(viewer, slug);
 }
 
@@ -594,8 +567,7 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
  * good, at the cheapest way to get them (lib/shop-looks lookCost, worked out here, never from the app). `expect`: the
  * total the owner saw; a different price stops it. Safe to send twice: the parts are claimed first, in one write that
  * only succeeds if the shop doesn't own them yet (a second tap finds them owned and pays nothing), and Hype is taken
- * only after that; if taking it fails, the claim is undone. A new front or Shop button takes the place of an old page
- * or button decoration still on.
+ * only after that; if taking it fails, the claim is undone.
  */
 export async function setLook(viewer: IUser, slug: string, input: { parts: ShopLookParts; expect?: number }): Promise<ShopDecorShopDTO> {
   const { community: c, canToggle } = await loadShop(viewer, slug);
@@ -630,9 +602,6 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
   await rateLimitShared(`shop-look:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
   if (!c.shop.look) await Community.updateOne({ _id: c._id, $or: [{ "shop.look": null }, { "shop.look": { $exists: false } }] }, { $set: { "shop.look": { on: {}, owned: [] } } });
   const set: Record<string, unknown> = Object.fromEntries(LOOK_PARTS.map((p) => [`shop.look.on.${p}`, want[p] ?? null]));
-  // the old decorations a new front or button takes the place of
-  if (want.front && want.front !== on.front) set["shop.pageDecor"] = null;
-  if (want.btn && want.btn !== on.btn) set["shop.decor"] = null;
   if (cost.grants.length) {
     // claim them, then charge (server/services/look-claim): the claim is one conditional write, so a double tap's
     // second request (or a second device) matches nothing and pays nothing

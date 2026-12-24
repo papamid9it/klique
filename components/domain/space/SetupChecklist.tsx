@@ -69,7 +69,7 @@ export function SetupChecklist({ c, onGo, onInvite }: { c: CommunityDTO; onGo: (
       {sheet && (
         <Modal open onClose={closeSheet} title={sheet === "ready" ? "Your community is ready" : "5 people joined!"} description={sheet === "ready" ? `${c.name} has a description, a welcome, its first people and an event. Nice work.` : `${c.name} has its first five people.`} size="sm">
           <div className="flex flex-col items-center gap-4 pt-1">
-            <span className="grid size-20 place-items-center rounded-full bg-accent text-[32px] font-extrabold text-black" aria-hidden="true">
+            <span className="grid size-20 place-items-center rounded-full bg-accent text-[32px] font-extrabold text-accent-ink" aria-hidden="true">
               {sheet === "ready" ? <Icon name="check" size={36} /> : "5"}
             </span>
             {sheet === "invited" ? (
@@ -99,7 +99,7 @@ export function SetupChecklist({ c, onGo, onInvite }: { c: CommunityDTO; onGo: (
             {steps.map((x) => (
               <li key={x.label}>
                 <div className="flex items-center gap-3 rounded-[16px] bg-[#1a1a1a] px-3 py-2.5">
-                  <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", x.done ? "bg-accent text-black" : "border-2 border-[#4a4a4a]")} aria-hidden="true">
+                  <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", x.done ? "bg-accent text-accent-ink" : "border-2 border-[#4a4a4a]")} aria-hidden="true">
                     {x.done && <Icon name="check" size={13} />}
                   </span>
                   <button type="button" onClick={x.go} disabled={x.done} className="min-w-0 flex-1 text-left disabled:cursor-default">
@@ -115,7 +115,7 @@ export function SetupChecklist({ c, onGo, onInvite }: { c: CommunityDTO; onGo: (
                   {!x.done && x.invite ? (
                     <>
                       <span className="shrink-0 text-[12px] text-[#bdbdbd]">{Math.min(5, others)} of 5</span>
-                      <button type="button" onClick={x.go} className="h-8 shrink-0 rounded-full bg-accent px-3 text-[12.5px] font-extrabold text-black">Invite</button>
+                      <button type="button" onClick={x.go} className="h-8 shrink-0 rounded-full bg-accent px-3 text-[12.5px] font-extrabold text-accent-ink">Invite</button>
                     </>
                   ) : !x.done ? (
                     <Icon name="chevron-right" size={15} className="shrink-0 text-[#bdbdbd]" />

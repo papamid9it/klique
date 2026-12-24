@@ -341,8 +341,8 @@ export interface CommunityDTO extends CommunityCardDTO {
   eventsOn: boolean;
   /** members: something new since they last looked (a dot, no number): a shop item, an event, a klique */
   news?: { shop?: boolean; events?: boolean; kliques?: boolean; posts?: boolean };
-  /** its Shop, when it's on (name and decoration for the button), or null */
-  shop?: { name: string; decor?: string | null; /** a shop look's Shop button (lib/shop-looks) */ lookBtn?: string | null; /** its whole shop look, part by part: known before the shop opens */ look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> } | null;
+  /** its Shop, when it's on (its name, and its look), or null; `decor` is always null (the old decorations were removed, Dec 2026) */
+  shop?: { name: string; decor?: null; /** a shop look's Shop button (lib/shop-looks) */ lookBtn?: string | null; /** its whole shop look, part by part: known before the shop opens */ look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> } | null;
   /** the viewer may post there */
   canPostToFeed: boolean;
   owner: UserBrief | null;
@@ -2767,15 +2767,14 @@ export interface ShopDTO {
   /** its categories, in the owner's order (Dec 2026): buyers see a chip for each that has something in it */
   categories: string[];
   items: ShopItemDTO[];
-  /** the decoration on its Shop button (lib/shop SHOP_DECORATIONS) while it lasts, or null */
-  decor: ShopDecorDTO | null;
-  /** the decoration on the shop's own page (lib/shop place "page") while it lasts, or null */
-  pageDecor: ShopDecorDTO | null;
+  /** always null: the old Shop decorations were removed (Dec 2026); still sent for older apps */
+  decor?: null;
+  pageDecor?: null;
   /** its shop look, part by part (lib/shop-looks keys), while each lasts */
   look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
   /** owner and admins: add, edit and hide items, rename it */
   canManage: boolean;
-  /** the owner: turn it on or off, buy decorations */
+  /** the owner: turn it on or off, change its look */
   canToggle: boolean;
   /** may it be on: free for everyone, or Pro (with the first month free) when Admin → Plans says so */
   allowed: boolean;
@@ -2803,40 +2802,23 @@ export interface ShopDTO {
   termsAgreed: boolean;
   /** the whole shop's reviews: the average stars and how many */
   rating: { avg: number; count: number } | null;
-  /** owner and admins: the currency they price in (from their country) and naira per unit of each currency, to show
+  /** owner and admins: the currency they price in (from their country) and naira per unit (NGN 1, USD the day's rate), to show
    *  "= N Hype" as they type a digital item's price */
   sellerCurrency?: string;
   rates?: Record<string, number>;
 }
 
-export interface ShopDecorDTO {
-  key: string;
-  until: ISODate;
-}
-
-/** The decorations on sale (Admin → Plans → Shop sets the prices), for the owner's picker. */
-export interface ShopDecorOfferDTO {
-  key: string;
-  name: string;
-  art: string;
-  season: string;
-  /** Hype for 30 days */
-  price: number;
-  on: boolean;
-  /** on the Shop button, or on the shop's page */
-  place: "button" | "page";
-}
-
+/** The owner's Decorate: the shop looks on sale, the owner's Hype and what the shop owns and wears. */
 export interface ShopDecorShopDTO {
-  offers: ShopDecorOfferDTO[];
-  /** Hype is switched on (lib/gifts HYPE_ENABLED): off, decorations show as "Coming soon" */
+  /** always empty / null: the old Shop decorations were removed (Dec 2026); still sent for older apps */
+  offers: never[];
+  current: null;
+  currentPage: null;
+  /** Hype is switched on (lib/gifts HYPE_ENABLED): off, paid looks show as "Coming soon" */
   hypeOn: boolean;
   balance: number;
-  /** site admins put decorations on free */
+  /** site admins put looks on free */
   free: boolean;
-  current: ShopDecorDTO | null;
-  /** the shop page's decoration on now */
-  currentPage: ShopDecorDTO | null;
   /** shop looks on sale (Dec 2026), with prices */
   looks: ShopLookOfferDTO[];
   /** each single part's price */
@@ -2897,20 +2879,17 @@ export interface ShopOrderDTO {
 export interface AdminShopDTO {
   needsPro: boolean;
   trialDays: number;
-  decor: ShopDecorOfferDTO[];
   /** shop looks (lib/shop-looks): prices and on/off */
   looks?: ShopLookOfferDTO[];
   partPrices?: Record<"front" | "back" | "cards" | "tags" | "btn", number>;
   /** each plan's room for a shop's digital files, in bytes */
   storage?: { free: number; lite: number; pro: number };
-  /** naira per unit of each currency sellers price in */
-  rates?: Record<string, number>;
 }
 
 export interface ShopItemInput {
   kind?: "physical" | "digital";
-  /** the currency `price` and `salePrice` are typed in (lib/shop SHOP_CURRENCIES; the seller's own, from their
-   *  country). Physical items keep it; digital ones are turned into naira (and so Hype) when saved */
+  /** the currency `price` and `salePrice` are typed in: "NGN" or "USD" only (lib/shop SHOP_CURRENCIES; the seller's
+   *  own, from their country). Physical items keep it; digital ones are turned into naira (and so Hype) when saved */
   currency?: string;
   /** digital: the private link buyers get once they unlock it ("" or null clears it) */
   unlockUrl?: string | null;

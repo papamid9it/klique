@@ -54,7 +54,7 @@ export function GroupRenewal({ g, prompt, className, onChanged }: { g: Subcommun
         <div role="alert" className="space-y-2 rounded-control bg-danger/10 p-3 text-[13px]">
           <p><b>{g.name} couldn&apos;t renew.</b> You need {g.price.toLocaleString("en-NG")} Hype. Top up by {p.graceUntil ? day(p.graceUntil) : "soon"} to keep your place.</p>
           <div className="flex gap-2">
-            <button type="button" onClick={() => setTopUp(true)} className="h-9 rounded-full bg-accent px-4 text-[13px] font-extrabold text-black">Top up</button>
+            <button type="button" onClick={() => setTopUp(true)} className="h-9 rounded-full bg-accent px-4 text-[13px] font-extrabold text-accent-ink">Top up</button>
             <button type="button" disabled={busy} onClick={() => void set(true)} className="h-9 rounded-full bg-raised px-4 text-[13px] font-bold disabled:opacity-50">Pay now</button>
           </div>
         </div>
