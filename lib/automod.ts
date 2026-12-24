@@ -28,15 +28,19 @@ export interface AutoModConfig {
 
 const act = (block: boolean, alert: boolean, timeoutSec = 0): AutoModAction => ({ block, alert, timeoutSec });
 
+/**
+ * Before an owner sets anything (Dec 2026, Jonah): everything off, no timeouts. Each rule does nothing until it's
+ * switched on, and then only blocks until they pick more. Settings a community already saved keep their values.
+ */
 export const DEFAULT_AUTOMOD: AutoModConfig = {
   enabled: false,
   alertChannelId: null,
   exemptRoleIds: [],
   exemptChannelIds: [],
-  links: { on: true, scamFilter: true, blockAll: false, blockList: [], newMemberMinutes: 0, action: act(true, true) },
+  links: { on: false, scamFilter: false, blockAll: false, blockList: [], newMemberMinutes: 0, action: act(true, false) },
   words: { on: false, list: [], action: act(true, false) },
-  mentions: { on: true, max: 8, action: act(true, true, 600) },
-  flood: { on: true, repeats: 4, action: act(true, false, 300) },
+  mentions: { on: false, max: 8, action: act(true, false) },
+  flood: { on: false, repeats: 4, action: act(true, false) },
   raid: { on: false, joins: 15, minutes: 5, mode: "approval", lockMinutes: 30 },
 };
 
