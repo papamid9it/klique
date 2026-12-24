@@ -10,15 +10,25 @@ export type GiphySticker = { id: string; url: string; width: number; height: num
 
 type Raw = { id: string; title?: string; images?: { fixed_width?: { webp?: string; url?: string; width?: string; height?: string } } };
 
+/** Trending, kept for the visit (GIPHY's beta key allows about 100 searches an hour; opening the picker again is free). */
+let trending: { items: GiphySticker[]; more: boolean } | null = null;
+
 export async function giphyStickers(q: string, offset = 0): Promise<{ items: GiphySticker[]; more: boolean }> {
   if (!KEY) return { items: [], more: false };
+  if (!q.trim() && !offset && trending) return trending;
+  const page = await askGiphy(q, offset);
+  if (!q.trim() && !offset) trending = page;
+  return page;
+}
+
+async function askGiphy(q: string, offset: number): Promise<{ items: GiphySticker[]; more: boolean }> {
   const term = q.trim();
   const base = term ? "https://api.giphy.com/v1/stickers/search" : "https://api.giphy.com/v1/stickers/trending";
   const params = new URLSearchParams({ api_key: KEY, limit: "24", offset: String(offset), rating: "pg-13", lang: "en", ...(term ? { q: term } : {}) });
   const res = await fetch(`${base}?${params}`);
   // say why, so a bad key or the beta key's hourly limit is obvious
   if (res.status === 401 || res.status === 403) throw new Error("GIPHY didn't accept Klique's key. Check the GIPHY key is right.");
-  if (res.status === 429) throw new Error("Too many sticker searches this hour (GIPHY's beta limit). Try again a bit later.");
+  if (res.status === 429) throw new Error("GIFs are busy, try again soon.");
   if (!res.ok) throw new Error(`GIPHY isn't answering right now (${res.status}).`);
   const body = (await res.json()) as { data: Raw[]; pagination?: { total_count?: number; count?: number; offset?: number } };
   const items = body.data.flatMap((g) => {
