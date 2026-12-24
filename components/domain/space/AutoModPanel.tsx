@@ -52,32 +52,7 @@ function ActionPicker({ value, onChange, canAlert }: { value: AutoModAction; onC
   );
 }
 
-type Level = "relaxed" | "balanced" | "strict";
-const a = (block: boolean, alert: boolean, timeoutSec = 0) => ({ block, alert, timeoutSec });
-/** The three ready-made strengths, the same as the app's: what each switches on (alerts, skipped roles and channels, and word lists stay yours) */
-function preset(level: Level, cfg: AutoModConfig): AutoModConfig {
-  const base = { ...cfg, enabled: true };
-  if (level === "relaxed")
-    return { ...base, links: { ...cfg.links, on: true, scamFilter: true, blockAll: false, newMemberMinutes: 0, action: a(true, true) }, mentions: { on: true, max: 15, action: a(true, true) }, flood: { on: false, repeats: 5, action: a(true, false) }, raid: { ...cfg.raid, on: false } };
-  if (level === "balanced")
-    return { ...base, links: { ...cfg.links, on: true, scamFilter: true, blockAll: false, newMemberMinutes: 10, action: a(true, true) }, mentions: { on: true, max: 8, action: a(true, true, 600) }, flood: { on: true, repeats: 4, action: a(true, false, 300) }, raid: { ...cfg.raid, on: true, joins: 15, minutes: 5, mode: "approval", lockMinutes: 30 } };
-  return { ...base, links: { ...cfg.links, on: true, scamFilter: true, blockAll: true, newMemberMinutes: 60, action: a(true, true) }, words: { ...cfg.words, on: true }, mentions: { on: true, max: 5, action: a(true, true, 600) }, flood: { on: true, repeats: 3, action: a(true, false, 600) }, raid: { ...cfg.raid, on: true, joins: 10, minutes: 5, mode: "approval", lockMinutes: 60 } };
-}
-/** which strength these settings are, if they match one exactly */
-function levelOf(cfg: AutoModConfig): Level | "custom" {
-  const key = (c: AutoModConfig) => JSON.stringify([c.links.scamFilter, c.links.blockAll, c.links.newMemberMinutes, c.links.on, c.mentions, c.flood, c.raid.on, c.raid.on ? [c.raid.joins, c.raid.minutes, c.raid.mode, c.raid.lockMinutes] : null]);
-  for (const l of ["relaxed", "balanced", "strict"] as Level[]) if (key(preset(l, cfg)) === key(cfg)) return l;
-  return "custom";
-}
-
 const lines = (s: string) => s.split(/[\n,]/).map((x) => x.trim()).filter(Boolean);
-/** the selected strength, in one short line */
-const LEVEL_LINE: Record<Level | "custom", string> = {
-  relaxed: "Blocks scam links and mass pings.",
-  balanced: "Also: new members wait to post links, spam gets muted, big join waves need approval.",
-  strict: "Also: no links at all, and your banned words are on.",
-  custom: "Your own mix. Pick one to use it instead.",
-};
 const short = (sec: number) => (sec >= 604_800 ? `${sec / 604_800} week` : sec >= 86_400 ? `${sec / 86_400} day` : sec >= 3600 ? `${sec / 3600} h` : sec >= 60 ? `${sec / 60} min` : `${sec} s`);
 const shortMin = (m: number) => short(m * 60);
 /** what a rule does, in a few words */
@@ -275,7 +250,6 @@ export function AutoModPanel({ slug }: { slug: string }) {
 
   // the list: what's saved
   const saved = data.config;
-  const level = levelOf(saved);
   const L = saved.links;
   const linksLine = !L.on ? "Off" : [L.blockAll ? "All links blocked" : L.scamFilter ? "Scam links blocked" : "On", L.newMemberMinutes ? `new members wait ${shortMin(L.newMemberMinutes)}` : null, L.blockList.length ? `${L.blockList.length} ${L.blockList.length === 1 ? "site" : "sites"} blocked` : null].filter(Boolean).join(" · ");
   const skipped = [...roleList.filter((r) => saved.exemptRoleIds.includes(r.id)).map((r) => r.name), ...textChannels.filter((c) => saved.exemptChannelIds.includes(c.id)).map((c) => `#${c.name}`)];
@@ -284,25 +258,11 @@ export function AutoModPanel({ slug }: { slug: string }) {
       {banner}
       <Rows>
         <li className="px-4 py-3">
-          <Switch checked={cfg.enabled} onChange={(v) => void save(v && levelOf(cfg) === "custom" && !saved.enabled ? preset("balanced", cfg) : { ...cfg, enabled: v })} label="Auto-filters on" />
+          {/* each rule is set on its own (Dec 2026: no Relaxed / Balanced / Strict, which could undo your own choices) */}
+          <Switch checked={cfg.enabled} onChange={(v) => void save({ ...cfg, enabled: v })} label="Auto-filters on" />
         </li>
       </Rows>
       <div className={cx("space-y-4", !saved.enabled && "pointer-events-none opacity-50")}>
-        <div>
-          <p className="mb-1.5 px-1 text-[12px] font-bold tracking-wide text-ink-muted uppercase">How strict?</p>
-          <div role="radiogroup" aria-label="How strict?" className="grid grid-cols-3 gap-1 rounded-full border border-line bg-surface p-1">
-            {(["relaxed", "balanced", "strict"] as Level[]).map((l) => (
-              <button key={l} type="button" role="radio" aria-checked={level === l} onClick={() => level !== l && void save(preset(l, cfg))} className={cx("h-9 rounded-full px-2 text-[13px] font-bold transition", level === l ? "bg-ink text-canvas" : "text-ink-muted hover:text-ink")}>
-                {l === "relaxed" ? "Relaxed" : l === "balanced" ? "Balanced" : "Strict"}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1.5 px-1 text-[13px] text-ink-muted">
-            {level === "balanced" && <span className="mr-1.5 rounded-[5px] bg-accent px-1.5 text-[12px] font-bold text-accent-ink">Recommended</span>}
-            {level === "custom" && <span className="mr-1.5 font-semibold text-ink">Custom.</span>}
-            {LEVEL_LINE[level]}
-          </p>
-        </div>
         <Rows>
           <li className="flex items-center gap-3 px-4 py-2.5">
             <span className="grid size-9 shrink-0 place-items-center rounded-full bg-raised text-ink-muted">
