@@ -244,7 +244,7 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
             </button>
           ))}
         </div>
-        <div role="tabpanel" className="flex-1 space-y-2.5 p-4 max-md:min-h-[calc(100dvh-4rem)] md:min-h-0 md:overflow-y-auto md:p-5">
+        <div ref={fitUnderTabs} role="tabpanel" className="flex-1 space-y-2.5 p-4 md:min-h-0 md:overflow-y-auto md:p-5">
           {!view.visible ? (
             <Empty>Nothing to show here.</Empty>
           ) : tab === "activity" ? (
@@ -302,6 +302,31 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
       </Modal>
     </div>
   );
+}
+
+
+/**
+ * Phone width (Dec 2026): the list under the pinned tabs is at least exactly the room below them, so a short one rests
+ * in full right under the tabs (the profile scrolls to the pin and no further) and a long one scrolls on.
+ */
+function fitUnderTabs(panel: HTMLDivElement | null) {
+  if (!panel) return;
+  const bar = panel.previousElementSibling as HTMLElement | null;
+  const box = panel.closest(".overflow-y-auto") as HTMLElement | null;
+  if (!bar || !box) return;
+  const phone = window.matchMedia("(max-width: 767px)");
+  const fit = () => {
+    panel.style.minHeight = phone.matches ? `${Math.max(0, box.clientHeight - bar.offsetHeight)}px` : "";
+  };
+  fit();
+  const ro = new ResizeObserver(fit);
+  ro.observe(box);
+  ro.observe(bar);
+  phone.addEventListener("change", fit);
+  return () => {
+    ro.disconnect();
+    phone.removeEventListener("change", fit);
+  };
 }
 
 export function ProfileModal({ handle, onClose, onOpenPerson, tryOn }: { handle: string | null; onClose: () => void; onOpenPerson: (handle: string) => void; tryOn?: TryOnLook }) {
