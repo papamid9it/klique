@@ -21,6 +21,7 @@ import { ThemeProvider } from "./ThemeProvider";
 import { ToastProvider } from "./ToastProvider";
 import { HypeReturn } from "@/components/domain/gifts/HypeReturn";
 import { ConfirmProvider } from "./ConfirmProvider";
+import { AutoModHost } from "@/components/domain/chat/AutoModNotice";
 
 /** The admin's category list: the built-in defaults show until it arrives (they're the usual answer anyway). */
 function useLoadCategories() {
@@ -132,6 +133,7 @@ export function Providers({ children }: { children: ReactNode }) {
                 <ProfileCardProvider>
                   <LeaveProvider>
                     <DesktopAlerts />
+                    <AutoModHost />
                     <UnreadSync />
                     {/* reads the URL (usePathname), so it sits in its own Suspense under Cache Components */}
                     <Suspense fallback={null}>

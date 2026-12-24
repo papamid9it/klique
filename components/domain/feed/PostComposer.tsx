@@ -1,5 +1,6 @@
 "use client";
 
+import { autoModPopup } from "@/components/domain/chat/AutoModNotice";
 import { PostTagPicker } from "./PostTag";
 import { FormatButton } from "@/components/ui/FormatButton";
 import { useRef, useState } from "react";
@@ -86,7 +87,8 @@ export function PostComposer({ slug, communityName, explicitAllowed, postTags = 
       toast("Posted", "success");
       onPosted(res.data);
     } catch (err) {
-      toast(errorMessage(err), "error");
+      // the community's auto-filter: a pop-up with why
+      if (!autoModPopup(err, caption.trim())) toast(errorMessage(err), "error");
     } finally {
       sending.current = false;
       setBusy(false);

@@ -25,6 +25,19 @@ import { notify } from "./push.service";
 const RULE_LABEL = { scam: "Suspicious link", anyLink: "Link (links are off)", blocked: "Blocked link", newMember: "Link from a new member", words: "Blocked word", mentions: "Too many mentions", flood: "Repeated messages" } as const;
 type Rule = keyof typeof RULE_LABEL;
 
+/** The pop-up's words (Dec 2026): the rule's name, why in a line, and what the message had */
+const RULE_NAME: Record<Rule, string> = { scam: "Scam links", anyLink: "Links", blocked: "Blocked sites", newMember: "Links from new members", words: "Banned words", mentions: "Mass mentions", flood: "Repeated messages" };
+const REASON: Record<Rule, (community: string, wait: number) => string> = {
+  scam: (c) => `${c} blocks links that look like scams.`,
+  anyLink: (c) => `${c} doesn't allow links here.`,
+  blocked: (c) => `${c} blocks links to this site.`,
+  newMember: (c, wait) => `New members in ${c} must wait ${wait >= 60 ? `${Math.round(wait / 60)} hour${wait >= 120 ? "s" : ""}` : `${wait} minute${wait === 1 ? "" : "s"}`} before posting links.`,
+  words: (c) => `${c} blocked a word in your message.`,
+  mentions: (c) => `${c} stops mass mentions.`,
+  flood: (c) => `${c} stops repeated messages.`,
+};
+const HAD: Record<Rule, string> = { scam: "a link that looks like a scam", anyLink: "a link", blocked: "a link to a blocked site", newMember: "a link", words: "a blocked word", mentions: "too many mentions", flood: "the same text again" };
+
 const BLOCK_MESSAGE: Record<Rule, string> = {
   scam: "AutoMod stopped this: it looks like a scam link.",
   anyLink: "AutoMod stopped this: links aren't allowed in this community.",
@@ -81,7 +94,21 @@ export async function checkAutoMod(space: Space, viewer: IUser, access: SpaceAcc
   const hit = await firstHit(cfg, community._id, viewer, stripFormat(input.text, { keepSpoilers: true }), input.channelId ?? null);
   if (!hit) return;
   await act(community, cfg, viewer, hit.rule, hit.action, input.text, input.where);
-  if (hit.action.block) throw new ApiError(422, BLOCK_MESSAGE[hit.rule], { code: "automod" });
+  // they're told why, and of any timeout that came with it (Dec 2026): the apps show it in a pop-up from `errors`;
+  // the message itself stays as before for older apps. Never the exact word or site.
+  if (hit.action.block) {
+    const timeout = hit.action.timeoutSec ? ` You're also timed out here for ${label(hit.action.timeoutSec)}: you can still read.` : "";
+    throw new ApiError(422, `${BLOCK_MESSAGE[hit.rule]}${timeout}`, {
+      code: "automod",
+      errors: {
+        rule: hit.rule,
+        ruleName: RULE_NAME[hit.rule],
+        reason: REASON[hit.rule](community.name, cfg.links.newMemberMinutes),
+        had: HAD[hit.rule],
+        ...(hit.action.timeoutSec ? { timeoutSec: String(hit.action.timeoutSec), timeoutFor: label(hit.action.timeoutSec), timeoutUntil: new Date(Date.now() + hit.action.timeoutSec * 1000).toISOString() } : {}),
+      },
+    });
+  }
 }
 
 async function act(community: ICommunity, cfg: AutoModConfig, viewer: IUser, rule: Rule, action: AutoModAction, text: string, where: string) {
@@ -103,7 +130,8 @@ async function alert(community: Pick<ICommunity, "_id" | "ownerId">, cfg: AutoMo
     const [channel, owner] = await Promise.all([Channel.findOne({ _id: cfg.alertChannelId, communityId: community._id }).lean<IChannel>(), User.findById(community.ownerId).lean<IUser>()]);
     if (!channel || !owner) return;
     const { postWebhookMessage } = await import("./channels.service");
-    await postWebhookMessage({ _id: community._id, name: "AutoMod", avatarUrl: null, allowMassMention: false }, owner, channel, body.slice(0, 2000));
+    // never a ping (Dec 2026): the "@handle" in an alert is just text, so the rule-breaker isn't told they were reported
+    await postWebhookMessage({ _id: community._id, name: "AutoMod", avatarUrl: null, allowMassMention: false }, owner, channel, body.slice(0, 2000), undefined, undefined, undefined, { noMentions: true });
   } catch (e) {
     console.warn("[automod] couldn't post an alert:", (e as Error).message);
   }

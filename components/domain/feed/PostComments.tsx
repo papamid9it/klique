@@ -1,5 +1,6 @@
 "use client";
 
+import { autoModPopup } from "@/components/domain/chat/AutoModNotice";
 import { WhoReacted } from "./WhoReacted";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -243,7 +244,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
       onCount(post.commentCount + 1);
     } catch (e) {
       setOutbox((o) => o.map((x) => (x.c.id === tempId ? { ...x, state: "failed" } : x)));
-      toast(errorMessage(e), "error");
+      if (!autoModPopup(e, input.body)) toast(errorMessage(e), "error");
     }
   }
   async function add(draft: Draft): Promise<boolean> {
@@ -270,7 +271,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
       await FeedService.editComment(slug, post.id, c.id, text);
     } catch (e) {
       setData((d) => (d ?? []).map((x) => (x.id === c.id ? c : x)));
-      toast(errorMessage(e), "error");
+      if (!autoModPopup(e, text)) toast(errorMessage(e), "error");
     }
     return null;
   }

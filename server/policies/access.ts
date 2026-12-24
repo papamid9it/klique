@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { adultCommunityIds, adultGate, type AdultGate } from "./adult";
 import type { Role, ViewerAccess } from "@/lib/types";
-import { forbidden, notFound } from "../http/errors";
+import { ApiError, forbidden, notFound } from "../http/errors";
 import type { IChannel } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import type { IEvent } from "../models/Event";
@@ -43,6 +43,8 @@ export interface SpaceAccess extends ViewerAccess {
   adultGate?: AdultGate;
   /** timed out in the community (and so in its groups) until then: `canPost` is false meanwhile */
   timedOutUntil?: string | null;
+  /** why, when they were given a reason (an auto-filter timeout reads "AutoMod: …") */
+  timeoutReason?: string | null;
   /** what their roles let them do in the community (owners: everything; admins: lib/roles ADMIN_PERMISSIONS) */
   perms?: Permission[];
   /** how high up they are: owner highest, then their highest role's position (0 with no roles) */
@@ -161,8 +163,13 @@ export async function assertNoCommunityTimeout(userId: Types.ObjectId, community
 }
 
 /** Throws for a timed-out member (posting, reacting, voting, starting events or kliques). */
-export function assertNotTimedOut(access: Pick<SpaceAccess, "timedOutUntil" | "needsRules">) {
-  if (access.timedOutUntil) throw forbidden(timeoutMessage(access.timedOutUntil));
+export function assertNotTimedOut(access: Pick<SpaceAccess, "timedOutUntil" | "needsRules" | "timeoutReason">) {
+  // the apps show the timed-out pop-up from `errors` (Dec 2026): until when, by whom, and why
+  if (access.timedOutUntil) {
+    const reason = access.timeoutReason ?? "";
+    const auto = reason.startsWith("AutoMod:");
+    throw new ApiError(403, timeoutMessage(access.timedOutUntil), { code: "timed_out", errors: { timeoutUntil: access.timedOutUntil, by: auto ? "automod" : "staff", ...(reason ? { reason: auto ? reason.replace(/^AutoMod:\s*/, "") : reason } : {}) } });
+  }
   if (access.needsRules) throw forbidden("Accept the community's rules first (open the community to see them).");
 }
 
@@ -226,6 +233,7 @@ export function communityAccessFrom(
     needsRules,
     welcomePending,
     timedOutUntil,
+    timeoutReason: timedOutUntil ? (membership?.timeoutReason ?? null) : null,
     ...rolePowers(role, roles),
     pointsToPost: short,
     banned,
@@ -265,6 +273,7 @@ export function subAccessFrom(
     canView: role !== null || overseer,
     canPost: role !== null && !timedOutUntil,
     timedOutUntil,
+    timeoutReason: timedOutUntil ? (parentMembership?.timeoutReason ?? null) : null,
     // in a group: its own admins can manage it; the community's roles carry over (a moderator there moderates here)
     ...(() => {
       const fromParent = rolePowers(parentRole, parentRoles);

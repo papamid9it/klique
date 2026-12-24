@@ -1,5 +1,6 @@
 "use client";
 
+import { showAutoMod, useAutoModTimeout } from "./AutoModNotice";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import { EmptyChatCard } from "./EmptyChatCard";
@@ -543,6 +544,8 @@ function Composer({
   const docInput = useRef<HTMLInputElement>(null);
   const { user, status } = useAuth();
   const toast = useToast();
+  // a timeout the auto-filter just gave: the box locks at once
+  const autoModUntil = useAutoModTimeout();
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   // "X is typing…": only where you could type yourself
@@ -610,7 +613,8 @@ function Composer({
       const err = await send({ body: "", images: [url], replyTo: reply }, user);
       if (err) {
         slow.failed(err.retryAfter);
-        if (!err.retryAfter) toast(err.message, "error");
+        if (err.automod) showAutoMod(err.automod);
+        else if (!err.retryAfter) toast(err.message, "error");
         return false;
       }
       return true;
@@ -722,7 +726,9 @@ function Composer({
       attach.restore(images);
       setSticker((s) => s ?? chosen);
       slow.failed(err.retryAfter);
-      if (!err.retryAfter) toast(err.message, "error");
+      // the auto-filter stopped it: a pop-up with why (its words stay in the box, to fix)
+      if (err.automod) showAutoMod(err.automod, { text: body, onEdit: () => requestAnimationFrame(() => area.current?.focus()) });
+      else if (!err.retryAfter) toast(err.message, "error");
       requestAnimationFrame(resize);
     }
   }
@@ -747,12 +753,14 @@ function Composer({
     );
   }
   if (!isMember) return <div className={cx(bar, "flex items-center justify-between gap-3")}>{gate}</div>;
-  if (channel.timedOutUntil && now && +new Date(channel.timedOutUntil) > +now) {
+  // timed out (on open, or just now by the auto-filter): the box is locked until then
+  const lockedUntil = [channel.timedOutUntil, autoModUntil].filter((x): x is string => !!x).sort().pop() ?? null;
+  if (lockedUntil && now && +new Date(lockedUntil) > +now) {
     return (
       <div className={cx(NOTE_BAR)} role="status">
         <Icon name="clock" size={13} />
-        You&apos;re timed out here until {formatTime(channel.timedOutUntil)}
-        {+new Date(channel.timedOutUntil) - +now > 20 * 3600_000 ? `, ${formatDateShort(channel.timedOutUntil)}` : ""}. You can still read.
+        Timed out · you can chat again at {formatTime(lockedUntil)}
+        {+new Date(lockedUntil) - +now > 20 * 3600_000 ? `, ${formatDateShort(lockedUntil)}` : ""}
       </div>
     );
   }

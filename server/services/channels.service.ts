@@ -831,8 +831,8 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
  * the webhook's name with a BOT tag. @everyone / @here only ping when the webhook is allowed to; @handle mentions
  * resolve like the community owner's would (the message is filed under the owner).
  */
-export async function postWebhookMessage(hook: { _id: Types.ObjectId; name: string; avatarUrl: string | null; allowMassMention: boolean }, owner: IUser, channel: IChannel, body: string, name?: string, avatarUrl?: string | null, cards?: MessageCard[]): Promise<{ id: string }> {
-  const mentions = await resolveMentions(owner, channel, body);
+export async function postWebhookMessage(hook: { _id: Types.ObjectId; name: string; avatarUrl: string | null; allowMassMention: boolean }, owner: IUser, channel: IChannel, body: string, name?: string, avatarUrl?: string | null, cards?: MessageCard[], opts: { /** AutoMod alerts: "@handle" stays plain text, nobody is pinged */ noMentions?: boolean } = {}): Promise<{ id: string }> {
+  const mentions = opts.noMentions ? [] : await resolveMentions(owner, channel, body);
   const massWanted = hook.allowMassMention && !channel.topicId ? extractMassMention(body) : null;
   let massMention: "everyone" | "here" | null = null;
   let massIds: Types.ObjectId[] = [];

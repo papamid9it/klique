@@ -1,5 +1,6 @@
 "use client";
 
+import { autoModOf, autoModPopup, type AutoModInfo } from "@/components/domain/chat/AutoModNotice";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import type { ChatSource } from "@/app/services/ChatSource";
@@ -18,6 +19,10 @@ const SAVER_POLL_MS = 15_000;
 export interface SendError {
   message: string;
   retryAfter?: number;
+  /** the server's reason code ("automod": the community's auto-filter stopped it) */
+  code?: string;
+  /** the auto-filter stopped it: why (for its pop-up) */
+  automod?: AutoModInfo | null;
 }
 const isReal = (m: ChannelMessageDTO) => !m.pending;
 
@@ -227,7 +232,7 @@ export function useChat(source: ChatSource) {
       } catch (e) {
         commit((prev) => prev.filter((m) => m.id !== tempId));
         const wait = isApiError(e) && e.code === "slow_mode" ? Number(e.errors?.retryAfter) : NaN;
-        return { message: errorMessage(e), ...(wait > 0 ? { retryAfter: wait } : {}) };
+        return { message: errorMessage(e), ...(wait > 0 ? { retryAfter: wait } : {}), ...(isApiError(e) && e.code ? { code: e.code } : {}), automod: autoModOf(e) };
       }
     },
     [src, commit],
@@ -291,6 +296,8 @@ export function useChat(source: ChatSource) {
         commit((prev) => prev.map((m) => (m.id === id ? { ...m, body: res.data.body, mentions: res.data.mentions, mentionsMe: res.data.mentionsMe, editedAt: res.data.editedAt } : m)));
         return null;
       } catch (e) {
+        // the community's auto-filter: its pop-up too
+        autoModPopup(e, body);
         return errorMessage(e);
       }
     },

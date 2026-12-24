@@ -1,5 +1,6 @@
 "use client";
 
+import { autoModPopup } from "@/components/domain/chat/AutoModNotice";
 import { PostTagPicker } from "@/components/domain/feed/PostTag";
 import { useEffect, useRef, useState } from "react";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -83,6 +84,8 @@ export function TopicFormModal({ slug, communityName, board, topic, postTags: gi
       toast(topic ? "Post updated" : "Posted", "success");
       onSaved(res.data);
     } catch (err) {
+      // the community's auto-filter: a pop-up with why
+      if (autoModPopup(err, title.trim())) return;
       setErrs((err as { errors?: Record<string, string> }).errors ?? {});
       toast(errorMessage(err), "error");
     } finally {

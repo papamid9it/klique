@@ -15,6 +15,8 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** false: a normal (not red) button, for things that aren't destructive */
   danger?: boolean;
+  /** just telling them something: one button (confirmLabel, default "OK") */
+  notice?: boolean;
 }
 
 type Ask = (o: ConfirmOptions) => Promise<boolean>;
@@ -57,12 +59,20 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
             }
           }}
         >
-          <Button autoFocus onClick={() => answer(false)}>
-            {ask?.cancelLabel ?? "Cancel"}
-          </Button>
-          <Button variant={ask?.danger === false ? "primary" : "danger"} onClick={() => answer(true)}>
-            {ask?.confirmLabel ?? "Delete"}
-          </Button>
+          {ask?.notice ? (
+            <Button autoFocus variant="primary" onClick={() => answer(true)}>
+              {ask.confirmLabel ?? "OK"}
+            </Button>
+          ) : (
+            <>
+              <Button autoFocus onClick={() => answer(false)}>
+                {ask?.cancelLabel ?? "Cancel"}
+              </Button>
+              <Button variant={ask?.danger === false ? "primary" : "danger"} onClick={() => answer(true)}>
+                {ask?.confirmLabel ?? "Delete"}
+              </Button>
+            </>
+          )}
         </div>
       </Modal>
     </Ctx.Provider>
