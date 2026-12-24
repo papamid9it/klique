@@ -599,6 +599,8 @@ export interface JoinAnswersDTO {
   user: UserBrief;
   joinedAt: ISODate;
   answers: EntryAnswer[];
+  /** their community roles' ids (for Roles on their page) */
+  roleIds: string[];
 }
 export interface JoinAnswersPage {
   items: JoinAnswersDTO[];

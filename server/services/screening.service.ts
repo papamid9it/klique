@@ -5,7 +5,7 @@ import type { EntryAnswer, JoinAnswersPage, ScreeningDTO } from "@/lib/types";
 import { ApiError, badRequest } from "../http/errors";
 import { Community, type ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
-import { User } from "../models/User";
+import { User, type IUser } from "../models/User";
 import { loadBriefs } from "../serializers";
 import { escapeRegex, sid } from "./helpers";
 import { assertCanManage, type Space, type SpaceAccess } from "../policies/access";
@@ -91,7 +91,7 @@ export function shownAnswers(c: Pick<ICommunity, "screening">, answers: EntryAns
  * read in one place instead of opening each member. A search matches their name, handle or what they wrote; a
  * question (its id) shows only that question's answers, and only the people who answered it.
  */
-export async function listAnswers(space: Space, access: SpaceAccess, page: number, q?: string, questionId?: string): Promise<JoinAnswersPage> {
+export async function listAnswers(viewer: IUser, space: Space, access: SpaceAccess, page: number, q?: string, questionId?: string): Promise<JoinAnswersPage> {
   assertCanManage(access);
   const size = 30;
   const questions = (space.community.screening?.questions ?? []).map((x) => ({ id: x.id, prompt: x.prompt }));
@@ -104,19 +104,33 @@ export async function listAnswers(space: Space, access: SpaceAccess, page: numbe
     const people = await User.find({ $or: [{ displayName: rx }, { handle: rx }] }).select("_id").limit(1000).lean<{ _id: Types.ObjectId }[]>();
     filter.$or = [only ? { answers: { $elemMatch: { prompt: only, answer: rx } } } : { "answers.answer": rx }, { userId: { $in: people.map((u) => u._id) } }];
   }
-  const rows = await Membership.find(filter).select("userId answers createdAt").sort({ createdAt: -1 }).skip((page - 1) * size).limit(size + 1).lean<IMembership[]>();
+  // the first page of the whole list: you've now seen everyone in it (the "N new" on Who can join goes)
+  if (page === 1 && !text && !only) await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }, { $set: { "seen.answers": new Date() } });
+  const rows = await Membership.find(filter).select("userId answers createdAt roleIds").sort({ createdAt: -1 }).skip((page - 1) * size).limit(size + 1).lean<IMembership[]>();
   const shown = rows.slice(0, size);
   const briefs = await loadBriefs(shown.map((m) => m.userId));
   return {
     items: shown.flatMap((m) => {
       const user = briefs.get(sid(m.userId));
       const answers = shownAnswers(space.community, m.answers).filter((a) => !only || a.prompt === only);
-      return user && answers.length ? [{ user, joinedAt: m.createdAt.toISOString(), answers }] : [];
+      return user && answers.length ? [{ user, joinedAt: m.createdAt.toISOString(), answers, roleIds: (m.roleIds ?? []).map(String) }] : [];
     }),
     page,
     hasMore: rows.length > size,
     questions,
   };
+}
+
+/**
+ * Owners and admins: how many people answered since you last opened Join answers (the "N new" on Who can join).
+ * Never opened: everyone who answered in the last two weeks. Counted up to 99.
+ */
+export async function newAnswersCount(viewer: IUser, space: Space, access: SpaceAccess): Promise<{ count: number }> {
+  assertCanManage(access);
+  const mine = await Membership.findOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }).select("seen").lean<IMembership>();
+  const since = mine?.seen?.answers ?? new Date(Date.now() - 14 * 86_400_000);
+  const count = await Membership.countDocuments({ communityId: space.community._id, subcommunityId: null, status: "active", "answers.0": { $exists: true }, createdAt: { $gt: since }, userId: { $ne: viewer._id } }, { limit: 99 });
+  return { count };
 }
 
 /**

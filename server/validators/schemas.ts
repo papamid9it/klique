@@ -298,6 +298,8 @@ export const memberListQuery = pageQuery.extend({
 export const joinAnswersQuery = pageQuery.extend({
   q: z.preprocess(blankToUndef, z.string().trim().max(60).optional()),
   question: z.preprocess(blankToUndef, z.string().trim().max(40).optional()),
+  /** "1": only how many answered since you last opened the page */
+  count: z.preprocess(blankToUndef, z.literal("1").optional()),
 });
 
 /* -------------------------------- topics ---------------------------- */

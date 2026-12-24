@@ -28,6 +28,8 @@ export const SpaceService = {
   /** owners and admins: everyone's answers to the entry questions, newest first */
   joinAnswers: (slug: string, page = 1, q?: string, question?: string) =>
     api.get<Envelope<JoinAnswersPage>>(`/api/communities/${slug}/answers`, { page, q, question }),
+  /** owners and admins: how many answered since you last opened Join answers */
+  newAnswers: (slug: string) => api.get<Envelope<{ count: number }>>(`/api/communities/${slug}/answers`, { count: "1" }),
   /** one person's join answers (owners and admins get them; anyone else an empty list) */
   answersOf: (slug: string, handle: string) => api.get<Envelope<{ answers: EntryAnswer[] }>>(`/api/communities/${slug}/answers/${encodeURIComponent(handle)}`),
   /** Also cancels a pending join request. */
