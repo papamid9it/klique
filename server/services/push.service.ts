@@ -72,6 +72,14 @@ export async function removePushToken(viewer: IUser, token: string) {
   return { removed: true };
 }
 
+/** a signed-out phone's own address, forgotten unless it was registered again after it signed out (someone new signed in) */
+export async function forgetPushToken(token: string, signedOutAt: Date) {
+  // never later than now (a phone with a wrong clock can't reach a newer registration)
+  const before = new Date(Math.min(+signedOutAt, Date.now()));
+  const r = await PushToken.deleteOne({ token, updatedAt: { $lte: before } });
+  return { removed: r.deletedCount > 0 };
+}
+
 const clip = (s: string, n = 140) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Where tapping the notification takes you in the web app. */

@@ -852,7 +852,8 @@ export async function countViews(viewer: IUser | null, ipKey: string, ids: strin
   if (!theirs.length) return { counted: 0 };
   const who = viewer ? `u:${sid(viewer._id)}` : `ip:${ipKey}`;
   const at = new Date();
-  const res = await PostView.bulkWrite(theirs.map((p) => ({ updateOne: { filter: { postId: p._id, who }, update: { $setOnInsert: { postId: p._id, who, at } }, upsert: true } })), { ordered: false }).catch(() => null);
+  const res = await PostView.bulkWrite(theirs.map((p) => ({ updateOne: { filter: { postId: p._id, who }, update: { $setOnInsert: { postId: p._id, who, at } }, upsert: true } })), { ordered: false }).catch((e: { result?: { upsertedIds?: Record<string, unknown> } }) => e?.result ?? null);
+  // (two counts for the same person at the same moment: one of them clashes, the rest still count)
   const fresh = res ? Object.keys(res.upsertedIds ?? {}).map((i) => theirs[Number(i)]._id) : [];
   if (fresh.length) await FeedPost.updateMany({ _id: { $in: fresh } }, { $inc: { viewCount: 1 } });
   return { counted: fresh.length };

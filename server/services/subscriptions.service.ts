@@ -260,7 +260,18 @@ export async function settleCheckout(reference: string): Promise<void> {
 
 /** Give someone what a checked store purchase paid for. Counted once, however many times the phone reports it. */
 export async function applyPlanPurchase(userId: Types.ObjectId, ref: string, bought: PaidPlan, platform: "apple" | "google", now = new Date()): Promise<void> {
-  if (await PlanStorePurchase.exists({ ref })) return;
+  const done = await PlanStorePurchase.findOne({ ref }).select("userId plan until").lean<{ userId: Types.ObjectId; plan: PaidPlan; until: Date }>();
+  if (done) {
+    // counted already; but if it stopped half way last time (the purchase noted, the plan not given), give it now
+    if (sid(done.userId) === sid(userId)) {
+      const r = await User.updateOne({ _id: userId, $or: [{ planUntil: null }, { planUntil: { $lt: done.until } }] }, { $set: { plan: done.plan, planUntil: done.until } });
+      if (r.modifiedCount) {
+        accountChanged(userId);
+        await Subscription.updateOne({ userId }, { $set: { plan: done.plan, status: "non_renewing", source: "store", currentPeriodEnd: done.until, cancelledAt: null } }, { upsert: true });
+      }
+    }
+    return;
+  }
   const me = await User.findById(userId).select("plan planUntil").lean<Pick<IUser, "plan" | "planUntil">>();
   const next = planAfterPurchase({ plan: me?.plan ?? "free", until: me?.planUntil ?? null }, bought, now);
   try {

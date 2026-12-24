@@ -269,7 +269,19 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   }
   // sent on its payout day (lib/gifts: the 10th, two months on), once the app stores have paid Klique (Dec 2026)
   const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank, dueOn: payoutDayFor(new Date()), ...(usd !== null ? { usd, rate } : {}) });
-  await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) } }, { $set: { payoutId: payout._id } });
+  // claim them, but only the ones still free (two requests at the same moment, from two devices: each payment goes to
+  // one payout only, never both), then the payout is what it really claimed
+  await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) }, $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }, { $set: { payoutId: payout._id } });
+  const claimed = (await Payment.find({ payoutId: payout._id }).select("net").lean<Pick<IPayment, "net">[]>()).reduce((t, p) => t + p.net, 0);
+  if (claimed !== amount) {
+    if (claimed < config.minPayout) {
+      // the other request got them: this one goes away
+      await Payment.updateMany({ payoutId: payout._id }, { $set: { payoutId: null } });
+      await Payout.deleteOne({ _id: payout._id });
+      throw conflict("There's already a payout waiting. You can ask again once it's paid.");
+    }
+    await Payout.updateOne({ _id: payout._id }, { $set: { amount: claimed, ...(rate ? { usd: Math.floor((claimed / rate) * 100) / 100 } : {}) } });
+  }
   return communityMoney(viewer, slug);
 }
 

@@ -17,6 +17,7 @@ import { Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { User, type IUser } from "../models/User";
 import { WebPushSubscription } from "../models/WebPushSubscription";
 import { SavedSticker } from "../models/SavedSticker";
+import { SavedPost } from "../models/SavedPost";
 import { purgeEvent } from "./events.service";
 import { removeUserFromCrews } from "./crews.service";
 import { recountMembers, recountRsvps } from "./helpers";
@@ -104,6 +105,8 @@ export async function deleteAccount(viewer: IUser, input: { password?: string; c
     Rsvp.deleteMany({ userId: user._id }),
     SavedEvent.deleteMany({ userId: user._id }),
     SavedSticker.deleteMany({ userId: user._id }),
+    // their saved posts (private to them: nothing of theirs is kept)
+    SavedPost.deleteMany({ userId: user._id }),
     Friendship.deleteMany({ $or: [{ requesterId: user._id }, { recipientId: user._id }] }),
     Block.deleteMany({ $or: [{ blockerId: user._id }, { blockedId: user._id }] }),
     Reaction.deleteMany({ userId: user._id }),

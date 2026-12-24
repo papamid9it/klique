@@ -18,15 +18,14 @@ import { OG_SIZE, OgCard, type OgPics } from "./cards";
 
 type Font = { name: string; data: ArrayBuffer; weight?: 400 | 600 | 700 | 800; style?: "normal" };
 let base: Promise<Font[]> | null = null;
-const file = async (...p: string[]) => {
-  const b = await readFile(join(process.cwd(), ...p));
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-};
+const bytes = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+// each font file is read by its own literal path, so the bundler can see exactly which files the server needs (a path
+// built from parts made it trace the whole project)
 function baseFonts() {
   base ??= Promise.all([
-    file("assets/og/figtree-800.ttf").then((data): Font => ({ name: "Figtree", data, weight: 800 })),
-    file("assets/og/figtree-600.ttf").then((data): Font => ({ name: "Figtree", data, weight: 600 })),
-    file("assets/og/noto-sans-700.ttf").then((data): Font => ({ name: "Noto Sans", data, weight: 700 })),
+    readFile(join(process.cwd(), "assets", "og", "figtree-800.ttf")).then((b): Font => ({ name: "Figtree", data: bytes(b), weight: 800 })),
+    readFile(join(process.cwd(), "assets", "og", "figtree-600.ttf")).then((b): Font => ({ name: "Figtree", data: bytes(b), weight: 600 })),
+    readFile(join(process.cwd(), "assets", "og", "noto-sans-700.ttf")).then((b): Font => ({ name: "Noto Sans", data: bytes(b), weight: 700 })),
   ]).catch((e) => {
     base = null;
     throw e;
@@ -99,7 +98,7 @@ async function picsFor(d: OgData, sharp: Sharp | null): Promise<{ pics: OgPics; 
       const front = d.look?.front;
       const sign = front ? lookSign(shopLook(front)?.sign ?? "") : null;
       const fontFile = sign && lookFontFits(sign.family, d.shop) ? LOOK_FONT_FILE[sign.family] : undefined;
-      const [round, font] = await Promise.all([photo(d.picture, 220, 220, sharp), fontFile ? file("public/fonts/looks", `${fontFile}.ttf`).catch(() => null) : Promise.resolve(null)]);
+      const [round, font] = await Promise.all([photo(d.picture, 220, 220, sharp), fontFile ? readFile(join(process.cwd(), "public", "fonts", "looks", `${fontFile}.ttf`)).then(bytes, () => null) : Promise.resolve(null)]);
       return { pics: { ...none, round, scene: sceneOf(front), font: font ? "LookSign" : null }, extra: font ? [{ name: "LookSign", data: font, weight: 400 }] : [] };
     }
     default:
