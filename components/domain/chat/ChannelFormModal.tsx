@@ -459,7 +459,7 @@ function GuestPicker({ space, guests, onAdd, onRemove }: { space: SpaceRef; gues
         </label>
         <input
           id="guest-search"
-          type="search"
+          type="search" maxLength={80}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           onFocus={() => setFocused(true)}

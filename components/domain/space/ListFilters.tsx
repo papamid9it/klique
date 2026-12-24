@@ -37,7 +37,7 @@ export function FilterSearch({ value, onChange, placeholder }: { value: string; 
     <label className="relative flex h-9 min-w-44 flex-1 items-center sm:max-w-64">
       <span className="sr-only">{placeholder}</span>
       <Icon name="search" size={15} className="pointer-events-none absolute left-3.5 text-ink-muted" />
-      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-9 w-full rounded-full border-[1.5px] border-transparent bg-raised pr-4 pl-9 text-[14px] outline-none focus:border-accent-text" />
+      <input maxLength={60} value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="h-9 w-full rounded-full border-[1.5px] border-transparent bg-raised pr-4 pl-9 text-[14px] outline-none focus:border-accent-text" />
     </label>
   );
 }

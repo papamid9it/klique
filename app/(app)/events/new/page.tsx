@@ -501,7 +501,7 @@ function AdminCommunityPicker({ value, name, officialName, onChange, error }: { 
           </button>
         )}
       </div>
-      <TextField label="Or post in another community" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search communities by name" error={error} />
+      <TextField maxLength={60} label="Or post in another community" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search communities by name" error={error} />
       {dq && (
         <ul className="max-h-56 space-y-1 overflow-y-auto">
           {results.loading ? (

@@ -71,7 +71,7 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
         <Icon name="search" size={15} />
       </span>
       <input
-        type="search"
+        type="search" maxLength={80}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}

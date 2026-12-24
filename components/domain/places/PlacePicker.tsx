@@ -92,7 +92,7 @@ export function PlacePicker({
     >
       <div className="relative">
         <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-        <input
+        <input maxLength={60}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search a city, state or country…"

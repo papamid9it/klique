@@ -233,7 +233,7 @@ function BotModal({ bot, onClose, onSaved }: { bot: Bot | null; onClose: () => v
           <ImageField kind="avatar" shape="round" light label="Picture" hint="PNG, JPG or WebP, under 1 MB." value={avatarUrl} onChange={setAvatarUrl} fallback={<Avatar name={name || "Bot"} size={56} />} />
         </div>
         <TextArea label="What it does" value={description} onChange={(e) => setDescription(e.target.value)} rows={2} maxLength={300} counter={300} />
-        <TextField label="Endpoint (where events are sent)" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://your-bot.example.com/klique" error={errors.endpoint} hint="An https address. Klique POSTs signed events here; leave it empty if the bot only posts." />
+        <TextField maxLength={500} label="Endpoint (where events are sent)" value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="https://your-bot.example.com/klique" error={errors.endpoint} hint="An https address. Klique POSTs signed events here; leave it empty if the bot only posts." />
         <fieldset>
           <legend className="mb-1.5 text-[13px] font-medium">Permissions it asks for</legend>
           <div className="grid gap-2 sm:grid-cols-2">

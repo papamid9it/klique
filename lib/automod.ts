@@ -83,6 +83,54 @@ const BARE_LINK = /(^|[^\w@.-])((?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?
 const WORDY = new Set("na no do it me to in is am at be by my us as go id la ma mo ne nu pe re".split(" "));
 const TLDS = new Set("ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ca cc cd cf cg ch ci ck cl cm cn co cr cu cv cw cx cy cz de dj dk dm do dz ec ee eg er es et eu fi fj fk fm fo fr ga gd ge gf gg gh gi gl gm gn gp gq gr gs gt gu gw gy hk hm hn hr ht hu id ie il im in io iq ir is it je jm jo jp ke kg kh ki km kn kp kr kw ky kz la lb lc li lk lr ls lt lu lv ly ma mc me mg mh mk ml mm mn mo mp mq mr ms mt mu mv mw mx my mz na nc ne nf ng ni nl no np nr nu nz om pa pe pf pg ph pk pm pn pr pt pw qa re ro ru rw sa sb sc sd se sg si sk sl sm sn sr ss st sv sx sy sz tc td tf tg th tj tk tl tm tn to tr tt tv tw tz ua ug uk us uy uz va vc ve vg vi vn vu wf ws ye yt za zm zw com net org edu gov mil int info biz app dev xyz link site online click live shop store top tech blog news art club design page cloud space website fun icu vip pro today world life media agency studio digital network email games bet win social chat group africa lagos abuja nyc london berlin tokyo io ai me tv gg co".split(" "));
 
+/** One link found in a text: where it is, as written, and as a full address (bare ones get https://). */
+export type LinkMatch = { start: number; end: number; text: string; url: string };
+
+/**
+ * Every link in a text, in order (Dec 2026): written out ("https://…", "http://…", "www.…") or bare with a real ending
+ * ("example.com", "shop.ng/item", "EXAMPLE.COM"), by the same rules as the link filter, so "e.g.", "1.5", "photo.jpg",
+ * "abeg.na" and emails aren't links. Trailing punctuation is left out. Chat uses it to make links tappable and to
+ * fetch their previews.
+ */
+export function linkMatches(text: string): LinkMatch[] {
+  const out: LinkMatch[] = [];
+  const trim = (raw: string) => raw.replace(/[.,!?;:)\]'"]+$/, "");
+  for (const m of text.matchAll(FULL_LINK)) {
+    const raw = trim(m[0]);
+    const start = m.index ?? 0;
+    // "someone@www.x.com" is an email
+    if (start > 0 && text[start - 1] === "@") continue;
+    out.push({ start, end: start + raw.length, text: raw, url: /^https?:\/\//i.test(raw) ? raw : `https://${raw}` });
+  }
+  const covered = (i: number) => out.some((l) => i >= l.start && i < l.end);
+  for (const m of text.matchAll(BARE_LINK)) {
+    const labels = m[2].slice(0, -1).split(".");
+    if (labels.every((l) => /^\d+$/.test(l))) continue;
+    const tld = m[3].toLowerCase();
+    if (!TLDS.has(tld)) continue;
+    if (m[3] !== tld && (tld.length < 3 || m[3] !== m[3].toUpperCase())) continue;
+    if (WORDY.has(tld) && !m[4]) continue;
+    const start = (m.index ?? 0) + m[1].length;
+    if (covered(start)) continue;
+    const raw = trim(`${m[2]}${m[3]}${m[4] ?? ""}`);
+    out.push({ start, end: start + raw.length, text: raw, url: `https://${raw}` });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+/** A chat message's tappable bits, in order: links (as linkMatches finds them) and @tags. */
+export type ChatToken = { start: number; end: number; link?: LinkMatch; tag?: string };
+export function chatTokens(text: string): ChatToken[] {
+  const links = linkMatches(text);
+  const out: ChatToken[] = links.map((link) => ({ start: link.start, end: link.end, link }));
+  for (const m of text.matchAll(/(?<![\w@])@([a-zA-Z0-9_]{3,20})(?![\w])/g)) {
+    const start = m.index ?? 0;
+    if (links.some((l) => start >= l.start && start < l.end)) continue;
+    out.push({ start, end: start + m[0].length, tag: m[1] });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
 /** The links in a text, as hostnames ("example.com"). */
 export function linksIn(text: string): string[] {
   const hosts = (text.match(FULL_LINK) ?? []).map((u) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase());

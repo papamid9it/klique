@@ -43,7 +43,7 @@ export function PickList({ label, placeholder, options, value, onChange, error, 
         <div className="absolute inset-x-0 top-full z-30 mt-1.5 overflow-hidden rounded-card border border-line bg-surface shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
           {options.length > 6 && (
             <div className="border-b border-line p-2">
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label={`Search ${label.toLowerCase()}`} className="h-9 w-full rounded-control bg-raised px-3 text-[14px] outline-none placeholder:text-ink-muted" />
+              <input maxLength={60} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label={`Search ${label.toLowerCase()}`} className="h-9 w-full rounded-control bg-raised px-3 text-[14px] outline-none placeholder:text-ink-muted" />
             </div>
           )}
           <ul role="listbox" aria-multiselectable="true" aria-label={label} className="max-h-[264px] overflow-y-auto p-1.5">

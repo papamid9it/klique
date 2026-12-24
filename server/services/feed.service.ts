@@ -10,6 +10,7 @@ import { after } from "next/server";
 import { AppSetting } from "../models/AppSetting";
 import { FeedSeen } from "../models/FeedSeen";
 import { PostView } from "../models/PostView";
+import { SavedPost } from "../models/SavedPost";
 import { emitPost, emitRemoved } from "./realtime";
 import { Community, type ICommunity } from "../models/Community";
 import { FeedComment, FeedPost, FeedVote, type IFeedComment, type IFeedPost } from "../models/FeedPost";
@@ -63,13 +64,16 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
   const siteAdmin = !!viewer && isSiteAdmin(viewer);
   if (!rows.length) return [];
   const communityIds = [...new Set(rows.map((r) => sid(r.communityId)))];
-  const [authors, communities, votes, roles, authorRoles] = await Promise.all([
+  const [authors, communities, votes, roles, authorRoles, saves] = await Promise.all([
     loadBriefs(rows.map((r) => r.authorId)),
     Community.find({ _id: { $in: communityIds } }).select("slug name interest coverImage privacy explicit verified official postTags").lean<Pick<ICommunity, "_id" | "slug" | "name" | "interest" | "coverImage" | "privacy" | "explicit" | "verified" | "official" | "postTags">[]>(),
     viewer ? FeedVote.find({ userId: viewer._id, postId: { $in: rows.map((r) => r._id) } }).select("postId value").lean<{ postId: Types.ObjectId; value: 1 | -1 }[]>() : [],
     viewer ? Membership.find({ userId: viewer._id, communityId: { $in: communityIds }, subcommunityId: null, status: "active" }).select("communityId role").lean<Pick<IMembership, "communityId" | "role">[]>() : [],
     Membership.find({ communityId: { $in: communityIds }, subcommunityId: null, status: "active", userId: { $in: rows.map((r) => r.authorId) } }).select("communityId userId role").lean<Pick<IMembership, "communityId" | "userId" | "role">[]>(),
+    // which of these you saved (only yours: saves are private)
+    viewer ? SavedPost.find({ userId: viewer._id, postId: { $in: rows.map((r) => r._id) } }).select("postId").lean<{ postId: Types.ObjectId }[]>() : [],
   ]);
+  const savedSet = new Set(saves.map((x) => sid(x.postId)));
   const byCommunity = new Map(communities.map((c) => [sid(c._id), c]));
   // role emojis on pictures: only for a page of one community's posts (that's where they show)
   const badges = communityIds.length === 1 ? await standings(rows[0].communityId, rows.map((r) => r.authorId)) : null;
@@ -110,6 +114,7 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
         myVote: voteOf.get(sid(p._id)) ?? 0,
         commentCount: p.commentCount,
         viewCount: p.viewCount ?? 0,
+        saved: savedSet.has(sid(p._id)),
         createdAt: p.createdAt.toISOString(),
         editedAt: p.editedAt ? p.editedAt.toISOString() : null,
         isMember: role !== undefined,
@@ -850,4 +855,42 @@ export async function countViews(viewer: IUser | null, ipKey: string, ids: strin
   const fresh = res ? Object.keys(res.upsertedIds ?? {}).map((i) => theirs[Number(i)]._id) : [];
   if (fresh.length) await FeedPost.updateMany({ _id: { $in: fresh } }, { $inc: { viewCount: 1 } });
   return { counted: fresh.length };
+}
+
+/**
+ * Save a post for later, or unsave it (Dec 2026). Private: only you see your saves, nobody sees how many a post has.
+ * You can save what you can see.
+ */
+export async function setSaved(viewer: IUser, space: Space, access: SpaceAccess, postId: string, saved: boolean): Promise<{ saved: boolean }> {
+  assertFeed(space);
+  assertCanView(access, "this post");
+  const post = await loadPost(space, postId);
+  await rateLimitShared(`save-post:${sid(viewer._id)}`, 120, 60_000);
+  if (saved) await SavedPost.updateOne({ userId: viewer._id, postId: post._id }, { $setOnInsert: { userId: viewer._id, postId: post._id, at: new Date() } }, { upsert: true });
+  else await SavedPost.deleteOne({ userId: viewer._id, postId: post._id });
+  return { saved };
+}
+
+/**
+ * Your saved posts, newest saved first, a page at a time. A post that's gone, or that you can't see any more (you left
+ * its private community, you blocked its poster), quietly drops out.
+ */
+export async function savedPosts(viewer: IUser, page: number): Promise<Paginated<FeedPostDTO>> {
+  const size = 30;
+  const rows = await SavedPost.find({ userId: viewer._id }).sort({ at: -1 }).skip((page - 1) * size).limit(size + 1).lean<{ postId: Types.ObjectId }[]>();
+  const ids = rows.slice(0, size).map((r) => r.postId);
+  const [posts, hidden, mine] = await Promise.all([
+    FeedPost.find({ _id: { $in: ids }, hiddenAt: null }).lean<IFeedPost[]>(),
+    hiddenUserIds(viewer._id),
+    Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").lean<Pick<IMembership, "communityId">[]>(),
+  ]);
+  const hiddenSet = new Set(hidden.map(sid));
+  const mineSet = new Set(mine.map((m) => sid(m.communityId)));
+  const open = new Set((await Community.find({ _id: { $in: [...new Set(posts.map((p) => sid(p.communityId)))] }, privacy: "public" }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((c) => sid(c._id)));
+  const byId = new Map(posts.map((p) => [sid(p._id), p]));
+  const visible = ids.flatMap((id) => {
+    const p = byId.get(sid(id));
+    return p && !hiddenSet.has(sid(p.authorId)) && (mineSet.has(sid(p.communityId)) || open.has(sid(p.communityId))) ? [p] : [];
+  });
+  return { items: await toPosts(visible, viewer), page, hasMore: rows.length > size };
 }

@@ -25,7 +25,7 @@ import { isDataSaver } from "@/lib/data-saver";
 import { compactCount } from "@/lib/format";
 import { useViewAfter, viewsText } from "@/lib/views";
 import type { EventDTO, FeedPostDTO } from "@/lib/types";
-import { postHref, useVote } from "./PostCard";
+import { postHref, useSave, useVote } from "./PostCard";
 import { PostDialog } from "./PostDialog";
 import { RichText } from "./RichText";
 import { usePlace } from "@/components/providers/PlaceProvider";
@@ -35,13 +35,14 @@ import { usePlace } from "@/components/providers/PlaceProvider";
  * a soft shadow so it reads on anything (no circle behind it), its count under it. `on`: its colour when chosen (a
  * loved heart turns red and fills).
  */
-function RailButton({ icon, label, count, on, filled, onClick }: { icon: IconName; label: string; count?: number; /** its colour when it's chosen */ on?: string; filled?: boolean; onClick: () => void }) {
+function RailButton({ icon, label, count, caption, on, filled, onClick }: { icon: IconName; label: string; count?: number; /** a word under it instead of a count ("Save") */ caption?: string; /** its colour when it's chosen */ on?: string; filled?: boolean; onClick: () => void }) {
   return (
     <button type="button" aria-label={label} title={label} aria-pressed={!!on} onClick={onClick} className="flex w-12 flex-col items-center gap-0.5 text-white transition active:scale-90">
       <span className={cx("inline-flex size-11 items-center justify-center drop-shadow-[0_1px_3px_rgba(0,0,0,.55)]", on)}>
         <Icon name={icon} size={32} strokeWidth={1.9} className={filled ? "fill-current" : undefined} />
       </span>
       {count !== undefined && <span className="text-[13px] font-semibold tabular-nums [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{compactCount(count)}</span>}
+      {caption && <span className="text-[12px] font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.6)]">{caption}</span>}
     </button>
   );
 }
@@ -122,6 +123,7 @@ function ReelLine({ video, line }: { video: React.RefObject<HTMLVideoElement | n
 function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComments, onReport }: { post: FeedPostDTO; active: boolean; /** one of the next two: its video gets ready */ next: boolean; /** comments or a report are open over it: it waits where it is */ held: boolean; muted: boolean; onMuted: () => void; onChange: (p: FeedPostDTO) => void; onComments: () => void; onReport: () => void }) {
   const toast = useToast();
   const vote = useVote(p, onChange);
+  const save = useSave(p, onChange);
   const video = useRef<HTMLVideoElement>(null);
   const [at, setAt] = useState(0);
   const [more, setMore] = useState(false);
@@ -244,6 +246,12 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
                 {p.community.name}
               </Link>
             </div>
+            {/* who posted it and the views, like TikTok ("@tobi · ▶ 12.4K views"; no time) */}
+            <p className="pointer-events-none mt-0.5 flex items-center gap-1 text-[13px] font-semibold text-white/85 [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">
+              <span className="truncate">@{p.author.handle}</span>
+              <span aria-hidden>·</span>
+              <Icon name="play" size={11} className="shrink-0 fill-current" /> <span className="shrink-0">{viewsText(p.viewCount)}</span>
+            </p>
             {p.caption && (
               <div className={`pointer-events-auto mt-1.5 text-sm leading-snug [&_a]:text-white [&_a]:underline ${more ? "max-h-40 overflow-y-auto" : "line-clamp-2"}`}>
                 <RichText text={p.caption} refs={p.refs} formatted />
@@ -254,10 +262,6 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
                 {more ? "See less" : "See more"}
               </button>
             )}
-            {/* views, like TikTok and Instagram */}
-            <p className="pointer-events-none mt-1.5 inline-flex items-center gap-1 text-[12.5px] font-semibold text-white/85">
-              <Icon name="play" size={12} className="fill-current" /> {viewsText(p.viewCount)}
-            </p>
             {/* a video: how far it's played and the time, under the caption (Dec 2026, like TikTok); drag it to move */}
             {item.kind === "video" && <ReelLine key={item.url} video={video} line={line} />}
           </div>
@@ -277,6 +281,8 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
           </Link>
           <RailButton icon="heart" filled={p.myVote === 1} label={p.myVote === 1 ? "Take your love back" : "Love"} count={p.upCount} on={p.myVote === 1 ? "text-[#ff3040]" : undefined} onClick={() => void vote(1)} />
           <RailButton icon="comments" label="Comments" count={p.commentCount} onClick={onComments} />
+          {/* save for later (private: no count, just the word) */}
+          <RailButton icon="bookmark" filled={p.saved} label={p.saved ? "Saved. Remove from Saved" : "Save"} caption={p.saved ? "Saved" : "Save"} on={p.saved ? "text-[#c8f560]" : undefined} onClick={() => void save()} />
           <RailButton icon="forward" label="Share" onClick={share} />
           <RailButton icon="more" label="Report" onClick={onReport} />
         </div>

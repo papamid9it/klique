@@ -47,7 +47,7 @@ export function CommunitiesBrowser({ initialInterest, scope = "discover" }: { in
           <label className="relative min-w-56 flex-1">
             <span className="sr-only">Search communities</span>
             <Icon name="search" size={16} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or neighbourhood" className="h-12 w-full rounded-full border border-line bg-surface pr-4 pl-11 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+            <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or neighbourhood" className="h-12 w-full rounded-full border border-line bg-surface pr-4 pl-11 text-[15px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
           </label>
           <div className="w-full sm:w-72">
             <ScopeButton />

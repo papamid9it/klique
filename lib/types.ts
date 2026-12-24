@@ -478,6 +478,8 @@ export interface FeedPostDTO {
   commentCount: number;
   /** views: each person once a day, not the poster's own (Dec 2026) */
   viewCount: number;
+  /** you saved it (only you see this; nobody sees how many saved a post) */
+  saved: boolean;
   createdAt: ISODate;
   editedAt: ISODate | null;
   /** the viewer is a member of its community (may vote and comment) */

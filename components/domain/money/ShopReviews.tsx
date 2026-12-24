@@ -187,7 +187,7 @@ function WriteReview({ slug, item, mine, onClose, onSaved }: { slug: string; ite
           ))}
         </div>
         <label className="block space-y-1.5">
-          <span className="text-[13px] font-semibold text-ink-muted">Tell others about it</span>
+          <span className="flex justify-between text-[13px] font-semibold text-ink-muted"><span>Tell others about it</span><span className="font-normal tabular-nums">{body.length}/{SHOP_REVIEW_MAX}</span></span>
           <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={SHOP_REVIEW_MAX} rows={5} placeholder="What did you like? How was the seller?" className="w-full resize-none rounded-[16px] bg-raised p-3.5 text-[15px] outline-none" />
         </label>
         <p className="text-[12px] text-ink-muted">Shown with your name. One review per product; you can change it later.</p>

@@ -1,5 +1,6 @@
 "use client";
 
+import { chatTokens } from "@/lib/automod";
 import { isChatFile, isChatVoice } from "@/lib/media-size";
 import { download } from "@/components/ui/MediaViewer";
 import { useLinksOff } from "./linksOff";
@@ -39,7 +40,6 @@ export function railColor(key: string) {
   return RAIL[Math.abs(h) % RAIL.length];
 }
 
-const TOKEN_RX = /(https?:\/\/[^\s<]+)|(?<![\w@])@([a-zA-Z0-9_]{3,20})(?![\w])/g;
 
 /** Plain text with clickable links and @mention chips. Never injects HTML. */
 /** A message's text with its @mentions highlighted (also used by group chats in Messages). */
@@ -63,27 +63,27 @@ function PlainBody({ text, mentions, meId }: { text: string; mentions: MentionDT
   const byHandle = new Map(mentions.map((m) => [m.handle.toLowerCase(), m]));
   const out: ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(TOKEN_RX)) {
-    const at = m.index ?? 0;
+  // links (also bare ones like example.com, Dec 2026) and @tags
+  for (const tk of chatTokens(text)) {
+    const at = tk.start;
     if (at > last) out.push(text.slice(last, at));
-    if (m[1] && linksOff) {
-      out.push(m[1]); // a live stream's chat: a link is just text
-    } else if (m[1]) {
-      const url = m[1].replace(/[.,!?;:)\]]+$/, "");
+    const raw = text.slice(tk.start, tk.end);
+    if (tk.link && linksOff) {
+      out.push(raw); // a live stream's chat: a link is just text
+    } else if (tk.link) {
       out.push(
-        <a key={at} href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="text-accent-text underline underline-offset-2 hover:opacity-80">
-          {url}
+        <a key={at} href={tk.link.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="text-accent-text underline underline-offset-2 hover:opacity-80">
+          {raw}
         </a>,
       );
-      out.push(m[1].slice(url.length));
-    } else {
-      const who = byHandle.get(m[2].toLowerCase());
-      const word = m[2].toLowerCase();
+    } else if (tk.tag) {
+      const who = byHandle.get(tk.tag.toLowerCase());
+      const word = tk.tag.toLowerCase();
       // @everyone/@all and @here/@channel: always coloured, like Discord's (whether or not it notified anyone)
       if (MASS_WORDS[word]) {
         out.push(
           <span key={at} className="rounded-md bg-accent/15 px-1 py-px font-semibold text-accent-text">
-            @{m[2]}
+            @{tk.tag}
           </span>,
         );
       } else if (who) {
@@ -92,9 +92,9 @@ function PlainBody({ text, mentions, meId }: { text: string; mentions: MentionDT
             @{who.handle}
           </ProfileTrigger>,
         );
-      } else out.push(m[0]);
+      } else out.push(raw);
     }
-    last = at + m[0].length;
+    last = tk.end;
   }
   if (last < text.length) out.push(text.slice(last));
   return <>{out.map((n, i) => (typeof n === "string" ? <EmojiText key={`t${i}`} text={n} /> : n))}</>;

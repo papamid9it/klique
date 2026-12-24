@@ -173,7 +173,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
     <label className="relative mb-3 block">
       <span className="sr-only">Search members by name</span>
       <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-      <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search members by name or @handle" className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+      <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search members by name or @handle" className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
     </label>
     <div role="radiogroup" aria-label="Show" className="mb-4 flex flex-wrap gap-2">
       {([[null, "All"], ["online", "Online"], ["admins", "Admins"], ["new", "New"]] as const).filter(([id]) => !(id === "online" && counts?.onlineHidden)).map(([id, label]) => (

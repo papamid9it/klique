@@ -145,7 +145,7 @@ export function ConfirmModal({
         }}
       >
         {children}
-        {requireText && <TextField label={`Type "${requireText}" to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />}
+        {requireText && <TextField maxLength={100} label={`Type "${requireText}" to confirm`} value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />}
         <div className="grid grid-cols-2 gap-2">
           <Button onClick={onClose} autoFocus={!requireText}>
             Cancel

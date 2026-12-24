@@ -619,7 +619,7 @@ export default function ConversationPage() {
                     <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse")}>
                       {/* sending: the sticker shows at once, dimmed, then solid once it's sent */}
                       <span className={cx("transition-opacity", m.pending && "opacity-45")}><StickerView id={m.sticker} url={m.stickerUrl} size={84} /></span>
-                      <BareTime m={m} />
+                      <BareTime m={m} onResend={() => void send(m)} />
                     </div>
                   ) : !m.replyTo && !m.images?.length && !m.mentions?.length && m.body && isEmojiOnly(m.body) ? (
                     // only emoji: big, no bubble (like WhatsApp and Discord), the time tucked beside it
@@ -627,7 +627,7 @@ export default function ConversationPage() {
                       <span className={cx("inline-block text-[3.25rem] leading-[1.1] transition-opacity", m.pending && "opacity-45")}>
                         <EmojiText text={m.body} jumbo />
                       </span>
-                      <BareTime m={m} />
+                      <BareTime m={m} onResend={() => void send(m)} />
                     </div>
                   ) : (
                     <>
@@ -643,7 +643,8 @@ export default function ConversationPage() {
                       <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} nextVoice={messages[i + 1] && !messages[i + 1].deleted && messages[i + 1].images?.length === 1 && isChatVoice(messages[i + 1].images[0]) ? messages[i + 1].images[0] : null} className={m.body ? "mt-1.5" : ""} />
                       <span className={cx("mt-0.5 flex items-baseline justify-end gap-1.5 font-mono text-[12px]", m.mine ? "text-accent-ink/70" : "text-ink-muted")}>
                         {m.editedAt && <EditedTag at={m.editedAt} />}
-                        {m.failed ? "Not sent" : formatClock(m.createdAt)}
+                        {/* "Not sent" itself resends too (Dec 2026), not only the Resend beside the bubble */}
+                        {m.failed ? <button type="button" onClick={() => void send(m)} className="cursor-pointer font-sans font-semibold text-danger underline-offset-2 hover:underline">Not sent · Tap to resend</button> : formatClock(m.createdAt)}
                         {m.pending && <Icon name="clock" size={11} aria-label="Sending" />}
                       </span>
                     </div>
@@ -906,11 +907,11 @@ export default function ConversationPage() {
 }
 
 /** The time beside a sticker or big emoji (no bubble around it): small, at its foot, "Not sent" or a clock while sending. */
-function BareTime({ m }: { m: { failed?: boolean; pending?: boolean; createdAt: string; editedAt?: string | null } }) {
+function BareTime({ m, onResend }: { m: { failed?: boolean; pending?: boolean; createdAt: string; editedAt?: string | null }; onResend?: () => void }) {
   return (
     <span className="mb-1 flex shrink-0 items-center gap-1 text-[12px] text-ink-muted tabular-nums">
       {m.editedAt && <EditedTag at={m.editedAt} />}
-      {m.failed ? "Not sent" : formatClock(m.createdAt)}
+      {m.failed ? <button type="button" onClick={onResend} className="cursor-pointer font-semibold text-danger hover:underline">Not sent · Tap to resend</button> : formatClock(m.createdAt)}
       {m.pending && <Icon name="clock" size={11} aria-label="Sending" />}
     </span>
   );

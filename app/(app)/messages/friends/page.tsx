@@ -164,7 +164,7 @@ export default function FriendsPage() {
             <>
               <div className="mb-4 flex h-10 items-center gap-2 rounded-control bg-raised px-3 focus-within:ring-1 focus-within:ring-accent-text">
                 <Icon name="search" size={15} className="text-ink-muted" />
-                <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none" />
+                <input maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search friends" aria-label="Search friends" className="min-w-0 flex-1 bg-transparent text-sm focus:outline-none" />
               </div>
               {friends.loading ? (
                 <RowSkeleton rows={4} />

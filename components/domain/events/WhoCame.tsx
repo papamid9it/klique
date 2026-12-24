@@ -72,7 +72,7 @@ export function WhoCame({ eventId, onClose }: { eventId: string; onClose: () => 
               </Button>
             )}
           </div>
-          {people.length > 8 && <TextField label="Find someone" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or @handle" />}
+          {people.length > 8 && <TextField label="Find someone" type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or @handle" />}
           <ul className="max-h-[50vh] space-y-1 overflow-y-auto pr-1">
             {list.map((p) => (
               <li key={p.user.id}>

@@ -297,7 +297,7 @@ function GiphyTab({ onPick }: { onPick: (url: string) => void }) {
   };
   return (
     <div>
-      <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search GIPHY" aria-label="Search GIPHY stickers" className="mb-2 h-9 w-full rounded-full border border-line bg-raised px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+      <input type="search" maxLength={80} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search GIPHY" aria-label="Search GIPHY stickers" className="mb-2 h-9 w-full rounded-full border border-line bg-raised px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
       <div className="max-h-64 overflow-y-auto overscroll-contain" onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadMore(); }}>
         {error ? (
           <p className="py-6 text-center text-sm text-ink-muted">{error}</p>

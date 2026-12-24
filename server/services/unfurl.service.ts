@@ -152,7 +152,16 @@ export async function previewFor(rawUrl: string): Promise<LinkPreviewDTO | null>
   } catch {
     return null;
   }
-  return previewOfUrl(url);
+  const found = await previewOfUrl(url);
+  // a bare link ("example.com") is tried as https first; a site that only answers plain http gets a second go
+  if (!found && url.protocol === "https:") {
+    try {
+      return await previewOfUrl(assertPublicHttpUrl(url.toString().replace(/^https:/, "http:")));
+    } catch {
+      return null;
+    }
+  }
+  return found;
 }
 
 /**

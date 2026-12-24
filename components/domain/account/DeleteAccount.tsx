@@ -87,7 +87,7 @@ export function DeleteAccount({ me }: { me: UserMe }) {
               </div>
             )}
             {me.hasPassword && <TextField label="Your password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={fieldErrors.password} required />}
-            <TextField label={`Type your handle (${me.handle}) to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} error={fieldErrors.confirm} autoComplete="off" required />
+            <TextField maxLength={40} label={`Type your handle (${me.handle}) to confirm`} value={confirm} onChange={(e) => setConfirm(e.target.value)} error={fieldErrors.confirm} autoComplete="off" required />
             {error && !Object.keys(fieldErrors).length && (
               <p role="alert" className="text-sm text-danger">
                 {error}

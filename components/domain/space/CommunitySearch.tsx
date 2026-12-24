@@ -91,7 +91,7 @@ export function CommunitySearchBox({ slug, channels, initial }: { slug: string; 
         }}
       >
         <Icon name="search" size={14} className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-ink-muted" />
-        <input
+        <input maxLength={80}
           ref={box}
           value={q}
           onChange={(e) => (setQ(e.target.value), setActive(0), setOpen(true))}

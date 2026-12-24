@@ -295,7 +295,7 @@ function SearchView() {
           <span className="sr-only">Search communities, events, people and posts</span>
           <Icon name="search" size={16} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted" />
           <input
-            type="search"
+            type="search" maxLength={80}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={only === "people" ? "A name or @handle" : only === "posts" ? "Words in a post" : "Try “skate”, “Yaba” or a name"}

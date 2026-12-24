@@ -32,7 +32,7 @@ function FriendPicker({ picked, onToggle, leaveOut = [] }: { picked: string[]; o
   const friends = (data ?? []).map((f) => f.user).filter((u) => !leaveOut.includes(u.id) && (!needle || u.displayName.toLowerCase().includes(needle) || u.handle.includes(needle)));
   return (
     <div className="space-y-2">
-      <TextField label="Your friends" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
+      <TextField maxLength={60} label="Your friends" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name" />
       {friends.length ? (
         <ul className="max-h-64 space-y-0.5 overflow-y-auto">
           {friends.map((u: UserBrief) => (
@@ -251,7 +251,7 @@ export function ChatGroupInfo({ id, onChanged }: { id: string; onChanged: () => 
           <label className="relative block">
             <span className="sr-only">Search members</span>
             <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-            <input type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search members" className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+            <input type="search" maxLength={80} value={find} onChange={(e) => setFind(e.target.value)} placeholder="Search members" className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
           </label>
           <ul className="-mx-2 max-h-[60vh] divide-y divide-line overflow-y-auto">
             {matching.map(memberRow)}

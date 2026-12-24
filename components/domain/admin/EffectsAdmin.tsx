@@ -56,7 +56,7 @@ function FileInput({ label, hint, value, onChange }: { label: string; hint: stri
           {value && <span className="min-w-0 flex-1 truncate font-mono text-[12px] text-ink-muted">{value.split("/").pop()}</span>}
         </div>
       ) : (
-        <input value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="https://…/effect.lottie" className="h-10 w-full rounded-control border border-line bg-canvas px-3 font-mono text-sm" aria-label={label} />
+        <input maxLength={500} value={value} onChange={(e) => onChange(e.target.value.trim())} placeholder="https://…/effect.lottie" className="h-10 w-full rounded-control border border-line bg-canvas px-3 font-mono text-sm" aria-label={label} />
       )}
       {sizes && (
         <p className="font-mono text-[12px] text-ink-muted">

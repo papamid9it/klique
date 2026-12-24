@@ -21,7 +21,7 @@ export function AdminUserPicker({ label, value, onChange, hint }: { label: strin
       <TextField
         label={label}
         hint={hint}
-        type="search"
+        type="search" maxLength={80}
         autoComplete="off"
         placeholder="@username, name or email"
         value={value}

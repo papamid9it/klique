@@ -134,7 +134,7 @@ export function RailSearch({ placeholder = "Search scenes, people, events" }: { 
         <Icon name="search" size={16} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
         <input
           id="rail-search"
-          type="search"
+          type="search" maxLength={80}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder={placeholder}

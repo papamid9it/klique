@@ -43,6 +43,37 @@ export const postHref = (p: Pick<FeedPostDTO, "id">) => `/p/${p.id}`;
 
 /** Up · score · down, Reddit style. Flips at once; the server's counts follow (rolled back if it fails). */
 /** Voting on a post: up, down, or the same again to take it back. Shows at once, then settles on the server's counts. */
+/**
+ * Save a post for later, or unsave it (Dec 2026): the bookmark fills lime at once, the server is told behind. Only
+ * you see your saves; they're on your profile's Saved tab.
+ */
+export function useSave(p: FeedPostDTO, onChange: (p: FeedPostDTO) => void) {
+  const toast = useToast();
+  const { requireAuth } = useAuth();
+  return async function save() {
+    if (!requireAuth()) return;
+    const next = !p.saved;
+    onChange({ ...p, saved: next });
+    try {
+      await FeedService.setSaved(p.id, next);
+      toast(next ? "Saved · find it on your profile" : "Removed from Saved");
+    } catch (e) {
+      onChange({ ...p, saved: !next });
+      toast(errorMessage(e), "error");
+    }
+  };
+}
+
+/** The bookmark in a post's row of buttons (the feed, a post's page). */
+export function SaveButton({ post, onChange }: { post: FeedPostDTO; onChange: (p: FeedPostDTO) => void }) {
+  const save = useSave(post, onChange);
+  return (
+    <button type="button" onClick={() => void save()} aria-pressed={post.saved} aria-label={post.saved ? "Saved. Remove from Saved" : "Save"} title={post.saved ? "Saved" : "Save"} className={cx("inline-flex h-11 min-w-11 items-center justify-center px-1.5 transition", post.saved ? "text-accent-text" : "text-ink hover:text-ink-muted")}>
+      <Icon name="bookmark" size={22} className={post.saved ? "fill-current" : undefined} />
+    </button>
+  );
+}
+
 export function useVote(p: FeedPostDTO, onChange: (p: FeedPostDTO) => void) {
   const toast = useToast();
   const { requireAuth } = useAuth();
@@ -193,6 +224,15 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
             <time dateTime={p.createdAt} className="shrink-0 text-[12px]">
               {now ? relativeStamp(p.createdAt, now) : ""}
             </time>
+            {/* views (Dec 2026, like the reel caption): once there are some */}
+            {p.viewCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px]" title="Views">
+                  <Icon name="play" size={10} className="fill-current" /> {viewsText(p.viewCount)}
+                </span>
+              </>
+            )}
           </p>
         </div>
         {trending && !p.isMember && (
@@ -241,12 +281,7 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
         </button>
         <ShareButton path={postHref(p)} text={p.title || p.caption ? `${(p.title || p.caption).slice(0, 80)} · ${p.community.name}` : `A post in ${p.community.name}`} variant="pill" size="sm" iconOnly />
         <GiftButton target={{ type: "post", id: p.id }} authorId={p.author.id} off={!!p.community.explicit} variant="pill" />
-        {/* views (Dec 2026): shown once there are some */}
-        {p.viewCount > 0 && (
-          <span className="ml-auto inline-flex items-center gap-1 pr-1 text-[13px] font-semibold text-ink-muted" title="Views">
-            <Icon name="play" size={12} className="fill-current" /> {viewsText(p.viewCount)}
-          </span>
-        )}
+        <SaveButton post={p} onChange={onChange} />
       </div>
 
       {fitting && (

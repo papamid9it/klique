@@ -10,6 +10,8 @@ export type EmbedKind =
   | { type: "image"; src: string }
   | { type: "link" };
 
+import { linkMatches } from "./automod";
+
 const YT_ID = /^[\w-]{11}$/;
 
 export function classifyUrl(raw: string): EmbedKind {
@@ -40,14 +42,14 @@ export function classifyUrl(raw: string): EmbedKind {
   return { type: "link" };
 }
 
-const URL_RX = /https?:\/\/[^\s<]+/g;
-
-/** Up to `max` distinct links in a message (trailing punctuation trimmed). */
+/**
+ * Up to `max` distinct links in a message, as full addresses (Dec 2026: "example.com" and "www.example.com" count too,
+ * as https://, by the link filter's rules in lib/automod; before, only links typed with https:// got a preview).
+ */
 export function linksIn(body: string, max = 3): string[] {
   const out: string[] = [];
-  for (const m of body.matchAll(URL_RX)) {
-    const url = m[0].replace(/[.,!?;:)\]]+$/, "");
-    if (!out.includes(url)) out.push(url);
+  for (const m of linkMatches(body)) {
+    if (!out.includes(m.url)) out.push(m.url);
     if (out.length >= max) break;
   }
   return out;

@@ -29,6 +29,10 @@ export const FeedService = {
   loves: (slug: string, postId: string) => api.get<Envelope<WhoReactedDTO>>(`${base(slug)}/${postId}/vote`),
   /** who reacted to a comment, and with what */
   reactors: (slug: string, postId: string, commentId: string) => api.get<Envelope<WhoReactedDTO>>(`${base(slug)}/${postId}/comments/${commentId}/reactions`),
+  /** save a post for later, or unsave it (only you see your saves) */
+  setSaved: (postId: string, saved: boolean) => api.put<Envelope<{ saved: boolean }>>(`/api/posts/${postId}/save`, { saved }),
+  /** your saved posts, newest saved first */
+  saved: (page = 1) => api.get<Envelope<Paginated<FeedPostDTO>>>("/api/me/saved-posts", { page }),
   vote: (slug: string, postId: string, value: 1 | -1 | 0) => api.post<Envelope<Pick<FeedPostDTO, "upCount" | "downCount" | "myVote">>>(`${base(slug)}/${postId}/vote`, { value }),
   /** a post by its own link (/p/[id]), wherever it lives */
   byId: (id: string) => api.get<Envelope<FeedPostDTO>>(`/api/posts/${id}`),

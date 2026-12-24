@@ -250,7 +250,7 @@ export function EventsExplorer() {
         <div className="mt-5 flex items-center gap-2 sm:hidden">
           <div className="relative min-w-0 flex-1">
             <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events…" aria-label="Search events" className="h-11 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm placeholder:text-ink-muted/70 focus:border-accent-text" />
+            <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events…" aria-label="Search events" className="h-11 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm placeholder:text-ink-muted/70 focus:border-accent-text" />
           </div>
           <button type="button" onClick={() => setFiltersOpen(true)} className={cx("relative inline-flex h-11 shrink-0 items-center gap-2 rounded-full border px-4 text-sm font-semibold", activeFilters ? "border-accent-text bg-surface text-ink" : "border-line bg-surface text-ink")}>
             <Icon name="sliders" size={15} /> Filters
@@ -317,7 +317,7 @@ export function EventsExplorer() {
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="relative min-w-48 flex-1">
               <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events…" aria-label="Search events" className="h-10 w-full rounded-full border border-line bg-raised pr-3 pl-10 text-sm placeholder:text-ink-muted/70 focus:border-accent-text" />
+              <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search events…" aria-label="Search events" className="h-10 w-full rounded-full border border-line bg-raised pr-3 pl-10 text-sm placeholder:text-ink-muted/70 focus:border-accent-text" />
             </div>
             <div data-pill="" className="flex rounded-full border border-line bg-raised p-0.5" role="group" aria-label="Format">
               {([["any", "All"], ["in-person", "In person"], ["online", "Online"], ["stream", "Streams"]] as const).map(([id, label]) => (

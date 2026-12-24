@@ -98,7 +98,7 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
         <label className="relative min-w-40 flex-1">
           <span className="sr-only">Search posts</span>
           <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-ink-muted" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search posts" className="h-9 w-full rounded-full border border-line bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+          <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search posts" className="h-9 w-full rounded-full border border-line bg-surface pr-3 pl-9 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
         </label>
         {board.canPost ? (
           <Button variant="primary" size="sm" onClick={() => setCreating(true)}>

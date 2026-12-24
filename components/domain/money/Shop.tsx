@@ -718,7 +718,7 @@ export function Products({ slug, shop, reload, limit, onSeeAll, full }: { slug: 
         {full ? (
           <div className="relative min-w-[200px] flex-1">
             <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your products" className="h-10 w-full rounded-full bg-raised pl-10 pr-4 text-[14px] outline-none" />
+            <input maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your products" className="h-10 w-full rounded-full bg-raised pl-10 pr-4 text-[14px] outline-none" />
           </div>
         ) : <div className="flex-1" />}
         <Button variant="primary" onClick={() => setEditing("new")}><Icon name="plus" size={15} /> Add product</Button>
@@ -1479,7 +1479,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
           <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.name}`} className="h-11 w-full rounded-full bg-raised pl-10 pr-4 text-[15px] outline-none" />
+          <input maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.name}`} className="h-11 w-full rounded-full bg-raised pl-10 pr-4 text-[15px] outline-none" />
         </div>
         <button type="button" onClick={() => setFilters((f) => !f)} aria-label="Filters" className={cx("relative grid size-11 place-items-center rounded-full", filters || filterOn ? "bg-ink text-canvas" : "bg-raised")}><Icon name="sliders" size={17} />{filterOn && !filters ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" /> : null}</button>
       </div>

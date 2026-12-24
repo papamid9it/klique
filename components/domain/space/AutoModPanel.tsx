@@ -190,7 +190,7 @@ export function AutoModPanel({ slug }: { slug: string }) {
             </option>
           ))}
         </SelectField>
-        <TextArea label="Blocked sites" value={blockList} onChange={(e) => setBlockList(e.target.value)} rows={3} placeholder={"example.com\nbit.ly"} hint="One per line." />
+        <TextArea maxLength={20000} label="Blocked sites" value={blockList} onChange={(e) => setBlockList(e.target.value)} rows={3} placeholder={"example.com\nbit.ly"} hint="One per line." />
         {what(cfg.links.action, (x) => put("links", { ...cfg.links, action: x }))}
       </SubPage>
     );
@@ -198,7 +198,7 @@ export function AutoModPanel({ slug }: { slug: string }) {
     return (
       <SubPage title="Banned words" onBack={back} action={saveTop}>
         <Switch checked={cfg.words.on} onChange={(v) => flip("words", { ...cfg.words, on: v })} label="Check for banned words" />
-        <TextArea label="Words" value={words} onChange={(e) => setWords(e.target.value)} rows={6} placeholder={"one per line\nscam*"} hint="Any case. scam* also catches scammer." />
+        <TextArea maxLength={30000} label="Words" value={words} onChange={(e) => setWords(e.target.value)} rows={6} placeholder={"one per line\nscam*"} hint="Any case. scam* also catches scammer." />
         {what(cfg.words.action, (x) => put("words", { ...cfg.words, action: x }))}
       </SubPage>
     );

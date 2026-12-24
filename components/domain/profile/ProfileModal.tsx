@@ -1,6 +1,7 @@
 "use client";
 
 import { ProfileGallery } from "./AdminMediaRemove";
+import { SavedPosts } from "./SavedPosts";
 import { PlanBadge } from "@/components/domain/account/PlanTab";
 import { ProfileEffect } from "@/components/ui/ProfileEffect";
 import { themeStyle } from "@/components/ui/profileTheme";
@@ -26,7 +27,7 @@ import { ProfileCounts } from "./ProfileCard";
 import { UserName } from "@/components/ui/UserName";
 import { SocialRow } from "@/components/ui/SocialIcons";
 
-type Tab = "activity" | "friends" | "communities" | "created";
+type Tab = "activity" | "friends" | "communities" | "created" | "saved";
 /** the most a list shows on a profile; the rest are behind See all */
 const SHOWN = 5;
 
@@ -135,6 +136,8 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
         { id: "communities", label: `Your communities · ${view.communities.length}` },
         ...(created.length ? [{ id: "created" as const, label: `Created · ${created.length}` }] : []),
         { id: "friends", label: friends.length ? `Friends · ${friends.length}` : "Friends" },
+        // only on your own profile (Dec 2026)
+        { id: "saved", label: "Saved" },
       ]
     : [
         { id: "activity", label: "Activity" },
@@ -228,6 +231,7 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
                 tab === t.id ? "border-accent text-ink" : "border-transparent text-ink-muted hover:text-ink",
               )}
             >
+              {t.id === "saved" && <Icon name="lock" size={12} className="mr-1 -mt-0.5 inline" />}
               {t.label}
             </button>
           ))}
@@ -263,6 +267,8 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
             ) : (
               <Empty>{view.isSelf ? "No friends yet. Add people from their profile." : "No mutual friends yet."}</Empty>
             )
+          ) : tab === "saved" && view.isSelf ? (
+            <SavedPosts onNavigate={onClose} />
           ) : tab === "created" ? (
             <>
               {created.slice(0, SHOWN).map((c) => <CommunityListRow key={c.id} c={c} onNavigate={onClose} />)}

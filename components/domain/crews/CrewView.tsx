@@ -552,7 +552,7 @@ function RequestsPage({ crew, busy, onBack, onDecide, onAll }: { crew: CrewDTO; 
       </header>
       {crew.requests.length > 6 && (
         <div className="mb-3 max-w-sm">
-          <TextField label="Find someone" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or @handle" />
+          <TextField label="Find someone" type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or @handle" />
         </div>
       )}
       {crew.requests.length === 0 ? (

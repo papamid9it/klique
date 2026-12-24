@@ -41,7 +41,7 @@ function CommunityPicker({ value, onPick }: { value: AdminAdDTO["community"]; on
           <span className="text-ink-muted">Sponsoring:</span> <span className="font-semibold">{value.name}</span>
         </p>
       )}
-      <TextField label={value ? "Pick a different community" : "Community to sponsor"} type="search" placeholder="Search public communities" value={q} onChange={(e) => setQ(e.target.value)} hint="Shown under “Sponsored communities” on the Communities page, to people who aren't in it yet." />
+      <TextField label={value ? "Pick a different community" : "Community to sponsor"} type="search" maxLength={80} placeholder="Search public communities" value={q} onChange={(e) => setQ(e.target.value)} hint="Shown under “Sponsored communities” on the Communities page, to people who aren't in it yet." />
       <ul className="divide-y divide-line rounded-control border border-line">
         {loading && !list.length ? (
           <li className="px-3 py-2 text-sm text-ink-muted">Loading…</li>
@@ -89,7 +89,7 @@ function EventPicker({ value, onPick }: { value: AdminAdDTO["event"]; onPick: (e
           <span className="text-ink-muted">Promoting:</span> <span className="font-semibold">{value.title}</span> · {formatDateShort(value.startsAt)}
         </p>
       )}
-      <TextField label={value ? "Pick a different event" : "Event to promote"} type="search" placeholder="Search upcoming public events" value={q} onChange={(e) => setQ(e.target.value)} hint="Only Klique's own events can be promoted: a community's events are for its members." />
+      <TextField label={value ? "Pick a different event" : "Event to promote"} type="search" maxLength={80} placeholder="Search upcoming public events" value={q} onChange={(e) => setQ(e.target.value)} hint="Only Klique's own events can be promoted: a community's events are for its members." />
       <ul className="divide-y divide-line rounded-control border border-line">
         {loading && !list.length ? (
           <li className="px-3 py-2 text-sm text-ink-muted">Loading…</li>

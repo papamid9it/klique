@@ -64,7 +64,7 @@ export function AddMembersModal({ slug, subSlug, groupName, communityName, membe
         <label className="relative block">
           <span className="sr-only">Search the community</span>
           <Icon name="search" size={15} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-ink-muted" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${communityName} by name or @handle`} autoFocus className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+          <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${communityName} by name or @handle`} autoFocus className="h-10 w-full rounded-full border border-line bg-surface pr-3 pl-10 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
         </label>
 
         <ul className="max-h-72 space-y-1 overflow-y-auto" aria-busy={loading}>

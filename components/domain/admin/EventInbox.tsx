@@ -421,7 +421,7 @@ function Sources({ busy, onRun }: { busy: boolean; onRun: (r: FinderRunDTO) => v
         )}
       </div>
       <form onSubmit={add} className="mt-3 grid gap-2 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
-        <TextField label="Page, calendar, feed or @instagram" inputMode="url" placeholder="https://… or @venuename" value={url} onChange={(e) => setUrl(e.target.value)} required />
+        <TextField maxLength={500} label="Page, calendar, feed or @instagram" inputMode="url" placeholder="https://… or @venuename" value={url} onChange={(e) => setUrl(e.target.value)} required />
         <TextField label="Name (optional)" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
         <Button type="submit" loading={working === "add"}>
           <Icon name="plus" size={14} /> Add
@@ -590,7 +590,7 @@ function QueueRow({ d, checked, onCheck, onSaved, onOpen }: { d: DraftDTO; check
         )}
       </button>
       <div className="min-w-0">
-        <input defaultValue={d.title} aria-label="Title" onBlur={(e) => e.target.value.trim() !== d.title && void save({ title: e.target.value })} className={cx(input, "font-semibold")} />
+        <input maxLength={120} defaultValue={d.title} aria-label="Title" onBlur={(e) => e.target.value.trim() !== d.title && void save({ title: e.target.value })} className={cx(input, "font-semibold")} />
         <p className="truncate px-2 font-mono text-[12px] text-ink-muted">
           {providerLabel[d.provider] ?? ""} ·{" "}
           <a href={d.sourceUrl} target="_blank" rel="noreferrer" className="hover:underline">
@@ -607,7 +607,7 @@ function QueueRow({ d, checked, onCheck, onSaved, onOpen }: { d: DraftDTO; check
         ))}
       </select>
       <div className="col-start-2 min-w-0 lg:col-start-auto">
-        <input defaultValue={d.venue} aria-label="Venue" placeholder="Venue" onBlur={(e) => e.target.value !== d.venue && void save({ venue: e.target.value })} className={input} />
+        <input maxLength={200} defaultValue={d.venue} aria-label="Venue" placeholder="Venue" onBlur={(e) => e.target.value !== d.venue && void save({ venue: e.target.value })} className={input} />
         <p className="truncate px-2 text-[12px] text-ink-muted">{d.online ? "Online" : placeLabel({ country: d.country, region: d.region, city: d.city })}</p>
       </div>
       <p className="col-start-2 px-2 text-sm lg:col-start-auto">{formatPrice(d.price, d.currency)}</p>
@@ -667,7 +667,7 @@ function ReviewQueue({ version, onChanged }: { version: number; onChanged: () =>
           <input type="checkbox" checked={allOn} onChange={(e) => setSelected(e.target.checked ? new Set(list.map((d) => d.id)) : new Set())} className="size-4 accent-[var(--accent-text)]" aria-label="Select all" />
           {shown.length ? `${shown.length} selected` : `${list.length} waiting`}
         </label>
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter…" aria-label="Filter the queue" className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm sm:max-w-56" />
+        <input type="search" maxLength={80} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter…" aria-label="Filter the queue" className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm sm:max-w-56" />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Post to" className="h-9 max-w-52 rounded-control border border-line bg-raised px-2 text-sm">
             <option value="">Post to Klique HQ (everyone)</option>

@@ -407,7 +407,7 @@ export function GiftsSettings() {
           {!draft.earnCountries.length && <p className="mt-1.5 text-xs text-danger">No countries: nobody earns from awards.</p>}
         </div>
       </fieldset>
-      <TextField label="Website packs (₦, comma separated)" value={draft.webPacks.join(", ")} onChange={(e) => setDraft({ ...draft, webPacks: e.target.value.split(",").map((x) => num(x)).filter((x) => x > 0) })} hint="Any amount up to ₦500,000 can also be typed in." />
+      <TextField maxLength={200} label="Website packs (₦, comma separated)" value={draft.webPacks.join(", ")} onChange={(e) => setDraft({ ...draft, webPacks: e.target.value.split(",").map((x) => num(x)).filter((x) => x > 0) })} hint="Any amount up to ₦500,000 can also be typed in." />
       <fieldset className="space-y-2">
         <legend className="mb-1 text-sm font-medium">Phone app packs (must match App Store Connect and Play Console)</legend>
         <p className="text-xs text-ink-muted">Add each pack&apos;s US dollar price from Play Console, for your records. Dollar earnings and payouts (USDT) now use the rate in Plans → Dollar prices.</p>

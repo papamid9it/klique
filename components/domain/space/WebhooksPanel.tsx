@@ -100,7 +100,7 @@ function BotLinkModal({ slug, onClose }: { slug: string; onClose: () => void }) 
   return (
     <Modal open onClose={onClose} title="Add a bot from a link" description="Paste the invite link its maker shared." size="sm">
       <div className="space-y-3">
-        <TextField label="Invite link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.getklique.app/bots/…" autoFocus error={link.trim() && !id ? "That isn't a bot's invite link. It looks like getklique.app/bots/…" : undefined} />
+        <TextField maxLength={500} label="Invite link" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.getklique.app/bots/…" autoFocus error={link.trim() && !id ? "That isn't a bot's invite link. It looks like getklique.app/bots/…" : undefined} />
         <div className="flex justify-end gap-2">
           <Button onClick={onClose}>Cancel</Button>
           <Button variant="primary" disabled={!id} onClick={() => router.push(`/bots/${id}?community=${encodeURIComponent(slug)}`)}>

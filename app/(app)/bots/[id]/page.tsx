@@ -81,7 +81,7 @@ function CommunityPicker({ list, value, onChange }: { list: Place[]; value: stri
         <div className="absolute inset-x-0 top-full z-20 mt-1.5 overflow-hidden rounded-2xl border border-line bg-surface shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
           {list.length > 6 && (
             <div className="border-b border-line p-2">
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your communities" aria-label="Search your communities" className="h-9 w-full rounded-control bg-raised px-3 text-[14px] outline-none placeholder:text-ink-muted" />
+              <input maxLength={60} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your communities" aria-label="Search your communities" className="h-9 w-full rounded-control bg-raised px-3 text-[14px] outline-none placeholder:text-ink-muted" />
             </div>
           )}
           <ul role="listbox" aria-label="Community" className="max-h-[280px] overflow-y-auto p-1.5">

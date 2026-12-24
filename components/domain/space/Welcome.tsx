@@ -217,7 +217,7 @@ export function WelcomePanel({ slug, name }: { slug: string; name: string }) {
   if (sub.page === "rules")
     return (
       <SubPage title="Rules" line="Numbered for you. Up to 20." onBack={back} action={saveTop}>
-        <TextArea label="One rule per line" value={rulesText} onChange={(e) => setRulesText(renumber(e.target.value, rulesText))} rows={8} placeholder={"1. Be kind.\n2. No selling without asking an admin.\n3. No spam."} />
+        <TextArea maxLength={6000} label="One rule per line" value={rulesText} onChange={(e) => setRulesText(renumber(e.target.value, rulesText))} rows={8} placeholder={"1. Be kind.\n2. No selling without asking an admin.\n3. No spam."} />
         <Switch checked={w.requireAccept} onChange={(v) => void save({ requireAccept: v })} label="Must accept before posting" hint="Until then they can read, not post. Owners and admins never need to." />
       </SubPage>
     );
