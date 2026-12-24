@@ -1,5 +1,6 @@
 "use client";
 
+import { EmojiText } from "@/components/ui/CustomEmoji";
 import { useAppEvent } from "@/lib/appEvents";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -205,7 +206,7 @@ export function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
                         <span className="ml-auto shrink-0 font-mono text-[12px] text-ink-muted">{c.lastMessage && now ? relativeStamp(c.lastMessage.createdAt, now) : ""}</span>
                       </span>
                       <span className="flex items-center gap-2">
-                        <span className={cx("truncate text-[14px]", unread ? "font-medium text-ink" : "text-ink-muted")}>{c.blockedByMe ? "Blocked" : preview}</span>
+                        <span className={cx("truncate text-[14px]", unread ? "font-medium text-ink" : "text-ink-muted")}>{c.blockedByMe ? "Blocked" : <EmojiText text={preview} size={16} />}</span>
                         {unread && !active && (
                           <span className="ml-auto inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-accent px-1.5 text-[12px] leading-none font-bold text-accent-ink" aria-label={`${c.unreadCount} unread`}>
                             {c.unreadCount > 99 ? "99+" : c.unreadCount}

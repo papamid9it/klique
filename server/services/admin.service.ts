@@ -1,4 +1,5 @@
 import "server-only";
+import { emojiPlain } from "@/lib/emoji-tokens";
 import { activePlan } from "@/lib/plans";
 import { Subscription, type ISubscription } from "../models/Subscription";
 import { notify } from "./push.service";
@@ -66,7 +67,13 @@ export function assertAdmin(viewer: IUser) {
 
 /* ------------------------------ reports ----------------------------- */
 
+/** What was reported, for the admins: custom emoji read :name: */
 async function describeTarget(r: IReport, briefs: Map<string, UserBrief>): Promise<ReportTargetDTO> {
+  const t = await describeTargetRaw(r, briefs);
+  return { ...t, body: emojiPlain(t.body) };
+}
+
+async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Promise<ReportTargetDTO> {
   const none: ReportTargetDTO = { title: "This was deleted", body: "", images: [], author: null, href: null, gone: true, removable: false };
   const by = (id: Types.ObjectId | null | undefined) => (id ? (briefs.get(sid(id)) ?? null) : null);
   switch (r.targetType) {

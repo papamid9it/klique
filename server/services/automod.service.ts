@@ -1,4 +1,5 @@
 import { stripFormat } from "@/lib/textFormat";
+import { emojiPlain } from "@/lib/emoji-tokens";
 import "server-only";
 import { Types } from "mongoose";
 import { z } from "zod";
@@ -84,7 +85,7 @@ export async function checkAutoMod(space: Space, viewer: IUser, access: SpaceAcc
 }
 
 async function act(community: ICommunity, cfg: AutoModConfig, viewer: IUser, rule: Rule, action: AutoModAction, text: string, where: string) {
-  const snippet = text.replace(/\s+/g, " ").slice(0, 120);
+  const snippet = emojiPlain(text).replace(/\s+/g, " ").slice(0, 120);
   const did = [action.block ? "blocked it" : "let it through", action.timeoutSec ? `timed them out for ${label(action.timeoutSec)}` : ""].filter(Boolean).join(" and ");
   // the moderation log, filed under the owner (AutoMod acts for them)
   void ModAction.create({ communityId: community._id, actorId: community.ownerId, action: "automod", targetType: "member", targetId: viewer._id, label: `${RULE_LABEL[rule]} in ${where} (${did}): ${snippet}`, authorId: viewer._id }).catch(() => {});

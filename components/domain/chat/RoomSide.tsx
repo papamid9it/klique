@@ -1,5 +1,6 @@
 "use client";
 
+import { EmojiText } from "@/components/ui/CustomEmoji";
 import { ChannelService, type SpaceRef } from "@/app/services/ChannelService";
 import { SpaceService } from "@/app/services/SpaceService";
 import { Avatar } from "@/components/ui/Avatar";
@@ -58,7 +59,7 @@ function PinList({ items, onJump }: { items: ChannelMessageDTO[]; onJump?: (id: 
         <li key={m.id}>
           <button type="button" onClick={() => onJump?.(m.id)} className="-mx-2 block w-[calc(100%+1rem)] rounded-control px-2 py-1.5 text-left hover:bg-raised">
             <span className="block truncate text-[13px] font-semibold">{m.author.displayName}</span>
-            <span className="line-clamp-2 text-[13px] text-ink-muted">{m.body || (m.images.length ? "Picture" : "Message")}</span>
+            <span className="line-clamp-2 text-[13px] text-ink-muted">{m.body ? <EmojiText text={m.body} size={16} /> : m.images.length ? "Picture" : "Message"}</span>
             <span className="block text-[12px] text-ink-muted">{formatDateShort(m.createdAt)}</span>
           </button>
         </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FormatButton } from "@/components/ui/FormatButton";
@@ -11,7 +12,9 @@ import { LIMITS } from "@/lib/constants";
  * (the editor stays open and keeps your text).
  */
 export function MessageEditor({ initial, onSave, onCancel, className, max = LIMITS.messageBody }: { initial: string; onSave: (body: string) => Promise<string | null>; onCancel: () => void; className?: string; max?: number }) {
-  const [text, setText] = useState(initial);
+  // its custom emoji as :name: while you edit (turned back when it saves)
+  const [start] = useState(() => shortenEmoji(initial));
+  const [text, setText] = useState(start);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -24,7 +27,7 @@ export function MessageEditor({ initial, onSave, onCancel, className, max = LIMI
   }, []);
 
   const trimmed = text.trim();
-  const unchanged = trimmed === initial.trim();
+  const unchanged = trimmed === start.trim();
 
   async function save() {
     if (busy) return;
@@ -35,7 +38,7 @@ export function MessageEditor({ initial, onSave, onCancel, className, max = LIMI
     if (unchanged) return onCancel();
     setBusy(true);
     setErr(null);
-    const problem = await onSave(trimmed);
+    const problem = await onSave(expandEmoji(trimmed));
     setBusy(false);
     if (problem) setErr(problem);
   }

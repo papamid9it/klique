@@ -1,5 +1,6 @@
 "use client";
 
+import { EmojiText } from "@/components/ui/CustomEmoji";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { CrewService } from "@/app/services/CrewService";
@@ -165,7 +166,7 @@ export function NotificationRow({ n, now, icon, kind, onOpen, onPatch, onRemove 
             <Title n={n} />
           </p>
           {others && <p className="mt-0.5 text-[12.5px] font-medium text-ink-muted">{others}</p>}
-          {n.body && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-muted">{n.body}</p>}
+          {n.body && <p className="mt-0.5 line-clamp-2 text-[13px] text-ink-muted"><EmojiText text={n.body} size={16} /></p>}
           <p className="mt-1 font-mono text-[12px] text-ink-muted">
             {kind} · {now ? relativeStamp(n.updatedAt, now) : ""}
           </p>

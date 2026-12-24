@@ -1,4 +1,5 @@
 import "server-only";
+import { emojiPlain } from "@/lib/emoji-tokens";
 import { mediaWord } from "./replies";
 import { boardsOn, kliquesOn } from "../policies/features";
 import { Types } from "mongoose";
@@ -103,7 +104,8 @@ const PREVIEW = 4;
 
 /** The bit of text around the first match, so the result shows why it matched. */
 function snippetOf(text: string, words: string[], n = 160): string {
-  const t = text.replace(/\s+/g, " ").trim();
+  // custom emoji as :name: (a cut through one would show its code)
+  const t = emojiPlain(text).replace(/\s+/g, " ").trim();
   if (!words.length) return t.slice(0, n);
   const lower = t.toLowerCase();
   const at = Math.min(...words.map((w) => lower.indexOf(w.toLowerCase())).filter((i) => i >= 0), Infinity);

@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { emojiPlain } from "@/lib/emoji-tokens";
 import { isExplicitSlug } from "../policies/adult";
 import type { Types } from "mongoose";
 import webpush from "web-push";
@@ -331,7 +332,8 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
   if (!ids.length) return;
   // a community with explicit content: the notification says nothing of it (no text, no picture), on any screen
   // a ||spoiler|| never shows in a notification (it can't be tapped open there)
-  const scrubbed = await explicitScrub({ ...payload, title: hideSpoilers(payload.title), body: hideSpoilers(payload.body) }, metaIn);
+  // custom emoji read :name: (a notification can't show the picture, and its code is gibberish)
+  const scrubbed = await explicitScrub({ ...payload, title: emojiPlain(hideSpoilers(payload.title)), body: emojiPlain(hideSpoilers(payload.body)) }, metaIn);
   const p = scrubbed.payload;
   const meta = scrubbed.meta;
   // an explicit community's alert has no picture (its scrub sets image: null, which wins over who did it)

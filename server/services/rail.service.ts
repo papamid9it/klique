@@ -1,4 +1,5 @@
 import type { Types } from "mongoose";
+import { clipKeepingEmoji } from "@/lib/emoji-tokens";
 import { mediaWord } from "./replies";
 import type { MyCommunityDTO } from "@/lib/types";
 import { Channel, ChannelMember, ChannelMessage, ChannelRead, type IChannel, type IChannelRead } from "../models/Channel";
@@ -122,7 +123,8 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const newestTopic = new Map<string, { title: string; createdAt: Date }>();
   for (const x of topics) if (!newestTopic.has(sid(x.communityId))) newestTopic.set(sid(x.communityId), x);
   const liveHost = new Map(lives.map((l) => [sid(l.communityId), l.hostId]));
-  const clip = (t: string) => (t.length > 80 ? `${t.slice(0, 79)}…` : t);
+  // a custom emoji is never cut in half (the list shows it as a picture)
+  const clip = (t: string) => clipKeepingEmoji(t, 80);
   const previewFor = (communityId: string, slot: { lastChannel?: IChannel }): MyCommunityDTO["preview"] => {
     const mentioned = mentionIn.get(communityId);
     if (mentioned) return { kind: "mention", channelName: mentioned, text: `You were mentioned in #${mentioned}`, at: null };

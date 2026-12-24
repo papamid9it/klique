@@ -1,5 +1,6 @@
 "use client";
 
+import { shortenEmoji } from "@/lib/emoji-tokens";
 import { useEffect, useRef, useState } from "react";
 import type { OverflowItem } from "@/components/domain/OverflowMenu";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -62,7 +63,7 @@ export function MessageSheet({ open, onClose, onReact, items, copyText }: { open
     if (!open && d.open) d.close();
   }, [open]);
   const all: OverflowItem[] = [
-    ...(copyText ? [{ label: "Copy text", icon: "copy" as const, onSelect: () => void navigator.clipboard?.writeText(copyText).then(() => toast("Copied", "success"), () => undefined) }] : []),
+    ...(copyText ? [{ label: "Copy text", icon: "copy" as const, onSelect: () => void navigator.clipboard?.writeText(shortenEmoji(copyText)).then(() => toast("Copied", "success"), () => undefined) }] : []),
     ...items,
   ];
   const run = (fn: () => void) => {

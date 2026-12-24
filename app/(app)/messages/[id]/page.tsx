@@ -1,5 +1,6 @@
 "use client";
 
+import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { Embeds } from "@/components/domain/chat/Embeds";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { SelectBar, SelectTick } from "@/components/domain/chat/SelectBar";
@@ -122,7 +123,7 @@ export default function ConversationPage() {
     const at = el?.selectionStart ?? draft.length;
     const end = el?.selectionEnd ?? at;
     const pad = at > 0 && !/\s$/.test(draft.slice(0, at)) ? " " : "";
-    setDraft(draft.slice(0, at) + pad + t + " " + draft.slice(end));
+    setDraft(draft.slice(0, at) + pad + shortenEmoji(t) + " " + draft.slice(end));
     setEmojiOpen(false);
     requestAnimationFrame(() => el?.focus());
   };
@@ -385,11 +386,12 @@ export default function ConversationPage() {
   }
 
   async function send(retry?: Local) {
-    const body = (retry?.body ?? draft).trim();
+    // a picked custom emoji shows as :name: in the box: it goes out as the emoji itself
+    const body = (retry?.body ?? expandEmoji(draft)).trim();
     const images = retry?.images ?? attach.urls;
     const chosen: StickerChoice | null = retry ? (retry.sticker || retry.stickerUrl ? { sticker: retry.sticker ?? undefined, stickerUrl: retry.stickerUrl ?? undefined } : null) : sticker;
     if ((!body && !images.length && !chosen) || !user || attach.uploading) return;
-    const reply = retry?.replyTo ?? (replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: replyTo.body.slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null);
+    const reply = retry?.replyTo ?? (replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: clipKeepingEmoji(replyTo.body, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null);
     if (body.length > LIMITS.messageBody) {
       setSendError(`Messages can be up to ${LIMITS.messageBody} characters.`);
       return;
@@ -416,7 +418,7 @@ export default function ConversationPage() {
   /** a recorded voice note, uploaded: shown at once, like any message (a failed one offers Retry on its bubble) */
   async function sendVoice(url: string): Promise<boolean> {
     if (!user) return false;
-    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: replyTo.body.slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
+    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.mine ? "You" : detail?.conversation.other.displayName ?? "Them", snippet: clipKeepingEmoji(replyTo.body, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo") : "Message"), deleted: false } : null;
     const tempId = `tmp-${++tmp.current}`;
     setSendError(null);
     setReplyTo(null);
@@ -692,7 +694,7 @@ export default function ConversationPage() {
               void send();
             }}
           >
-            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={replyTo.body.slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
+            {replyTo && <ReplyingTo name={replyTo.mine ? "yourself" : other.displayName} snippet={clipKeepingEmoji(replyTo.body, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images?.[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : replyTo.images?.[0] && isChatFile(replyTo.images[0]) ? chatFileInfo(replyTo.images[0]).name : replyTo.images?.[0] && isChatVideo(replyTo.images[0]) ? "Video" : "Photo")} onCancel={() => setReplyTo(null)} />}
             <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
             <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
             {/* the same box as a community chat's (Dec 2026): + for pictures, a video, a file or a poll; the words; stickers; lime send */}

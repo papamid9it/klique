@@ -1,5 +1,7 @@
 "use client";
 
+import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
+import { EmojiText } from "@/components/ui/CustomEmoji";
 import { EmptyChatCard } from "./EmptyChatCard";
 import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
@@ -471,7 +473,7 @@ function PinnedBar({ source, tick, items, onJump, onUnpin }: { source: ChatSourc
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center gap-2 px-4 py-2 text-left text-[13px] sm:px-6">
         <Icon name="pushpin" size={14} className="shrink-0 text-accent-text" />
         <span className="shrink-0 font-semibold">{pins.length} pinned</span>
-        <span className="min-w-0 flex-1 truncate text-ink-muted">{top.author.displayName}: {top.body || cardPreview(top.cards) || (top.sticker || top.stickerUrl ? "Sticker" : "Photo")}</span>
+        <span className="min-w-0 flex-1 truncate text-ink-muted">{top.author.displayName}: {top.body ? <EmojiText text={top.body} size={16} /> : cardPreview(top.cards) || (top.sticker || top.stickerUrl ? "Sticker" : "Photo")}</span>
         <Icon name="chevron-down" size={14} className={cx("shrink-0 text-ink-muted transition", open && "rotate-180")} />
       </button>
       {open && (
@@ -481,7 +483,7 @@ function PinnedBar({ source, tick, items, onJump, onUnpin }: { source: ChatSourc
               <button type="button" onClick={() => (setOpen(false), onJump(p.id))} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
                 <Avatar name={p.author.displayName} src={p.author.avatarUrl} frame={p.author.avatarFrame} size={22} />
                 <span className="shrink-0 font-semibold">{p.author.displayName}</span>
-                <span className="truncate text-ink-muted">{p.body || cardPreview(p.cards) || (p.sticker || p.stickerUrl ? "Sticker" : "Photo")}</span>
+                <span className="truncate text-ink-muted">{p.body ? <EmojiText text={p.body} size={16} /> : cardPreview(p.cards) || (p.sticker || p.stickerUrl ? "Sticker" : "Photo")}</span>
               </button>
               {p.canPin && (
                 <button type="button" onClick={() => onUnpin(p.id)} className="shrink-0 rounded-full px-2 py-1 text-[12px] font-semibold text-ink-muted hover:bg-line hover:text-ink">
@@ -581,7 +583,7 @@ function Composer({
     const at = el?.selectionStart ?? text.length;
     const end = el?.selectionEnd ?? at;
     const pad = at > 0 && !/\s$/.test(text.slice(0, at)) ? " " : "";
-    setText(text.slice(0, at) + pad + t + " " + text.slice(end));
+    setText(text.slice(0, at) + pad + shortenEmoji(t) + " " + text.slice(end));
     setEmoji(false);
     requestAnimationFrame(() => el?.focus());
   };
@@ -600,7 +602,7 @@ function Composer({
     notify: toast,
     send: async (url) => {
       if (!user) return false;
-      const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
+      const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: clipKeepingEmoji(replyTo.body, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
       onClearReply();
       onSent();
       slow.sent();
@@ -668,7 +670,8 @@ function Composer({
   }
 
   async function submit(confirmed = false) {
-    const body = text.trim();
+    // a picked custom emoji shows as :name: in the box: it goes out as the emoji itself
+    const body = expandEmoji(text.trim());
     // a slash command for one of the community's bots: ask the bot instead of sending a message
     const slash = /^\/([a-z0-9_-]{1,32})(?:\s+([\s\S]*))?$/i.exec(body);
     const cmd = slash ? (commands.data ?? []).find((c) => c.name === slash[1].toLowerCase()) : null;
@@ -702,7 +705,7 @@ function Composer({
     const images = attach.urls;
     const chosen = sticker;
     if ((!body && !images.length && !chosen) || !user || attach.uploading || slow.left > 0) return;
-    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: replyTo.body.slice(0, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
+    const reply = replyTo ? { id: replyTo.id, authorName: replyTo.author.displayName, snippet: clipKeepingEmoji(replyTo.body, 120) || cardPreview(replyTo.cards).slice(0, 120) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images.length ? (isChatVoice(replyTo.images[0]) ? "Voice note" : (albumWord(replyTo.images) ?? (isChatVideo(replyTo.images[0]) ? "Video" : "Photo"))) : "Message"), deleted: false } : null;
     setText("");
     typing.stopped();
     attach.clear();
@@ -903,7 +906,7 @@ function Composer({
           )}
         </p>
       )}
-      {replyTo && <ReplyingTo name={replyTo.author.displayName} snippet={replyTo.body.slice(0, 80) || cardPreview(replyTo.cards).slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo")} onCancel={onClearReply} />}
+      {replyTo && <ReplyingTo name={replyTo.author.displayName} snippet={clipKeepingEmoji(replyTo.body, 80) || cardPreview(replyTo.cards).slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo")} onCancel={onClearReply} />}
       <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
       <AttachmentStrip urls={attach.urls} progress={attach.progress} error={attach.error} onRemove={attach.remove} />
       {voice.active ? (
