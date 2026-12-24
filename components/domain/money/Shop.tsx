@@ -30,7 +30,7 @@ import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_PART_NAMES, LOOK_PARTS } from "@/lib/shop-looks";
-import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, type LookOn } from "./ShopLooks";
+import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useApi } from "@/lib/hooks/useApi";
@@ -142,7 +142,22 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 /** "₦8,000 ₦10,000 −20%": the price now, the old price struck through, and a lime badge while on sale. */
-function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleEndsAt"> & Partial<Pick<ShopItemDTO, "kind" | "currency">>; big?: boolean }) {
+/** a card's sale badge (Dec 2026): the photo's bottom-left corner, or its top-left where the look's tag sits low */
+const SALE_TOP = new Set(["kente", "picnic", "boutique"]);
+function SaleBadge({ x, tags }: { x: ShopItemDTO; tags: string | null | undefined }) {
+  if (!onSale(x) || x.soldOut) return null;
+  const digital = x.kind === "digital";
+  const was = digital ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency);
+  const pct = discountPct(x.price, x.salePrice!);
+  return (
+    <>
+      <span aria-hidden className={cx("absolute left-2 z-[3] rounded-[6px] bg-[#E23B3B] px-1.5 py-0.5 text-[11px] font-extrabold text-white", tags && SALE_TOP.has(tags) ? "top-2" : "bottom-2")}>−{pct}%</span>
+      <span className="sr-only">{`, was ${was}, ${pct}% off`}</span>
+    </>
+  );
+}
+
+function Price({ x, big, card }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleEndsAt"> & Partial<Pick<ShopItemDTO, "kind" | "currency">>; big?: boolean; /** on a card: the price now only (the old price is on the product page) */ card?: boolean }) {
   const sale = onSale(x);
   // a digital item is sold in Hype (with a small lime coin); a physical one in the seller's currency
   const digital = x.kind === "digital";
@@ -150,11 +165,12 @@ function Price({ x, big }: { x: Pick<ShopItemDTO, "price" | "salePrice" | "saleE
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <span className={cx("inline-flex items-center gap-1 font-extrabold", big ? "text-[22px]" : "text-[14px]")}>{digital && priceNow(x) ? <span aria-hidden className={cx("inline-block rounded-full bg-accent", big ? "size-4" : "size-2.5")} /> : null}{show(priceNow(x))}</span>
-      {sale ? (
-        <>
+      {sale && !card ? (
+        // the old price and the % on their own line, under the price
+        <span className={cx("flex basis-full items-center gap-2", big && "mt-1")}>
           <span className={cx("text-ink-muted line-through", big ? "text-[15px]" : "text-[12px]")}>{show(x.price)}</span>
           <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-accent-ink">−{discountPct(x.price, x.salePrice!)}%</span>
-        </>
+        </span>
       ) : null}
     </span>
   );
@@ -1153,7 +1169,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   const [cat, setCat] = useState<string | null>(null);
   // pinned products first, only in the default order (Newest, no search or filter)
   const plainOrder = sort === "new" && !q && !min && !max && !cat && kind === "all";
-  const found = useMemo(() => (data ? withPins(searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null }), data.pins, plainOrder) : []), [data, q, sort, kind, cat, min, max, plainOrder]);
+  const found = useMemo(() => (data ? withPins(searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null, rates: data.rates }), data.pins, plainOrder) : []), [data, q, sort, kind, cat, min, max, plainOrder]);
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
@@ -1484,44 +1500,42 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
                 // marks move off the photo's corners, so the tag never covers them
                 <button type="button" onClick={() => (preview ? router.push(shopHref(slug, x.id)) : show(x))} className="lk-card block w-full text-left">
                   <div className="lk-ph relative aspect-[4/5] overflow-hidden bg-raised">
-                    {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
-                    {x.soldOut ? <span className="lk-sold">Sold out</span> : null}
+                    {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /> : null}
+                    {x.soldOut ? <SoldOutMark k={look?.tags} /> : null}
                     {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
+                    <SaleBadge x={x} tags={look?.tags} />
                   </div>
-                  {look?.tags ? <span className="lk-tag">{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
-                  <div className="lk-ti pr-9">
+                  {look?.tags ? <span className={cx("lk-tag", x.soldOut && "lk-out-tag")}>{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
+                  <div className={cx("lk-ti pr-9", x.soldOut && "lk-out-ti")}>
                     <span className="block truncate"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</span>
+                    {/* always one detail line (even empty), so every card in a row is the same height */}
                     <small className="truncate">
-                      {[x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ")}
+                      {[x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ") || "\u00a0"}
                     </small>
-                    {/* the price here too when the tag isn't drawn, and the old price and % while on sale */}
-                    {!look?.tags ? <Price x={x} /> : onSale(x) ? (
-                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px]">
-                        <s className="opacity-70">{x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}</s>
-                        <span className="rounded-full bg-[#E23B3B] px-1.5 py-px text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span>
-                      </span>
-                    ) : null}
+                    {/* the price here too when the tag isn't drawn (the price now; the old one is on the product page) */}
+                    {!look?.tags ? <Price x={x} card /> : null}
                   </div>
                 </button>
               ) : (
               <button type="button" onClick={() => (preview ? router.push(shopHref(slug, x.id)) : show(x))} className="block w-full overflow-hidden rounded-[20px] bg-surface text-left">
                 <div className="relative aspect-[4/5] overflow-hidden bg-raised">
-                  {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
-                  {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-accent-ink">−{discountPct(x.price, x.salePrice!)}%</span> : null}
-                  {x.soldOut ? <span className="absolute right-2 top-2 rounded-full bg-black/70 px-2 py-0.5 text-[11px] font-bold text-white">Sold out</span> : null}
+                  {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /> : null}
+                  {onSale(x) && !x.soldOut ? <span aria-hidden className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-accent-ink">−{discountPct(x.price, x.salePrice!)}%</span> : null}
+                  {onSale(x) && !x.soldOut ? <span className="sr-only">{`, was ${x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}, ${discountPct(x.price, x.salePrice!)}% off`}</span> : null}
+                  {x.soldOut ? <SoldOutMark k={null} /> : null}
                   {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
                   {x.kind === "digital" ? <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white"><Icon name="lock" size={11} className="text-accent" /> Digital</span> : null}
                 </div>
-                <div className="space-y-1 p-3">
+                <div className={cx("space-y-1 p-3", x.soldOut && "lk-out-ti")}>
                   <p className="truncate text-[14px] font-semibold leading-snug"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</p>
-                  {x.rating?.count || x.category ? (
-                    <p className="flex items-center gap-1 truncate text-[12px] text-ink-muted">
-                      {x.rating?.count ? <><span className="text-ink">★</span><b className="text-ink">{x.rating.avg.toFixed(1)}</b></> : null}
-                      {x.rating?.count && x.category ? <span>·</span> : null}
-                      {x.category ? <span className="truncate">{x.category}</span> : null}
-                    </p>
-                  ) : null}
-                  <span className="block pr-8"><Price x={x} /></span>
+                  {/* always one detail line (even empty), so every card in a row is the same height */}
+                  <p className="flex items-center gap-1 truncate text-[12px] text-ink-muted">
+                    {x.rating?.count ? <><span className="text-ink">★</span><b className="text-ink">{x.rating.avg.toFixed(1)}</b></> : null}
+                    {x.rating?.count && x.category ? <span>·</span> : null}
+                    {x.category ? <span className="truncate">{x.category}</span> : null}
+                    {!x.rating?.count && !x.category ? "\u00a0" : null}
+                  </p>
+                  <span className="block pr-8"><Price x={x} card /></span>
                 </div>
               </button>
               )}
@@ -1772,10 +1786,11 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {photo ? (
         <div className="space-y-2">
           <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
-            {look?.tags ? <span className="lk-tag origin-top-right scale-125">{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
+            {look?.tags ? <span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
-              <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className="size-full object-cover" /></span>
+              <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /></span>
             </button>
+            {x.soldOut ? <SoldOutMark k={look?.tags} big /> : null}
             {x.images.length > 1 ? (
               <>
                 <button type="button" aria-label="Previous photo" onClick={() => setI((i - 1 + x.images.length) % x.images.length)} className="absolute left-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white"><Icon name="chevron-left" size={18} /></button>
@@ -1807,7 +1822,10 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           first way to buy is the look's own button; the rest outlined in the card's ink) */}
       <div className={cx("space-y-3", dressed && panel)} style={panelStyle}>
       {/* the seller's links: a button each, with their own words on it (they open in a new tab) */}
-      {x.links?.length ? (
+      {/* sold out: the buy button's place says so, as a line that can't be pressed */}
+      {x.soldOut && x.links?.length ? (
+        <p aria-disabled className={cx("grid h-[54px] place-items-center rounded-full text-[15px] font-extrabold", dressed ? "bg-[color-mix(in_srgb,var(--ci)_10%,transparent)] opacity-80" : "bg-raised text-ink-muted")}>Sold out</p>
+      ) : x.links?.length ? (
         <div className="flex flex-col gap-2">
           {x.links.map((l, n) => (
             dressed && look?.btn && n === 0 && x.kind !== "digital" ? (

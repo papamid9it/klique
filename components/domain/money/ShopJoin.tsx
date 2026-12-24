@@ -10,7 +10,9 @@ import { money, onSale, priceNow } from "@/lib/shop";
 import type { CommunityCardDTO, CommunityDTO, ShopProductPreviewDTO } from "@/lib/types";
 import { goBack } from "@/lib/nav";
 import { shopHref } from "./Shop";
-import { LookFront, lookClasses, lookStyle } from "./ShopLooks";
+import { LookButton, LookFront, lookClasses, lookStyle } from "./ShopLooks";
+import { cx } from "@/components/ui/cx";
+import { useAuth } from "@/components/providers/AuthProvider";
 
 /*
  * Members only (Dec 2026, the approved "Join to shop" design). Someone who hasn't joined and opens the Shop gets
@@ -33,6 +35,7 @@ export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: str
     };
   }, [c.slug, itemId, priv]);
   const router = useRouter();
+  const { user } = useAuth();
   const look = c.shop?.look ?? null;
   const join = (
     <JoinButton
@@ -46,25 +49,44 @@ export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: str
   );
   const waiting = c.viewer.pendingRequest;
 
-  // a shared product, in a public community: that one product, then "Join to buy"
+  // a shared product, in a public community: that one product, then the join card in the shop's own look (Dec 2026,
+  // the approved "Sold out and join cards"): a small front with its sign, the words, and the look's Shop button
   if (preview) {
     const x = preview.item;
-    const dressed = !!(preview.look.back || preview.look.cards);
+    const lk = preview.look;
+    const dressed = !!(lk.back || lk.cards);
+    const sign = preview.signName || c.name;
+    const need = !user?.isAdmin && !user?.badge && (c.minPointsJoin ?? 0) > (user?.points ?? 0) ? c.minPointsJoin : 0;
+    const words = waiting ? "You'll see the whole shop once an owner accepts you." : need ? `You need ${need.toLocaleString("en-NG")} points to join.` : "It's free. Message the seller, read reviews and see the whole shop.";
+    const joinBtn = (
+      <JoinButton
+        size="md"
+        community={c as CommunityCardDTO}
+        onChange={(next) => onJoined(next as CommunityDTO)}
+        custom={({ label, onClick, busy, disabled }) => (
+          <button type="button" onClick={onClick} disabled={busy || disabled} className="block w-full disabled:cursor-default">
+            {lk.btn ? <LookButton k={lk.btn} className={cx("w-full !h-[50px]", (busy || disabled) && "opacity-60")}>{disabled ? label : "Join to buy"}</LookButton> : <span className={cx("inline-flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-ink", (busy || disabled) && "opacity-60")}>{disabled ? label : "Join to buy"}</span>}
+          </button>
+        )}
+      />
+    );
     return (
-      <div className={dressed ? lookClasses(preview.look) : undefined} style={dressed ? lookStyle(preview.look) : undefined}>
+      <div className={dressed ? lookClasses(lk) : undefined} style={dressed ? lookStyle(lk) : undefined}>
         <div className="mx-auto max-w-xl space-y-3 p-4">
           {/* back to the shop's first four (or wherever they came from) */}
           <button type="button" onClick={() => goBack(router, shopHref(c.slug))} aria-label="Back" className="grid size-11 place-items-center rounded-full bg-raised"><Icon name="chevron-left" size={20} /></button>
           {x.imageUrl ? <img src={img(x.imageUrl, 900)} alt="" className="aspect-square w-full rounded-[22px] object-cover" /> : null}
-          <div className="space-y-2 rounded-[20px] border border-line p-4" style={dressed ? { background: "var(--cb)", color: "var(--ci)" } : undefined}>
-            <p className="text-[22px] font-extrabold">{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}{onSale(x) ? <s className="ml-2 text-[15px] font-semibold opacity-70">{money(x.price, x.currency)}</s> : null}</p>
-            <h1 className="text-[21px] font-bold">{x.name}</h1>
+          <div className="space-y-1 rounded-[18px] border border-line p-4" style={dressed ? { background: "var(--cb)", color: "var(--ci)" } : undefined}>
+            <p className="text-[22px] font-extrabold">{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</p>
+            {onSale(x) ? <p className="text-[14px] opacity-75"><s>{x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}</s></p> : null}
+            <h1 className="pt-1 text-[20px] font-bold">{x.name}</h1>
             {x.description ? <p className="text-[15px] whitespace-pre-line opacity-85">{x.description}</p> : null}
-            <div className="mt-2 space-y-2 rounded-[14px] p-4 text-center text-[15px]" style={{ background: "color-mix(in srgb, currentColor 7%, transparent)" }}>
-              <b className="block text-[16px]">Join {c.name} to buy</b>
-              <span className="opacity-85">Members can message the seller, read reviews and see the whole shop.</span>
-              <div className="flex justify-center pt-2">{join}</div>
-            </div>
+          </div>
+          <div className="overflow-hidden rounded-[18px] border text-center" style={{ background: dressed ? "var(--cb)" : "var(--surface)", color: dressed ? "var(--ci)" : "var(--ink)", borderColor: dressed ? "color-mix(in srgb, var(--ci) 26%, transparent)" : "var(--line)" }}>
+            {lk.front ? <LookFront k={lk.front} name={sign} height={112} still /> : null}
+            <h2 className="mx-4 mt-3.5 mb-1 text-[18px] font-bold">Join {c.name} to buy</h2>
+            <p className="px-[18px] text-[14.5px] leading-snug opacity-90">{words}</p>
+            <div className="mx-4 mt-3 mb-4">{joinBtn}</div>
           </div>
         </div>
       </div>

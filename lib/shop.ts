@@ -13,7 +13,7 @@ export const SHOP_MAX_PINS = 4;
 /** a product's "New" chip shows for this many days after it's added */
 export const SHOP_NEW_DAYS = 7;
 /** the name on the shop's sign (Shop settings, the shop's ⋯ menu) */
-export const SHOP_SIGN_MAX = 24;
+export const SHOP_SIGN_MAX = 18;
 /** added in the last SHOP_NEW_DAYS days, and not sold out: its "New" chip shows */
 export const isNewItem = (x: { createdAt: string; soldOut?: boolean }, now = Date.now()) => !x.soldOut && now - +new Date(x.createdAt) < SHOP_NEW_DAYS * 86_400_000;
 /** a pin that's on: the product is there for buyers (not sold out, not hidden); one sold out or hidden keeps its place, paused */
@@ -60,16 +60,25 @@ export const SHOP_SORTS: { id: ShopSort; label: string }[] = [
 /** The buyers' search: by name (or category or words), a price range (naira, either end optional), and a sort. */
 export function searchShop<T extends { name: string; description: string; category?: string | null; price: number; salePrice?: number | null; saleEndsAt?: string | null; createdAt: string }>(
   items: T[],
-  q: { text?: string; min?: number | null; max?: number | null; sort?: ShopSort; kind?: "all" | "physical" | "digital"; /** one category's (any case) */ category?: string | null },
+  q: { text?: string; min?: number | null; max?: number | null; sort?: ShopSort; kind?: "all" | "physical" | "digital"; /** one category's (any case) */ category?: string | null; /** naira per unit of each currency (the live rate); the usual one when not given */ rates?: Partial<Record<string, number>> | null },
   now = Date.now(),
 ): T[] {
   const words = (q.text ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  // prices compared in naira (the price filter is in ₦): a dollar product is worth its dollars at the rate, not as
+  // many naira (Dec 2026: $15 sorted as the cheapest next to ₦8,000)
+  const naira = (x: T) => {
+    const cur = (x as unknown as { currency?: string; kind?: string }).kind === "digital" ? "NGN" : ((x as unknown as { currency?: string }).currency || "NGN");
+    const rate = q.rates?.[cur] ?? SHOP_CURRENCIES.find((c) => c.id === cur)?.naira ?? 1;
+    return priceNow(x, now) * rate;
+  };
+  // "from" above "to": the two swapped, not an empty shop
+  const [lo, hi] = q.min != null && q.max != null && q.min > q.max ? [q.max, q.min] : [q.min, q.max];
   const out = items.filter((x) => {
     if (q.kind && q.kind !== "all" && (x as unknown as { kind?: string }).kind !== q.kind) return false;
     if (q.category && (x.category ?? "").trim().toLowerCase() !== q.category.trim().toLowerCase()) return false;
-    const p = priceNow(x, now);
-    if (q.min != null && p < q.min) return false;
-    if (q.max != null && p > q.max) return false;
+    const p = naira(x);
+    if (lo != null && p < lo) return false;
+    if (hi != null && p > hi) return false;
     if (q.sort === "sale" && !onSale(x, now)) return false;
     if (!words.length) return true;
     const hay = `${x.name} ${x.category ?? ""} ${x.description}`.toLowerCase();
@@ -77,7 +86,7 @@ export function searchShop<T extends { name: string; description: string; catego
   });
   const sort = q.sort ?? "new";
   return out.sort((a, b) =>
-    sort === "low" ? priceNow(a, now) - priceNow(b, now) : sort === "high" ? priceNow(b, now) - priceNow(a, now) : sort === "sale" ? discountPct(b.price, priceNow(b, now)) - discountPct(a.price, priceNow(a, now)) : +new Date(b.createdAt) - +new Date(a.createdAt),
+    sort === "low" ? naira(a) - naira(b) || +new Date(b.createdAt) - +new Date(a.createdAt) : sort === "high" ? naira(b) - naira(a) || +new Date(b.createdAt) - +new Date(a.createdAt) : sort === "sale" ? discountPct(b.price, priceNow(b, now)) - discountPct(a.price, priceNow(a, now)) : +new Date(b.createdAt) - +new Date(a.createdAt),
   );
 }
 

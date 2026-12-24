@@ -97,6 +97,24 @@ export function LookButton({ k, children, className, still }: { k: string; child
   );
 }
 
+/** "Sold out" in each look's own label (some shout it) */
+const SOLD_WORD: Record<string, string> = { drop: "SOLD OUT", receipt: "SOLD OUT", danfo: "SOLD OUT", court: "SOLD OUT", comic: "SOLD\nOUT!" };
+/**
+ * Sold out (Dec 2026, the approved "Sold out and join cards"): the price tags part's own label (the plain one
+ * without), centred over the photo, which the card greys and fades (lk-out-ph). Read out once as "Sold out".
+ */
+export function SoldOutMark({ k, big }: { k: string | null | undefined; big?: boolean }) {
+  const key = k && shopLook(k) ? k : "plain";
+  const word = SOLD_WORD[key] ?? "Sold out";
+  return (
+    <span className="lk-so" role="img" aria-label="Sold out">
+      <span aria-hidden className={cx("lko", `lko-${key}`, LOOK_FONT_VARS)} style={big ? { scale: "1.4" } : undefined}>
+        {word.split("\n").map((w, i) => (i ? <span key={i} className="block">{w}</span> : <span key={i} className="block">{w}</span>))}
+      </span>
+    </span>
+  );
+}
+
 /** the word on each look's "New" tag (the approved design): some looks shout it */
 const NEW_WORD: Record<string, string> = { drop: "NEW", receipt: "NEW", danfo: "NEW", comic: "NEW!", court: "NEW", tape: "NEW" };
 /**

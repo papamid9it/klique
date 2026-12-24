@@ -143,3 +143,30 @@
 .lkn.lkn-cm{right:-14px;top:-22px}.lkn-cm .lkn-comic{width:54px;height:46px;font-size:15px}
 .lkn-moon{width:38px;height:38px;border-radius:50%;background:linear-gradient(#ff8a4c 0 30%,#ffb07c 30% 72%,#e8703a 72%);color:#14162b;font:400 11px/1 var(--lk-audiowide),Audiowide,sans-serif;margin:0 6px}.lkn-pl::after{content:"";position:absolute;inset:12px -6px 10px;border:2.5px solid #dfe3ff;border-radius:50%;transform:rotate(-16deg);clip-path:polygon(0 0,20% 0,20% 100%,80% 100%,80% 0,100% 0,100% 100%,0 100%)}
 .lkn-court{background:#141518;color:#ffb52e;border:2px solid #fff;border-radius:4px;font:400 12px/1 var(--lk-graduate),Graduate,serif;padding:5px 6px;letter-spacing:.04em}
+
+/* Sold out (Dec 2026, the approved "Sold out and join cards"): each look's own label, centred on the photo, by the
+   price tags part (the plain one without); the photo greyed and faded, the tag and words dimmed, the label never */
+.lk-so{position:absolute;z-index:3;inset:0;display:grid;place-items:center;pointer-events:none}.lko{display:grid;place-items:center;white-space:nowrap;position:relative;font:800 14px/1 var(--font-sans),Figtree,sans-serif}
+.lko-plain{background:#0b0c0a;color:#fff;border-radius:18px;padding:9px 14px}
+.lko-market{background:#6b3f20;color:#ffe9b8;font:400 15px/1 var(--lk-rye),Rye,serif;padding:11px 14px;border:2px solid #3f2412;border-radius:4px;margin-top:20px;transform:rotate(-3deg)}.lko-market::before{content:"";position:absolute;width:46px;height:18px;top:-20px;border:2px solid #3f2412;border-bottom:0;clip-path:polygon(50% 0,100% 100%,92% 100%,50% 14%,8% 100%,0 100%);background:#3f2412;border:0}
+.lko-adire{background:#1c2a63;color:#f3ead2;border-radius:50%;width:122px;height:52px;outline:1.5px dashed #f3ead2;outline-offset:-6px;font:400 15px/1 var(--lk-caprasimo),Caprasimo,serif}
+.lko-drop{background:#0b0c0a;color:#c8f560;font:400 20px/1 var(--lk-anton),Anton,sans-serif;padding:7px 60px;transform:rotate(-9deg)}
+.lko-boutique{background:#1f4a3a;color:#e3c27a;font:italic 600 17px/1 var(--lk-fraunces),Fraunces,serif;padding:10px 18px;outline:1px solid #e3c27a;outline-offset:-5px}
+.lko-receipt{color:#c4241a;background:#fffdf5;border:3px double #c4241a;font:700 17px/1 var(--lk-spacemono),"Space Mono",monospace;padding:8px 10px;transform:rotate(-12deg);letter-spacing:.04em}
+.lko-sunset{background:linear-gradient(#7d2a55,#c04a63);color:#ffe2b0;font:400 17px/1 var(--lk-pacifico),Pacifico,cursive;padding:8px 20px 12px;border-radius:60px 60px 6px 6px;line-height:1.3}
+.lko-snow{background:#1c6b50;color:#fff;font:700 19px/1 var(--lk-christmas),"Mountains of Christmas",cursive;padding:13px 16px 9px;border-radius:12px;margin-top:4px}.lko-snow::before{content:"";position:absolute;left:0;right:0;top:-5px;height:14px;background:radial-gradient(circle at 9px 7px,#fff 8px,#0000 9px) 0 0/18px 14px repeat-x}
+.lko-tape{background:#20304a;color:#fff6df;font:400 14px/1 var(--lk-righteous),Righteous,sans-serif;padding:10px 14px 10px 32px;border-radius:7px}.lko-tape::before{content:"";position:absolute;left:13px;width:10px;height:10px;background:#f0567a;border-radius:1px}
+.lko-chalk{color:#fff;background:#26352f;border:2px dashed #fff;font:700 19px/1 var(--lk-cabinsketch),"Cabin Sketch",sans-serif;padding:8px 12px;border-radius:6px;transform:rotate(-5deg)}
+.lko-picnic{background:#b42a2a;color:#fff;font:400 19px/1 var(--lk-lobster),Lobster,cursive;padding:9px 26px 10px;clip-path:polygon(0 0,100% 0,91% 50%,100% 100%,0 100%,9% 50%)}
+.lko-note{color:#c4302b;font:700 27px/1 var(--lk-caveat),Caveat,cursive;padding:6px 20px 9px;background:#fffef6;border:2.5px solid #c4302b;border-radius:52% 48% 55% 45%/55% 48% 52% 45%;transform:rotate(-6deg)}
+.lko-danfo{background:#17181a;color:#ffd02e;border:2px solid #ffd02e;outline:2px solid #17181a;border-radius:3px;font:400 14px/1 var(--lk-bowlby),"Bowlby One",sans-serif;padding:9px 11px}
+.lko-kente{background:linear-gradient(90deg,#c4302b 0 6px,#f3c64a 6px 11px,#1f6b3c 11px 16px,#17120c 16px calc(100% - 16px),#1f6b3c calc(100% - 16px) calc(100% - 11px),#f3c64a calc(100% - 11px) calc(100% - 6px),#c4302b calc(100% - 6px));color:#f3c64a;font:400 14px/1 var(--lk-alfaslab),"Alfa Slab One",serif;padding:11px 25px}
+.lko-cinema{background:#5b1020;color:#f1c45c;font:400 16px/1 var(--lk-limelight),Limelight,serif;padding:12px 16px;border:3px dotted #f1c45c;border-radius:6px}
+.lko-green{background:#23472c;color:#d6efa8;font:400 15px/1 var(--lk-yeseva),"Yeseva One",serif;padding:14px 20px;border-radius:0 60% 0 60%}
+.lko-comic{background:#e2261c;color:#fff;font:400 20px/.95 var(--lk-bangers),Bangers,cursive;width:104px;height:86px;text-align:center;clip-path:polygon(50% 0,57% 12%,68% 3%,71% 16%,84% 11%,84% 25%,97% 26%,91% 39%,100% 50%,91% 61%,97% 74%,84% 75%,84% 89%,71% 84%,68% 97%,57% 88%,50% 100%,43% 88%,32% 97%,29% 84%,16% 89%,16% 75%,3% 74%,9% 61%,0 50%,9% 39%,3% 26%,16% 25%,16% 11%,29% 16%,32% 3%,43% 12%);transform:rotate(-6deg)}
+.lko-moon{background:#14162b;color:#ffb07c;border:1.5px solid #ff8a4c;border-radius:24px;font:400 13px/1 var(--lk-audiowide),Audiowide,sans-serif;padding:11px 14px}.lko-moon::before{content:"";position:absolute;inset:-7px -9px;border:1.5px solid #dfe3ff;border-radius:50%;transform:rotate(-7deg);clip-path:polygon(0 0,16% 0,16% 100%,84% 100%,84% 0,100% 0,100% 100%,0 100%)}
+.lko-court{background:#141518;color:#ff5a3c;border:2px solid #fff;border-radius:5px;font:400 14px/1 var(--lk-graduate),Graduate,serif;padding:10px 12px;letter-spacing:.05em}
+.lk-so .lko{max-width:94%;transform-origin:center}
+.lk-out-ph{filter:grayscale(1);opacity:.42}
+.lk-out-tag{opacity:.62;animation:none!important}
+.lk-out-ti{opacity:.72}

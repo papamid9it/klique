@@ -192,7 +192,9 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     trialDays: setting.trialDays ?? SHOP_TRIAL_DAYS,
     proPrice: await proPrice(),
     storage: canManage ? await storageOf(c, rows) : null,
-    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country), rates: { NGN: 1, USD: await getNairaPerUsd() } } : {}),
+    ...(canManage ? { sellerCurrency: currencyOf(viewer?.country) } : {}),
+    // the live rate, for everyone: the price filter and price sorting compare dollar products fairly
+    rates: { NGN: 1, USD: await getNairaPerUsd() },
     hypeOn: HYPE_ENABLED,
     // a shop already open before the terms existed counts as agreed (it isn't sent back through setup)
     termsAgreed: !!c.shop?.termsAt || !!c.shop?.on,
