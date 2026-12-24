@@ -6,7 +6,7 @@ import { cdn } from "@/lib/cdn";
 import { EMOJI_TOKEN, emojiIdsIn } from "@/lib/emoji-tokens";
 
 /** big emoji in a message that's only emoji (Discord's jumbo size) */
-export const JUMBO_PX = 48;
+export const JUMBO_PX = 64;
 import type { Envelope } from "@/lib/types";
 
 const api = new ApiClient();
@@ -44,7 +44,7 @@ function request(ids: string[]) {
 /**
  * Text with custom emoji (`<:name:id>`) as little pictures; unknown or deleted ones read `:name:`. Inline they're the
  * a little bigger than a normal emoji (1.6em of the text around them); `jumbo` (a message that's only emoji) shows
- * them at 48px. `size` sets a fixed size in pixels instead.
+ * them at 64px. `size` sets a fixed size in pixels instead.
  */
 export function EmojiText({ text, size, jumbo }: { text: string; size?: number; jumbo?: boolean }) {
   const ids = emojiIdsIn(text);

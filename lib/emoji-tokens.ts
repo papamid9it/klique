@@ -9,7 +9,7 @@ export const EMOJI_NAME = /^[a-z0-9_]{2,32}$/;
 export const emojiIdsIn = (text: string) => [...new Set([...text.matchAll(EMOJI_TOKEN)].map((m) => m[2]))];
 
 /** the most emoji a message can have and still show them big, like Discord */
-export const JUMBO_MAX = 27;
+export const JUMBO_MAX = 10;
 const PICTO = /\p{Extended_Pictographic}/gu;
 // what joins and tweaks emoji (zero-width joiner, variation selector, skin tones, keycaps, flags' letters)
 const GLUE = /[‍️⃣\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\u{E0020}-\u{E007F}]/gu;

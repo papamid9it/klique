@@ -51,7 +51,7 @@ function Body({ text, mentions, meId }: { text: string; mentions: MentionDTO[]; 
   // only emoji (a few): all of them big, custom and normal, like Discord
   if (isEmojiOnly(text))
     return (
-      <span className="inline-block py-0.5 text-[2.6rem] leading-[1.15]">
+      <span className="inline-block py-0.5 text-[3.25rem] leading-[1.15]">
         <EmojiText text={text} jumbo />
       </span>
     );
@@ -289,7 +289,9 @@ export const Message = memo(function Message({
     // design C "Bubbles" (Dec 2026, the same as the app): others grey on the left, their face at the bottom of a run
     // and their name over its first; yours lime on the right; a run from one person stacks under one name
     // (a voice note sits in a bubble, like words)
-    const bare = !m.deleted && !editing && !m.body && !m.pollId && ((!!m.sticker || !!m.stickerUrl) || (m.images.length > 0 && !isChatVoice(m.images[0])));
+    // only emoji (Dec 2026): big, no bubble, like WhatsApp and Discord
+    const emojiOnly = !!m.body && isEmojiOnly(m.body) && !m.images.length && !m.pollId;
+    const bare = !m.deleted && !editing && !m.pollId && (emojiOnly || (!m.body && ((!!m.sticker || !!m.stickerUrl) || (m.images.length > 0 && !isChatVoice(m.images[0])))));
     const name = !m.bot ? (
       <ProfileTrigger handle={m.author.handle} className="truncate text-[13px] font-semibold text-ink-muted hover:underline" style={m.color ? { color: m.color } : undefined}>
         <UserName name={m.author.displayName} effect={m.author.nameEffect} />

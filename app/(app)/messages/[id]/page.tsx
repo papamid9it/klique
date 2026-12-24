@@ -614,7 +614,7 @@ export default function ConversationPage() {
                   ) : !m.replyTo && !m.images?.length && !m.mentions?.length && m.body && isEmojiOnly(m.body) ? (
                     // only emoji: big, no bubble (like WhatsApp and Discord), the time tucked beside it
                     <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse")}>
-                      <span className={cx("inline-block text-[2.6rem] leading-[1.1] transition-opacity", m.pending && "opacity-45")}>
+                      <span className={cx("inline-block text-[3.25rem] leading-[1.1] transition-opacity", m.pending && "opacity-45")}>
                         <EmojiText text={m.body} jumbo />
                       </span>
                       <BareTime m={m} />
