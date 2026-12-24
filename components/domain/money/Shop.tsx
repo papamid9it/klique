@@ -31,7 +31,7 @@ import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_PART_NAMES, LOOK_PARTS } from "@/lib/shop-looks";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, type LookOn } from "./ShopLooks";
-import { ShopTop, SHOP_BAR_H, holdChips, roundTop, topVars } from "./ShopTop";
+import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useApi } from "@/lib/hooks/useApi";
 import { SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
@@ -1157,6 +1157,9 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   const rootRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const chipsRef = useRef<HTMLDivElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<HTMLDivElement>(null);
+  const barApi = useRef<ShopBarApi | null>(null);
   // the owner's ⋯ → Shop name (the sign's live preview while typing), and a fifth pin asking which to replace
   const [naming, setNaming] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
@@ -1165,8 +1168,8 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   // itself); from the top again when the search changes
   const [n, setN] = useState(20);
   useEffect(() => setN(20), [q, sort, kind, cat, min, max]);
-  // a new sort, search or filter with the chips stuck: back to where they're just stuck (before the next paint)
-  useLayoutEffect(() => holdChips(rootRef.current, chipsRef.current), [q, sort, kind, cat, min, max]);
+  // a new sort, search or filter with the bar showing: back to where it appears, not the top (before the next paint)
+  useLayoutEffect(() => barApi.current?.hold(), [q, sort, kind, cat, min, max]);
   const shown = found.slice(0, n);
   const moreLeft = found.length > n;
   // loading: the shop's own shape (header, search, chips, cards), not list rows
@@ -1301,50 +1304,76 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   const productCount = preview ? preview.total : shop.items.filter((i) => !i.hidden).length;
   // a community that needs points to join (Lite and Pro, and the Klique Team, don't): the panel says so, not "free"
   const needPoints = outsider && !user?.isAdmin && !user?.badge && (outsider.minPointsJoin ?? 0) > (user?.points ?? 0) ? outsider.minPointsJoin : 0;
+  // the plain shop's facts under its name: only the ones there are
+  const facts = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, productCount ? `${productCount} ${productCount === 1 ? "product" : "products"}` : null].filter(Boolean).join(" · ");
+  // back (on its own page) and ⋯ (not before joining): on the sign's corners, and the same in the bar
+  const backNode = embedded ? null : preview ? <button type="button" onClick={() => goBack(router, `/communities/${slug}`)} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></button> : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>;
+  const menuNode = preview ? null : <Dropdown items={menu} align="right" width={208} label="Shop menu" trigger={({ props }) => <button {...props} type="button" aria-label="Shop menu" className={roundTop}><Icon name="more" size={18} /></button>} />;
+  const corners = (
+    <>
+      {backNode ? <div className="absolute top-[14px] left-3 z-10 lg:left-6">{backNode}</div> : null}
+      {menuNode ? <div className="absolute top-[14px] right-3 z-10 lg:right-6">{menuNode}</div> : null}
+    </>
+  );
+  const chipButtons = SHOP_SORTS.map((s) => (
+    <button key={s.id} type="button" aria-pressed={sort === s.id} onClick={() => setSort(s.id)} className={cx("h-10 shrink-0 rounded-full border-[1.5px] px-[15px] text-[14px] font-semibold", sort === s.id ? "border-[var(--ti)] bg-[var(--ti)] text-[var(--tb)]" : "border-[var(--ln)] bg-[var(--fill)] text-[var(--ti)]")}>{s.label}</button>
+  ));
   const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || null].filter(Boolean).join(" · ");
   return (
     <div ref={rootRef} className={cx("relative mx-auto flex w-full max-w-6xl flex-col min-h-full [overflow-anchor:none]", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...topVars(look?.back) }}>
-      {/* the bar: back, search, Filter and ⋯, the sort chips under it, fixed at the top (ShopTop); before joining only back */}
-      {preview ? (embedded ? null : <button type="button" onClick={() => goBack(router, `/communities/${slug}`)} className={cx(roundTop, "absolute top-3 left-3 z-20")} aria-label="Back"><Icon name="chevron-left" size={20} /></button>) : <ShopTop
-        rootRef={rootRef}
-        owner={shop.canManage}
-        blocked={!!open || adding || !!editingItem || naming !== null || !!replacing || filters}
-        left={embedded ? null : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>}
-        right={<Dropdown items={menu} align="right" width={208} label="Shop menu" trigger={({ props }) => <button {...props} type="button" aria-label="Shop menu" className={roundTop}><Icon name="more" size={18} /></button>} />}
-        search={
-          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-[var(--ln)] bg-[var(--fill)] px-3.5">
-            <Icon name="search" size={18} className="shrink-0 opacity-80" />
-            <input type="search" maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.signName || "the shop"}`} aria-label="Search the shop" className="min-w-0 flex-1 bg-transparent text-[15px] text-[var(--ti)] outline-none placeholder:text-[var(--ti)] placeholder:opacity-70" />
-          </label>
-        }
-        filter={{ onClick: () => setFilters((f) => !f), count: filterCount, open: filters }}
-      />}
-      {/* a shop look's front (Dec 2026): its scene with the shop's name on the sign */}
+      {/* the ready-made bar (ShopTop): it appears only once the page's own search row and chips reach its places */}
+      {preview ? null : (
+        <ShopBar
+          rootRef={rootRef}
+          rowRef={rowRef}
+          chipsRef={chipsRef}
+          roomRef={roomRef}
+          api={barApi}
+          owner={shop.canManage}
+          blocked={!!open || adding || !!editingItem || naming !== null || !!replacing || filters}
+          left={backNode}
+          right={menuNode}
+          q={q}
+          setQ={setQ}
+          placeholder={`Search ${shop.signName || "the shop"}`}
+          filter={{ onClick: () => setFilters((f) => !f), count: filterCount, open: filters }}
+          chips={chipButtons}
+          layoutKey={`${shop.items.length}:${n}:${look?.front ?? ""}:${productCount}`}
+        />
+      )}
+      {/* the sign: a look's front (its scene with the shop's name), or the plain shop's picture, name and facts; back
+          and ⋯ on its corners, scrolling away with it */}
       {look?.front ? (
         <div ref={heroRef} className="relative overflow-hidden">
           <LookFront k={look.front} name={shop.signName || shop.name} height={176} />
+          {corners}
         </div>
       ) : (
-        <div ref={heroRef} className={cx("flex items-center gap-3 pt-3 pb-1", preview && !embedded ? "px-16" : "px-4 lg:px-6")}>
-          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
-            {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full rounded-full object-cover" /> : <Icon name="bag" size={20} />}
+        <div ref={heroRef} className="relative grid h-[176px] content-center justify-items-center gap-1 px-16 text-center" style={{ background: "color-mix(in srgb, var(--ink) 6%, var(--canvas))" }}>
+          <span className="grid size-[52px] shrink-0 place-items-center overflow-hidden rounded-full bg-accent text-accent-ink">
+            {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full object-cover" /> : <Icon name="bag" size={22} />}
           </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[22px] font-extrabold">{shop.signName || shop.name}</h1>
-            <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
-          </div>
+          <h1 className={cx("mt-1 max-w-full truncate font-bold leading-tight", (shop.signName || shop.name).length > 22 ? "text-[17px]" : "text-[20px]")}>{shop.signName || shop.name}</h1>
+          {facts ? <p className="max-w-full truncate text-[13px] text-ink-muted">{facts}</p> : null}
+          {corners}
         </div>
       )}
       {look?.front && metaLine ? <p className="truncate px-4 pt-2 text-[13px] text-ink-muted lg:px-6">{metaLine}</p> : null}
-      {/* the sort chips: they rise with the page and stick right under the bar (the browser's own sticky) */}
       {preview ? (
         <div aria-hidden className="h-3" />
       ) : (
-        <div ref={chipsRef} className="sticky z-20 mt-2 mb-3 flex gap-2 overflow-x-auto border-y border-[var(--hair)] bg-[var(--tb)] px-3 py-[10px] text-[var(--ti)] [scrollbar-width:none] lg:px-6" style={{ top: SHOP_BAR_H }}>
-          {SHOP_SORTS.map((s) => (
-            <button key={s.id} type="button" aria-pressed={sort === s.id} onClick={() => setSort(s.id)} className={cx("h-10 shrink-0 rounded-full border-[1.5px] px-[15px] text-[14px] font-semibold", sort === s.id ? "border-[var(--ti)] bg-[var(--ti)] text-[var(--tb)]" : "border-[var(--ln)] bg-[var(--fill)]")}>{s.label}</button>
-          ))}
-        </div>
+        <>
+          {/* the page's search row: a lookalike (tapping it opens the bar's real box) and Filter with its word */}
+          <div ref={rowRef} className="flex gap-2 px-3 pt-3 lg:px-6">
+            <button type="button" onClick={() => barApi.current?.open()} className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-[var(--ln)] bg-[var(--fill)] px-3.5 text-left text-[15px] text-[var(--ti)]">
+              <Icon name="search" size={18} className="shrink-0 opacity-80" />
+              <span className={cx("truncate", !q && "opacity-70")}>{q || `Search ${shop.signName || "the shop"}`}</span>
+            </button>
+            <FilterButton word filter={{ onClick: () => setFilters((f) => !f), count: filterCount, open: filters }} />
+          </div>
+          {/* the sort chips (the bar has the same ones, in the same places) */}
+          <div ref={chipsRef} className="flex gap-2 overflow-x-auto px-3 py-[10px] text-[var(--ti)] [scrollbar-width:none] lg:px-6">{chipButtons}</div>
+        </>
       )}
       {/* searching or filtering: room to keep the chips stuck, however few products are left */}
       <div className={cx("flex flex-1 flex-col gap-4 px-4 pb-24 lg:px-6", (q || min || max || cat || kind !== "all") && "min-h-[100dvh]")}>
@@ -1585,6 +1614,8 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
       {adding ? <ProductForm slug={slug} item={null} onClose={() => setAdding(false)} onSaved={() => (setAdding(false), void reload())} /> : null}
       {editingItem ? <ProductForm slug={slug} item={editingItem} onClose={() => setEditingItem(null)} onSaved={() => (setEditingItem(null), void reload())} /> : null}
       <ReportDialog open={!!reportingItem} onClose={() => setReportingItem(null)} targetType="shopItem" targetId={reportingItem?.id ?? ""} subject="this product" />
+      {/* a short shop's extra room, just enough to reach where the bar appears (ShopBar sets it) */}
+      <div ref={roomRef} aria-hidden className="shrink-0" />
     </div>
   );
 }

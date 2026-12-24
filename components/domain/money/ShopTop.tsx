@@ -6,10 +6,13 @@ import { cx } from "@/components/ui/cx";
 import { lookTop } from "@/lib/shop-looks";
 
 /*
- * The shop's top (Dec 2026, the approved "Simpler shop top"): a bar that never moves or changes shape (back · search ·
- * Filter · ⋯) held at the top of the shop's scroll area; under it the shop's sign (its front, or the plain picture and
- * name), then the sort chips, which rise with the page and stick right under the bar (the browser's own sticky), and
- * the products pass beneath both. Nothing animates; a thin line sits under the bar and under the chips.
+ * The shop's top (Dec 2026, the approved "Shop top, one after the other"). The sign (a look's front, or the plain
+ * shop's picture and name) fills the top with round back and ⋯ on its corners, then the search row (a long pill and
+ * "Filter"), then the sort chips, then the products, all scrolling with the page. A ready-made bar (back, the search
+ * narrowed between them, Filter as an icon, ⋯, the same chips) waits hidden at the top of the shop's scroll area and
+ * appears only once the page's own search row and chips have reached exactly the places they have in it, so nothing is
+ * ever seen twice: a 150 ms fade of the whole bar, back and ⋯ sliding in 14 px. One yes/no from the scroll position;
+ * nothing follows the scroll frame by frame. Reduce Motion: it simply appears.
  */
 
 /** the colours of the top for a look's backdrop, or the plain shop's from the theme */
@@ -32,82 +35,170 @@ function scrollerOf(el: HTMLElement | null): HTMLElement | Window {
 const topOf = (s: HTMLElement | Window) => (s instanceof Window ? 0 : s.getBoundingClientRect().top);
 const heightOf = (s: HTMLElement | Window) => (s instanceof Window ? window.innerHeight : s.clientHeight);
 
-/** the bar's height (14 + 44 + 10 + its line): the chips stick right under it */
-export const SHOP_BAR_H = 69;
+/** the bar's search row starts 14 px down; the page's starts 12 px under its own top (pt-3) */
+const BAR_TOP = 14;
+const ROW_TOP = 12;
+/** the offset where the page's search row and chips sit exactly where the bar has them */
+export const switchPoint = (row: HTMLElement) => row.offsetTop + ROW_TOP - BAR_TOP;
+/** what the page can ask of the bar: open the search (from the page's lookalike), or go back to where it appears */
+export type ShopBarApi = { open: () => void; hold: () => void };
 
-/**
- * Sorting or searching with the chips stuck: back to where they're just stuck (the sign isn't shown again, no jump to
- * the top). Nothing happens above that point.
- */
-export function holdChips(root: HTMLElement | null, chips: HTMLElement | null) {
-  if (!root || !chips) return;
-  const scroller = scrollerOf(root);
-  const y = topOf(scroller) - root.getBoundingClientRect().top;
-  // where the chips sit before sticking: right after what's above them (a stuck element reports where it's stuck)
-  const prev = chips.previousElementSibling as HTMLElement | null;
-  const natural = prev ? prev.offsetTop + prev.offsetHeight + parseFloat(getComputedStyle(chips).marginTop || "0") : chips.offsetTop;
-  const stuckAt = natural - SHOP_BAR_H;
-  if (y > stuckAt + 1) {
-    const now = scroller instanceof Window ? window.scrollY : scroller.scrollTop;
-    scroller.scrollTo({ top: now - (y - stuckAt), behavior: "auto" });
-  }
-}
-
-export function ShopTop({ rootRef, left, right, search, filter, owner, blocked }: {
+export function ShopBar({ rootRef, rowRef, chipsRef, roomRef, api, left, right, q, setQ, placeholder, filter, chips, owner, blocked, layoutKey }: {
   rootRef: RefObject<HTMLElement | null>;
+  /** the page's own search row and chips (the bar matches them) */
+  rowRef: RefObject<HTMLElement | null>;
+  chipsRef: RefObject<HTMLElement | null>;
+  /** an empty block at the end of the shop: a short shop's extra room goes in it */
+  roomRef: RefObject<HTMLElement | null>;
+  api: { current: ShopBarApi | null };
   left: ReactNode;
   right: ReactNode;
-  search: ReactNode;
+  q: string;
+  setQ: (v: string) => void;
+  placeholder: string;
   filter: { onClick: () => void; count: number; open: boolean };
+  chips: ReactNode;
   /** the shop's owner or admins (their + stays; the arrow sits above it) */
   owner?: boolean;
   /** a sheet or the product is open: no arrow over it */
   blocked?: boolean;
+  /** changes when the products change (the room a short shop needs is worked out again then, never mid-scroll) */
+  layoutKey: string;
 }) {
-  // about a screen down: the back-to-top arrow shows (the only thing that changes, once each way)
+  const [on, setOn] = useState(false);
   const [far, setFar] = useState(false);
   const bar = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const barChips = useRef<HTMLDivElement>(null);
+  const focused = useRef(false);
+  const recheck = useRef<() => void>(() => {});
   useEffect(() => {
-    const root = rootRef.current ?? bar.current?.parentElement ?? null;
+    const root = rootRef.current ?? bar.current?.parentElement?.parentElement ?? null;
     if (!root) return;
     const scroller = scrollerOf(root);
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const T = () => (rowRef.current ? switchPoint(rowRef.current) : Infinity);
+    const yNow = () => topOf(scroller) - root.getBoundingClientRect().top;
+    const maxScroll = () => (scroller instanceof Window ? document.documentElement.scrollHeight - window.innerHeight : scroller.scrollHeight - scroller.clientHeight);
+    // a short shop: a list that scrolls a little (more than 40 px, less than the switch point) gets just the room to
+    // reach it; one that fits never scrolls and never shows the bar. Worked out once per change of products.
+    const room = (h: number) => roomRef.current && (roomRef.current.style.height = h > 0 ? `${Math.ceil(h)}px` : "");
+    // enough room to scroll to the switch point (measured again once set: a list shorter than the screen needs more)
+    const roomTo = (t: number) => {
+      room(t - maxScroll() + (roomRef.current?.offsetHeight ?? 0));
+      if (maxScroll() < t) room(t - maxScroll() + (roomRef.current?.offsetHeight ?? 0));
+    };
+    room(0);
+    const over = maxScroll();
+    if (over > 40 && over < T()) roomTo(T());
     let raf = 0;
-    let far = false;
+    let isOn = false;
+    let isFar = false;
+    const sync = (from: HTMLElement | null, to: HTMLElement | null) => {
+      if (from && to) to.scrollLeft = from.scrollLeft;
+    };
     const check = () => {
       raf = 0;
-      const nextFar = topOf(scroller) - root.getBoundingClientRect().top > heightOf(scroller);
-      if (nextFar !== far) {
-        far = nextFar;
-        setFar(far);
+      const y = yNow();
+      const t = T();
+      // on at the switch point, off a little below it (no flicker at the edge); held while you type (with words typed,
+      // a search keeps the room to stay at the switch point, so it stays too)
+      const next = focused.current || (isOn ? y > t - 4 : y >= t);
+      if (next !== isOn) {
+        isOn = next;
+        // the bar's chips take the page's sideways place, and give it back
+        if (next) sync(chipsRef.current, barChips.current);
+        else sync(barChips.current, chipsRef.current);
+        setOn(next);
+      }
+      const nextFar = y > t + heightOf(scroller) / 2;
+      if (nextFar !== isFar) {
+        isFar = nextFar;
+        setFar(nextFar);
       }
     };
+    recheck.current = check;
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(check);
+    };
+    const go = (top: number) => scroller.scrollTo({ top: (scroller instanceof Window ? window.scrollY : scroller.scrollTop) + (top - yNow()), behavior: reduce.matches ? "auto" : "smooth" });
+    api.current = {
+      // the page's lookalike search: up to the switch point, the bar shows, its box gets the cursor
+      open: () => {
+        const t = T();
+        const m = maxScroll();
+        if (m < t) roomTo(t);
+        focused.current = true;
+        go(t);
+        check();
+        // (the bar can take the cursor now, before React has re-drawn it)
+        if (bar.current) bar.current.inert = false;
+        input.current?.focus({ preventScroll: true });
+      },
+      // a new sort, search or filter with the bar showing: back to the switch point, not the top
+      hold: () => {
+        const t = T();
+        if (isOn && yNow() > t + 1) scroller.scrollTo({ top: (scroller instanceof Window ? window.scrollY : scroller.scrollTop) - (yNow() - t), behavior: "auto" });
+      },
     };
     check();
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       scroller.removeEventListener("scroll", onScroll);
       if (raf) cancelAnimationFrame(raf);
+      room(0);
     };
-  }, [rootRef]);
+  }, [rootRef, rowRef, chipsRef, roomRef, api, layoutKey]);
   return (
-    <div ref={bar} className="sticky top-0 z-30 flex items-center gap-2 border-b border-[var(--hair)] bg-[var(--tb)] px-3 pt-[14px] pb-[10px] text-[var(--ti)] lg:px-6" style={{ height: SHOP_BAR_H }}>
-      {left}
-      {search}
-      <button
-        type="button"
-        onClick={filter.onClick}
-        aria-label={filter.count ? `Filter, ${filter.count} on` : "Filter"}
-        aria-expanded={filter.open}
-        className={cx("relative grid size-11 shrink-0 place-items-center rounded-full border-[1.5px]", filter.open ? "border-[var(--ti)] bg-[var(--ti)] text-[var(--tb)]" : "border-[var(--ln)] bg-[var(--fill)]")}
+    // a zero-height layer at the top of the shop's scroll area; the bar is drawn from there
+    <div className="sticky top-0 z-30 h-0">
+      <div
+        ref={bar}
+        inert={!on}
+        aria-hidden={!on}
+        className={cx("absolute inset-x-0 top-0 border-b border-[var(--hair)] bg-[var(--tb)] text-[var(--ti)] transition-opacity duration-150 motion-reduce:transition-none", on ? "opacity-100" : "pointer-events-none opacity-0")}
       >
-        <Icon name="sliders" size={18} />
-        {filter.count ? <span aria-hidden className="absolute -top-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full bg-accent text-[11px] font-extrabold text-accent-ink">{filter.count}</span> : null}
-      </button>
-      {right}
+        {left ? <div className={cx("absolute top-[14px] left-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:left-6", on ? "translate-x-0" : "-translate-x-[14px]")}>{left}</div> : null}
+        {right ? <div className={cx("absolute top-[14px] right-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:right-6", on ? "translate-x-0" : "translate-x-[14px]")}>{right}</div> : null}
+        <div className={cx("flex gap-2 pt-[14px]", left ? "pl-16 lg:pl-[76px]" : "pl-3 lg:pl-6", right ? "pr-16 lg:pr-[76px]" : "pr-3 lg:pr-6")}>
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-[var(--ln)] bg-[var(--fill)] px-3.5">
+            <Icon name="search" size={18} className="shrink-0 opacity-80" />
+            <input
+              ref={input}
+              type="search"
+              maxLength={60}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onFocus={() => (focused.current = true)}
+              onBlur={() => ((focused.current = false), recheck.current())}
+              placeholder={placeholder}
+              aria-label="Search the shop"
+              className="min-w-0 flex-1 bg-transparent text-[15px] text-[var(--ti)] outline-none placeholder:text-[var(--ti)] placeholder:opacity-70"
+            />
+          </label>
+          <FilterButton filter={filter} />
+        </div>
+        <div ref={barChips} className="flex gap-2 overflow-x-auto px-3 py-[10px] [scrollbar-width:none] lg:px-6">{chips}</div>
+      </div>
       <BackToTop show={far && !blocked} rootRef={rootRef} owner={owner} />
     </div>
+  );
+}
+
+/** Filter: in the bar, its icon; in the page, its icon and the word */
+export function FilterButton({ filter, word }: { filter: { onClick: () => void; count: number; open: boolean }; word?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={filter.onClick}
+      aria-label={filter.count ? `Filter, ${filter.count} on` : "Filter"}
+      aria-expanded={filter.open}
+      className={cx("relative flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border-[1.5px] text-[15px] font-semibold", word ? "px-4" : "w-11", filter.open ? "border-[var(--ti)] bg-[var(--ti)] text-[var(--tb)]" : "border-[var(--ln)] bg-[var(--fill)] text-[var(--ti)]")}
+    >
+      <Icon name="sliders" size={18} />
+      {word ? <span aria-hidden>Filter</span> : null}
+      {filter.count ? <span aria-hidden className="absolute -top-0.5 -right-0.5 grid size-[18px] place-items-center rounded-full bg-accent text-[11px] font-extrabold text-accent-ink">{filter.count}</span> : null}
+    </button>
   );
 }
 

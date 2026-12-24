@@ -598,19 +598,21 @@ export function ConversationSkeleton({ panel = true }: { panel?: boolean }) {
 /** A community's shop while it loads (Dec 2026), shaped like it: the header, search and chips, then product cards. */
 export function ShopSkeleton() {
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 p-4 lg:px-6" role="status" aria-label="Loading the shop">
-      <div className="flex items-center gap-3">
-        <Skeleton className="size-12 shrink-0 rounded-full" />
-        <div className="space-y-2">
-          <Line className="w-40" />
-          <Line className="h-2.5 w-28 opacity-70" />
-        </div>
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 pb-4" role="status" aria-label="Loading the shop">
+      {/* the plain shop's sign: its picture, name and facts in the middle (the same height as a look's front) */}
+      <div className="grid h-[176px] content-center justify-items-center gap-2 bg-raised/60">
+        <Skeleton className="size-[52px] rounded-full" />
+        <Line className="w-40" />
+        <Line className="h-2.5 w-28 opacity-70" />
       </div>
-      <Skeleton className="h-11 w-full rounded-full" />
-      <div className="flex gap-2">
-        {[16, 24, 20, 16].map((w, i) => <Skeleton key={i} className="h-9 rounded-full" style={{ width: w * 4 }} />)}
+      <div className="flex gap-2 px-3 lg:px-6">
+        <Skeleton className="h-11 flex-1 rounded-full" />
+        <Skeleton className="h-11 w-24 rounded-full" />
       </div>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div className="flex gap-2 px-3 lg:px-6">
+        {[16, 24, 20, 16].map((w, i) => <Skeleton key={i} className="h-10 rounded-full" style={{ width: w * 4 }} />)}
+      </div>
+      <ul className="grid grid-cols-2 gap-3 px-4 sm:grid-cols-3 lg:grid-cols-4 lg:px-6 xl:grid-cols-5">
         {Array.from({ length: 10 }, (_, i) => (
           <li key={i} className={cx("overflow-hidden rounded-[20px] bg-surface", i >= 4 && "hidden sm:block", i >= 6 && "sm:hidden lg:block", i >= 8 && "lg:hidden xl:block")}>
             <Skeleton className="aspect-[4/5] w-full rounded-none" />
