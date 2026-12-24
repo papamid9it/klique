@@ -239,11 +239,9 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-4 pt-14 pr-16 pb-4 text-white sm:pr-4">
             <div className="pointer-events-auto flex w-fit max-w-full items-center gap-2">
               {/* only the community (Dec 2026): who posted shows in the comments, not over the reel */}
-              <Link href={`/communities/${p.community.slug}?view=posts`} className="flex min-w-0 items-center gap-2 hover:underline">
-                <span className="size-[34px] shrink-0 overflow-hidden rounded-full border-2 border-white bg-white">
-                  <Cover src={p.community.coverImage} seed={p.community.id} interest={p.community.interest} initialsOf={p.community.name} className="size-full !rounded-none" small />
-                </span>
-                <span className="truncate text-sm font-semibold">{p.community.name}</span>
+              {/* its picture is at the top of the buttons on the right (Dec 2026): here just the name, a little bigger */}
+              <Link href={`/communities/${p.community.slug}?view=posts`} className="min-w-0 truncate text-[16px] font-bold [text-shadow:0_1px_3px_rgba(0,0,0,.5)] hover:underline">
+                {p.community.name}
               </Link>
             </div>
             {p.caption && (
@@ -266,8 +264,16 @@ function Reel({ post: p, active, next, held, muted, onMuted, onChange, onComment
         </div>
         <div className="absolute right-1.5 bottom-20 flex flex-col items-center gap-2.5 sm:static sm:self-end sm:pb-2">
           {/* the community at the top, like TikTok's face over its buttons */}
-          <Link href={`/communities/${p.community.slug}?view=posts`} aria-label={p.community.name} title={p.community.name} className="mb-1 size-11 overflow-hidden rounded-full border-2 border-white bg-white drop-shadow-[0_1px_3px_rgba(0,0,0,.5)]">
-            <Cover src={p.community.coverImage} seed={p.community.id} interest={p.community.interest} initialsOf={p.community.name} className="size-full !rounded-none" small />
+          {/* not in it yet: a lime + on its edge, like TikTok's follow (it opens the community, where Join is) */}
+          <Link href={`/communities/${p.community.slug}?view=posts`} aria-label={p.isMember ? p.community.name : `${p.community.name}: open to join`} title={p.community.name} className="relative mb-3 block size-11 drop-shadow-[0_1px_3px_rgba(0,0,0,.5)]">
+            <span className="block size-full overflow-hidden rounded-full border-2 border-white bg-white">
+              <Cover src={p.community.coverImage} seed={p.community.id} interest={p.community.interest} initialsOf={p.community.name} className="size-full !rounded-none" small />
+            </span>
+            {!p.isMember && (
+              <span aria-hidden className="absolute -bottom-2 left-1/2 inline-flex size-5 -translate-x-1/2 items-center justify-center rounded-full bg-[#c8f560] text-black">
+                <Icon name="plus" size={13} strokeWidth={3} />
+              </span>
+            )}
           </Link>
           <RailButton icon="heart" filled={p.myVote === 1} label={p.myVote === 1 ? "Take your love back" : "Love"} count={p.upCount} on={p.myVote === 1 ? "text-[#ff3040]" : undefined} onClick={() => void vote(1)} />
           <RailButton icon="comments" label="Comments" count={p.commentCount} onClick={onComments} />
