@@ -446,16 +446,25 @@ export async function payCampaign(viewer: IUser, id: string, asked?: PayProvider
   return { authorizationUrl: data.authorization_url, reference };
 }
 
-/** Turn a paid ad request into a running ad. Safe to call any number of times. */
+/**
+ * Turn a paid ad request into a running ad. Safe to call any number of times, and at the same moment: the request is
+ * marked paid once, and its ad has the request's own id, so it can only ever be made once. One marked paid whose ad was
+ * never made (the server stopped in between) is finished by the next call, or by the sweep (runAdLifecycle).
+ */
 async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple" | "google", paidAt = new Date()): Promise<void> {
-  const claimed = await AdCampaign.findOneAndUpdate({ _id: c._id, status: "approved" }, { $set: { status: "paid", paymentMethod: method, paidAt } }, { returnDocument: "after" }).lean<IAdCampaign>();
-  if (!claimed) return; // already started (the webhook and the redirect arriving together)
+  let claimed = await AdCampaign.findOneAndUpdate({ _id: c._id, status: "approved" }, { $set: { status: "paid", paymentMethod: method, paidAt } }, { returnDocument: "after" }).lean<IAdCampaign>();
+  // already paid (the webhook and the redirect arriving together): nothing to do, unless its ad was never made
+  if (!claimed) claimed = await AdCampaign.findOne({ _id: c._id, status: "paid", adId: null }).lean<IAdCampaign>();
+  if (!claimed) return;
   const now = Date.now();
   const startsAt = new Date(Math.max(now, +(claimed.startOn ?? 0)));
   const endsAt = new Date(+startsAt + claimed.days * DAY_MS);
   // an event's ad goes to people into what it's about (an ad sent before you could choose: the event's own interest)
   const event = claimed.eventId ? await Event.findById(claimed.eventId).select("interest").lean<Pick<IEvent, "interest">>() : null;
+  // the ad's id is the request's: a second call making it at the same moment fails here instead of making a twin
+  let made = true;
   const ad = await Ad.create({
+    _id: claimed._id,
     name: `${claimed.kind === "event" ? "Event" : claimed.kind === "community" ? "Community" : "Ad"}: ${claimed.title} · ${claimed.days}d`,
     // a community's ad is a real sponsored community (a row with Join in the app's lists), not a link
     kind: claimed.kind,
@@ -479,8 +488,14 @@ async function startRun(c: IAdCampaign, method: PayProvider | "manual" | "apple"
     weight: 6,
     campaignId: claimed._id,
     createdBy: claimed.userId,
+  }).catch(async (e: { code?: number }) => {
+    if (e?.code !== 11000) throw e;
+    made = false;
+    return (await Ad.findById(claimed._id).lean<IAd>())!;
   });
-  await AdCampaign.updateOne({ _id: claimed._id }, { $set: { adId: ad._id, startsAt, endsAt } });
+  await AdCampaign.updateOne({ _id: claimed._id, adId: null }, { $set: { adId: ad._id, startsAt: ad.startsAt ?? startsAt, endsAt: ad.endsAt ?? endsAt } });
+  // the other call made it (and told them)
+  if (!made) return;
   const live = +startsAt <= now + 60_000;
   notify(
     [claimed.userId],
@@ -502,7 +517,8 @@ export async function fulfilCampaign(reference: string, paid: { status: string; 
     await startRun(c, c.paymentProvider ?? "paystack", paid.paid_at ? new Date(paid.paid_at) : new Date());
     return;
   }
-  if (c.status === "paid" && c.paymentRef === reference) return; // already counted
+  // already counted (its ad made now if it never was)
+  if (c.status === "paid" && c.paymentRef === reference) return void (c.adId ? undefined : await startRun(c, c.paymentMethod ?? c.paymentProvider ?? "paystack"));
   // money came in that can't start this ad (it was cancelled or changed meanwhile, or the amount doesn't match): never
   // dropped silently; the admins see it to refund (Dec 2026)
   if (c.latePayment?.reference === reference) return;
@@ -549,14 +565,20 @@ export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof a
   const c = mine.find((x) => storeAccountToken(sid(x._id)) === sale.accountToken);
   if (!c) throw new ApiError(409, "That purchase doesn't match an ad waiting for payment. Contact us and we'll sort it out.", { code: "store_no_ad" });
   if (c.status === "paid") {
-    if (c.paymentRef === ref) return getMyCampaign(viewer, sid(c._id)); // already counted: the phone can finish it now
+    if (c.paymentRef === ref) {
+      // already counted: the phone can finish it now (its ad made now if it never was)
+      if (!c.adId) await startRun(c, input.platform);
+      return getMyCampaign(viewer, sid(c._id));
+    }
     throw new ApiError(409, "This ad is already paid for. Contact us and we'll sort out the second payment.", { code: "store_no_ad" });
   }
   const tier = adStoreTier(c.amount);
   if (!tier || adStoreProductId(tier) !== sale.productId) throw new ApiError(409, "That purchase doesn't cover this ad's price. Contact us and we'll sort it out.", { code: "store_no_ad" });
   try {
     // the unique index on paymentRef stops one purchase paying for two ads
-    const claimed = await AdCampaign.updateOne({ _id: c._id, status: "approved" }, { $set: { paymentRef: ref, paymentUrl: null } });
+    // the website checkout it had open is kept with its earlier ones: paid at this same moment, that money is still
+    // found (and flagged for a refund) instead of being lost
+    const claimed = await AdCampaign.updateOne({ _id: c._id, status: "approved" }, { $set: { paymentRef: ref, paymentUrl: null }, ...(c.paymentRef && c.paymentRef !== ref ? { $addToSet: { pastRefs: c.paymentRef } } : {}) });
     // paid some other way in the meantime (the website's checkout at the same moment): this purchase isn't counted, so
     // the phone leaves it unfinished (Google refunds it) instead of charging twice for one ad
     if (!claimed.matchedCount) {
@@ -640,6 +662,10 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
 /** "Ends tomorrow" a day before, and "ended" with its results afterwards. Runs with the reminder job. */
 export async function runAdLifecycle(now = new Date()): Promise<number> {
   let sent = 0;
+  // paid, but the server stopped before its ad was made: made now (a few minutes on, so a payment still being handled
+  // isn't raced)
+  const unstarted = await AdCampaign.find({ status: "paid", adId: null, paidAt: { $lte: new Date(+now - 5 * 60_000), $gte: new Date(+now - 7 * DAY_MS) } }).limit(50).lean<IAdCampaign[]>();
+  for (const c of unstarted) await startRun(c, c.paymentMethod ?? "manual").catch((e) => console.warn("[ads] finishing a paid ad", sid(c._id), (e as Error)?.message));
   const soon = await AdCampaign.find({ status: "paid", endingSoonSentAt: null, endsAt: { $gt: now, $lte: new Date(+now + DAY_MS) } }).limit(100).lean<IAdCampaign[]>();
   for (const c of soon) {
     const claimed = await AdCampaign.updateOne({ _id: c._id, endingSoonSentAt: null }, { $set: { endingSoonSentAt: now } });

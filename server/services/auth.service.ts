@@ -34,6 +34,7 @@ export async function signup(input: z.infer<typeof signupSchema>): Promise<AuthR
   if (handleTaken) errors.handle = "That handle is already taken.";
   if (Object.keys(errors).length) throw new ApiError(409, Object.values(errors)[0], { errors, code: "duplicate" });
 
+  // two sign-ups with the same email or handle at the same moment: the second hears it's taken, not a crash
   const user = await User.create({
     joinTip: "pending",
     email: input.email,
@@ -45,6 +46,11 @@ export async function signup(input: z.infer<typeof signupSchema>): Promise<AuthR
     city: input.city,
     dob: new Date(`${input.dob}T00:00:00Z`),
     dobSetAt: new Date(),
+  }).catch((e: { code?: number; keyPattern?: Record<string, unknown> }) => {
+    if (e?.code !== 11000) throw e;
+    const field = e.keyPattern && "handle" in e.keyPattern ? "handle" : "email";
+    const msg = field === "handle" ? "That handle is already taken." : "An account with that email already exists.";
+    throw new ApiError(409, msg, { errors: { [field]: msg }, code: "duplicate" });
   });
   const lean = user.toObject() as IUser;
   await joinKlique(user._id); // everyone's in Klique, from the start

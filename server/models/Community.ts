@@ -63,6 +63,8 @@ export interface ICommunity {
   membersMassMention?: boolean;
   /** the owner hid how many are online (the count and the Online filter on the member list) */
   onlineHidden?: boolean;
+  /** the owner or admins hid how many members it has (Dec 2026): only they see the number; missing = shown */
+  memberCountHidden?: boolean;
   /** Event reminders (Settings → Bots and connections): every Monday morning, the week's events posted in this room */
   eventDigest?: { channelId: Types.ObjectId | null; lastAt: Date | null } | null;
   /** AutoMod settings (lib/automod AutoModConfig; read through automodOf, which fills in defaults) */
@@ -127,6 +129,10 @@ export interface ICommunity {
     name: string;
     /** a line under the name in the shop */
     tagline?: string;
+    /** the name on the shop's own sign (its look's front, the top of its page); none: "Shop". The Shop button always says Shop */
+    signName?: string | null;
+    /** products pinned to the top (Dec 2026), in order, at most lib/shop SHOP_MAX_PINS */
+    pins?: Types.ObjectId[];
     phone: string | null;
     openedAt: Date | null;
     /** shop looks (lib/shop-looks, Dec 2026): what's on, part by part (a look's key), and every part the shop owns
@@ -165,7 +171,7 @@ const CommunitySchema = new Schema<ICommunity>(
     termsBy: { type: Schema.Types.ObjectId, default: null },
     qrCode: { type: String, default: null },
     goalsSeen: { type: [String], default: undefined },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, signName: { type: String, default: null, maxlength: 30 }, pins: { type: [Schema.Types.ObjectId], default: undefined }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },
@@ -189,6 +195,7 @@ const CommunitySchema = new Schema<ICommunity>(
     ownerIcon: { type: String, default: null, maxlength: 16 },
     membersMassMention: { type: Boolean, default: false },
     onlineHidden: { type: Boolean, default: undefined },
+    memberCountHidden: { type: Boolean, default: undefined },
     eventDigest: { type: new Schema({ channelId: { type: Schema.Types.ObjectId, default: null }, lastAt: { type: Date, default: null } }, { _id: false }), default: null },
     automod: { type: Schema.Types.Mixed, default: null },
     raidUntil: { type: Date, default: null },

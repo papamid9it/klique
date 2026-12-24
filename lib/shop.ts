@@ -8,6 +8,29 @@
  */
 
 export const SHOP_MAX_PHOTOS = 8;
+/** pinned to the top of the shop (Dec 2026): at most this many, in the owner's order */
+export const SHOP_MAX_PINS = 4;
+/** a product's "New" chip shows for this many days after it's added */
+export const SHOP_NEW_DAYS = 7;
+/** the name on the shop's sign (Shop settings, the shop's ⋯ menu) */
+export const SHOP_SIGN_MAX = 24;
+/** added in the last SHOP_NEW_DAYS days, and not sold out: its "New" chip shows */
+export const isNewItem = (x: { createdAt: string; soldOut?: boolean }, now = Date.now()) => !x.soldOut && now - +new Date(x.createdAt) < SHOP_NEW_DAYS * 86_400_000;
+/** a pin that's on: the product is there for buyers (not sold out, not hidden); one sold out or hidden keeps its place, paused */
+export const pinLive = (x: { soldOut?: boolean; hidden?: boolean; storageHidden?: boolean }) => !x.soldOut && !x.hidden && !x.storageHidden;
+/**
+ * The shop's list with its pins first (Dec 2026): only in the default order (Newest, no search or filter); pinned
+ * products that are paused (sold out, hidden) sort like the rest. `found` is searchShop's result, so nothing is
+ * repeated or left out.
+ */
+export function withPins<T extends { id: string; soldOut?: boolean; hidden?: boolean; storageHidden?: boolean }>(found: T[], pins: string[] | null | undefined, on: boolean): T[] {
+  if (!on || !pins?.length) return found;
+  const byId = new Map(found.map((x) => [x.id, x]));
+  const top = pins.map((id) => byId.get(id)).filter((x): x is T => !!x && pinLive(x));
+  if (!top.length) return found;
+  const ids = new Set(top.map((x) => x.id));
+  return [...top, ...found.filter((x) => !ids.has(x.id))];
+}
 export const SHOP_MAX_ITEMS = 60;
 /** What an item costs now: its sale price while the sale runs, else its price. */
 export function priceNow(x: { price: number; salePrice?: number | null; saleEndsAt?: string | null }, now = Date.now()): number {

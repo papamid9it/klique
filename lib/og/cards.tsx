@@ -114,7 +114,7 @@ function body(d: OgData, pics: OgPics): ReactNode {
               {invite ? <div style={{ position: "absolute", right: -6, bottom: 0, width: 78, height: 78, borderRadius: 39, background: LIME, border: `6px solid ${DARK}`, display: "flex", alignItems: "center", justifyContent: "center" }}><Lock size={52} /></div> : null}
             </div>
             <div style={{ marginTop: 22, fontSize: fitSize(d.name, 1000, 84, 40), fontWeight: 800, lineHeight: 1.05, display: "flex", textAlign: "center" }}>{cut(d.name, 40)}</div>
-            <div style={{ marginTop: 10, fontSize: 36, fontWeight: 600, display: "flex" }}>{`${invite ? "Private, " : ""}${d.members.toLocaleString("en-US")} ${d.members === 1 ? "member" : "members"}`}</div>
+            <div style={{ marginTop: 10, fontSize: 36, fontWeight: 600, display: "flex" }}>{d.members === null ? (invite ? "Private community" : "Community on Klique") : `${invite ? "Private, " : ""}${d.members.toLocaleString("en-US")} ${d.members === 1 ? "member" : "members"}`}</div>
             <Pill text="Join" />
           </Center>
           <Logo />

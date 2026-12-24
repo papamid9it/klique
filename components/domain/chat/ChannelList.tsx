@@ -38,6 +38,7 @@ import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { useAuth } from "@/components/providers/AuthProvider";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { shopHref } from "@/components/domain/money/Shop";
+import { LookNewTag } from "@/components/domain/money/ShopLooks";
 import { CommunityNotifyModal } from "@/components/domain/space/CommunityNotifySettings";
 import { CommunityQrModal } from "@/components/domain/space/CommunityQr";
 export { orderChannels };
@@ -724,7 +725,7 @@ export function ChannelList({
                 <SoftLink href={shopHref(c.slug)} scroll={false} onClick={onNavigate} aria-current={view === "shop" ? "page" : undefined} className={cx("flex h-10 items-center gap-2.5 rounded-control px-2.5 text-[16px] font-semibold transition", view === "shop" ? "bg-raised text-ink" : "text-ink hover:bg-raised/60")}>
                   <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"><Icon name="bag" size={14} /></span>
                   <span className="min-w-0 truncate">Shop</span>
-                  {!!news.shop && view !== "shop" && <span aria-label="New items" className="ml-auto size-2 shrink-0 rounded-full bg-danger" />}
+                  {!!news.shop && view !== "shop" && <LookNewTag k={c.shop.lookBtn} inline className="ml-auto shrink-0 origin-right scale-[.85]" />}
                 </SoftLink>
               </li>
             </ul>

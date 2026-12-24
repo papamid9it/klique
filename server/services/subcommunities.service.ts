@@ -279,6 +279,8 @@ export async function joinPaidGroup(viewer: IUser, slug: string, subSlug: string
     const p = await GroupPass.findOne({ subcommunityId: sub._id, userId: viewer._id }).select("until").lean<{ until?: Date | null }>();
     // a pass from when it was a one-off price (no `until`) stays good for good
     if (!p || (p.until && +p.until <= Date.now())) await chargeForGroup(viewer, space.community, sub, price, periodKey(new Date()));
+    // back in while it's paid up (leaving turned auto-renew off): it renews again as when they first joined
+    else if (p.until) await GroupPass.updateOne({ subcommunityId: sub._id, userId: viewer._id }, { $set: { autoRenew: true } });
   } else if (!(await GroupPass.exists({ subcommunityId: sub._id, userId: viewer._id }))) {
     // paid before (they left, or were added and left): back in for free
     await chargeForGroup(viewer, space.community, sub, price);
@@ -317,7 +319,7 @@ export async function chargeForGroup(viewer: Pick<IUser, "_id" | "displayName">,
       const until = addMonth(from ?? new Date());
       const before = await GroupPass.findOneAndUpdate(
         { subcommunityId: sub._id, userId: viewer._id },
-        { $set: { until, warnedAt: null, paymentId }, $max: { hype: paid }, $setOnInsert: { communityId: community._id, autoRenew: true } },
+        { $set: { until, warnedAt: null, endedAt: null, paymentId }, $max: { hype: paid }, $setOnInsert: { communityId: community._id, autoRenew: true } },
         { upsert: true, returnDocument: "before" },
       ).lean<{ until?: Date | null }>();
       made = !before || !before.until || +before.until < +until;

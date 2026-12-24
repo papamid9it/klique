@@ -191,9 +191,20 @@ export async function toCommunityCards(
   });
 }
 
+/**
+ * How many members a community has, for this viewer (Dec 2026): its owner and admins always see it; anyone else only
+ * while it isn't hidden (Community settings → Members, "Show member count"). Null when hidden.
+ */
+export function memberCountFor(c: Pick<ICommunity, "memberCount" | "memberCountHidden">, access: Pick<SpaceAccess, "canManage"> | null): number | null {
+  if (c.memberCountHidden && !access?.canManage) return null;
+  return c.memberCount ?? 0;
+}
+
 export function communityCard(c: ICommunity, access: SpaceAccess): CommunityCardDTO {
   // site admins see every community without joining it
   const locked = c.privacy === "private" && !access.canView;
+  // its member count: hidden by its owner or admins (Dec 2026), then only they see it (lib: memberCountFor)
+  const count = memberCountFor(c, access);
   return {
     id: sid(c._id),
     slug: c.slug,
@@ -210,7 +221,7 @@ export function communityCard(c: ICommunity, access: SpaceAccess): CommunityCard
     continent: c.continent ?? "",
     neighborhood: c.neighborhood,
     privacy: c.privacy,
-    memberCount: locked ? null : c.memberCount,
+    memberCount: locked ? null : count,
     coverImage: locked ? null : c.coverImage,
     locked,
     // points minimums (never on Klique)
@@ -273,6 +284,7 @@ export async function toCommunityDetail(
     ...(access.eventBan ? { eventBan: access.eventBan } : {}),
     membersMassMention: !!c.membersMassMention,
     showOnline: !c.onlineHidden,
+    showMemberCount: !c.memberCountHidden,
     canSubmitEvents: !isKlique(c) && !canHostInSpace(access) && access.isMember && !access.banned && c.memberEvents !== false,
     owner,
     subcommunityCount: card.locked ? null : extra.subcommunityCount,

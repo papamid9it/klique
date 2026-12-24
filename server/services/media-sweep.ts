@@ -118,6 +118,44 @@ async function referencedKeys(): Promise<Set<string>> {
   return out;
 }
 
+/**
+ * Is any of these exact links (or, for shop files, keys) used anywhere the nightly sweep looks? For throwing away one
+ * upload straight off (uploads.service discardUpload): every place, matched exactly (no pattern searches), each search
+ * given a few seconds. Any search that fails or runs out of time counts as "used", so the file is kept (the nightly
+ * sweep looks again).
+ */
+export async function usedAnywhere(urls: string[], keys: string[]): Promise<boolean> {
+  if (!urls.length && !keys.length) return false;
+  const any = { $in: urls };
+  const checks: (() => Promise<unknown>)[] = [
+    () => User.exists({ $or: [{ avatarUrl: any }, { bannerUrl: any }, { "media.url": any }, { "media.poster": any }] }).maxTimeMS(4000),
+    () => Community.exists({ coverImage: any }).maxTimeMS(4000),
+    () => Event.exists({ coverImage: any }).maxTimeMS(4000),
+    () => Crew.exists({ coverImage: any }).maxTimeMS(4000),
+    () => Post.exists({ imageUrl: any }).maxTimeMS(4000),
+    () => Topic.exists({ $or: [{ imageUrl: any }, { "media.url": any }, { "media.poster": any }] }).maxTimeMS(4000),
+    () => FeedPost.exists({ $or: [{ "media.url": any }, { "media.poster": any }] }).maxTimeMS(4000),
+    () => ChannelMessage.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
+    () => Message.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
+    () => CrewMessage.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
+    () => FeedComment.exists({ stickerUrl: any }).maxTimeMS(4000),
+    () => SavedSticker.exists({ url: any }).maxTimeMS(4000),
+    () => Ad.exists({ imageUrl: any }).maxTimeMS(4000),
+    () => EventDraft.exists({ coverImage: any }).maxTimeMS(4000),
+    () => CommunityEmoji.exists({ url: any }).maxTimeMS(4000),
+    () => Webhook.exists({ avatarUrl: any }).maxTimeMS(4000),
+    () => Conversation.exists({ "group.image": any }).maxTimeMS(4000),
+    () => Gift.exists({ artUrl: any }).maxTimeMS(4000),
+    () => GiftSend.exists({ artUrl: any }).maxTimeMS(4000),
+    () => ProfileEffect.exists({ $or: [{ fileUrl: any }, { previewUrl: any }] }).maxTimeMS(4000),
+    () => AdCampaign.exists({ imageUrl: any }).maxTimeMS(4000),
+    () => BotApp.exists({ avatarUrl: any }).maxTimeMS(4000),
+    () => ShopItem.exists({ $or: [{ images: any }, { imageUrl: any }, ...(keys.length ? [{ "files.key": { $in: keys } }] : [])] }).maxTimeMS(4000),
+  ];
+  const found = await Promise.all(checks.map((c) => c().then((x) => !!x, () => true)));
+  return found.some(Boolean);
+}
+
 export async function sweepOrphanedUploads({ dryRun, minAgeMs = MIN_AGE_MS }: { dryRun: boolean; minAgeMs?: number }): Promise<SweepResult> {
   const result: SweepResult = { dryRun, scanned: 0, referenced: 0, orphaned: 0, deleted: 0, sample: [], errors: [] };
   if (!r2Config()) return result;

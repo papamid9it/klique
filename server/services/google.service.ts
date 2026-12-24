@@ -27,7 +27,7 @@ function config() {
 }
 
 /** Same-site relative paths only, so the sign-in flow can't be used as an open redirect. */
-export const safeNext = (n: string | null | undefined) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/api/") ? n : "/");
+export const safeNext = (n: string | null | undefined) => (n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/api/") && !/[\\\s]/.test(n) ? n : "/");
 
 /** Where to send the browser, plus the signed cookie value that proves the callback belongs to this attempt. */
 export interface NativeStart {

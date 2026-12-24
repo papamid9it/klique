@@ -210,12 +210,12 @@ export async function setSuppressEveryone(viewer: IUser, slug: string, on: boole
 
 /**
  * Something new in its Shop, Events or Kliques since this member last opened them (Dec 2026): a dot, no number.
- * Never opened: since they joined. Your own additions don't count.
+ * Never opened: since they joined. Your own additions don't count, nor products buyers can't see (hidden).
  */
 async function newsFor(c: ICommunity, m: { seen?: { shop?: Date; events?: Date; kliques?: Date; posts?: Date }; createdAt?: Date }, me: Types.ObjectId): Promise<NonNullable<CommunityDTO["news"]>> {
   const since = (k: "shop" | "events" | "kliques" | "posts") => m.seen?.[k] ?? m.createdAt ?? new Date(0);
   const [shop, events, kliques, posts] = await Promise.all([
-    c.shop?.on ? ShopItem.exists({ communityId: c._id, removedAt: null, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
+    c.shop?.on ? ShopItem.exists({ communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true }, createdAt: { $gt: since("shop") }, createdBy: { $ne: me } }) : null,
     eventsOn(c) ? Event.exists({ communityId: c._id, review: null, cancelled: false, createdAt: { $gt: since("events") }, hostId: { $ne: me } }) : null,
     kliquesOn(c) ? Crew.exists({ communityId: c._id, createdAt: { $gt: since("kliques") }, hostId: { $ne: me } }) : null,
     // Posts too (Dec 2026): a new one from someone else since you last opened them
@@ -352,6 +352,8 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
   if (patch.memberEvents !== undefined) set.memberEvents = patch.memberEvents;
   if (patch.eventAutoPause !== undefined) set.eventAutoPause = patch.eventAutoPause;
   if (patch.membersMassMention !== undefined) set.membersMassMention = patch.membersMassMention;
+  // the member count: owners and admins with settings rights
+  if (patch.showMemberCount !== undefined) set.memberCountHidden = !patch.showMemberCount;
   if (patch.showOnline !== undefined) {
     if (access.role !== "owner") throw forbidden("Only the owner can change whether the member list shows who's online.");
     set.onlineHidden = !patch.showOnline;

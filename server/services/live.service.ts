@@ -229,8 +229,10 @@ export async function watching(viewer: IUser | null, slug: string, input: { live
  * few seconds instead (the person streaming sees who joined either way).
  */
 export async function recentJoins(viewer: IUser | null, slug: string, liveId: string, after: string | null) {
-  const { access } = await resolveSpaceFor(viewer, slug);
+  const { space, access } = await resolveSpaceFor(viewer, slug);
   if (!access.canView || !Types.ObjectId.isValid(liveId)) throw notFound("We couldn't find that stream.");
+  // only a stream of this community (another one's viewers are not this community's to see)
+  if (!(await LiveStream.exists({ _id: new Types.ObjectId(liveId), communityId: space.community._id }))) throw notFound("We couldn't find that stream.");
   const since = after && !Number.isNaN(Date.parse(after)) ? new Date(Math.max(Date.parse(after), Date.now() - 5 * 60_000)) : new Date(Date.now() - 15_000);
   const { LiveViewer } = await import("../models/Live");
   const rows = await LiveViewer.find({ liveId: new Types.ObjectId(liveId), joinedAt: { $gt: since } }).sort({ joinedAt: 1 }).limit(10).select("key joinedAt").lean<{ key: string; joinedAt: Date }[]>();

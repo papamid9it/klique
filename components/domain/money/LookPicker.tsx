@@ -47,7 +47,7 @@ function ShopPreview({ look, shop, full }: { look: LookOn; shop: ShopDTO; full?:
   return (
     <div className={cx("relative", lookClasses(look, !!full), full ? "min-h-full" : "h-full overflow-hidden")} style={hasLook(look) ? lookStyle(look) : { background: "var(--canvas)" }}>
       {look.front ? (
-        <LookFront k={look.front} name={shop.name} height={full ? 176 : 146} />
+        <LookFront k={look.front} name={shop.signName || shop.name} height={full ? 176 : 146} />
       ) : (
         <div className="flex h-[96px] items-center gap-3 px-4">
           <span className="size-11 shrink-0 overflow-hidden rounded-full bg-accent">{shop.community.coverImage ? <img src={img(shop.community.coverImage, 100)} alt="" className="size-full object-cover" /> : null}</span>
@@ -174,7 +174,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
           <>
             {/* what's on the shop now */}
             <div className="mx-3 mb-2.5 flex shrink-0 items-center gap-3 rounded-2xl border border-line p-2.5">
-              <span className="relative h-[46px] w-[84px] shrink-0 overflow-hidden rounded-[9px] bg-raised">{on.front ? <LookFront k={on.front} name={shop.name} height={46} still className="!absolute inset-0 !h-full" /> : <span className="grid size-full place-items-center text-ink-muted"><Icon name="bag" size={18} /></span>}</span>
+              <span className="relative h-[46px] w-[84px] shrink-0 overflow-hidden rounded-[9px] bg-raised">{on.front ? <LookFront k={on.front} name={shop.signName || shop.name} height={46} still className="!absolute inset-0 !h-full" /> : <span className="grid size-full place-items-center text-ink-muted"><Icon name="bag" size={18} /></span>}</span>
               <span className="min-w-0 flex-1 leading-tight"><b className="block truncate text-[15px]">{nameOf(on)}</b><small className="text-[13px] text-ink-muted">On your shop now</small></span>
               {LOOK_PARTS.every((p) => !on[p]) ? null : <button type="button" disabled={busy} onClick={() => void put({}, 0, "Taken off. Your shop is plain")} className={outline}>Take off</button>}
             </div>
@@ -191,7 +191,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                 const st = status(l.key);
                 return (
                   <div key={l.key} className={cx("flex flex-col overflow-hidden rounded-[18px] bg-surface", lit ? "ring-2 ring-accent" : "ring-1 ring-line")}>
-                    <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} aria-label={`Preview ${l.name}`} className="relative block h-[76px] w-full shrink-0 overflow-hidden"><LookFront k={l.key} name={shop.name} height={76} still /></button>
+                    <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} aria-label={`Preview ${l.name}`} className="relative block h-[76px] w-full shrink-0 overflow-hidden"><LookFront k={l.key} name={shop.signName || shop.name} height={76} still /></button>
                     <div className="grid gap-2.5 p-2.5">
                       <div className="leading-tight"><b className="block truncate text-[15px]">{l.name}</b><small className={cx("text-[14px]", lit || st === "Free" ? "font-bold text-accent-text" : "text-ink-muted")}>{st}</small></div>
                       <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} className={cx(outline, "w-full")}>Preview</button>
@@ -236,7 +236,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       const chosen = (want[part] ?? null) === k;
                       return (
                         <button key={k ?? "plain"} type="button" aria-pressed={chosen} onClick={() => setDraft({ ...want, [part]: k })} className={cx("w-32 shrink-0 overflow-hidden rounded-[14px] bg-canvas text-left", chosen ? "ring-[2.5px] ring-accent" : "ring-1 ring-line")}>
-                          <span className="relative block h-[60px] overflow-hidden"><PartPicture part={part} k={k} name={shop.name} h={60} /></span>
+                          <span className="relative block h-[60px] overflow-hidden"><PartPicture part={part} k={k} name={shop.signName || shop.name} h={60} /></span>
                           <span className="block p-2 leading-tight"><b className="block truncate text-[13px]">{k ? shopLook(k)?.name : "Plain"}</b><small className="text-[12px] text-ink-muted">{partPrice(k, part)}</small></span>
                         </button>
                       );
@@ -248,7 +248,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       const k = want[p] ?? null;
                       return (
                         <button key={p} type="button" onClick={() => setPart(p)} className="flex min-h-[60px] w-full items-center gap-3 border-t border-line px-4 text-left hover:bg-raised">
-                          <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-raised"><PartPicture part={p} k={k} name={shop.name} h={40} /></span>
+                          <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-raised"><PartPicture part={p} k={k} name={shop.signName || shop.name} h={40} /></span>
                           <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">{LOOK_PART_NAMES[p]}</b><small className="block truncate text-[13px] text-ink-muted">{`${k ? shopLook(k)?.name : "Plain"} · ${partPrice(k, p)}`}</small></span>
                           <Icon name="chevron-right" size={16} className="text-ink-muted" />
                         </button>

@@ -120,7 +120,8 @@ export async function serveAds(
         ctaLabel: a.ctaLabel || "View",
         url: null,
         event: null,
-        community: { id: sid(c._id), slug: c.slug, name: c.name, interest: c.interest, coverImage: c.coverImage, memberCount: c.memberCount },
+        // its member count only while the owner shows it (Dec 2026)
+        community: { id: sid(c._id), slug: c.slug, name: c.name, interest: c.interest, coverImage: c.coverImage, memberCount: c.memberCountHidden ? null : c.memberCount },
       };
     }
     return {

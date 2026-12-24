@@ -383,7 +383,7 @@ export function SponsoredCommunity({ ad }: { ad: AdDTO }) {
         </h3>
         {ad.body && <p className="mt-1 line-clamp-2 text-[13px] text-ink-muted">{ad.body}</p>}
         <div className="mt-3.5 flex items-center justify-between border-t border-line pt-3">
-          <span className="font-mono text-[12px] text-ink-muted">{membersText(c.memberCount)}</span>
+          <span className="font-mono text-[12px] text-ink-muted">{c.memberCount != null ? membersText(c.memberCount) : ""}</span>
           <AdLink ad={ad} className="inline-flex h-8 items-center gap-1 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-canvas hover:opacity-90">
             {ad.ctaLabel}
           </AdLink>

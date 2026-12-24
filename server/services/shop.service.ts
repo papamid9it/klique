@@ -3,7 +3,7 @@ import { claimThenCharge } from "./look-claim";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
+import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
 import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
@@ -132,12 +132,23 @@ export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: n
   return { name: "Shop", decor: null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c) };
 }
 
-export async function loadShop(viewer: IUser | null, slug: string) {
+/**
+ * A community's shop, for someone (Dec 2026: members only). Its members, owner and admins (and the Klique Team) get
+ * in; anyone else is told to join first (403, code "join_to_shop": the apps show the join pop-up, and an older app
+ * shows the words). `buyer`: someone who bought from it before may still reach what they bought after leaving (the
+ * caller checks they did).
+ */
+export async function loadShop(viewer: IUser | null, slug: string, opts: { buyer?: boolean } = {}) {
   const { space, access: a } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
-  if (!a.canView) throw forbidden("Join this community to see its shop.");
   const admin = !!viewer && isSiteAdmin(viewer);
-  return { community: space.community, canManage: a.canManage || admin, canToggle: a.role === "owner" || admin };
+  const canManage = a.canManage || admin;
+  if (a.banned && !admin) throw forbidden("You can't use this community's shop.");
+  if (!canManage && !a.isMember && !(opts.buyer && viewer)) {
+    if (!a.canView && space.community.privacy !== "public") throw forbidden("Join this community to see its shop.");
+    throw new ApiError(403, `Join ${space.community.name} to open the shop.`, { code: "join_to_shop" });
+  }
+  return { community: space.community, canManage, canToggle: a.role === "owner" || admin };
 }
 
 /** The Shop: buyers see the items that aren't hidden (and nothing while it's off); the owner and admins see it all. */
@@ -162,6 +173,9 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     on,
     name: "Shop",
     tagline: c.shop?.tagline ?? "",
+    signName: c.shop?.signName?.trim() || null,
+    // pinned products, in order (the owner's; buyers get only the ones they can see)
+    pins: (c.shop?.pins ?? []).map(sid).filter((id) => canManage || rows.some((x) => sid(x._id) === id)),
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
     categories: shopCategories(c.shop?.categories, rows),
@@ -201,7 +215,7 @@ async function storageOf(c: ICommunity, rows: Pick<IShopItem, "files">[]): Promi
 }
 
 /** The Shop's settings: on/off (the owner only), its name, tagline and number (owner and admins). */
-export async function updateShop(viewer: IUser, slug: string, patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null; agreeTerms?: boolean }): Promise<ShopDTO> {
+export async function updateShop(viewer: IUser, slug: string, patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; agreeTerms?: boolean }): Promise<ShopDTO> {
   const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can change its shop.");
   if (patch.on !== undefined && !canToggle) throw forbidden("Only the community's owner can open or close its shop.");
@@ -224,7 +238,9 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
     }
     set["shop.on"] = patch.on;
   }
-  // a shop is always called "Shop" (Dec 2026): a name sent by an older app is ignored
+  // the Shop button always says "Shop" (Dec 2026): a `name` sent by an older app is ignored. The name on the shop's own
+  // sign is its own setting (empty: "Shop")
+  if (patch.signName !== undefined) set["shop.signName"] = (patch.signName ?? "").trim().replace(/\s+/g, " ").slice(0, SHOP_SIGN_MAX) || null;
   if (patch.tagline !== undefined) set["shop.tagline"] = patch.tagline.trim().slice(0, 80);
   if (patch.phone !== undefined) {
     const phone = (patch.phone ?? "").replace(/[^\d+]/g, "");
@@ -419,6 +435,8 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
 
 export async function removeItem(viewer: IUser, slug: string, id: string) {
   const { row } = await ownItem(viewer, slug, id);
+  // off the pins with it
+  await Community.updateOne({ _id: row.communityId }, { $pull: { "shop.pins": row._id } });
   // people have it (Dec 2026): it leaves the shop but stays theirs. It's kept (marked removed), never deleted, and so
   // are its files and reviews; it stops counting toward the shop's items and file room
   if (await ShopPurchase.exists({ itemId: row._id })) {
@@ -432,6 +450,79 @@ export async function removeItem(viewer: IUser, slug: string, id: string) {
   const { ShopReview } = await import("../models/ShopItem");
   await Promise.all([ShopStat.deleteMany({ itemId: row._id }), ShopReport.deleteMany({ itemId: row._id }), ShopReview.deleteMany({ itemId: row._id })]);
   return { removed: true };
+}
+
+/* ------------------------------ pins (Dec 2026) ------------------------------ */
+
+/**
+ * Pin a product to the top of the shop, unpin it, or move it earlier or later among the pins (owner and admins). At
+ * most SHOP_MAX_PINS: a fifth needs `replace` (the pin it takes the place of), else 409 "pins_full". Each change is
+ * one conditional write, so two devices at the same moment can't go past the limit or lose a move; a move made on an
+ * old list is refused ("your pins just changed").
+ */
+export async function setPin(viewer: IUser, slug: string, id: string, input: { action: "pin" | "unpin" | "earlier" | "later"; replace?: string | null }): Promise<ShopDTO> {
+  const { row, community: c } = await ownItem(viewer, slug, id);
+  const me = row._id;
+  const current = (c.shop?.pins ?? []).map((x) => new Types.ObjectId(String(x)));
+  const has = current.some((x) => x.equals(me));
+  if (input.action === "pin") {
+    if (has) return getShop(viewer, slug);
+    if (input.replace) {
+      const old = Types.ObjectId.isValid(input.replace) ? new Types.ObjectId(input.replace) : null;
+      const r = old ? await Community.updateOne({ _id: c._id, $and: [{ "shop.pins": old }, { "shop.pins": { $ne: me } }] }, { $set: { "shop.pins.$[p]": me } }, { arrayFilters: [{ p: old }] }) : { modifiedCount: 0 };
+      if (!r.modifiedCount) throw new ApiError(409, "Your pins just changed. Have a look and try again.", { code: "pins_changed" });
+      return getShop(viewer, slug);
+    }
+    const r = await Community.updateOne({ _id: c._id, "shop.pins": { $ne: me }, $expr: { $lt: [{ $size: { $ifNull: ["$shop.pins", []] } }, SHOP_MAX_PINS] } }, { $push: { "shop.pins": me } });
+    if (!r.modifiedCount) {
+      const now = (await Community.findById(c._id).select("shop.pins").lean<{ shop?: { pins?: Types.ObjectId[] } }>())?.shop?.pins ?? [];
+      if (now.some((x) => String(x) === String(me))) return getShop(viewer, slug);
+      throw new ApiError(409, `You already have ${SHOP_MAX_PINS} pinned. Pick one to replace.`, { code: "pins_full" });
+    }
+    return getShop(viewer, slug);
+  }
+  if (input.action === "unpin") {
+    await Community.updateOne({ _id: c._id }, { $pull: { "shop.pins": me } });
+    return getShop(viewer, slug);
+  }
+  const i = current.findIndex((x) => x.equals(me));
+  if (i < 0) throw badRequest("That product isn't pinned.");
+  const j = input.action === "earlier" ? i - 1 : i + 1;
+  if (j < 0 || j >= current.length) return getShop(viewer, slug);
+  const next = [...current];
+  [next[i], next[j]] = [next[j], next[i]];
+  // only if the pins are still what this move was worked out from
+  const r = await Community.updateOne({ _id: c._id, "shop.pins": current }, { $set: { "shop.pins": next } });
+  if (!r.modifiedCount) throw new ApiError(409, "Your pins just changed. Have a look and try again.", { code: "pins_changed" });
+  return getShop(viewer, slug);
+}
+
+/* --------------------------- a product, for non-members --------------------------- */
+
+/**
+ * A shared product link opened by someone who isn't a member (Dec 2026): in a public community, that one product's
+ * photo, price, name and description, the shop's look and name, and "Join to buy" (no reviews, seller, files or other
+ * products). A private community's: 403 "members_only" ("This product is for members"). Members and the shop's staff
+ * are told to open the shop as usual (code "member").
+ */
+export async function productPreview(viewer: IUser | null, slug: string, id: string) {
+  const { space, access: a } = await resolveSpaceFor(viewer, slug);
+  if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
+  const c = space.community;
+  if (a.banned) throw forbidden("You can't use this community's shop.");
+  if (a.isMember || a.canManage || (viewer && isSiteAdmin(viewer))) throw new ApiError(409, "You're a member: open the shop.", { code: "member" });
+  if (c.privacy !== "public" || !a.canView) throw new ApiError(403, "This product is for members.", { code: "members_only" });
+  const gate = await access(c);
+  if (!c.shop?.on || !gate.allowed) throw notFound("This community doesn't have a shop.");
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true } }).lean<IShopItem>() : null;
+  if (!row) throw notFound("We couldn't find that product.");
+  const images = row.images?.length ? row.images : row.imageUrl ? [row.imageUrl] : [];
+  return {
+    community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null, privacy: c.privacy },
+    signName: c.shop?.signName?.trim() || null,
+    look: lookOf(c),
+    item: { id: sid(row._id), kind: row.kind, name: row.name, description: row.description, imageUrl: images[0] ?? null, images, price: row.price, salePrice: row.salePrice ?? null, saleEndsAt: iso(row.saleEndsAt), soldOut: !!row.soldOut, currency: row.currency ?? "NGN", createdAt: row.createdAt.toISOString() },
+  };
 }
 
 /* ---------------------------- notifications ---------------------------- */
@@ -760,7 +851,8 @@ export async function removeShopFile(viewer: IUser, slug: string, id: string, ke
 
 /** A 5-minute link to download one file: for people who unlocked the item, and its owner and admins. */
 export async function downloadShopFile(viewer: IUser, slug: string, id: string, key: string): Promise<{ url: string; name: string }> {
-  const { community: c, canManage } = await loadShop(viewer, slug);
+  // someone who bought it keeps their files after leaving the community (the purchase is checked below)
+  const { community: c, canManage } = await loadShop(viewer, slug, { buyer: true });
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
   const file = row?.files?.find((f) => f.key === key);
   if (!row || !file) throw notFound("We couldn't find that file.");

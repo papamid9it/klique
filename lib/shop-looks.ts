@@ -610,3 +610,35 @@ export const LOOK_TAG_COLORS: Record<string, [string, string]> = {
 export const LOOK_CARD_EDGE: Record<string, string | null> = {
   market: "#8a5a34", adire: "#f3ead2", drop: null, boutique: "#1f4a3a", receipt: null, sunset: null, snow: "#ffffff", tape: "#20304a", chalk: "#eef2ea", picnic: "#cf3a3a", note: null, danfo: "#17181a", kente: "#d9a21b", cinema: "#c79a4b", green: null, comic: "#111111", moon: "#aab2e6", court: "#ffffff",
 };
+
+/* ------------------------------ the shop's top bar (Dec 2026) ------------------------------ */
+
+const hex6 = (h: string) => {
+  const x = h.replace("#", "");
+  return x.length === 3 ? x.split("").map((c) => c + c).join("") : x.slice(0, 6);
+};
+const rgbOf = (h: string) => {
+  const x = hex6(h);
+  return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16) || 0);
+};
+/** how light a colour is, 0–255 (the approved design's weights) */
+export const lookLum = (h: string) => rgbOf(h).reduce((a, v, i) => a + v * [0.3, 0.59, 0.11][i], 0);
+const mixHex = (a: string, b: string, t: number) => {
+  const [x, y] = [rgbOf(a), rgbOf(b)];
+  return `#${x.map((v, i) => Math.round(v * t + y[i] * (1 - t)).toString(16).padStart(2, "0")).join("")}`;
+};
+/**
+ * The colours of a shop look's top (the approved "Shop top bar" design), from its backdrop: `dim`, the strip behind
+ * the phone's clock and the bar that stays at the top; `line`, the borders of search, Filter, the chips and the round
+ * back and ⋯ buttons; `fill`, inside them; `light`, a light page (the phone's clock and battery then go dark). Null for
+ * the plain shop (it follows the app's theme).
+ */
+export function lookTop(backKey: string | null | undefined): { bg: string; ink: string; dim: string; line: string; fill: string; light: boolean } | null {
+  const l = shopLook(backKey);
+  if (!l) return null;
+  const bg = l.back.bg;
+  const ink = l.back.ink;
+  const light = lookLum(bg) > 140;
+  const [r, g, b] = rgbOf(ink);
+  return { bg, ink, dim: mixHex(bg, "#000000", light ? 0.88 : 0.72), line: `rgba(${r},${g},${b},${light ? 0.62 : 0.55})`, fill: mixHex(bg, "#ffffff", light ? 0.55 : 0.88), light };
+}

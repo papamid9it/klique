@@ -49,6 +49,8 @@ export async function GET(req: NextRequest) {
     job("media-cleanup", async () => (await import("@/server/services/media-sweep")).sweepOrphanedUploads({ dryRun: false })),
     job("event-sources", async () => (await import("@/server/services/event-import.service")).nightlyFinder()),
     job("hype-topups", async () => (await import("@/server/services/gifts.service")).retryStuckTopups()),
+    // gifts to causes left half way (the server stopped between taking the Hype and counting it)
+    job("cause-gifts", async () => (await import("@/server/services/causes.service")).recoverCauseGifts()),
     job("store-subscriptions", async () => (await import("@/server/services/store-subscriptions.service")).checkStoreSubscriptions()),
     job("shop-storage", async () => (await import("@/server/services/shop-storage.service")).checkShopStorage(now)),
     job("group-renewals", async () => (await import("@/server/services/group-renewals.service")).renewGroupPasses(now)),

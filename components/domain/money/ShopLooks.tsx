@@ -54,7 +54,8 @@ export function LookFront({ k, name, height = 146, still, className }: { k: stri
   const sign = lookSign(look.sign);
   // the sign scales with the front's height (the design is 146 high)
   const scale = height / 146;
-  const room = Math.max(60, (sign.left !== undefined || sign.right !== undefined ? w - ((sign.left ?? 0) + (sign.right ?? 0)) * (w / 360) : w - 32));
+  // a long name shrinks to fit the sign itself (about half the front's width, as in the approved design), never past it
+  const room = Math.max(60, Math.min(w * 0.52, sign.left !== undefined || sign.right !== undefined ? w - ((sign.left ?? 0) + (sign.right ?? 0)) * (w / 360) : w - 32));
   const size = Math.max(11, Math.min(sign.size * scale, room / Math.max(1, name.length * (sign.upper ? 0.62 : 0.56))));
   return (
     <div ref={box} className={cx("lk-scene relative overflow-hidden", LOOK_FONT_VARS, still && "lk-still", className)} style={{ height }}>
@@ -92,6 +93,22 @@ export function LookButton({ k, children, className, still }: { k: string; child
   return (
     <span className={cx("lk-sb", `lkb-${k}`, LOOK_FONT_VARS, still && "lk-still", className)}>
       <span className="block max-w-full truncate" style={typeof children === "string" && !lookFontFits(LOOK_BUTTON_FONT[k], children) ? { fontFamily: "var(--font-sans), system-ui, sans-serif", fontStyle: "normal" } : undefined}>{children}</span>
+    </span>
+  );
+}
+
+/** the word on each look's "New" tag (the approved design): some looks shout it */
+const NEW_WORD: Record<string, string> = { drop: "NEW", receipt: "NEW", danfo: "NEW", comic: "NEW!", court: "NEW", tape: "NEW" };
+/**
+ * "New" on the Shop button (Dec 2026): something added since you last opened the shop. Each look's own tag (the Shop
+ * BUTTON part's look, when parts are mixed), the plain shop's a small white one. On the button's top-right corner,
+ * outside its clipped shape, ringed in the page colour; `inline`: beside a word instead (the side panel's Shop row).
+ */
+export function LookNewTag({ k, inline, className }: { k: string | null | undefined; inline?: boolean; className?: string }) {
+  const key = k && shopLook(k) ? k : "plain";
+  return (
+    <span aria-label="New items" role="img" className={cx("lkn", inline && "lkn-inline", key === "picnic" && "lkn-pk", key === "comic" && "lkn-cm", key === "moon" && "lkn-pl", LOOK_FONT_VARS, className)}>
+      <span aria-hidden className={cx("lkn-in", `lkn-${key}`)}>{NEW_WORD[key] ?? "New"}</span>
     </span>
   );
 }

@@ -116,7 +116,7 @@ export async function signUpload(viewer: IUser, kind: UploadKind, files: { varia
 /**
  * A file picked and then dropped before it was sent (removed from the message box, or the chat left with it unsent):
  * deleted now rather than at the nightly sweep. Only by the person who uploaded it, only within a day, only its own
- * exact keys, and never one a message already uses.
+ * exact keys, and never one anything uses (every place the sweep knows, matched exactly; a check that fails keeps it).
  */
 export async function discardUpload(viewer: IUser, url: string): Promise<{ discarded: boolean }> {
   const { parseUpload } = await import("./media.service");
@@ -124,12 +124,11 @@ export async function discardUpload(viewer: IUser, url: string): Promise<{ disca
   if (!parsed) return { discarded: false };
   const log = await UploadLog.findOne({ _id: parsed.base, userId: String(viewer._id), createdAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000) } }).lean();
   if (!log) return { discarded: false };
-  const { ChannelMessage } = await import("../models/Channel");
-  const { Message } = await import("../models/Message");
-  const { CrewMessage } = await import("../models/Crew");
-  const like = new RegExp(parsed.base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const used = await Promise.all([ChannelMessage.exists({ images: like }), Message.exists({ images: like }), CrewMessage.exists({ images: like })]);
-  if (used.some(Boolean)) return { discarded: false };
+  // used anywhere (a message, a post, a profile, a shop…), or the check couldn't finish: kept
+  const cfg = r2Config();
+  if (!cfg || !log.keys.length) return { discarded: false };
+  const { usedAnywhere } = await import("./media-sweep");
+  if (await usedAnywhere(log.keys.map((k) => publicUrlFor(cfg, k)), log.keys).catch(() => true)) return { discarded: false };
   const { deleteObject } = await import("./r2");
   await Promise.all(log.keys.map((k) => deleteObject(k).catch(() => undefined)));
   await UploadLog.deleteOne({ _id: log._id });

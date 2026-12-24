@@ -197,6 +197,8 @@ export const communityUpdateSchema = z.object({
   membersMassMention: z.boolean().optional(),
   /** the member list shows how many are online (owner only) */
   showOnline: z.boolean().optional(),
+  /** how many members it has, shown to everyone (on: the start) or only to its owner and admins */
+  showMemberCount: z.boolean().optional(),
   coverImage: clearableUrl,
   adult: z.boolean().optional(),
   explicit: z.boolean().optional(),

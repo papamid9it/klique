@@ -321,6 +321,8 @@ export interface CommunityDTO extends CommunityCardDTO {
   membersMassMention?: boolean;
   /** the member list shows how many are online (the owner can hide it) */
   showOnline?: boolean;
+  /** "Show member count" (Dec 2026): off, only the owner and admins see the number (everyone else gets memberCount null) */
+  showMemberCount?: boolean;
   /** the owner's "get started" checklist, for the first two weeks (absent for everyone else) */
   setup?: CommunitySetupDTO;
   /** you've muted @everyone and @here in this community */
@@ -2139,7 +2141,7 @@ export interface AdDTO {
   /** promoted events: the event itself */
   event: EventDTO | null;
   /** sponsored communities: the community */
-  community?: { id: Id; slug: string; name: string; interest: InterestId; coverImage: string | null; memberCount: number } | null;
+  community?: { id: Id; slug: string; name: string; interest: InterestId; coverImage: string | null; /** null: its owner hides it */ memberCount: number | null } | null;
 }
 
 export interface AdInput {
@@ -2629,6 +2631,14 @@ export interface LiveNowDTO {
 /* ------------------------------------------------------------------ */
 
 /** One thing in a community's Shop. Bought from the seller directly (Message, WhatsApp or Call): nothing is paid on Klique. */
+/** A shared product link opened by someone who hasn't joined a public community: that one product, "Join to buy". */
+export interface ShopProductPreviewDTO {
+  community: { slug: string; name: string; coverImage: string | null; privacy: CommunityPrivacy };
+  signName: string | null;
+  look: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
+  item: Pick<ShopItemDTO, "id" | "kind" | "name" | "description" | "imageUrl" | "images" | "price" | "salePrice" | "saleEndsAt" | "soldOut" | "currency" | "createdAt">;
+}
+
 export interface ShopItemDTO {
   id: Id;
   kind: "physical" | "digital";
@@ -2760,6 +2770,11 @@ export interface ShopDTO {
   name: string;
   /** a line under the name, or "" */
   tagline: string;
+  /** the name on the shop's own sign (its look's front, the top of its page), set in Shop settings; null: "Shop". The
+   *  Shop button always says Shop */
+  signName?: string | null;
+  /** products pinned to the top (Dec 2026), in order, at most 4 (lib/shop SHOP_MAX_PINS); buyers get only ones they can see */
+  pins?: string[];
   /** the seller's number, for Call and WhatsApp (null: message them on Klique) */
   phone: string | null;
   /** who to message on Klique: the community's owner */

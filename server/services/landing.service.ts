@@ -38,8 +38,8 @@ export async function communitiesForLanding(limit = 5): Promise<LandingCommunity
   const rows = await Community.find({ privacy: "public", ...notAdult, explicit: { $ne: true }, official: { $ne: true }, slug: { $ne: KLIQUE_SLUG }, ...listedFilter() })
     .sort({ coverImage: -1, memberCount: -1 })
     .limit(limit)
-    .select("slug name description interest city memberCount coverImage")
-    .lean<{ slug: string; name: string; description?: string; interest?: string; city?: string; memberCount?: number; coverImage?: string | null }[]>();
+    .select("slug name description interest city memberCount memberCountHidden coverImage")
+    .lean<{ slug: string; name: string; description?: string; interest?: string; city?: string; memberCount?: number; memberCountHidden?: boolean; coverImage?: string | null }[]>();
   const { getInterest } = await import("@/lib/constants");
   const { placeLabel } = await import("@/lib/places");
   return rows.map((c) => ({
@@ -47,6 +47,7 @@ export async function communitiesForLanding(limit = 5): Promise<LandingCommunity
     name: c.name,
     line: [getInterest(c.interest ?? "")?.name, c.city ? placeLabel({ city: c.city } as never) : ""].filter(Boolean).join(" · "),
     cover: c.coverImage ? c.coverImage.split("#")[0] : null,
-    members: c.memberCount ?? 0,
+    // hidden by its owner (Dec 2026): 0, which the page never prints (it shows 10 or more)
+    members: c.memberCountHidden ? 0 : (c.memberCount ?? 0),
   }));
 }

@@ -28,12 +28,12 @@ import { getProfile } from "./users.service";
 export type OgCommunity = { name: string; picture: string | null };
 export type OgData =
   | { kind: "post"; community: OgCommunity; cover: string | null; video: boolean; photos: number }
-  | { kind: "community"; name: string; picture: string | null; cover: string | null; members: number }
+  | { kind: "community"; name: string; picture: string | null; cover: string | null; members: number | null }
   | { kind: "event"; title: string; weekday: string; day: string; month: string; where: string; cover: string | null }
   | { kind: "product"; shop: string; look: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> | null; name: string; price: string; was: string | null; pct: number | null; photo: string | null; soldOut: boolean }
   | { kind: "shop"; shop: string; look: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> | null; picture: string | null }
   | { kind: "profile"; name: string; handle: string; avatar: string | null }
-  | { kind: "invite"; name: string; picture: string | null; members: number }
+  | { kind: "invite"; name: string; picture: string | null; members: number | null }
   | { kind: "private" }
   | { kind: "home" };
 
@@ -55,8 +55,10 @@ const withImage = (r: Omit<OgResult, "image">, kind: string, key: string): OgRes
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
-type C = Pick<ICommunity, "_id" | "slug" | "name" | "coverImage" | "privacy" | "adult" | "explicit" | "memberCount" | "description" | "shop" | "qrCode">;
-const PUBLIC_FIELDS = "slug name coverImage privacy adult explicit memberCount description shop qrCode";
+type C = Pick<ICommunity, "_id" | "slug" | "name" | "coverImage" | "privacy" | "adult" | "explicit" | "memberCount" | "memberCountHidden" | "description" | "shop" | "qrCode">;
+const PUBLIC_FIELDS = "slug name coverImage privacy adult explicit memberCount memberCountHidden description shop qrCode";
+/** its member count for a link preview: null while its owner hides it (Dec 2026; the picture's version changes with it) */
+const membersOf = (c: Pick<ICommunity, "memberCount" | "memberCountHidden">) => (c.memberCountHidden ? null : (c.memberCount ?? 0));
 /** a community anyone may see: public and not 18+ */
 const isOpen = (c: Pick<ICommunity, "privacy" | "adult"> | null): c is C => !!c && c.privacy === "public" && !c.adult;
 /** an 18+ community's picture never goes on a preview */
@@ -91,9 +93,9 @@ export async function communityOg(slug: string): Promise<OgResult> {
   if (!isOpen(c)) return PRIVATE;
   return withImage(
     {
-      data: { kind: "community", name: c.name, picture: pictureOf(c), cover: pictureOf(c), members: c.memberCount ?? 0 },
+      data: { kind: "community", name: c.name, picture: pictureOf(c), cover: pictureOf(c), members: membersOf(c) },
       title: c.name,
-      description: clip(oneLine(c.description ?? ""), 200) || `${(c.memberCount ?? 0).toLocaleString("en-US")} members. Join on Klique.`,
+      description: clip(oneLine(c.description ?? ""), 200) || (membersOf(c) === null ? "Join on Klique." : `${(c.memberCount ?? 0).toLocaleString("en-US")} members. Join on Klique.`),
       alt: `${c.name} on Klique`,
     },
     "community",
@@ -104,7 +106,7 @@ export async function communityOg(slug: string): Promise<OgResult> {
 /** an invite (a link's code, or a private community's QR key): its community's name, picture and members only */
 function inviteResult(c: C, key: string, kind: "invite" | "qr"): OgResult {
   return withImage(
-    { data: { kind: "invite", name: c.name, picture: pictureOf(c), members: c.memberCount ?? 0 }, title: `Join ${c.name} on Klique`, description: "You're invited to join a private community on Klique.", alt: `Invite to ${c.name}, a private community` },
+    { data: { kind: "invite", name: c.name, picture: pictureOf(c), members: membersOf(c) }, title: `Join ${c.name} on Klique`, description: "You're invited to join a private community on Klique.", alt: `Invite to ${c.name}, a private community` },
     kind,
     key,
   );

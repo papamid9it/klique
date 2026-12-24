@@ -374,10 +374,10 @@ export const HELP_GUIDES: HelpGuide[] = [
     summary: "Sell things to your members.",
     group: "money",
     who: "Owners and admins",
-    steps: ["Go to Settings → Shop and set up your shop.", "In Categories, make groups like Jerseys or Tickets.", "Add products with a price, pictures and a category.", "See what sold in Sales."],
-    good: ["Buyers can filter your shop by category.", "Set where the money goes in Payouts."],
+    steps: ["Go to Settings → Shop and set up your shop.", "In Categories, make groups like Jerseys or Tickets.", "Add products with a price, pictures and a category.", "Pin up to 4 products to the top: tap ⋯ on a product, then Pin to top. Move them earlier or later from the same menu.", "Change the name on your shop's sign from the shop's ⋯ → Shop name (up to 24 letters). The Shop button still says Shop.", "See what sold in Sales."],
+    good: ["The shop is for members: someone who hasn't joined is asked to join first, then it opens.", "A product link shared outside shows that one product with Join to buy (public communities only).", "Pinned products show first only in Newest, with a small pin. A sold-out or hidden one keeps its place but waits.", "New products get a New tag for a week, and members see New on the Shop button.", "Buyers can filter your shop by category.", "Set where the money goes in Payouts."],
     community: "shop",
-    keywords: "shop sell products categories sales store",
+    keywords: "shop sell products categories sales store pin pinned top name sign members join new",
   },
   {
     slug: "shop-looks",

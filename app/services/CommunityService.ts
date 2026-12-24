@@ -4,7 +4,7 @@ import type { CityId, InterestId } from "@/lib/constants";
 
 /** a cause as its owner writes it: goal in Hype (null: no goal) */
 export type CauseInput = { label: string; verb?: string; title: string; description?: string; imageUrl?: string | null; goalHype?: number | null; main?: boolean };
-import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopProductPreviewDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -103,7 +103,7 @@ export const CommunityService = {
   giveToCause: (slug: string, id: string, input: { hype: number; clientKey: string; anonymous?: boolean; agree: true }) => api.post<Envelope<{ balance: number; cause: CauseDTO }>>(`/api/communities/${slug}/causes/${id}/give`, input),
   /** the Shop (Dec 2026): what buyers see; its owner and admins manage it (items, name, number); the owner opens it */
   shop: (slug: string) => api.get<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`),
-  updateShop: (slug: string, patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null; /** the setup's ticked box: the Seller Terms */ agreeTerms?: boolean }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
+  updateShop: (slug: string, patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; /** the setup's ticked box: the Seller Terms */ agreeTerms?: boolean }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
   /** an item's reviews, a page at a time (`stars`: only those), and writing, removing and answering them */
   shopReviews: (slug: string, id: string, q: { before?: string; stars?: number } = {}) => api.get<Envelope<ShopReviewsDTO>>(`/api/communities/${slug}/shop/items/${id}/reviews`, q),
   reviewShopItem: (slug: string, id: string, input: { stars: number; body?: string }) => api.post<Envelope<ShopReviewDTO>>(`/api/communities/${slug}/shop/items/${id}/reviews`, input),
@@ -119,6 +119,10 @@ export const CommunityService = {
   shopLooks: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
   /** shop looks: put parts on (a look's key) or take them off (null); bought once, kept forever. `expect`: the total shown */
   setShopLook: (slug: string, parts: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string | null>>, expect: number) => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/look`, { parts, expect }),
+  /** pins (Dec 2026): pin to the top, unpin, or move among the pins (owner and admins; a fifth needs `replace`) */
+  pinShopItem: (slug: string, id: string, action: "pin" | "unpin" | "earlier" | "later", replace?: string | null) => api.put<Envelope<ShopDTO>>(`/api/communities/${slug}/shop/items/${id}/pin`, { action, replace: replace ?? null }),
+  /** a shared product for someone who hasn't joined (public communities): that one product */
+  shopProductPreview: (slug: string, id: string) => api.get<Envelope<ShopProductPreviewDTO>>(`/api/communities/${slug}/shop/items/${id}/preview`),
   reportShopItem: (slug: string, id: string, input: { reason: string; details?: string }) => api.post<Envelope<{ reported: boolean }>>(`/api/communities/${slug}/shop/items/${id}/report`, input),
   shopReports: (slug: string) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports`),
   dismissShopReport: (slug: string, id: string) => api.delete<Envelope<{ dismissed: boolean }>>(`/api/communities/${slug}/shop/reports/${id}`),

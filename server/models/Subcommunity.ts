@@ -74,6 +74,8 @@ export interface IGroupPass {
   autoRenew?: boolean;
   /** told they're short of Hype for the coming renewal (once a period) */
   warnedAt?: Date | null;
+  /** monthly groups: the daily run already handled its lapse (took them out); cleared when they pay again */
+  endedAt?: Date | null;
   createdAt: Date;
 }
 const GroupPassSchema = new Schema<IGroupPass>(
@@ -86,6 +88,7 @@ const GroupPassSchema = new Schema<IGroupPass>(
     until: { type: Date, default: null },
     autoRenew: { type: Boolean, default: false },
     warnedAt: { type: Date, default: null },
+    endedAt: { type: Date, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

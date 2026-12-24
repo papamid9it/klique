@@ -35,6 +35,7 @@ import { FeedPanel } from "@/components/domain/feed/FeedPanel";
 import { PostsSidebar } from "@/components/domain/feed/PostsSidebar";
 import { CommunityRail } from "@/components/layout/CommunityRail";
 import { ShopPage } from "@/components/domain/money/Shop";
+import { ShopJoin } from "@/components/domain/money/ShopJoin";
 import { noteCommunityOpened } from "@/components/layout/prefetchCommunity";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { PaidGroupJoin } from "@/components/domain/space/PaidGroupJoin";
@@ -701,7 +702,12 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           </Scroll>
         ) : view === "shop" && !g ? (
           <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} />
+            {/* members only (Dec 2026): anyone else is asked to join first (the server checks it too) */}
+            {!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin ? (
+              <ShopJoin c={c} itemId={sp.get("item")} onJoined={joined} />
+            ) : (
+              <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} />
+            )}
           </div>
         ) : view === "members" ? (
           <Scroll inner full side={<CommunitySide c={c} />}>

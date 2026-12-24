@@ -23,7 +23,7 @@ import { Invitation, type IInvitation } from "../models/Invitation";
 import { Membership, type IMembership } from "../models/Membership";
 import { MembershipRequest, type IMembershipRequest } from "../models/MembershipRequest";
 import { Post, type IPost } from "../models/Post";
-import { Subcommunity, type ISubcommunity } from "../models/Subcommunity";
+import { GroupPass, Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { User, type IUser } from "../models/User";
 import {
   assertCanManage,
@@ -252,12 +252,23 @@ export async function leaveSpace(viewer: IUser, space: Space, access: SpaceAcces
 
   await Membership.deleteOne({ userId: viewer._id, ...spaceFilter(space) });
   await ChannelMember.deleteMany({ userId: viewer._id, ...spaceFilter(space) });
+  await stopGroupRenewals([viewer._id], space.community._id, space.sub?._id ?? null);
   await recountMembers(space.community._id, space.sub?._id ?? null);
   if (!space.sub) await dropParentOnlyGroups(space.community._id, [viewer._id]);
   // their crews here go with it (the leave button warned them)
   await leaveSpaceCrews(viewer._id, space.community._id, space.sub?._id ?? null);
   if (!space.sub) void import("./bots.service").then((b) => b.emitBotEvent(space.community._id, "member.leave", { user: { id: sid(viewer._id), handle: viewer.handle }, reason: "left" }));
   return { left: true, cancelledRequest: false };
+}
+
+/**
+ * Out of a monthly paid group (left it, or its community; removed; banned): its auto-renew goes off, so the daily
+ * renewal never charges someone who isn't in it. What they already paid for stays theirs until it ends (joining again
+ * before then is free, and turns auto-renew back on). `subId` null: every group in the community.
+ */
+export async function stopGroupRenewals(userIds: Types.ObjectId[], communityId: Types.ObjectId, subId: Types.ObjectId | null) {
+  if (!userIds.length) return;
+  await GroupPass.updateMany({ userId: { $in: userIds }, communityId, ...(subId ? { subcommunityId: subId } : {}), autoRenew: true }, { $set: { autoRenew: false } });
 }
 
 /**
@@ -594,6 +605,7 @@ export async function removeMember(viewer: IUser, space: Space, access: SpaceAcc
   if (ban) await Membership.updateOne({ _id: target._id }, { status: "banned", role: "member", roleIds: [], title: null, powers: [], postBan: null });
   else await Membership.deleteOne({ _id: target._id });
   await ChannelMember.deleteMany({ userId: target.userId, ...spaceFilter(space) });
+  await stopGroupRenewals([target.userId], space.community._id, space.sub?._id ?? null);
   notify(
     [target.userId],
     ban

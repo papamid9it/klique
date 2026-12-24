@@ -31,8 +31,10 @@ import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_PART_NAMES, LOOK_PARTS } from "@/lib/shop-looks";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, type LookOn } from "./ShopLooks";
+import { ShopTop, SHOP_CONTROLS_SPACE, roundTop, topVars } from "./ShopTop";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { useApi } from "@/lib/hooks/useApi";
-import { SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
+import { SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
@@ -152,7 +154,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   // first time (the owner hasn't agreed to the Seller Terms yet): the setup slides, then this dashboard
   const setup = data.canToggle && !data.termsAgreed && !setupClosed ? <ShopSetup slug={c.slug} shop={data} communityName={c.name} onClose={() => setSetupClosed(true)} onDone={(d) => (setData(d), setSetupClosed(true))} /> : null;
-  const save = async (patch: { on?: boolean; name?: string; tagline?: string; phone?: string | null }) => {
+  const save = async (patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null }) => {
     setBusy(true);
     try {
       const res = await CommunityService.updateShop(c.slug, patch);
@@ -684,16 +686,18 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   );
 }
 
-function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { name?: string; tagline?: string; phone?: string | null }) => Promise<void> }) {
+function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null }) => Promise<void> }) {
+  const [sign, setSign] = useState(shop.signName ?? "");
   const [tagline, setTagline] = useState(shop.tagline);
   const [phone, setPhone] = useState(shop.phone ?? "");
-  const changed = tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
+  const changed = sign.trim() !== (shop.signName ?? "") || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
   return (
     <div className="space-y-4 rounded-[20px] bg-surface p-5">
-      {/* no name field: a shop is always called "Shop" (Dec 2026) */}
+      {/* the name on the shop's own sign and page (Dec 2026); the Shop button always says Shop */}
+      <TextField label="Name on your shop (optional)" hint="Shown on your shop's sign and page, like “Thrift Lagos”. Empty: “Shop”. The Shop button always says Shop." value={sign} maxLength={30} placeholder="Shop" onChange={(e) => setSign(e.target.value)} />
       <TextField label="Tagline (optional)" hint="A line under the name, like “Jerseys, caps and match-day gear”." value={tagline} maxLength={80} onChange={(e) => setTagline(e.target.value)} />
       <TextField label="Phone for calls and WhatsApp (optional)" hint="Without one, buyers message you on Klique." value={phone} maxLength={24} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
-      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ tagline: tagline.trim(), phone: phone || null })}>Save</Button>
+      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ signName: sign.trim() || null, tagline: tagline.trim(), phone: phone || null })}>Save</Button>
     </div>
   );
 }
@@ -1072,6 +1076,25 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
 /* --------------------------- the buyers' side --------------------------- */
 
 /** The buyers' page: search, price range, sort; items two or three across; an item opens with its photos. */
+/**
+ * Before a product's name (Dec 2026): a small pin when it's pinned to the top (no word; the shop's staff also see a
+ * faded one while it's paused, sold out or hidden), and "New" for a week after it's added, in the card's own ink.
+ */
+function NameMarks({ x, pins, staff }: { x: ShopItemDTO; pins: string[]; staff: boolean }) {
+  const pinned = pins.includes(x.id);
+  const live = pinned && pinLive(x);
+  return (
+    <>
+      {pinned && (live || staff) ? (
+        <span role="img" aria-label={live ? "Pinned" : "Pin paused"} className={cx("mr-1 inline-flex align-[-2px]", !live && "opacity-45")}>
+          <Icon name="pushpin" size={14} />
+        </span>
+      ) : null}
+      {isNewItem(x) ? <span className="mr-1.5 inline-block rounded-[6px] bg-[var(--ci,var(--ink))] px-1.5 py-1 align-[1px] text-[12px] leading-none font-extrabold text-[var(--cb,var(--canvas))]">New</span> : null}
+    </>
+  );
+}
+
 export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string }) {
   const { user } = useAuth();
   const toast = useToast();
@@ -1090,7 +1113,15 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
   const [filters, setFilters] = useState(false);
   // one category's products (Dec 2026: picked in Filter)
   const [cat, setCat] = useState<string | null>(null);
-  const found = useMemo(() => (data ? searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null }) : []), [data, q, sort, kind, cat, min, max]);
+  // pinned products first, only in the default order (Newest, no search or filter)
+  const plainOrder = sort === "new" && !q && !min && !max && !cat && kind === "all";
+  const found = useMemo(() => (data ? withPins(searchShop(data.items, { text: q, sort, kind, category: cat, min: min ? Number(min) : null, max: max ? Number(max) : null }), data.pins, plainOrder) : []), [data, q, sort, kind, cat, min, max, plainOrder]);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
+  // the owner's ⋯ → Shop name (the sign's live preview while typing), and a fifth pin asking which to replace
+  const [naming, setNaming] = useState<string | null>(null);
+  const [savingName, setSavingName] = useState(false);
+  const [replacing, setReplacing] = useState<ShopItemDTO | null>(null);
   // 20 at a time (photos are heavy): "See more" under the grid adds the next 20 (Jonah: a button, nothing loading by
   // itself); from the top again when the search changes
   const [n, setN] = useState(20);
@@ -1159,10 +1190,34 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
       // closed the share sheet: nothing to do
     }
   };
+  const pins = shop.pins ?? [];
+  const pin = async (x: ShopItemDTO, action: "pin" | "unpin" | "earlier" | "later", replace?: string) => {
+    try {
+      await CommunityService.pinShopItem(slug, x.id, action, replace);
+      toast(action === "pin" ? "Pinned to top" : action === "unpin" ? "Unpinned" : "Moved", "success");
+      setReplacing(null);
+      void reload();
+    } catch (e) {
+      // a fifth: pick the one it takes the place of
+      if ((e as { code?: string })?.code === "pins_full") setReplacing(x);
+      else toast(errorMessage(e), "error");
+      if ((e as { code?: string })?.code === "pins_changed") void reload();
+    }
+  };
+  const pinMenu = (x: ShopItemDTO): OverflowItem[] => {
+    const i = pins.indexOf(x.id);
+    if (i < 0) return [{ label: `Pin to top (${pins.length} of ${SHOP_MAX_PINS})`, icon: "pushpin", onSelect: () => (pins.length >= SHOP_MAX_PINS ? setReplacing(x) : void pin(x, "pin")) }];
+    return [
+      { label: "Unpin", icon: "pushpin", onSelect: () => void pin(x, "unpin") },
+      ...(i > 0 ? [{ label: "Move earlier", icon: "chevron-up" as const, onSelect: () => void pin(x, "earlier") }] : []),
+      ...(i < pins.length - 1 ? [{ label: "Move later", icon: "chevron-down" as const, onSelect: () => void pin(x, "later") }] : []),
+    ];
+  };
   const cardMenu = (x: ShopItemDTO): OverflowItem[] => [
     { label: "Share", icon: "share", onSelect: () => void share(x) },
     ...(shop.canManage
       ? [
+          ...pinMenu(x),
           { label: "Edit product", icon: "edit" as const, onSelect: () => setEditingItem(x) },
           { label: x.soldOut ? "Back in stock" : "Mark sold out", icon: "bag" as const, onSelect: () => void patchItem(x, { soldOut: !x.soldOut }, x.soldOut ? "Back in stock" : "Marked sold out") },
           { label: x.hidden ? "Show in the shop" : "Hide from the shop", icon: "eye" as const, onSelect: () => void patchItem(x, { hidden: !x.hidden }, x.hidden ? "Showing in the shop" : "Hidden from buyers") },
@@ -1172,45 +1227,79 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
         ? [{ label: "Report", icon: "flag" as const, danger: true, onSelect: () => setReportingItem(x) }]
         : []),
   ];
+  const filterCount = (min || max ? 1 : 0) + (cat ? 1 : 0) + (kind !== "all" ? 1 : 0);
+  const shareShop = async () => {
+    const url = `${window.location.origin}${shopHref(slug)}`;
+    try {
+      if (navigator.share) await navigator.share({ title: shop.signName || shop.community.name, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast("Link copied", "success");
+      }
+    } catch {
+      // closed the share sheet
+    }
+  };
+  const menu: MenuEntry[] = [
+    ...(shop.canManage ? [{ label: "Shop name", icon: "edit" as const, onSelect: () => setNaming(shop.signName ?? "") }, { label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop`) }] : []),
+    { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
+  ];
+  const saveName = async () => {
+    if (naming === null) return;
+    setSavingName(true);
+    try {
+      await CommunityService.updateShop(slug, { signName: naming.trim() || null });
+      setNaming(null);
+      toast("Saved", "success");
+      void reload();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setSavingName(false);
+  };
+  const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || null].filter(Boolean).join(" · ");
   return (
-    <div className={cx("mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col gap-4 p-4 lg:px-6", dressed && lookClasses(look))} style={dressed ? lookStyle(look) : undefined}>
-      {/* a shop look's front (Dec 2026): its scene with the shop's name on the sign, the back and Manage over it */}
-      {look?.front ? (
-        <div className="relative -mx-4 -mt-4 overflow-hidden lg:-mx-6">
-          <LookFront k={look.front} name={shop.name} height={176} />
-          {embedded ? null : <Link href={`/communities/${slug}`} className="absolute left-3 top-3 grid size-10 place-items-center rounded-full bg-black/45 text-white" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>}
-          {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="absolute right-3 top-3 inline-flex h-10 items-center rounded-full bg-black/45 px-4 text-[13px] font-bold text-white">Manage</Link> : null}
-        </div>
-      ) : null}
-      {look?.front ? (
-        <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || null].filter(Boolean).join(" · ")}</p>
-      ) : (
-      <div className="relative flex items-center gap-3">
-        {embedded ? null : <Link href={`/communities/${slug}`} className="relative grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>}
-        <span className="relative grid size-12 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
-          {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full rounded-full object-cover" /> : <Icon name="bag" size={20} />}
-        </span>
-        <div className="relative min-w-0 flex-1">
-          <h1 className="truncate text-[22px] font-extrabold">{shop.name}</h1>
-          <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
-        </div>
-        {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="relative inline-flex h-10 items-center rounded-full bg-raised px-4 text-[13px] font-bold">Manage</Link> : null}
-      </div>
-      )}
-      {!shop.on ? <p className="rounded-[20px] bg-surface p-3 text-[14px] text-ink-muted">The shop is closed. Only you and the admins can see it.</p> : null}
-      {/* search, then the filters */}
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Icon name="search" size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted" />
-          <input maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.name}`} className="h-11 w-full rounded-full bg-raised pl-10 pr-4 text-[15px] outline-none" />
-        </div>
-        <button type="button" onClick={() => setFilters((f) => !f)} aria-label="Filters" className={cx("relative grid size-11 place-items-center rounded-full", filters || filterOn ? "bg-ink text-canvas" : "bg-raised")}><Icon name="sliders" size={17} />{filterOn && !filters ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-accent" /> : null}</button>
-      </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {SHOP_SORTS.map((s) => (
-          <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>{s.label}</Chip>
+    <div ref={rootRef} className={cx("relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...topVars(look?.back) }}>
+      {/* the search, Filter and sort chips, and back and ⋯, scroll-linked (ShopTop) */}
+      <ShopTop
+        rootRef={rootRef}
+        heroRef={heroRef}
+        owner={shop.canManage}
+        blocked={!!open || adding || !!editingItem || naming !== null || !!replacing || filters}
+        left={embedded ? null : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>}
+        right={<Dropdown items={menu} align="right" width={208} label="Shop menu" trigger={({ props }) => <button {...props} type="button" aria-label="Shop menu" className={roundTop}><Icon name="more" size={18} /></button>} />}
+        search={
+          <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border-[1.5px] border-[var(--ln)] bg-[var(--fill)] px-3.5">
+            <Icon name="search" size={18} className="shrink-0 text-ink-muted" />
+            <input type="search" maxLength={60} value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search ${shop.signName || "the shop"}`} aria-label="Search the shop" className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted" />
+          </label>
+        }
+        filter={{ onClick: () => setFilters((f) => !f), count: filterCount, open: filters }}
+        chips={SHOP_SORTS.map((s) => (
+          <button key={s.id} type="button" aria-pressed={sort === s.id} onClick={() => setSort(s.id)} className={cx("h-10 shrink-0 rounded-full border-[1.5px] px-3.5 text-[14px] font-semibold", sort === s.id ? "border-ink bg-ink text-canvas" : "border-[var(--ln)] bg-[var(--fill)] text-ink")}>{s.label}</button>
         ))}
-      </div>
+      />
+      {/* a shop look's front (Dec 2026): its scene with the shop's name on the sign */}
+      {look?.front ? (
+        <div ref={heroRef} className="relative overflow-hidden">
+          <LookFront k={look.front} name={shop.signName || shop.name} height={176} />
+        </div>
+      ) : (
+        <div ref={heroRef} className="flex items-center gap-3 px-16 pt-3 pb-1">
+          <span className="grid size-12 shrink-0 place-items-center rounded-full bg-accent text-accent-ink">
+            {shop.community.coverImage ? <img src={img(shop.community.coverImage, 120)} alt="" className="size-full rounded-full object-cover" /> : <Icon name="bag" size={20} />}
+          </span>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-[22px] font-extrabold">{shop.signName || shop.name}</h1>
+            <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
+          </div>
+        </div>
+      )}
+      {/* the room the controls take (they're drawn over it, from ShopTop, so scrolling never moves the page) */}
+      <div aria-hidden style={{ height: SHOP_CONTROLS_SPACE }} />
+      <div className="flex flex-1 flex-col gap-4 px-4 pb-24 lg:px-6">
+      {look?.front && metaLine ? <p className="-mt-1 truncate text-[13px] text-ink-muted">{metaLine}</p> : null}
+      {!shop.on ? <p className="rounded-[20px] bg-surface p-3 text-[14px] text-ink-muted">The shop is closed. Only you and the admins can see it.</p> : null}
       {/* a category picked in Filter: its name, ✕ to clear it */}
       {cat ? (
         <button type="button" onClick={() => setCat(null)} aria-label={`Showing ${cat}. Clear`} className="inline-flex h-8 items-center gap-1.5 self-start rounded-full bg-ink px-3 text-[13px] font-bold text-canvas">
@@ -1321,7 +1410,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
                   </div>
                   {look?.tags ? <span className="lk-tag">{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
                   <div className="lk-ti pr-9">
-                    <span className="block truncate">{x.name}</span>
+                    <span className="block truncate"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</span>
                     <small className="truncate">
                       {[x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ")}
                     </small>
@@ -1344,7 +1433,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
                   {x.kind === "digital" ? <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-full bg-black px-2.5 py-0.5 text-[11px] font-extrabold text-white"><Icon name="lock" size={11} className="text-accent" /> Digital</span> : null}
                 </div>
                 <div className="space-y-1 p-3">
-                  <p className="truncate text-[14px] font-semibold leading-snug">{x.name}</p>
+                  <p className="truncate text-[14px] font-semibold leading-snug"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</p>
                   {x.rating?.count || x.category ? (
                     <p className="flex items-center gap-1 truncate text-[12px] text-ink-muted">
                       {x.rating?.count ? <><span className="text-ink">★</span><b className="text-ink">{x.rating.avg.toFixed(1)}</b></> : null}
@@ -1364,6 +1453,41 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
       {/* the next 20, in place */}
       {shown.length > 0 && moreLeft ? (
         <button type="button" onClick={() => setN((x) => x + 20)} className="mx-auto flex h-11 w-full max-w-xs items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See more ({found.length - n})</button>
+      ) : null}
+      </div>
+      {/* Shop name (the owner's ⋯): the sign's live preview while typing; the Shop button still says Shop */}
+      {naming !== null ? (
+        <Modal open onClose={() => setNaming(null)} title="Shop name">
+          <div className="space-y-3">
+            {look?.front ? <div className="overflow-hidden rounded-2xl"><LookFront k={look.front} name={naming.trim() || "Shop"} height={128} still /></div> : <p className="rounded-2xl bg-raised p-4 text-center text-[20px] font-extrabold">{naming.trim() || "Shop"}</p>}
+            <label className="block space-y-1.5">
+              <span className="flex justify-between text-[14px] font-bold">Name on your shop<span className="font-medium text-ink-muted">{naming.length}/{SHOP_SIGN_MAX}</span></span>
+              <input autoFocus value={naming} maxLength={SHOP_SIGN_MAX} onChange={(e) => setNaming(e.target.value)} placeholder="Shop" className="h-12 w-full rounded-[14px] border-[1.5px] border-line bg-canvas px-3.5 text-[16px] font-semibold text-ink outline-none focus:border-ink" />
+            </label>
+            <p className="text-[14px] text-ink-muted">The button on your community still says Shop.</p>
+            <div className="flex gap-2.5">
+              <Button className="flex-1" onClick={() => setNaming(null)}>Cancel</Button>
+              <Button variant="primary" className="flex-1" disabled={savingName || naming.trim() === (shop.signName ?? "")} onClick={() => void saveName()}>Save</Button>
+            </div>
+          </div>
+        </Modal>
+      ) : null}
+      {/* a fifth pin: which one it takes the place of */}
+      {replacing ? (
+        <Modal open onClose={() => setReplacing(null)} title={`You already have ${SHOP_MAX_PINS} pinned`}>
+          <p className="mb-2 text-[14px] text-ink-muted">Which one should {replacing.name} replace?</p>
+          <ul className="divide-y divide-line">
+            {pins.map((id) => shop.items.find((y) => y.id === id)).filter((y): y is ShopItemDTO => !!y).map((y) => (
+              <li key={y.id}>
+                <button type="button" onClick={() => void pin(replacing, "pin", y.id)} className="flex min-h-[56px] w-full items-center gap-3 text-left text-[15px] font-semibold">
+                  <span className="size-10 shrink-0 overflow-hidden rounded-lg bg-raised">{y.imageUrl ? <img src={img(y.imageUrl, 120)} alt="" className="size-full object-cover" /> : null}</span>
+                  <span className="min-w-0 flex-1 truncate">{y.name}</span>
+                  <span className="text-[14px] font-medium text-ink-muted">Replace</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Modal>
       ) : null}
       {open ? (
         <Modal open onClose={() => setOpenId(null)} title={open.name} size="lg">
@@ -1600,7 +1724,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         {canMessage && !look?.btn ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
         {shop.phone ? (
           <>
-            <a href={waLink(shop.phone, `Hi, I'm interested in “${x.name}” from ${shop.name} on Klique.`)} target="_blank" rel="noreferrer" onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>{dressed ? <Icon name="message" size={16} /> : null}WhatsApp</a>
+            <a href={waLink(shop.phone, `Hi, I'm interested in “${x.name}” from ${shop.signName || shop.community.name} on Klique.`)} target="_blank" rel="noreferrer" onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>{dressed ? <Icon name="message" size={16} /> : null}WhatsApp</a>
             <a href={`tel:${shop.phone}`} onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>Call</a>
           </>
         ) : null}
@@ -1641,7 +1765,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {onOpen && shop.items.some((y) => y.id !== x.id && !y.hidden) ? (
         <div className="space-y-2 border-t border-line pt-4">
           <div className="flex items-center">
-            <p className="flex-1 text-[15px] font-bold">More from {shop.name}</p>
+            <p className="flex-1 text-[15px] font-bold">More from {shop.signName || shop.name}</p>
             {/* the rest of the shop: closes this and shows them all */}
             {shop.items.filter((y) => y.id !== x.id && !y.hidden).length > 6 ? <button type="button" onClick={() => onOpen("")} className="text-[14px] font-extrabold hover:underline">See all</button> : null}
           </div>
