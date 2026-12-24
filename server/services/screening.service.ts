@@ -1,7 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import type { EntryAnswer, ScreeningDTO } from "@/lib/types";
-import { badRequest } from "../http/errors";
+import { ApiError, badRequest } from "../http/errors";
 import { Community, type ICommunity } from "../models/Community";
 import { assertCanManage, type Space, type SpaceAccess } from "../policies/access";
 import type { screeningSchema } from "../validators/schemas";
@@ -48,6 +48,9 @@ export async function setScreening(space: Space, access: SpaceAccess, input: z.i
 export function checkAnswers(c: Pick<ICommunity, "screening">, given: Record<string, string | boolean> | undefined): EntryAnswer[] {
   const s = screeningOf(c);
   if (!s.enabled) return [];
+  // joined from somewhere that can't ask them (a post, an event, a live stream): say so, so that place opens the
+  // community's own page, where the questions are (code "screening", Dec 2026)
+  if (!given && s.questions.some((q) => q.required)) throw new ApiError(400, "Answer a few questions to join.", { code: "screening" });
   const out: EntryAnswer[] = [];
   for (const q of s.questions) {
     const v = given?.[q.id];

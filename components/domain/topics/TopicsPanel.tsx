@@ -194,7 +194,7 @@ const SKELETON_ROWS = [
 ];
 
 /** Board posts while they load, shaped like the cards (TopicRow): the title, two lines of who and what, the counts row, and the picture on the right. */
-function TopicsSkeleton() {
+export function TopicsSkeleton() {
   return (
     <ul className="space-y-3" role="status" aria-label="Loading posts">
       {SKELETON_ROWS.map((r, i) => (

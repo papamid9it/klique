@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { audienceLabel, audienceRefusal } from "@/lib/constants";
 import { errorMessage } from "@/app/ApiCore";
 import { SpaceService } from "@/app/services/SpaceService";
@@ -30,11 +30,14 @@ export function JoinButton({
   onChange,
   iconOnly,
   size = "sm",
+  askNow,
 }: {
   community: CommunityCardDTO;
   onChange: (next: CommunityCardDTO) => void;
   iconOnly?: boolean;
   size?: "sm" | "md";
+  /** sent here to join (?join=1, from a post, an event or a live stream): its entry questions open at once */
+  askNow?: boolean;
 }) {
   const { requireAuth, user } = useAuth();
   const toast = useToast();
@@ -44,6 +47,12 @@ export function JoinButton({
   const [asking, setAsking] = useState(false);
   // entry questions to answer before joining (public or private)
   const [screening, setScreening] = useState(false);
+  const askedNow = useRef(false);
+  useEffect(() => {
+    if (!askNow || askedNow.current || !community.screening || community.viewer?.isMember) return;
+    askedNow.current = true;
+    setScreening(true);
+  }, [askNow, community.screening, community.viewer?.isMember]);
   const [short, setShort] = useState(false);
   const [note, setNote] = useState("");
   const v = community.viewer;

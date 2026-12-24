@@ -17,7 +17,7 @@ import { VoicePanel } from "@/components/domain/voice/VoicePanel";
 import { TopicService } from "@/app/services/TopicService";
 import { TopicDetailProvider, TopicSide } from "@/components/domain/topics/TopicThread";
 import { VoiceSide, type VoiceSnapshot } from "@/components/domain/voice/VoicePanel";
-import { TopicsPanel } from "@/components/domain/topics/TopicsPanel";
+import { TopicsPanel, TopicsSkeleton } from "@/components/domain/topics/TopicsPanel";
 import { BoardSidebar } from "@/components/domain/topics/BoardSidebar";
 import { CrewService } from "@/app/services/CrewService";
 import { CrewsBoard } from "@/components/domain/crews/CrewsBoard";
@@ -676,7 +676,13 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         ) : view === "topics" && !g ? (
           // the post list fills the room between the channels and an open post; with none open it's a centred column
           <Scroll inner fill={!!threadId}>
-            <TopicsPanel slug={slug} communityName={c.name} isMember={member} openId={threadId} board={activeBoard} postTags={c.postTags} />
+            {/* the boards themselves still on their way: the posts' skeleton, not "No boards yet" for a moment */}
+            {!activeBoard && boardsApi.loading ? (
+              <TopicsSkeleton />
+            ) : (
+            /* one per board: another board opens with its own saved posts, or its skeleton, never the last board's */
+            <TopicsPanel key={activeBoard?.slug ?? "none"} slug={slug} communityName={c.name} isMember={member} openId={threadId} board={activeBoard} postTags={c.postTags} />
+            )}
           </Scroll>
         ) : view === "updates" && g ? (
           <Scroll inner>
@@ -718,7 +724,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             space={{ slug, sub: gSlug }}
             channel={activeChannel}
             isMember={g ? g.viewer.isMember : member}
-            gate={g ? groupGate : <JoinButton size="md" community={c} onChange={(next) => joined(next as CommunityDTO)} />}
+            gate={g ? groupGate : <JoinButton size="md" community={c} askNow={sp.get("join") === "1"} onChange={(next) => joined(next as CommunityDTO)} />}
             onState={setVoice}
           />
         ) : activeChannel ? (

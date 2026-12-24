@@ -618,7 +618,7 @@ function JoinSpaceButton({ space, crewOpen, onJoined }: { space: NonNullable<Cre
     } catch (e) {
       toast(errorMessage(e), "error");
       // entry questions are answered on the community's page
-      if (isApiError(e) && e.status === 400 && !space.sub) router.push(`/communities/${space.slug}`);
+      if (isApiError(e) && e.status === 400 && !space.sub) router.push(`/communities/${space.slug}${e.code === "screening" ? "?join=1" : ""}`);
     } finally {
       setBusy(false);
     }

@@ -7,7 +7,7 @@ import { checkReels, reelsReady } from "@/lib/reels-ready";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useState, useEffect } from "react";
-import { errorMessage } from "@/app/ApiCore";
+import { errorMessage, isApiError } from "@/app/ApiCore";
 import { FeedService } from "@/app/services/FeedService";
 import { SpaceService } from "@/app/services/SpaceService";
 import { OverflowMenu } from "@/components/domain/OverflowMenu";
@@ -123,6 +123,8 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
       toast(res.data.message, "success");
       if (res.data.status === "joined" || res.data.status === "already_member") onChange({ ...p, isMember: true });
     } catch (e) {
+      // it asks entry questions: answered on its own page, where they open at once
+      if (isApiError(e) && e.code === "screening") return void router.push(`/communities/${p.community.slug}?join=1`);
       toast(errorMessage(e), "error");
     } finally {
       setJoining(false);

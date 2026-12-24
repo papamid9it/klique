@@ -289,6 +289,8 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
       }
       await rsvp("going", "You're already going. Cancel below if your plans change.");
     } catch (e) {
+      // the community asks entry questions: answered on its own page, where they open at once
+      if (isApiError(e) && e.code === "screening") return void router.push(`/communities/${slug}?join=1`);
       toast(errorMessage(e), "error");
       if (isApiError(e) && e.status === 400) router.push(`/communities/${slug}`);
     } finally {

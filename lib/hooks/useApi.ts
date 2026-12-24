@@ -309,6 +309,22 @@ export function usePaged<T>(
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // a new list (another board, another filter): its saved copy or the skeleton from the very first frame (Dec 2026:
+  // the old list, or an empty one, showed for a moment before the skeleton came, so a board flickered in)
+  const [shownKey, setShownKey] = useState(key);
+  if (key !== shownKey && !wait) {
+    setShownKey(key);
+    const cached = cacheGet<PagedSnapshot<T>>(key);
+    if (cached) {
+      setItemsRaw(cached.items);
+      setPage(cached.page);
+      setHasMore(cached.hasMore);
+      setLoading(false);
+    } else {
+      if (!keepPrevious) setItemsRaw([]);
+      setLoading(true);
+    }
+  }
   const ticket = useRef(0);
   const fetchRef = useRef(fetchPage);
   fetchRef.current = fetchPage;
