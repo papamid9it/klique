@@ -23,7 +23,7 @@ import { blockedByMe, blockedEitherWay, hiddenUserIds } from "./blocks";
 import { CrewMember } from "../models/Crew";
 import { Membership } from "../models/Membership";
 import { ADULT_AGE, ageOn } from "../policies/adult";
-import { sid } from "./helpers";
+import { eachFew, sid } from "./helpers";
 import { areFriends } from "./friends.service";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { type ReactionKind } from "@/lib/reactions";
@@ -578,15 +578,12 @@ export async function deleteMessage(viewer: IUser, id: string, messageId: string
  * can't go (someone else's, already gone) are skipped and counted, not a reason to stop.
  */
 export async function deleteMessages(viewer: IUser, id: string, ids: string[]): Promise<{ deleted: string[]; skipped: number }> {
-  const deleted: string[] = [];
-  for (const messageId of [...new Set(ids)]) {
-    try {
-      await deleteMessage(viewer, id, messageId, { quiet: true });
-      deleted.push(messageId);
-    } catch {
-      /* not yours, or gone already */
-    }
-  }
+  const unique = [...new Set(ids)];
+  // already deleted (on another device, say): they're gone, so they count as deleted
+  const convo0 = await loadMyConversation(viewer, id);
+  const already = (await Message.find({ _id: { $in: unique }, conversationId: convo0._id, deletedAt: { $ne: null } }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((m) => sid(m._id));
+  // a few at a time (one by one, a big batch ran out of time halfway and only some went)
+  const deleted = [...already, ...(await eachFew(unique.filter((x) => !already.includes(x)), (messageId) => deleteMessage(viewer, id, messageId, { quiet: true })))];
   // everyone in the chat reloads once, with all of them gone
   if (deleted.length) {
     const convo = await loadMyConversation(viewer, id);

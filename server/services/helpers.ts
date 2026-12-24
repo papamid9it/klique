@@ -149,3 +149,25 @@ export function assertPlace(p: { country?: string; region?: string; city?: strin
   const err = validatePlace({ country, region: p.region ?? "", city: p.city ?? "x" });
   if (err) throw new ApiError(422, err, { errors: { city: err } });
 }
+
+/**
+ * Runs `fn` on each item, a few at a time (select mode's Delete, Dec 2026: one by one, 60 messages took long enough
+ * for the request to give up halfway, so only some went). Returns the items it worked for; the others failed.
+ */
+export async function eachFew<T>(items: T[], fn: (item: T) => Promise<unknown>, few = 4): Promise<T[]> {
+  const done: T[] = [];
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const item = items[next++];
+      try {
+        await fn(item);
+        done.push(item);
+      } catch {
+        /* not allowed, or gone already: the caller counts it */
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(few, items.length) }, lane));
+  return done;
+}

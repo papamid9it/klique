@@ -254,25 +254,30 @@ export function useChat(source: ChatSource) {
    * come back. Returns how many couldn't be deleted, and an error message if the whole thing failed.
    */
   const removeMany = useCallback(
-    async (ids: string[]): Promise<{ kept: number; error: string | null }> => {
-      const want = new Set(ids);
+    async (ids: string[]): Promise<{ kept: number; keptIds: string[]; error: string | null }> => {
+      // only messages the server has (one still sending has no id there yet: sent along, it failed the whole batch)
+      const real = ids.filter((id) => /^[a-f0-9]{24}$/i.test(id));
+      const want = new Set(real);
       const before = itemsRef.current.filter((m) => want.has(m.id));
       commit((prev) => prev.map((m) => (want.has(m.id) ? { ...m, body: "", images: [], pinned: false, deleted: true, canDelete: false, canEdit: false } : m)));
       const putBack = (keep: Set<string>) => commit((prev) => prev.map((m) => (keep.has(m.id) ? (before.find((b) => b.id === m.id) ?? m) : m)));
-      try {
-        let gone: Set<string>;
-        if (src.removeMany) gone = new Set((await src.removeMany(ids)).data.deleted);
-        else {
-          gone = new Set();
-          for (const id of ids) await src.remove(id).then(() => gone.add(id), () => undefined);
+      const gone = new Set<string>();
+      let error: string | null = null;
+      // in batches of up to 100 (the server's limit: more in one went wholly unanswered), each on its own, so a
+      // batch that fails doesn't undo the others
+      for (let i = 0; i < real.length; i += 100) {
+        const batch = real.slice(i, i + 100);
+        try {
+          if (src.removeMany) for (const id of (await src.removeMany(batch)).data.deleted) gone.add(id);
+          else for (const id of batch) await src.remove(id).then(() => gone.add(id), () => undefined);
+        } catch (e) {
+          error = errorMessage(e);
         }
-        const kept = new Set(ids.filter((id) => !gone.has(id)));
-        if (kept.size) putBack(kept);
-        return { kept: kept.size, error: null };
-      } catch (e) {
-        putBack(want);
-        return { kept: ids.length, error: errorMessage(e) };
       }
+      const keptIds = ids.filter((id) => !gone.has(id));
+      const back = new Set(keptIds.filter((id) => want.has(id)));
+      if (back.size) putBack(back);
+      return { kept: keptIds.length, keptIds, error: gone.size ? null : error };
     },
     [src, commit],
   );

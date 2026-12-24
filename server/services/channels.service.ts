@@ -61,7 +61,7 @@ import { loadBriefs, toBrief } from "../serializers";
 import type { categorySchema, categoryUpdateSchema, channelCreateSchema, channelUpdateSchema, chatListQuery, roleOverridesSchema } from "../validators/schemas";
 import { CommunityRole } from "../models/CommunityRole";
 import { hiddenUserIds } from "./blocks";
-import { escapeRegex, sid, slugify } from "./helpers";
+import { eachFew, escapeRegex, sid, slugify } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { notify } from "./push.service";
 import { emitChannel, emitTopic, publish, rtChannel } from "./realtime";
@@ -1050,15 +1050,8 @@ export async function findCardButton(viewer: IUser, space: Space, access: SpaceA
  * people's if you may remove messages and they're below you. Any that can't go are skipped and counted.
  */
 export async function deleteMessages(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, ids: string[]): Promise<{ deleted: string[]; skipped: number }> {
-  const deleted: string[] = [];
-  for (const messageId of [...new Set(ids)]) {
-    try {
-      await deleteMessage(viewer, space, access, channelSlug, messageId, { quiet: true });
-      deleted.push(messageId);
-    } catch {
-      /* not allowed, or gone already */
-    }
-  }
+  // a few at a time (one by one, a big batch ran out of time halfway and only some went)
+  const deleted = await eachFew([...new Set(ids)], (messageId) => deleteMessage(viewer, space, access, channelSlug, messageId, { quiet: true }));
   // everyone in the channel reloads once, with all of them gone
   if (deleted.length) {
     const { channel } = await loadChannel(viewer, space, access, channelSlug);

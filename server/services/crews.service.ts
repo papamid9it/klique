@@ -28,7 +28,7 @@ import { DEFAULT_ZONE, sentZone } from "@/lib/timezones";
 import { KLIQUES_OFF, kliquesOn } from "../policies/features";
 import { zoneSuffix } from "@/lib/format";
 import { friendIdSet } from "./friends.service";
-import { escapeRegex, sid } from "./helpers";
+import { eachFew, escapeRegex, sid } from "./helpers";
 import { citiesIn, getCityEntry, parseScope, placeForReach, placeLabel, reachError, reachFilter, reachOf, slugify, type ReachPlace, type Scope } from "@/lib/places";
 import { purgeCrewChat } from "./crew-chat-purge";
 import { kliqueBoost, kliqueCreateBlock, kliqueJoinBlock } from "./klique-limits";
@@ -1400,15 +1400,11 @@ export async function deleteCrewMessage(viewer: IUser, crewId: string, messageId
  * for the host (and community moderators). Any that can't go are skipped and counted; the chat reloads once.
  */
 export async function deleteCrewMessages(viewer: IUser, crewId: string, ids: string[]): Promise<{ deleted: string[]; skipped: number }> {
-  const deleted: string[] = [];
-  for (const messageId of [...new Set(ids)]) {
-    try {
-      await deleteCrewMessage(viewer, crewId, messageId, { quiet: true });
-      deleted.push(messageId);
-    } catch {
-      /* not allowed, or gone already */
-    }
-  }
+  const unique = [...new Set(ids)];
+  // already deleted: they're gone, so they count as deleted
+  const already = (await CrewMessage.find({ _id: { $in: unique }, crewId, deletedAt: { $ne: null } }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((m) => sid(m._id));
+  // a few at a time (one by one, a big batch ran out of time halfway and only some went)
+  const deleted = [...already, ...(await eachFew(unique.filter((x) => !already.includes(x)), (messageId) => deleteCrewMessage(viewer, crewId, messageId, { quiet: true })))];
   if (deleted.length) {
     const { crew } = await assertInCrew(viewer, crewId, { admin: true });
     void pingCrew(crew._id, { chat: true });

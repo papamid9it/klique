@@ -128,8 +128,9 @@ export function ChatPane({
     const res = await chat.removeMany(ids);
     setDeletingMany(false);
     if (res.error) toast(res.error, "error");
-    else if (res.kept) toast(`${res.kept} couldn't be deleted.`, "error");
-    if (!res.error) setPicked(null);
+    else if (res.kept) toast(`Deleted ${ids.length - res.kept} · ${res.kept} couldn't be deleted (not yours, or above your rank). They're still ticked.`, "error");
+    // the ones that couldn't go stay ticked; done when all went
+    setPicked(res.kept ? new Set(res.keptIds) : null);
   };
   const pressCard = async (m: ChannelMessageDTO, buttonId: string) => {
     try {

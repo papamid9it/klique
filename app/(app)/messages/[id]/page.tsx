@@ -207,22 +207,30 @@ export default function ConversationPage() {
     if (!ids.length) return;
     if (!(await ask({ title: ids.length === 1 ? "Delete this message?" : `Delete ${ids.length} messages?`, body: "They're removed for everyone in this chat.", confirmLabel: "Delete" }))) return;
     const before = messages;
+    // only messages the server has (one still sending has no id there yet: sent along, it failed the whole batch)
+    const real = ids.filter((x) => /^[a-f0-9]{24}$/i.test(x));
+    const want = new Set(real);
     setDeletingMany(true);
-    setMessages((prev) => prev.map((x) => (picked?.has(x.id) ? { ...x, body: "", sticker: null, stickerUrl: null, images: [], replyTo: null, deleted: true } : x)));
-    try {
-      const res = (await MessageService.removeMany(id, ids)).data;
-      const gone = new Set(res.deleted);
-      if (res.skipped) {
-        setMessages((prev) => prev.map((x) => (picked?.has(x.id) && !gone.has(x.id) ? (before.find((b) => b.id === x.id) ?? x) : x)));
-        toast(`${res.skipped} couldn't be deleted.`, "error");
+    setMessages((prev) => prev.map((x) => (want.has(x.id) ? { ...x, body: "", sticker: null, stickerUrl: null, images: [], replyTo: null, deleted: true } : x)));
+    const gone = new Set<string>();
+    let error: string | null = null;
+    // in batches of up to 100 (the server's limit), each on its own: a batch that fails doesn't undo the others
+    for (let i = 0; i < real.length; i += 100) {
+      try {
+        for (const x of (await MessageService.removeMany(id, real.slice(i, i + 100))).data.deleted) gone.add(x);
+      } catch (e) {
+        error = errorMessage(e);
       }
-      setPicked(null);
-    } catch (e) {
-      setMessages(before);
-      toast(errorMessage(e), "error");
-    } finally {
-      setDeletingMany(false);
     }
+    const kept = ids.filter((x) => !gone.has(x));
+    // the ones that didn't go come back, and stay ticked
+    if (kept.length) {
+      const back = new Set(kept);
+      setMessages((prev) => prev.map((x) => (back.has(x.id) ? (before.find((b) => b.id === x.id) ?? x) : x)));
+      toast(error && !gone.size ? error : `Deleted ${gone.size} · ${kept.length} couldn't be deleted. They're still ticked.`, "error");
+    }
+    setPicked(kept.length ? new Set(kept) : null);
+    setDeletingMany(false);
   };
 
   const jump = (mid: string) => {
