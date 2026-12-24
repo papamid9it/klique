@@ -9,6 +9,8 @@ import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { MessageService } from "@/app/services/MessageService";
 import { ProfileService } from "@/app/services/ProfileService";
+import { SpaceService } from "@/app/services/SpaceService";
+import { EntryAnswers } from "@/components/domain/space/EntryQuestions";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -111,10 +113,30 @@ export function ProfileCard({ handle, onClose, onExpand }: { handle: string; onC
 
         {view.isSelf ? <SelfActions view={view} onSaved={(presence) => setData((d) => (d ? { ...d, profile: { ...d.profile, presence } } : d))} onClose={onClose} /> : <OtherActions view={view} onFriendship={(friendship) => setData((d) => (d ? { ...d, friendship } : d))} onReload={() => void reload()} onClose={onClose} />}
 
+        {!view.isSelf && <JoinAnswersBox handle={p.handle} />}
+
         <button type="button" onClick={onExpand} className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-semibold text-accent-text hover:underline">
           View full profile <Icon name="arrow-up-right" size={12} />
         </button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Inside a community, its owner and admins see what this person answered to join (Dec 2026). The server gives the
+ * answers to them only; anyone else gets none, and then nothing shows.
+ */
+function JoinAnswersBox({ handle }: { handle: string }) {
+  const slug = /^\/communities\/([^/]+)/.exec(usePathname() ?? "")?.[1] ?? null;
+  const { user } = useAuth();
+  const on = !!slug && !!user;
+  const { data } = useApi(on ? () => SpaceService.answersOf(slug!, handle) : null, [on, slug, handle], { key: `join-answers-of:${slug}:${handle}` });
+  if (!data?.answers.length) return null;
+  return (
+    <div className="mt-3">
+      <p className="mb-1 text-[12.5px] font-semibold text-accent-text">Answers</p>
+      <EntryAnswers answers={data.answers} />
     </div>
   );
 }

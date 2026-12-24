@@ -294,6 +294,12 @@ export const memberListQuery = pageQuery.extend({
   filter: z.preprocess(blankToUndef, z.enum(["online", "admins", "new", "timedout"]).optional()),
 });
 
+/** Join answers: search, and one question's answers only (its id) */
+export const joinAnswersQuery = pageQuery.extend({
+  q: z.preprocess(blankToUndef, z.string().trim().max(60).optional()),
+  question: z.preprocess(blankToUndef, z.string().trim().max(40).optional()),
+});
+
 /* -------------------------------- topics ---------------------------- */
 
 export const topicListQuery = pageQuery.extend({

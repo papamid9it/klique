@@ -36,17 +36,18 @@ import { PostTagsEditor } from "./PostTagsEditor";
 import { CommunityTabsEditor } from "./CommunityTabs";
 import { RoomsPanel } from "./RoomsPanel";
 import { useSubPage } from "@/lib/hooks/useSubPage";
+import { JoinAnswersPanel } from "./JoinAnswersPanel";
 import { Row, Rows, SubPage } from "./SettingsList";
 import { GroupsPanel } from "./GroupsPanel";
 import { BoardsManager } from "@/components/domain/topics/BoardsManager";
 
-export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board" | "rooms" | "tags" | "teams";
+export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board" | "rooms" | "tags" | "teams" | "answers";
 const TITLES: Record<CommunityTab, string> = {
   overview: "Profile", joining: "Who can join", welcome: "Welcome message", posts: "Posts", board: "Board", events: "Events", kliques: "Tabs", rooms: "Chat rooms", tags: "Tags", teams: "Groups",
   members: "Members", roles: "Roles", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Mod log", emoji: "Custom emoji",
   shop: "Shop", webhooks: "Bots and apps", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
   // older links still open
-  groups: "Events and mentions", sections: "Board and kliques", privacy: "Privacy", invites: "Invite links", screening: "Questions for new members", notifications: "Your notifications",
+  groups: "Events and mentions", sections: "Board and kliques", privacy: "Privacy", invites: "Invite links", screening: "Questions for new members", answers: "Join answers", notifications: "Your notifications",
 };
 
 /** Discord-style full-screen community settings. Owners and admins only; the server re-checks every change. */
@@ -102,8 +103,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   // Who can join: which of its pages is open (null: the list of them)
   // (its own page, ?page=<id>: the browser's Back returns to the list)
   const joinSub = useSubPage();
-  const joinPage = active === "joining" ? (joinSub.page as "privacy" | "waiting" | "invites" | "questions" | "points" | null) : null;
-  const setJoinPage = (id: "privacy" | "waiting" | "invites" | "questions" | "points" | null) => (id ? joinSub.open(id) : joinSub.back());
+  const joinPage = active === "joining" ? (joinSub.page as "privacy" | "waiting" | "invites" | "questions" | "answers" | "points" | null) : null;
+  const setJoinPage = (id: "privacy" | "waiting" | "invites" | "questions" | "answers" | "points" | null) => (id ? joinSub.open(id) : joinSub.back());
   // people waiting to be let in: shown first, with a count, like the app
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
@@ -141,6 +142,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       items: [
         { id: "members", label: "Members", icon: "users", hint: "Remove or ban", hidden: !canMembers },
         { id: "roles", label: "Roles", icon: "shield", hint: "Admins, moderators and more", hidden: !may("manageRoles") },
+        // the same page as Who can join → Answers
+        { id: "answers", label: "Join answers", icon: "info", hint: "What new people answered", hidden: !admin || !!c.official },
       ],
     },
     {
@@ -303,6 +306,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       )}
       {active === "webhooks" && !c.adult && (runsApps || perms.includes("manageWebhooks")) && <WebhooksPanel slug={c.slug} onWelcome={admin ? () => onTab("welcome") : undefined} />}
       {active === "screening" && <ScreeningPanel slug={c.slug} />}
+      {active === "answers" && !c.official && <JoinAnswersPanel slug={c.slug} />}
       {active === "requests" && <RequestsPanel slug={c.slug} onDecided={async () => { setWaiting((n) => Math.max(0, n - 1)); await onChanged(); }} />}
       {active === "invites" && <InvitesPanel slug={c.slug} spaceName={c.name} />}
 
@@ -313,6 +317,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
           {isPrivate && <Row icon="userplus" title="Waiting to join" sub={waiting ? `${waiting} waiting` : "Nobody waiting"} onClick={() => setJoinPage("waiting")} />}
           {isPrivate && <Row icon="link" title="Invite links" sub="Anyone with a link joins straight away" onClick={() => setJoinPage("invites")} />}
           {!c.official && <Row icon="info" title="Questions for new members" sub="Optional, answered before joining" onClick={() => setJoinPage("questions")} />}
+          {!c.official && <Row icon="users" title="Join answers" sub="What people answered to join" onClick={() => setJoinPage("answers")} />}
           {!c.official && <Row icon="coin" title="Points to join" sub={c.minPointsJoin ? `${c.minPointsJoin.toLocaleString("en-NG")} points` : "Anyone"} onClick={() => setJoinPage("points")} />}
         </Rows>
       )}
@@ -343,6 +348,11 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "joining" && joinPage === "questions" && !c.official && (
         <SubPage title="Questions for new members" onBack={() => setJoinPage(null)}>
           <ScreeningPanel slug={c.slug} />
+        </SubPage>
+      )}
+      {active === "joining" && joinPage === "answers" && !c.official && (
+        <SubPage title="Join answers" line="What people answered to the questions when they joined. Only you and your admins see this." onBack={() => setJoinPage(null)}>
+          <JoinAnswersPanel slug={c.slug} />
         </SubPage>
       )}
       {active === "joining" && joinPage === "points" && (

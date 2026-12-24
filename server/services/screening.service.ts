@@ -1,8 +1,13 @@
 import "server-only";
 import type { z } from "zod";
-import type { EntryAnswer, ScreeningDTO } from "@/lib/types";
+import type { Types } from "mongoose";
+import type { EntryAnswer, JoinAnswersPage, ScreeningDTO } from "@/lib/types";
 import { ApiError, badRequest } from "../http/errors";
 import { Community, type ICommunity } from "../models/Community";
+import { Membership, type IMembership } from "../models/Membership";
+import { User } from "../models/User";
+import { loadBriefs } from "../serializers";
+import { escapeRegex, sid } from "./helpers";
 import { assertCanManage, type Space, type SpaceAccess } from "../policies/access";
 import type { screeningSchema } from "../validators/schemas";
 
@@ -68,4 +73,60 @@ export function checkAnswers(c: Pick<ICommunity, "screening">, given: Record<str
     out.push({ prompt: q.prompt, answer: text.slice(0, 500) });
   }
   return out;
+}
+
+/**
+ * Answers as shown to the owner and admins: an "I agree" question they agreed to is marked, so it reads
+ * "✓ Agreed" (agreeing is stored as the answer "Agreed").
+ */
+export function shownAnswers(c: Pick<ICommunity, "screening">, answers: EntryAnswer[] | undefined): EntryAnswer[] {
+  const qs = c.screening?.questions ?? [];
+  const agree = new Set(qs.filter((q) => q.kind === "agree").map((q) => q.prompt));
+  const known = new Set(qs.map((q) => q.prompt));
+  return (answers ?? []).map((a) => ({ prompt: a.prompt, answer: a.answer, ...(a.answer === "Agreed" && (agree.has(a.prompt) || !known.has(a.prompt)) ? { agreed: true } : {}) }));
+}
+
+/**
+ * Owners and admins: everyone in who answered the entry questions, newest first (Dec 2026), so the answers can be
+ * read in one place instead of opening each member. A search matches their name, handle or what they wrote; a
+ * question (its id) shows only that question's answers, and only the people who answered it.
+ */
+export async function listAnswers(space: Space, access: SpaceAccess, page: number, q?: string, questionId?: string): Promise<JoinAnswersPage> {
+  assertCanManage(access);
+  const size = 30;
+  const questions = (space.community.screening?.questions ?? []).map((x) => ({ id: x.id, prompt: x.prompt }));
+  const only = questionId ? questions.find((x) => x.id === questionId)?.prompt : undefined;
+  if (questionId && !only) return { items: [], page, hasMore: false, questions };
+  const filter: Record<string, unknown> = { communityId: space.community._id, subcommunityId: null, status: "active", ...(only ? { "answers.prompt": only } : { "answers.0": { $exists: true } }) };
+  const text = q?.trim().replace(/^@/, "");
+  if (text) {
+    const rx = new RegExp(escapeRegex(text), "i");
+    const people = await User.find({ $or: [{ displayName: rx }, { handle: rx }] }).select("_id").limit(1000).lean<{ _id: Types.ObjectId }[]>();
+    filter.$or = [only ? { answers: { $elemMatch: { prompt: only, answer: rx } } } : { "answers.answer": rx }, { userId: { $in: people.map((u) => u._id) } }];
+  }
+  const rows = await Membership.find(filter).select("userId answers createdAt").sort({ createdAt: -1 }).skip((page - 1) * size).limit(size + 1).lean<IMembership[]>();
+  const shown = rows.slice(0, size);
+  const briefs = await loadBriefs(shown.map((m) => m.userId));
+  return {
+    items: shown.flatMap((m) => {
+      const user = briefs.get(sid(m.userId));
+      const answers = shownAnswers(space.community, m.answers).filter((a) => !only || a.prompt === only);
+      return user && answers.length ? [{ user, joinedAt: m.createdAt.toISOString(), answers }] : [];
+    }),
+    page,
+    hasMore: rows.length > size,
+    questions,
+  };
+}
+
+/**
+ * One person's answers, for the profile pop-up inside the community. Only the owner and admins get them; anyone
+ * else (and someone who didn't answer) gets an empty list, so the pop-up simply shows nothing.
+ */
+export async function answersOf(space: Space, access: SpaceAccess, handle: string): Promise<{ answers: EntryAnswer[] }> {
+  if (!access.canManage || space.sub) return { answers: [] };
+  const user = await User.findOne({ handle: handle.toLowerCase() }).select("_id").lean<{ _id: Types.ObjectId }>();
+  if (!user) return { answers: [] };
+  const m = await Membership.findOne({ communityId: space.community._id, subcommunityId: null, userId: user._id, status: "active" }).select("answers").lean<IMembership>();
+  return { answers: shownAnswers(space.community, m?.answers) };
 }

@@ -49,7 +49,7 @@ import { limitShared, rateLimitShared } from "../http/rate-limit";
 import { notify } from "./push.service";
 import { leaveSpaceCrews } from "./crews.service";
 import { assertCanJoinCommunity, assertCanTakeCommunity } from "./space-limits";
-import { checkAnswers } from "./screening.service";
+import { checkAnswers, shownAnswers } from "./screening.service";
 import { timeoutOf } from "../policies/access";
 import { ModAction } from "../models/ModAction";
 import { isSiteAdmin } from "../policies/hosting";
@@ -364,7 +364,7 @@ export async function listMembers(
         // timeouts are community-wide (set from the community, not a group)
         ...(!space.sub && (can(access, "timeout") || access.canManage) ? { canTimeout: below && can(access, "timeout"), timedOutUntil: timeoutOf(m), timeoutReason: timeoutOf(m) ? (m.timeoutReason ?? null) : null } : {}),
         // what they answered to the entry questions: for the owner and admins only
-        ...(access.canManage && m.answers?.length ? { answers: m.answers } : {}),
+        ...(access.canManage && m.answers?.length ? { answers: shownAnswers(space.community, m.answers) } : {}),
       },
     ];
   });

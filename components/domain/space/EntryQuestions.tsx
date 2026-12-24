@@ -86,12 +86,17 @@ export function EntryAnswers({ answers, className }: { answers?: EntryAnswer[]; 
   if (!answers?.length) return null;
   return (
     <dl className={cx("space-y-1.5 rounded-control border border-line bg-raised/60 p-3 text-[13px]", className)}>
-      {answers.map((a, i) => (
-        <div key={i}>
-          <dt className="text-xs text-ink-muted">{a.prompt}</dt>
-          <dd className="break-words">{a.answer}</dd>
-        </div>
-      ))}
+      {answers.map((a, i) =>
+        a.agreed ? (
+          // an "I agree" question: one line
+          <div key={i}><dd className="font-semibold text-accent-text">✓ {a.prompt}</dd></div>
+        ) : (
+          <div key={i}>
+            <dt className="text-xs text-ink-muted">{a.prompt}</dt>
+            <dd className="break-words">{a.answer}</dd>
+          </div>
+        ),
+      )}
     </dl>
   );
 }

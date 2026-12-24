@@ -215,6 +215,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
                   <Icon name="ban" size={11} /> No events
                 </span>
               )}
+              {m.answers?.length ? <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-muted" title="They answered the questions to join: open them to read">Answered</span> : null}
               {now && +now - +new Date(m.joinedAt) < 14 * 86_400_000 && <span className="inline-flex items-center rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-muted">New</span>}
               <RowMenu
                 label={`${m.user.displayName} options`}

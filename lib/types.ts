@@ -591,6 +591,21 @@ export interface ScreeningDTO {
 export interface EntryAnswer {
   prompt: string;
   answer: string;
+  /** an "I agree" question they agreed to (shown as "✓ Agreed") */
+  agreed?: boolean;
+}
+/** Someone's answers to the entry questions, for the owner and admins' "Answers" page. */
+export interface JoinAnswersDTO {
+  user: UserBrief;
+  joinedAt: ISODate;
+  answers: EntryAnswer[];
+}
+export interface JoinAnswersPage {
+  items: JoinAnswersDTO[];
+  page: number;
+  hasMore: boolean;
+  /** the community's questions now, for the pills over the list */
+  questions: { id: string; prompt: string }[];
 }
 
 export type RequestStatus = "pending" | "approved" | "rejected";
