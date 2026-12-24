@@ -1,8 +1,8 @@
-import { shareImage } from "@/lib/share-image";
-import { communityShare } from "@/server/services/share.service";
+import { communityOg } from "@/server/services/og.service";
 
-/** A community's share picture (a route, not opengraph-image, so a crew or topic link inside it can use its own). */
-export async function GET(_req: Request, { params }: { params: Promise<{ slug: string }> }) {
+/** A community's old share picture address (links shared before Dec 2026): it goes to the new picture (server/services/og.service). */
+export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
-  return shareImage(await communityShare(slug));
+  const r = await communityOg(slug);
+  return new Response(null, { status: 307, headers: { location: new URL(r.image, req.url).toString(), "cache-control": "public, max-age=600, s-maxage=600" } });
 }

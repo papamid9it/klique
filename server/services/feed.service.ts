@@ -22,6 +22,7 @@ import { standings } from "./roles.service";
 import { listedFilter } from "../policies/standing";
 import type { feedCommentSchema, feedPostSchema } from "../validators/schemas";
 import { hiddenUserIds } from "./blocks";
+import { adultGate } from "../policies/adult";
 import { sid } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { deleteUploads } from "./media.service";
@@ -886,11 +887,14 @@ export async function savedPosts(viewer: IUser, page: number): Promise<Paginated
   ]);
   const hiddenSet = new Set(hidden.map(sid));
   const mineSet = new Set(mine.map((m) => sid(m.communityId)));
-  const open = new Set((await Community.find({ _id: { $in: [...new Set(posts.map((p) => sid(p.communityId)))] }, privacy: "public" }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((c) => sid(c._id)));
+  const spaces = await Community.find({ _id: { $in: [...new Set(posts.map((p) => sid(p.communityId)))] } }).select("privacy adult explicit").lean<Pick<ICommunity, "_id" | "privacy" | "adult" | "explicit">[]>();
+  const open = new Set(spaces.filter((c) => c.privacy === "public").map((c) => sid(c._id)));
+  // an 18+ community they can't go into now (age, explicit content turned off): its saved posts stay out of the list
+  const gated = new Set(isSiteAdmin(viewer) ? [] : spaces.filter((c) => adultGate(c, viewer)).map((c) => sid(c._id)));
   const byId = new Map(posts.map((p) => [sid(p._id), p]));
   const visible = ids.flatMap((id) => {
     const p = byId.get(sid(id));
-    return p && !hiddenSet.has(sid(p.authorId)) && (mineSet.has(sid(p.communityId)) || open.has(sid(p.communityId))) ? [p] : [];
+    return p && !hiddenSet.has(sid(p.authorId)) && !gated.has(sid(p.communityId)) && (mineSet.has(sid(p.communityId)) || open.has(sid(p.communityId))) ? [p] : [];
   });
   return { items: await toPosts(visible, viewer), page, hasMore: rows.length > size };
 }

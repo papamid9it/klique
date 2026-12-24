@@ -94,7 +94,7 @@ export async function inviteShare(code: string): Promise<ShareInfo | null> {
 }
 
 /**
- * A post: who posted it where, and its first picture. Anything a signed-out visitor can't see (a private or 18+
+ * A post: where it was posted (never who posted it), and its first picture. Anything a signed-out visitor can't see (a private or 18+
  * community, an explicit post) gets a plain card that says nothing about it.
  */
 export async function postShare(id: string): Promise<ShareInfo | null> {
@@ -110,7 +110,8 @@ export async function postShare(id: string): Promise<ShareInfo | null> {
     const first = p.media[0];
     const text = (p.title || p.caption).trim();
     return {
-      title: `${p.author.displayName} in ${p.community.name}`,
+      // a post's preview names its community, never who posted it (Jonah, Dec 2026)
+      title: p.community.name,
       description: text.slice(0, 200) || `A post in ${p.community.name}.`,
       eyebrow: "Post",
       lines: [p.title ? p.title.slice(0, 80) : p.caption.slice(0, 80)].filter(Boolean),

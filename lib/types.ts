@@ -342,7 +342,7 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** members: something new since they last looked (a dot, no number): a shop item, an event, a klique */
   news?: { shop?: boolean; events?: boolean; kliques?: boolean; posts?: boolean };
   /** its Shop, when it's on (name and decoration for the button), or null */
-  shop?: { name: string; decor?: string | null } | null;
+  shop?: { name: string; decor?: string | null; /** a shop look's Shop button (lib/shop-looks) */ lookBtn?: string | null; /** its whole shop look, part by part: known before the shop opens */ look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> } | null;
   /** the viewer may post there */
   canPostToFeed: boolean;
   owner: UserBrief | null;
@@ -1043,6 +1043,8 @@ export interface MessageDTO {
   embeds?: LinkPreviewDTO[];
   /** its link previews are still being fetched: they arrive in a moment */
   embedsPending?: boolean;
+  /** the first Klique post link in it, as this viewer may see it (drawn as the post's card) */
+  sharedPost?: SharedPostDTO;
   mine: boolean;
   /** when the sender last changed the text (null if never) */
   editedAt: ISODate | null;
@@ -1372,6 +1374,8 @@ export interface ChannelMessageDTO {
   embeds?: LinkPreviewDTO[];
   /** its link previews are still being fetched: they arrive in a moment (draw nothing for them yet) */
   embedsPending?: boolean;
+  /** the first Klique post link in it, as this viewer may see it (drawn as the post's card) */
+  sharedPost?: SharedPostDTO;
   cards?: MessageCard[];
   /** the author's name colour here (their highest coloured role) */
   color?: string | null;
@@ -2274,7 +2278,8 @@ export interface AdCampaignDTO {
   amount: number;
   currency: string;
   /** admins: money that came in but couldn't start this ad (cancelled or changed meanwhile): refund it */
-  latePayment?: { reference: string; amount: number; at: ISODate } | null;
+  /** `currency` "USD": the amount is in dollars (older ones: naira) */
+  latePayment?: { reference: string; amount: number; at: ISODate; currency?: "NGN" | "USD" } | null;
   reviewNote: string;
   /** a change to the running ad, waiting for an admin (no new payment); the ad shows as it was until then */
   revision?: { advertiser: string; title: string; body: string; imageUrl: string | null; videoUrl: string | null; ctaLabel: string; url: string; interests: string[]; anyone: boolean; at: ISODate } | null;
@@ -2766,6 +2771,8 @@ export interface ShopDTO {
   decor: ShopDecorDTO | null;
   /** the decoration on the shop's own page (lib/shop place "page") while it lasts, or null */
   pageDecor: ShopDecorDTO | null;
+  /** its shop look, part by part (lib/shop-looks keys), while each lasts */
+  look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
   /** owner and admins: add, edit and hide items, rename it */
   canManage: boolean;
   /** the owner: turn it on or off, buy decorations */
@@ -2830,6 +2837,25 @@ export interface ShopDecorShopDTO {
   current: ShopDecorDTO | null;
   /** the shop page's decoration on now */
   currentPage: ShopDecorDTO | null;
+  /** shop looks on sale (Dec 2026), with prices */
+  looks: ShopLookOfferDTO[];
+  /** each single part's price */
+  partPrices: Record<"front" | "back" | "cards" | "tags" | "btn", number>;
+  /** what the shop wears now, part by part (a look's key) */
+  lookOn: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
+  /** every part it owns, "<look>:<part>" (bought once, the shop's forever) */
+  owned: string[];
+  /** Hype the shop has paid so far towards each look (its parts never total more than the whole look) */
+  paid?: Record<string, number>;
+}
+
+/** A shop look (lib/shop-looks): its full price in Hype, paid once (0: free); `on` false: not sold now (Admin) */
+export interface ShopLookOfferDTO {
+  key: string;
+  name: string;
+  desc: string;
+  price: number;
+  on: boolean;
 }
 
 /** The seller's dashboard numbers: the last 7 and 30 days, day by day, and the best items. */
@@ -2872,6 +2898,9 @@ export interface AdminShopDTO {
   needsPro: boolean;
   trialDays: number;
   decor: ShopDecorOfferDTO[];
+  /** shop looks (lib/shop-looks): prices and on/off */
+  looks?: ShopLookOfferDTO[];
+  partPrices?: Record<"front" | "back" | "cards" | "tags" | "btn", number>;
   /** each plan's room for a shop's digital files, in bytes */
   storage?: { free: number; lite: number; pro: number };
   /** naira per unit of each currency sellers price in */
@@ -2897,4 +2926,29 @@ export interface ShopItemInput {
   hidden?: boolean;
   /** up to 3 links, each a button with its own label (lib/shop cleanShopLinks) */
   links?: { label: string; url: string }[];
+}
+
+/**
+ * A Klique post shared in a chat, as THIS viewer may see it (lib/post-link; server/services/shared-post.service).
+ * `ok` false: deleted, hidden, in a private community they're not in, blocked either way, 18+ or explicit: nothing
+ * else is sent. Only the community shows on it, never who posted it.
+ */
+export interface SharedPostDTO {
+  id: Id;
+  ok: boolean;
+  kind?: "video" | "photo" | "text";
+  /** the video's cover or the first photo (never the video itself) */
+  cover?: string | null;
+  /** the first picture's width ÷ height, when known */
+  aspect?: number | null;
+  /** how many photos or videos */
+  count?: number;
+  community?: { name: string; picture: string | null };
+  /** its title or caption (one line is drawn) */
+  caption?: string;
+  views?: number;
+  /** a text post's background */
+  textBg?: string | null;
+  /** a spoiler: no cover drawn until it's opened */
+  spoiler?: boolean;
 }

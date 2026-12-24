@@ -1,4 +1,5 @@
 import "server-only";
+import { claimThenCharge } from "./look-claim";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
@@ -13,10 +14,11 @@ import { ShopItem, ShopPurchase, ShopReport, ShopStat, type IShopItem, type ISho
 import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import { loadBriefs } from "../serializers";
-import { escapeRegex, sid } from "./helpers";
+import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
-import { SHOP_TRIAL_DAYS, currencyRates, decorOffers, shopSetting, storageCaps } from "./shop-setting";
+import { SHOP_TRIAL_DAYS, currencyRates, decorOffers, lookOffers, lookPrices, shopSetting, storageCaps } from "./shop-setting";
+import { LOOK_PARTS, isShopLookKey, lookCost, shopLook, type ShopLookParts } from "@/lib/shop-looks";
 import { resolveSpaceFor } from "./spaces.service";
 import { planOf } from "./subscriptions.service";
 
@@ -113,12 +115,26 @@ const live = (d: { key: string; until: Date } | null | undefined): ShopDecorDTO 
 /** the Shop button's decoration, and the shop page's, while they last */
 const decorOf = (c: ICommunity) => live(c.shop?.decor);
 const pageDecorOf = (c: ICommunity) => live(c.shop?.pageDecor);
+/** what the shop wears now (looks still in the list) and every part it owns */
+const lookOnOf = (c: ICommunity): ShopDecorShopDTO["lookOn"] => {
+  const out: ShopDecorShopDTO["lookOn"] = {};
+  for (const p of LOOK_PARTS) {
+    const k = c.shop?.look?.on?.[p];
+    if (k && isShopLookKey(k)) out[p] = k;
+  }
+  return out;
+};
+const ownedOf = (c: ICommunity) => (c.shop?.look?.owned ?? []).filter((x) => typeof x === "string");
+/** Hype paid so far towards each look */
+const paidOf = (c: ICommunity): Record<string, number> => Object.fromEntries(Object.entries(c.shop?.look?.paid ?? {}).filter(([k, v]) => isShopLookKey(k) && typeof v === "number" && v > 0));
+const lookOf = (c: ICommunity) => lookOnOf(c) as NonNullable<ShopDTO["look"]>;
 
 /** For the community page's Shop button: its name (and decoration) while it's on and allowed, else null. */
-export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: string | null } | null> {
+export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: string | null; lookBtn: string | null; look: NonNullable<ShopDTO["look"]> } | null> {
   if (!c.shop?.on) return null;
   if (!(await access(c)).allowed) return null;
-  return { name: "Shop", decor: decorOf(c)?.key ?? null };
+  // the whole look too: the apps know it before the shop opens (no plain shop first)
+  return { name: "Shop", decor: decorOf(c)?.key ?? null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c) };
 }
 
 export async function loadShop(viewer: IUser | null, slug: string) {
@@ -157,6 +173,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
     decor: decorOf(c),
     pageDecor: pageDecorOf(c),
+    look: lookOf(c),
     canManage,
     canToggle,
     allowed: gate.allowed,
@@ -304,15 +321,35 @@ export async function setCategories(viewer: IUser, slug: string, list: { name: s
   if (names.length > SHOP_MAX_CATEGORIES) throw badRequest(`A shop can have up to ${SHOP_MAX_CATEGORIES} categories.`);
   if (names.some((n) => n.length > SHOP_CATEGORY_MAX)) throw badRequest(`A category's name is up to ${SHOP_CATEGORY_MAX} characters.`);
   if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) throw badRequest("Two categories have the same name.");
-  const before = shopCategories(c.shop?.categories, await ShopItem.find({ communityId: c._id, removedAt: null }).select("category").lean<{ category?: string }[]>());
-  const byName = (n: string) => ({ communityId: c._id, removedAt: null, category: new RegExp(`^\\s*${escapeRegex(n.trim())}\\s*$`, "i") });
-  // renamed: its products follow
-  for (const x of list) if (x.was && x.name.trim() && !sameCategory(x.was, x.name)) await ShopItem.updateMany(byName(x.was), { $set: { category: x.name.trim() } });
-  // deleted: its products stay, with no category
-  const kept = list.flatMap((x) => [x.name, x.was ?? ""]);
-  for (const old of before) if (!kept.some((k) => sameCategory(k, old))) await ShopItem.updateMany(byName(old), { $set: { category: "" } });
+  const items = await ShopItem.find({ communityId: c._id, removedAt: null }).select("category").lean<{ _id: Types.ObjectId; category?: string }[]>();
+  const before = shopCategories(c.shop?.categories, items);
+  // every product's new category, worked out from the old names first, then saved in one go: two categories swapping
+  // names (or three going round) each keep their own products, and a rename and a delete in one save both apply
+  const next = categoryMoves(before, list);
+  const moves = items.flatMap((x) => {
+    const to = next(x.category ?? "");
+    return to !== null && to !== (x.category ?? "") ? [{ updateOne: { filter: { _id: x._id }, update: { $set: { category: to } } } }] : [];
+  });
+  if (moves.length) await ShopItem.bulkWrite(moves, { ordered: false });
   await Community.updateOne({ _id: c._id }, { $set: { "shop.categories": names } });
   return getShop(viewer, slug);
+}
+
+/**
+ * A save of the categories list (renames say what they `was`): for a product's current category, its new one ("" when
+ * its category was deleted), or null when it stays as it is. Pure, from the old names only (see setCategories).
+ */
+export function categoryMoves(before: string[], list: { name: string; was?: string | null }[]): (current: string) => string | null {
+  const renamed = list.filter((x) => x.was && x.name.trim() && !sameCategory(x.was, x.name));
+  const kept = list.flatMap((x) => [x.name, x.was ?? ""]);
+  const deleted = before.filter((old) => !kept.some((k) => sameCategory(k, old)));
+  return (current) => {
+    if (!current.trim()) return null;
+    const r = renamed.find((x) => sameCategory(x.was, current));
+    if (r) return r.name.trim();
+    if (deleted.some((d) => sameCategory(d, current))) return "";
+    return null;
+  };
 }
 
 /** a product's category, as the list spells it; a new one joins the list (an older app types it) */
@@ -507,7 +544,8 @@ export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDec
   const { community: c, canToggle } = await loadShop(viewer, slug);
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   const [s, me] = await Promise.all([shopSetting(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>()]);
-  return { offers: decorOffers(s), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c), currentPage: pageDecorOf(c) };
+  // the 15 old decorations aren't sold any more (Dec 2026, shop looks): one already on keeps showing until it ends
+  return { offers: decorOffers(s).map((o) => ({ ...o, on: false })), hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), current: decorOf(c), currentPage: pageDecorOf(c), looks: lookOffers(s), partPrices: lookPrices(s).part, lookOn: lookOnOf(c), owned: ownedOf(c), paid: paidOf(c) };
 }
 
 /**
@@ -526,7 +564,8 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
   if (!c.shop) throw badRequest("Open your shop first.");
   const free = isSiteAdmin(viewer);
   const offer = decorOffers(await shopSetting()).find((o) => o.key === key);
-  if (!offer?.on && !free) throw badRequest("That decoration isn't available right now.");
+  // the old decorations aren't sold any more (Dec 2026): shop looks took their place
+  if (!free) throw badRequest("These decorations aren't sold any more. Try a shop look instead.");
   // paid ones need Hype switched on; free ones (price 0) don't
   if (!HYPE_ENABLED && !free && (offer?.price ?? 0) > 0) throw badRequest("Shop decorations are coming soon.");
   await rateLimitShared(`shop-decor:${sid(viewer._id)}`, 20, 60 * 60 * 1000);
@@ -544,6 +583,78 @@ export async function setDecor(viewer: IUser, slug: string, key: string | null, 
     await gifts.spendFree(viewer._id, offer!.price);
   }
   await Community.updateOne({ _id: c._id }, { $set: { [onPage ? "shop.pageDecor" : "shop.decor"]: { key, until: new Date(from + SHOP_DECOR_DAYS * DAY_MS) } } });
+  return getDecorShop(viewer, slug);
+}
+
+/* ------------------------------ shop looks ------------------------------ */
+
+/**
+ * Change what the shop wears (Dec 2026, shop looks): `parts` names a look's key for each part to put on, or null to
+ * take one off; parts left out stay. Parts the shop owns are switched to for free; the rest are bought, once and for
+ * good, at the cheapest way to get them (lib/shop-looks lookCost, worked out here, never from the app). `expect`: the
+ * total the owner saw; a different price stops it. Safe to send twice: the parts are claimed first, in one write that
+ * only succeeds if the shop doesn't own them yet (a second tap finds them owned and pays nothing), and Hype is taken
+ * only after that; if taking it fails, the claim is undone. A new front or Shop button takes the place of an old page
+ * or button decoration still on.
+ */
+export async function setLook(viewer: IUser, slug: string, input: { parts: ShopLookParts; expect?: number }): Promise<ShopDecorShopDTO> {
+  const { community: c, canToggle } = await loadShop(viewer, slug);
+  if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
+  if (!c.shop) throw badRequest("Open your shop first.");
+  const s = await shopSetting();
+  const offers = lookOffers(s);
+  const prices = lookPrices(s);
+  const admin = isSiteAdmin(viewer);
+  const on = lookOnOf(c);
+  const owned = ownedOf(c);
+  const want: ShopLookParts = { ...on };
+  for (const p of LOOK_PARTS) {
+    if (!(p in input.parts)) continue;
+    const k = input.parts[p] ?? null;
+    if (k !== null && !isShopLookKey(k)) throw badRequest("We don't know that look.");
+    want[p] = k;
+  }
+  const cost = lookCost(want, owned, prices, paidOf(c));
+  // anything to buy must be on sale (parts already owned are always the shop's to use)
+  for (const g of cost.grants) {
+    const k = g.split(":")[0];
+    if (!admin && !offers.find((o) => o.key === k)?.on) throw badRequest(`${shopLook(k)?.name ?? "That look"} isn't sold right now.`);
+  }
+  const total = admin ? 0 : cost.total;
+  if (input.expect !== undefined && input.expect !== total) throw new ApiError(409, "The prices just changed. Have a look and try again.", { code: "price_changed" });
+  if (total > 0 && !HYPE_ENABLED) throw badRequest("Shop looks are coming soon.");
+  if (total > 0) {
+    const have = (await User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>())?.giftHype ?? 0;
+    if (have < total) throw conflict(`You need ${total - have} more Hype for this.`);
+  }
+  await rateLimitShared(`shop-look:${sid(viewer._id)}`, 60, 60 * 60 * 1000);
+  if (!c.shop.look) await Community.updateOne({ _id: c._id, $or: [{ "shop.look": null }, { "shop.look": { $exists: false } }] }, { $set: { "shop.look": { on: {}, owned: [] } } });
+  const set: Record<string, unknown> = Object.fromEntries(LOOK_PARTS.map((p) => [`shop.look.on.${p}`, want[p] ?? null]));
+  // the old decorations a new front or button takes the place of
+  if (want.front && want.front !== on.front) set["shop.pageDecor"] = null;
+  if (want.btn && want.btn !== on.btn) set["shop.decor"] = null;
+  if (cost.grants.length) {
+    // claim them, then charge (server/services/look-claim): the claim is one conditional write, so a double tap's
+    // second request (or a second device) matches nothing and pays nothing
+    const gifts = total > 0 ? await import("./gifts.service") : null;
+    // what was paid towards each look is kept with the claim (and taken back with it if the charge fails)
+    const paidInc: Record<string, number> = Object.fromEntries(Object.entries(admin ? {} : cost.byLook).map(([k, n]) => [`shop.look.paid.${k}`, n]));
+    const names = [...new Set(cost.grants.map((g) => shopLook(g.split(":")[0])?.name ?? "Look"))].join(", ");
+    const r = await claimThenCharge({
+      // ...and only if what the shop has paid towards these looks is still what this price was worked out from (two
+      // part purchases at the same moment can't both use the same "left to pay")
+      claim: async () => (await Community.updateOne({ _id: c._id, "shop.look.owned": { $nin: cost.grants }, ...Object.fromEntries(Object.keys(cost.byLook).map((k) => [`shop.look.paid.${k}`, paidOf(c)[k] ? paidOf(c)[k] : { $in: [0, null] }])) }, { $addToSet: { "shop.look.owned": { $each: cost.grants } }, $set: set, ...(paidInc && Object.keys(paidInc).length ? { $inc: paidInc } : {}) })).modifiedCount > 0,
+      charge: async () => !gifts || (await gifts.moveHype(viewer._id, -total, "shop", `Shop look (${names}) for ${c.name}'s shop`, `shop-look:${sid(c._id)}:${[...cost.grants].sort().join(",")}`).catch(() => null)) !== null,
+      // not paid: the shop doesn't keep them, and wears what it wore
+      undo: async () => void (await Community.updateOne({ _id: c._id }, { $pull: { "shop.look.owned": { $in: cost.grants } }, $set: Object.fromEntries(LOOK_PARTS.map((p) => [`shop.look.on.${p}`, on[p] ?? null])), ...(paidInc && Object.keys(paidInc).length ? { $inc: Object.fromEntries(Object.entries(paidInc).map(([k, n]) => [k, -n])) } : {}) })),
+    });
+    if (r === "unpaid") throw conflict("You don't have enough Hype for this.");
+    // something changed it a moment ago (another tap, another device): nothing was charged; look again
+    if (r === "already") throw new ApiError(409, "Your shop just changed. Have a look and try again.", { code: "price_changed" });
+    if (r === "bought" && gifts) await gifts.spendFree(viewer._id, total);
+  } else {
+    await Community.updateOne({ _id: c._id }, { $set: set });
+  }
   return getDecorShop(viewer, slug);
 }
 

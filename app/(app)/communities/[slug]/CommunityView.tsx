@@ -701,7 +701,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           </Scroll>
         ) : view === "shop" && !g ? (
           <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <ShopPage slug={slug} embedded />
+            <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} />
           </div>
         ) : view === "members" ? (
           <Scroll inner full side={<CommunitySide c={c} />}>

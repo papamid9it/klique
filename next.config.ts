@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
   // where uploaded pictures and videos are served from, for picking the right stored copy in the browser
   env: { NEXT_PUBLIC_MEDIA_URL: (process.env.R2_PUBLIC_URL ?? "").trim().replace(/\/$/, "") },
   partialPrefetching: true,
+  // the link preview pictures (app/og/v2/[...parts], lib/og/render) read their fonts from disk: make sure the server
+  // bundle carries them (keys are route globs, values globs from the project root)
+  outputFileTracingIncludes: {
+    "/og/v2/\\[\\.\\.\\.parts\\]": ["./assets/og/**/*", "./public/fonts/looks/**/*.ttf"],
+    "/og/**": ["./assets/og/**/*", "./public/fonts/looks/**/*.ttf"],
+  },
   // crews became kliques (Nov 2026): old links keep working
   async redirects() {
     return [

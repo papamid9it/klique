@@ -439,8 +439,9 @@ export async function removePlan(admin: IUser, userId: Types.ObjectId, reason: s
   const was = activePlan(u);
   if (was === "free") throw badRequest("They're on Free already.");
   const row = await Subscription.findOne({ userId }).lean<ISubscription>();
-  // a Paystack subscription that renews: stop it, so they aren't charged again (best effort: the plan goes anyway)
-  if (row?.source === "paystack" && row.status === "active") {
+  // a Paystack subscription that renews: stop it, so they aren't charged again. Also one whose card just failed
+  // ("attention"): Paystack keeps retrying it, and a retry that worked would charge them and give the plan back
+  if (row?.source === "paystack" && (row.status === "active" || row.status === "attention")) {
     try {
       await stopPaystackRenewal(row);
     } catch {

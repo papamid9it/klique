@@ -1,5 +1,6 @@
 "use client";
 
+import { guideForCommunityTab } from "@/lib/help";
 import { useRouter } from "next/navigation";
 import { audienceLabel } from "@/lib/constants";
 import { useAutoSave } from "@/lib/hooks/useAutoSave";
@@ -75,6 +76,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     t === "notifications" || (t === "members" && canMembers) || (t === "roles" && may("manageRoles")) || (t === "emoji" && may("manageEmoji")) || (t === "modlog" && may("viewModLog")) || (t === "webhooks" && (runsApps || perms.includes("manageWebhooks"))) || admin;
   const active: CommunityTab = allowed(requested) ? requested : canMembers ? "members" : may("viewModLog") ? "modlog" : may("manageEmoji") ? "emoji" : "notifications";
 
+  // this page's help guide: the ? beside its title
+  const helpGuide = guideForCommunityTab(active);
   // settings that save the moment they change: a spinner in the field while saving, then "Saved" (useAutoSave)
   const feedSave = useAutoSave<GroupPolicy>();
   const eventsSave = useAutoSave<boolean>();
@@ -170,11 +173,20 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       ],
     },
     // your own (every member has one; members reach it from the community's menu)
-    { title: "You", items: [{ id: "notifications", label: "Notifications", icon: "bell", hint: "What you hear about" }, { id: "delete", label: "Delete community", icon: "trash", hint: "Removes everything", danger: true, hidden: !isOwner }] },
+    { title: "You", items: [{ id: "notifications", label: "Notifications", icon: "bell", hint: "What you hear about" }, { id: "help", label: "Help", icon: "info", hint: "How every setting works" }, { id: "delete", label: "Delete community", icon: "trash", hint: "Removes everything", danger: true, hidden: !isOwner }] },
   ];
 
   return (
-    <SettingsShell heading={c.name} groups={groups} active={active} onSelect={(id) => onTab(id as CommunityTab)} onClose={onClose} title={TITLES[active]}>
+    <SettingsShell
+      heading={c.name}
+      groups={groups}
+      active={active}
+      // Help opens the guides (for this community: their buttons come straight back here)
+      onSelect={(id) => (id === "help" ? router.push(`/help?c=${encodeURIComponent(c.slug)}`) : onTab(id as CommunityTab))}
+      onClose={onClose}
+      title={TITLES[active]}
+      help={helpGuide ? `/help/${helpGuide.slug}?c=${encodeURIComponent(c.slug)}` : null}
+    >
       {active === "overview" && (
         <>
           <CommunityForm

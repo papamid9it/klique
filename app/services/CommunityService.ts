@@ -117,6 +117,8 @@ export const CommunityService = {
   shopStats: (slug: string) => api.get<Envelope<ShopStatsDTO>>(`/api/communities/${slug}/shop/stats`),
   shopDecor: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
   setShopDecor: (slug: string, key: string | null, place: "button" | "page" = "button") => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`, { key, place }),
+  /** shop looks: put parts on (a look's key) or take them off (null); bought once, kept forever. `expect`: the total shown */
+  setShopLook: (slug: string, parts: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string | null>>, expect: number) => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/look`, { parts, expect }),
   reportShopItem: (slug: string, id: string, input: { reason: string; details?: string }) => api.post<Envelope<{ reported: boolean }>>(`/api/communities/${slug}/shop/items/${id}/report`, input),
   shopReports: (slug: string) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports`),
   dismissShopReport: (slug: string, id: string) => api.delete<Envelope<{ dismissed: boolean }>>(`/api/communities/${slug}/shop/reports/${id}`),

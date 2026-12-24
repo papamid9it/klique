@@ -1,6 +1,6 @@
 import ApiClient from "@/app/ApiCore";
 import type { ReactionKind } from "@/lib/reactions";
-import type { Envelope, FeedCommentDTO, FeedPostDTO, FeedSidebarDTO, HomeFeedItem, Paginated, ReactionDTO, TopicMediaDTO, WhoReactedDTO } from "@/lib/types";
+import type { Envelope, FeedCommentDTO, FeedPostDTO, SharedPostDTO, FeedSidebarDTO, HomeFeedItem, Paginated, ReactionDTO, TopicMediaDTO, WhoReactedDTO } from "@/lib/types";
 
 const api = new ApiClient();
 const base = (slug: string) => `/api/communities/${slug}/feed`;
@@ -36,6 +36,8 @@ export const FeedService = {
   vote: (slug: string, postId: string, value: 1 | -1 | 0) => api.post<Envelope<Pick<FeedPostDTO, "upCount" | "downCount" | "myVote">>>(`${base(slug)}/${postId}/vote`, { value }),
   /** a post by its own link (/p/[id]), wherever it lives */
   byId: (id: string) => api.get<Envelope<FeedPostDTO>>(`/api/posts/${id}`),
+  /** Klique posts shared in chats, as you may see them (the ones a live message brought) */
+  sharedCards: (ids: string[]) => api.post<Envelope<Record<string, SharedPostDTO>>>("/api/shared-posts", { ids }),
   comments: (slug: string, postId: string) => api.get<Envelope<FeedCommentDTO[]>>(`${base(slug)}/${postId}/comments`),
   /** text, a sticker (built-in or saved), or both */
   comment: (slug: string, postId: string, input: { body: string; sticker?: string; stickerUrl?: string; parentId?: string; clientKey?: string }) => api.post<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments`, input),

@@ -1,3 +1,4 @@
+import { sharedLineOnSend, withSharedPosts } from "./shared-post.service";
 import type { LinkPreviewDTO } from "@/lib/types";
 import { after } from "next/server";
 import { previewLinks } from "@/lib/embed-links";
@@ -627,7 +628,12 @@ function fetchEmbedsLater(messageId: Types.ObjectId, body: string, channel: Pick
   });
 }
 
+/** a page of messages, each shared post's card as this viewer may see it (one look-up for the page) */
 async function toMessages(rows: IChannelMessage[], viewer: IUser | null, access: SpaceAccess, space: Space): Promise<ChannelMessageDTO[]> {
+  return withSharedPosts(viewer, await toMessagesBare(rows, viewer, access, space));
+}
+
+async function toMessagesBare(rows: IChannelMessage[], viewer: IUser | null, access: SpaceAccess, space: Space): Promise<ChannelMessageDTO[]> {
   const [authors, mentionMap, reactionMap] = await Promise.all([
     loadBriefs(rows.map((r) => r.authorId)),
     mentionBriefs(rows.flatMap((r) => r.mentions ?? [])),
@@ -808,7 +814,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   const where = post ? `"${post.title}"` : channel.parentChannelId ? `the thread "${channel.name}"` : `#${channel.name}`;
   // Phones hear about it only when it is for them: an @mention or an answer to their message.
   const targets = await notMuted([...new Map([...(mentions ?? []), ...massIds, ...(replyTarget ? [replyTarget.authorId] : [])].map((id) => [sid(id), id])).values()].filter((id) => sid(id) !== sid(viewer._id)), channel);
-  const said = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images, cards: input.cards });
+  const said = poll ? pollPreview(poll.question) : await sharedLineOnSend(body, previewOf({ body, sticker, stickerUrl, images, cards: input.cards }));
   const out = (await toMessages([doc.toObject()], viewer, access, space))[0];
   // the message itself rides in the phone alert (when it's small, like DMs'), so the chat opens with it already there;
   // the people it reaches are tagged or answered, and it's never theirs (push.service drops it for 18+ communities)

@@ -1,8 +1,8 @@
-import { shareImage } from "@/lib/share-image";
-import { inviteShare } from "@/server/services/share.service";
+import { inviteOg } from "@/server/services/og.service";
 
-/** An invite link's share picture. */
-export async function GET(_req: Request, { params }: { params: Promise<{ code: string }> }) {
+/** An invite's old share picture address (links shared before Dec 2026): it goes to the new picture (server/services/og.service). */
+export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  return shareImage(await inviteShare(code));
+  const r = await inviteOg(code);
+  return new Response(null, { status: 307, headers: { location: new URL(r.image, req.url).toString(), "cache-control": "public, max-age=600, s-maxage=600" } });
 }

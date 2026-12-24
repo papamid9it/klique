@@ -1,5 +1,6 @@
 "use client";
 
+import { isPostUrl } from "@/lib/post-link";
 import { useLinksOff } from "./linksOff";
 import { isDataSaver } from "@/lib/data-saver";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -171,7 +172,8 @@ export function Embeds(p: { body: string; /** previews saved with the message (c
 
 function EmbedList({ body, embeds, pending }: { body: string; embeds?: LinkPreviewDTO[]; pending?: boolean }) {
   const { user } = useAuth();
-  const links = useMemo(() => linksIn(body), [body]);
+  // a Klique post's link has its own card instead (SharedPost), also in older messages that saved a preview for it
+  const links = useMemo(() => linksIn(body).filter((u) => !isPostUrl(u, typeof window === "undefined" ? [] : [window.location.hostname.toLowerCase()])), [body]);
   const saved = useMemo<Saved>(() => (embeds ? { kind: "saved", byUrl: new Map(embeds.map((e) => [e.url, e])) } : pending ? { kind: "pending" } : { kind: "none" }), [embeds, pending]);
   if (!links.length) return null;
   return (

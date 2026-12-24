@@ -720,7 +720,7 @@ export function ChannelList({
         {!c.locked && c.shop ? (
           c.shop.decor ? (
             <div className="mb-3 pt-3">
-              <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
+              <ShopButton slug={c.slug} name={c.shop.name} decor={c.shop.decor} lookBtn={c.shop.lookBtn} active={view === "shop"} dot={!!news.shop && view !== "shop"} />
             </div>
           ) : (
             // a touch bigger than the rows around it (Dec 2026): the bag in the accent colour, so the Shop stands out

@@ -1,0 +1,119 @@
+/* Shop looks (Dec 2026): the cards, price tags, Shop buttons and motion from the approved "Shop looks" design, as
+   drawn there (classes renamed lk-* so nothing else on the site is touched). Each look's font comes from a CSS variable
+   (--lk-*, components/domain/money/lookFonts.ts) with the design's own family and a fallback after it. Motion is
+   transform and opacity only, off with reduced motion and in the picker. */
+.lkb-adire{--adp:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2040%2040%22%3E%3Cg%20fill%3D%22none%22%20stroke%3D%22%237d8ccc%22%20stroke-width%3D%221.5%22%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%2211%22%2F%3E%3Ccircle%20cx%3D%2220%22%20cy%3D%2220%22%20r%3D%225%22%2F%3E%3Cpath%20d%3D%22M0%200l7%207M40%200l-7%207M0%2040l7-7M40%2040l-7-7%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E")}
+.lk-card{position:relative;font-size:14px;font-weight:600;color:var(--ci);background:var(--cb)}
+.lk-ph{height:var(--phh,112px);position:relative;display:grid;place-items:center;overflow:hidden}
+.lk-ph svg{width:74%;height:88%}
+.lk-ti{padding:8px 10px 10px;line-height:1.3}
+.lk-ti small{display:block;font-weight:500;font-size:13px;opacity:.72}
+.lk-tag{position:absolute;z-index:2;font-size:14px;font-weight:700;line-height:1;white-space:nowrap}
+.lk-sold{position:absolute;z-index:2;inset:auto 0 34% 0;margin:auto;width:max-content;font-weight:700;font-size:14px;transform:rotate(-8deg);padding:6px 12px;background:#111;color:#fff}
+/* cards */
+.lkc-plain .lk-card{border-radius:16px;overflow:hidden}
+.lkc-market .lk-card{border-radius:4px 4px 14px 14px;border:2px solid #8a5a34;border-top:9px solid #b4753f;box-shadow:0 5px 0 #4a2d1a}
+.lkc-adire .lk-card{border-radius:2px;outline:1.5px dashed #f3ead2;outline-offset:-6px;padding:9px}
+.lkc-drop .lk-card{clip-path:polygon(0 0,calc(100% - 20px) 0,100% 20px,100% 100%,0 100%)}
+.lkc-boutique .lk-card{border-radius:90px 90px 8px 8px;overflow:hidden;border:2px solid #1f4a3a;text-align:center}
+.lkc-boutique .lk-ph{border-radius:88px 88px 0 0}
+.lkc-receipt .lk-card{font-family:var(--lk-spacemono),"Space Mono",monospace;font-weight:700;--z:7px;padding-bottom:7px;clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),95% 100%,90% calc(100% - 7px),85% 100%,80% calc(100% - 7px),75% 100%,70% calc(100% - 7px),65% 100%,60% calc(100% - 7px),55% 100%,50% calc(100% - 7px),45% 100%,40% calc(100% - 7px),35% 100%,30% calc(100% - 7px),25% 100%,20% calc(100% - 7px),15% 100%,10% calc(100% - 7px),5% 100%,0 calc(100% - 7px))}
+.lkc-receipt .lk-ti{border-top:2px dashed #b9b6ab;font-size:13px}
+.lkc-sunset .lk-card{border-radius:26px;overflow:hidden}
+.lkc-snow .lk-card{border-radius:14px;border:3px solid #fff}
+.lkc-snow .lk-card::before{content:"";position:absolute;z-index:2;left:-6px;right:-6px;top:-9px;height:20px;background:radial-gradient(circle at 12px 8px,#fff 11px,#0000 12px) 0 0/27px 20px repeat-x;pointer-events:none}
+.lkc-tape .lk-card{border-radius:8px;border:2px solid #20304a;box-shadow:4px 4px 0 #20304a}
+/* tags */
+.lkt-none .lk-tag{display:none}
+.lkt-plain .lk-tag{right:8px;top:8px;background:#fff;color:#111;padding:6px 10px;border-radius:14px}
+.lkt-market .lk-tag{right:10px;top:-6px;background:#f6dfae;color:#46250f;padding:18px 10px 8px;clip-path:polygon(50% 0,100% 28%,100% 100%,0 100%,0 28%);transform-origin:50% 0;animation:lk-sw 4s ease-in-out infinite}
+.lkt-market .lk-tag::before,.lkt-snow .lk-tag::before{content:"";position:absolute;left:50%;top:7px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#46250f}
+.lkt-adire .lk-tag{left:14px;top:14px;background:#f3ead2;color:#1c2a63;padding:7px 10px;border-radius:50% / 60%}
+.lkt-drop .lk-tag{left:0;top:12px;background:#c8f560;color:#000;padding:7px 14px 7px 10px;font-family:var(--lk-anton),Anton,sans-serif;font-weight:400;font-size:16px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 50%,100% 100%,0 100%)}
+.lkt-boutique .lk-tag{left:50%;translate:-50% 0;bottom:58px;background:#1f4a3a;color:#fdf6e6;padding:7px 14px;border-radius:2px;font-family:var(--lk-fraunces),Fraunces,serif;font-style:italic;font-size:15px}
+.lkt-receipt .lk-tag{right:8px;top:8px;background:#fffdf5;color:#d42a1e;border:2px solid #d42a1e;padding:5px 7px;font-family:var(--lk-spacemono),"Space Mono",monospace;transform:rotate(5deg);border-radius:3px}
+.lkt-sunset .lk-tag{right:-8px;top:-8px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:#ffcf5a;color:#6b1f3a;font-size:13px;padding:0}
+.lkt-snow .lk-tag{right:10px;top:12px;background:#c22f35;color:#fff;padding:18px 9px 9px;border-radius:14px 14px 4px 4px;transform-origin:50% 0;animation:lk-sw 4s ease-in-out infinite}
+.lkt-snow .lk-tag::before{background:#fff}
+.lkt-tape .lk-tag{left:8px;top:8px;background:#fff6df;color:#20304a;border:2px solid #20304a;border-top:7px solid #f0567a;padding:5px 9px;border-radius:4px}
+.lkc-sunset.lkt-sunset .lk-card{overflow:visible}
+.lkc-sunset .lk-ph{border-radius:26px 26px 0 0}
+/* shop button */
+.lk-sb{position:relative;display:inline-grid;place-items:center;grid-template-columns:minmax(0,auto);height:48px;min-width:128px;padding:0 22px;font-weight:700;font-size:17px;overflow:hidden}
+.lkb-plain{background:#c8f560;color:#000;border-radius:24px}
+.lkb-market{background:repeating-linear-gradient(90deg,#d8433b 0 16px,#fff3dc 16px 32px) top/100% 13px no-repeat,#5a3620;color:#ffe9b8;border-radius:6px;font-family:var(--lk-rye),Rye,serif;font-weight:400;padding-top:12px}
+.lkb-adire{background:#1c2a63 var(--adp) 0 0/34px;color:#fff;border-radius:4px;outline:1.5px dashed #f3ead2;outline-offset:-5px}
+.lkb-adire span{background:#1c2a63;padding:2px 9px}
+.lkb-drop{background:repeating-linear-gradient(115deg,#c8f560 0 14px,#0b0c0a 14px 28px);clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%)}
+.lkb-drop span{background:#0b0c0a;color:#c8f560;font-family:var(--lk-anton),Anton,sans-serif;font-weight:400;padding:3px 12px}
+.lkb-boutique{background:#1f4a3a;color:#fdf6e6;border-radius:24px 24px 4px 4px;font-family:var(--lk-fraunces),Fraunces,serif;font-style:italic;box-shadow:inset 0 0 0 3px #1f4a3a,inset 0 0 0 4px #e3c27a}
+.lkb-receipt{background:#fffdf5;color:#1b1b1b;font-family:var(--lk-spacemono),"Space Mono",monospace;clip-path:polygon(0 0,100% 0,100% 88%,95% 100%,90% 88%,85% 100%,80% 88%,75% 100%,70% 88%,65% 100%,60% 88%,55% 100%,50% 88%,45% 100%,40% 88%,35% 100%,30% 88%,25% 100%,20% 88%,15% 100%,10% 88%,5% 100%,0 88%)}
+.lkb-sunset{background:linear-gradient(#ffb765 0 24%,#c9416b 24%);color:#fff;border-radius:24px;font-family:var(--lk-pacifico),Pacifico,cursive;font-weight:400}
+.lkb-sunset span{text-shadow:0 1px 0 #6b1f3a}
+.lkb-snow{background:radial-gradient(circle at 10px 0,#fff 9px,#0000 10px) 0 0/22px 20px repeat-x,#c22f35;color:#fff;border-radius:12px;font-family:var(--lk-christmas),"Mountains of Christmas",cursive;font-size:21px;padding-top:7px}
+.lkb-tape{background:linear-gradient(#f0567a 0 9px,#fff6df 9px 13px,#2aa79b 13px 17px,#fff6df 17px);color:#20304a;border:2px solid #20304a;border-radius:8px;font-family:var(--lk-righteous),Righteous,sans-serif;font-weight:400;padding-top:13px}
+.lkc-chalk .lk-card{border:2.5px solid #eef2ea;border-radius:14px 5px 17px 6px / 6px 16px 5px 14px;overflow:hidden}
+.lkc-picnic .lk-card{border:4px double #cf3a3a;border-radius:14px;overflow:hidden;text-align:center}
+.lkc-note .lk-card{box-shadow:2px 3px 0 #c9c6b8;transform:rotate(-1.2deg);padding:7px 7px 0}
+.lkc-note .lk-card:nth-child(even){transform:rotate(1.2deg)}
+.lkc-note .lk-card::before{content:"";position:absolute;z-index:3;left:50%;top:-8px;width:54px;height:18px;margin-left:-27px;background:#8fc7c9;opacity:.85;transform:rotate(-3deg)}
+.lkc-danfo .lk-card{border-radius:14px 14px 6px 6px;overflow:hidden;border:3px solid #17181a}
+.lkc-danfo .lk-ti{border-top:3px solid #17181a;background:linear-gradient(#17181a,#17181a) 0 5px/100% 3px no-repeat,#f7bd1f;padding-top:13px}
+.lkc-kente .lk-card{padding-top:12px;background:repeating-linear-gradient(90deg,#d9a21b 0 14px,#1f6b3c 14px 22px,#c4302b 22px 34px,#17120c 34px 40px) 0 0/100% 12px no-repeat,var(--cb)}
+.lkc-cinema .lk-card{padding:8px 8px 0;-webkit-mask:radial-gradient(circle 9px at 0 126px,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 9px at 100% 126px,#0000 98%,#000) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle 9px at 0 126px,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 9px at 100% 126px,#0000 98%,#000) 100% 0/51% 100% no-repeat}
+.lkc-cinema .lk-ti{border-top:2px dashed #c79a4b;margin-top:5px}
+.lkc-green .lk-card{border-radius:46px 8px 46px 8px;overflow:hidden}
+.lkc-green .lk-ti{text-align:center}
+.lkc-comic .lk-card{border:3px solid #111;box-shadow:5px 5px 0 #111}
+.lkc-comic .lk-ti{border-top:3px solid #111}
+.lkc-moon .lk-card{border-radius:24px;border:2px solid #aab2e6;padding:7px}
+.lkc-moon .lk-ph{border-radius:17px}
+.lkc-court .lk-card{border-radius:6px 6px 16px 16px;overflow:hidden;border:2px solid #fff}
+.lkc-court .lk-ti{border-top:6px solid #1d3f8f}
+.lkt-chalk .lk-tag{right:8px;top:8px;background:#26352f;color:#fff;border:2px solid #eef2ea;border-radius:10px 4px 12px 5px;padding:5px 9px;font-family:var(--lk-cabinsketch),"Cabin Sketch",sans-serif;font-size:16px}
+.lkt-picnic .lk-tag{left:50%;translate:-50% 0;bottom:58px;background:#cf3a3a;color:#fff;border:2px solid #fff;padding:6px 12px;border-radius:16px}
+.lkt-note .lk-tag{right:-4px;top:4px;background:#ffe066;color:#26324d;padding:11px 9px 9px;font-family:var(--lk-caveat),Caveat,cursive;font-size:20px;transform:rotate(5deg)}
+.lkt-danfo .lk-tag{left:8px;top:8px;background:#fff;color:#17181a;border:2px solid #17181a;border-left:9px solid #1a6b3c;border-radius:4px;padding:6px 7px}
+.lkt-kente .lk-tag{left:0;bottom:62px;background:#d9a21b;color:#17120c;padding:7px 20px 7px 10px;clip-path:polygon(0 0,86% 0,100% 50%,86% 100%,0 100%)}
+.lkt-cinema .lk-tag{right:14px;top:14px;background:#f1c45c;color:#3b0d16;padding:7px 12px;font-family:var(--lk-limelight),Limelight,serif;font-weight:400;border-radius:3px;outline:1.5px dashed #3b0d16;outline-offset:-3px}
+.lkt-green .lk-tag{right:16px;top:10px;background:#fffef6;color:#23472c;padding:7px 10px 17px;clip-path:polygon(0 0,100% 0,100% 66%,50% 100%,0 66%)}
+.lkt-comic .lk-tag{right:-7px;top:-12px;width:78px;height:66px;display:grid;place-items:center;background:#e5322d;color:#fff;font-family:var(--lk-bangers),Bangers,cursive;font-weight:400;font-size:17px;clip-path:polygon(50% 0,60% 17%,78% 6%,80% 25%,100% 28%,88% 45%,100% 62%,81% 68%,80% 90%,62% 80%,50% 100%,39% 81%,20% 92%,20% 70%,0 65%,12% 47%,0 28%,20% 25%,22% 6%,40% 17%)}
+.lkt-moon .lk-tag{left:12px;top:12px;background:#ff8a4c;color:#14162b;padding:7px 11px;border-radius:14px}
+.lkt-court .lk-tag{right:8px;top:8px;background:#141518;color:#ffb52e;border:2px solid #fff;border-radius:4px;padding:6px 8px;font-family:var(--lk-graduate),Graduate,serif}
+.lkb-chalk{background:#26352f;color:#fff;border:6px solid #9a6b3f;border-radius:6px;font-family:var(--lk-cabinsketch),"Cabin Sketch",sans-serif;font-size:20px}
+.lkb-picnic{background:repeating-linear-gradient(0deg,#cf3a3a88 0 8px,#0000 8px 16px),repeating-linear-gradient(90deg,#cf3a3a88 0 8px,#fff 8px 16px);border-radius:12px}
+.lkb-picnic span{background:#fff;color:#b42a2a;border-radius:14px;padding:2px 14px;font-family:var(--lk-lobster),Lobster,cursive;font-weight:400;font-size:19px}
+.lkb-note{background:linear-gradient(90deg,#e98b8b 0 15px,#b9bec4 15px 24px,#f6c445 24px);color:#26324d;clip-path:polygon(0 0,82% 0,100% 50%,82% 100%,0 100%);font-family:var(--lk-caveat),Caveat,cursive;font-size:24px;padding-right:26px;padding-left:30px}
+.lkb-danfo{background:linear-gradient(#f7bd1f 0 7px,#17181a 7px 11px,#f7bd1f 11px 35px,#17181a 35px 39px,#f7bd1f 39px);color:#17181a;border-radius:9px;font-family:var(--lk-bowlby),"Bowlby One",sans-serif;font-weight:400;font-size:16px}
+.lkb-kente{background:linear-gradient(90deg,#d9a21b 0 9px,#1f6b3c 9px 18px,#c4302b 18px 27px,#0000 27px calc(100% - 27px),#c4302b calc(100% - 27px) calc(100% - 18px),#1f6b3c calc(100% - 18px) calc(100% - 9px),#d9a21b calc(100% - 9px)),#17120c;color:#f3c64a;border-radius:4px;font-family:var(--lk-alfaslab),"Alfa Slab One",serif;font-weight:400;padding:0 38px;min-width:138px}
+.lkb-cinema{background:radial-gradient(circle,#ffe39a 2.6px,#0000 3px) 4px 2px/12px 12px,#8e1b2c;border-radius:8px}
+.lkb-cinema span{background:#fff8e4;color:#3b0d16;font-family:var(--lk-limelight),Limelight,serif;font-weight:400;padding:4px 15px;border-radius:2px}
+.lkb-green{background:linear-gradient(160deg,#2f6b3d 0 50%,#3d8049 50%);color:#fff;border-radius:26px 6px 26px 6px;font-family:var(--lk-yeseva),"Yeseva One",serif;font-weight:400}
+.lkb-comic{background:#2196d6;color:#fff;border:3px solid #111;box-shadow:inset -4px -4px 0 #1474ab;font-family:var(--lk-bangers),Bangers,cursive;font-weight:400;font-size:23px;letter-spacing:.04em;transform:rotate(-2deg)}
+.lkb-moon{background:linear-gradient(90deg,#ff8a4c 0 20px,#eceefb 20px calc(100% - 26px),#8088bd calc(100% - 26px));color:#14162b;border-radius:10px 26px 26px 10px;font-family:var(--lk-audiowide),Audiowide,sans-serif;font-weight:400;font-size:15px;padding:0 34px 0 30px}
+.lkb-court{background:radial-gradient(circle at -14px 50%,#0000 30px,#40200f 30px 32px,#0000 32px),radial-gradient(circle at calc(100% + 14px) 50%,#0000 30px,#40200f 30px 32px,#0000 32px),#e8762d;color:#fff;border:2px solid #40200f;border-radius:24px;font-family:var(--lk-graduate),Graduate,serif}
+@keyframes lk-bn{50%{transform:translateY(22px)}}
+@keyframes lk-ft{50%{transform:translateY(-6px)}}
+@keyframes lk-dr{50%{transform:translateY(1.5px)}}
+.lka-bn{animation:lk-bn 1s cubic-bezier(.5,0,.8,.6) infinite}
+.lka-ft{animation:lk-ft 4s ease-in-out infinite}
+.lka-dr{animation:lk-dr .5s ease-in-out infinite}
+@keyframes lk-bl{50%{opacity:.45}}
+@keyframes lk-sp{to{transform:rotate(360deg)}}
+@keyframes lk-mv{to{transform:translateX(-120px)}}
+@keyframes lk-fl{to{transform:translateY(170px)}}
+@keyframes lk-sh{50%{transform:scaleX(.7)}}
+@keyframes lk-up{from{transform:translateY(60px)}}
+.lka-bl{animation:lk-bl 3s infinite}
+.lka-sp{animation:lk-sp 5s linear infinite;transform-box:fill-box;transform-origin:center}
+.lka-mv{animation:lk-mv 5s linear infinite}
+.lka-fl{animation:lk-fl 9s linear infinite}
+.lka-sh{animation:lk-sh 4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.lka-up{animation:lk-up .9s ease-out}
+.lka-sw{animation:lk-sw 5s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 0}
+/* the real shop: photos keep their own shape; a price tag never hides the shop's own badges */
+.lk-real .lk-ph{height:auto}
+.lk-still *, .lk-still{animation:none!important}
+/* in the real list only the front moves: tags hold still */
+.lk-real .lk-tag,.lk-real .lk-tag *{animation:none!important}
+@media (prefers-reduced-motion:reduce){.lk-card *,.lk-card,.lk-sb,.lk-scene *{animation:none!important}}

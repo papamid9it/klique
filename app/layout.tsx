@@ -18,8 +18,9 @@ export const metadata: Metadata = {
   title: { default: "klique. — find your klique", template: "%s · klique." },
   description: "Discover communities, meet people in your scene and find real-life events in your city",
   applicationName: "klique.",
-  openGraph: { type: "website", siteName: "klique.", locale: "en_NG" },
-  twitter: { card: "summary_large_image" },
+  // the home picture for any page without its own (Dec 2026: lib/og)
+  openGraph: { type: "website", siteName: "klique.", locale: "en_NG", images: [{ url: "/og/v2/home", width: 1200, height: 630, type: "image/jpeg", alt: "Klique, find your klique" }] },
+  twitter: { card: "summary_large_image", images: [{ url: "/og/v2/home", width: 1200, height: 630, type: "image/jpeg", alt: "Klique, find your klique" }] },
 };
 
 // the browser bars match the website's mood: dark only (Dec 2026), Monochrome by default

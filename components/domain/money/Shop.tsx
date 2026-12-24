@@ -28,12 +28,15 @@ import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/S
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
+import { LookPicker } from "./LookPicker";
+import { LOOK_PART_NAMES, LOOK_PARTS } from "@/lib/shop-looks";
+import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, type LookOn } from "./ShopLooks";
 import { useApi } from "@/lib/hooks/useApi";
-import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_CURRENCIES, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, shopDecor, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
+import { pageDecorCards, pageDecorDark, shopPageDecorSvg, SHOP_CURRENCIES, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_DECORATIONS, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
-import type { CommunityDTO, ShopDTO, ShopDecorOfferDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
+import type { CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
 
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
@@ -207,7 +210,15 @@ function PagePreview({ decor }: { decor: string }) {
 export const shopHref = (slug: string, item?: string) => `/communities/${slug}?view=shop${item ? `&item=${item}` : ""}`;
 
 /** The round lime Shop button (with its decoration), as on the community page. */
-export function ShopButton({ slug, name, decor, className, active, dot }: { slug: string; name: string; decor?: string | null; className?: string; /** the shop is open beside it */ active?: boolean; /** something new in it since you last looked */ dot?: boolean }) {
+export function ShopButton({ slug, name, decor, lookBtn, className, active, dot }: { slug: string; name: string; decor?: string | null; /** a shop look's button (lib/shop-looks), drawn instead */ lookBtn?: string | null; className?: string; /** the shop is open beside it */ active?: boolean; /** something new in it since you last looked */ dot?: boolean }) {
+  if (lookBtn)
+    return (
+      <Link href={shopHref(slug)} aria-current={active ? "page" : undefined} aria-label={name} className={cx("relative inline-flex max-w-full rounded-[14px]", active && "ring-2 ring-ink ring-offset-2 ring-offset-canvas", className)}>
+        {/* a long shop name is cut, not stretched */}
+        <LookButton k={lookBtn} className="max-w-[260px]">{name}</LookButton>
+        {dot && <span aria-label="New items" className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-danger ring-2 ring-canvas" />}
+      </Link>
+    );
   return (
     <Link href={shopHref(slug)} aria-current={active ? "page" : undefined} className={cx("relative inline-flex h-11 max-w-full items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-extrabold text-black", active && "ring-2 ring-ink ring-offset-2 ring-offset-canvas", className)}>
       {/* a little bigger (Dec 2026); the decoration is drawn to the button's height, so it scales with it */}
@@ -236,6 +247,9 @@ function ShopImg({ src, className }: { src: string; className?: string }) {
     </>
   );
 }
+
+/** a shop look's card paper for a panel (Dec 2026): its colours, and the site's tokens pointed at them for what's inside */
+const CARD_VARS = { background: "var(--cb)", color: "var(--ci)", "--canvas": "var(--cb)", "--surface": "var(--cb)", "--ink": "var(--ci)", "--raised": "color-mix(in srgb, var(--ci) 12%, var(--cb))", "--line": "color-mix(in srgb, var(--ci) 22%, var(--cb))", "--ink-muted": "color-mix(in srgb, var(--ci) 72%, var(--cb))" } as React.CSSProperties;
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -321,7 +335,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         // the shop's ⋯ (view it, decorate) sits at the top right, opposite the tabs, not in their scrolling row
         const extras: OverflowItem[] = [
           ...(data.on ? [{ label: "View the shop", icon: "arrow-up-right" as const, onSelect: () => window.location.assign(shopHref(c.slug)) }] : []),
-          ...(data.canToggle && SHOP_DECORATIONS.length ? [{ label: "Decorate your shop", icon: "gift" as const, onSelect: () => setDecorating(true) }] : []),
+          ...(data.canToggle ? [{ label: "Decorate your shop", icon: "gift" as const, onSelect: () => setDecorating(true) }] : []),
         ];
         return (
           <div className="flex items-center gap-2 border-b border-line">
@@ -352,7 +366,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
               <Switch checked={data.on} disabled={!data.canToggle || busy} onChange={(v) => (v && !data.allowed ? setUpgrade(true) : void save({ on: v }))} label={data.on ? "Your shop is open" : "Open your shop"} hint={status} />
             </div>
             <div className="flex flex-wrap gap-2">
-              {data.canToggle && SHOP_DECORATIONS.length ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
+              {data.canToggle ? <Button size="sm" onClick={() => setDecorating(true)}>✨ Decorate</Button> : null}
               {data.on ? <Link href={shopHref(c.slug)} className="inline-flex h-9 items-center rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">View shop</Link> : null}
             </div>
           </div>
@@ -382,7 +396,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
           </div>
         </Modal>
       ) : null}
-      {decorating ? <DecorPicker slug={c.slug} shop={data} onClose={() => setDecorating(false)} onChanged={() => void reload()} /> : null}
+      {/* shop looks (Dec 2026): the new Decorate screen; the old picker is kept for its drawings only */}
+      {decorating ? <LookPicker slug={c.slug} shop={data} onClose={() => setDecorating(false)} onChanged={() => void reload()} TopUp={(p) => <HypeTopUp {...p} />} /> : null}
     </div>
   );
 }
@@ -1205,166 +1220,10 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
   );
 }
 
-/**
- * Decorate (Dec 2026, Jonah's pick; the phone has the same screen): a live preview of your own shop (its header and the
- * top of two products, the lime Shop button on it), "Button: … / Page: …" chips, a Shop button | Shop page switch, a
- * grid of cards (None first) with a thin edge, and one lime button that buys what's picked (both when both changed).
- */
-function DecorPicker({ slug, shop, onClose, onChanged }: { slug: string; shop: ShopDTO; onClose: () => void; onChanged: () => void }) {
-  const toast = useToast();
-  const { data: d, loading, error, reload, setData } = useApi(() => CommunityService.shopDecor(slug), [slug], { key: `shop-decor:${slug}` });
-  const [tab, setTab] = useState<"button" | "page">("button");
-  const [pickBtn, setPickBtn] = useState<string | null | undefined>(undefined);
-  const [pickPage, setPickPage] = useState<string | null | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  const nowBtn = d?.current?.key ?? null;
-  const nowPage = d?.currentPage?.key ?? null;
-  const btn = pickBtn === undefined ? nowBtn : pickBtn;
-  const page = pickPage === undefined ? nowPage : pickPage;
-  const offer = (k: string | null) => (k ? (d?.offers.find((o) => o.key === k) ?? null) : null);
-  const buys = [btn !== nowBtn && btn ? offer(btn) : null, page !== nowPage && page ? offer(page) : null].filter(Boolean) as ShopDecorOfferDTO[];
-  const total = d?.free ? 0 : buys.reduce((n, o) => n + o.price, 0);
-  const open = !!d && (d.hypeOn || d.free);
-  const takeOff = async (place: "button" | "page") => {
-    setBusy(true);
-    try {
-      setData((await CommunityService.setShopDecor(slug, null, place)).data);
-      if (place === "page") setPickPage(undefined);
-      else setPickBtn(undefined);
-      onChanged();
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-    setBusy(false);
-  };
-  const [topUp, setTopUp] = useState(false);
-  const buy = async () => {
-    if (!buys.length || busy) return;
-    // not enough for all of it: the top-up packs first (the shortfall is for everything picked, not just one)
-    if (!d?.free && total > 0 && d && d.balance < total) return setTopUp(true);
-    if (!d?.free && total > 0 && !window.confirm(`${buys.length > 1 ? "Buy both" : `Buy ${buys[0].name}`} for 30 days, for ${total.toLocaleString("en-NG")} Hype? Hype isn't refunded.`)) return;
-    setBusy(true);
-    try {
-      for (const o of buys) setData((await CommunityService.setShopDecor(slug, o.key, o.place)).data);
-      setPickBtn(undefined);
-      setPickPage(undefined);
-      onChanged();
-      toast("Your shop is decorated", "success");
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-    setBusy(false);
-  };
-  const until = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  const nameOf = (k: string | null) => (k ? (shopDecor(k)?.name ?? "") : "None");
-  const picked = tab === "button" ? btn : page;
-  const pick = (k: string | null) => (tab === "button" ? setPickBtn(k) : setPickPage(k));
-  const offers = (d?.offers ?? []).filter((o) => o.place === tab && (o.on || d?.free));
-  const dark = pageDecorDark(page);
-  const card = (k: string | null) => {
-    const o = offer(k);
-    const on = picked === k;
-    const live = k !== null && (tab === "button" ? nowBtn : nowPage) === k;
-    return (
-      <button key={k ?? "none"} type="button" onClick={() => pick(k)} aria-pressed={on} className={cx("flex flex-col gap-1.5 rounded-[16px] bg-surface p-2 text-left", on ? "ring-[2.5px] ring-accent" : "ring-1 ring-line")}>
-        <span className="relative grid h-[76px] place-items-center overflow-hidden rounded-[12px] bg-canvas ring-1 ring-line">
-          {tab === "button" ? (
-            <span className="relative mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-accent px-4 text-[13px] font-extrabold text-black"><ButtonDecor decor={k} height={36} /><Icon name="bag" size={14} /> Shop</span>
-          ) : (
-            <>
-              <PageDecor decor={k} />
-              <span className="absolute left-2.5 top-[30px] flex items-center gap-1.5">
-                <span className="size-6 rounded-full bg-accent" />
-                <span className="flex flex-col gap-1"><span className={cx("h-1.5 w-10 rounded-full", pageDecorDark(k) ? "bg-white/90" : "bg-ink/80")} /><span className={cx("h-1 w-7 rounded-full", pageDecorDark(k) ? "bg-white/60" : "bg-ink-muted/60")} /></span>
-              </span>
-            </>
-          )}
-        </span>
-        <span className="px-0.5">
-          <span className="block truncate text-[14px] font-extrabold">{k ? o?.name : "None"}</span>
-          <span className="block text-[12px] text-ink-muted">{!k ? "Plain" : live ? "On" : o?.price ? `${o.price.toLocaleString("en-NG")} Hype` : "Free"}</span>
-        </span>
-      </button>
-    );
-  };
-  return (
-    <Modal open onClose={onClose} title="Decorate" size="lg">
-      {topUp && d ? <HypeTopUp need={total - d.balance} what={`for ${buys.map((o) => o.name).join(" and ")}`} onClose={() => setTopUp(false)} /> : null}
-      {loading && !d ? (
-        <RowSkeleton rows={3} />
-      ) : error || !d ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : (
-        <div className="space-y-3">
-          {/* your shop, wearing what's picked */}
-          <div className="relative overflow-hidden rounded-[18px] bg-surface ring-1 ring-line">
-            <div className="relative h-[104px]">
-              <PageDecor decor={page} />
-              <div className="absolute inset-x-3.5 top-10 flex items-center gap-2.5">
-                <span className="size-10 shrink-0 overflow-hidden rounded-full bg-accent">{shop.community.coverImage ? <img src={img(shop.community.coverImage, 80)} alt="" className="size-full object-cover" /> : null}</span>
-                <span className="min-w-0">
-                  <span className={cx("block truncate text-[16px] font-extrabold", dark && "text-white")}>{shop.name}</span>
-                  <span className={cx("block truncate text-[12px]", dark ? "text-white/75" : "text-ink-muted")}>{shop.items.length} {shop.items.length === 1 ? "item" : "items"} · {shop.community.name}</span>
-                </span>
-              </div>
-            </div>
-            <div className="grid h-[58px] grid-cols-2 gap-2 px-2.5 pt-2.5">
-              {[0, 1].map((n) => (
-                <span key={n} className={cx("relative overflow-hidden rounded-t-[14px] bg-raised", page === "goldframe" && "ring-[1.5px] ring-[#C9A227]")}>
-                  {shop.items[n]?.imageUrl ? <img src={img(shop.items[n].imageUrl, 200)} alt="" className="size-full object-cover" /> : null}
-                  {page === "saletape" && n === 0 ? <span className="absolute right-1.5 top-1.5 rounded-full bg-[#E23B3B] px-1.5 text-[10px] font-extrabold text-white">−20%</span> : null}
-                </span>
-              ))}
-            </div>
-            <span className="pointer-events-none absolute bottom-2.5 right-3 inline-flex h-11 items-center gap-2 rounded-full bg-accent px-[18px] text-[15px] font-extrabold text-black"><ButtonDecor decor={btn} height={44} /><Icon name="bag" size={18} /> {shop.name}</span>
-          </div>
-          {/* what's picked, and what's on now */}
-          <div className="flex flex-wrap gap-2">
-            {(["button", "page"] as const).map((place) => {
-              const now = place === "button" ? d.current : d.currentPage;
-              return (
-                <span key={place} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-raised pl-3 pr-1 text-[13px] font-extrabold">
-                  {place === "button" ? "Button" : "Page"}: {nameOf(place === "button" ? btn : page)}
-                  {now ? (
-                    <>
-                      <span className="text-[11px] font-medium text-ink-muted">on until {until(now.until)}</span>
-                      <button type="button" disabled={busy} onClick={() => void takeOff(place)} className="h-6 rounded-full bg-canvas px-2.5 text-[11px] font-extrabold">Take off</button>
-                    </>
-                  ) : <span className="w-2" />}
-                </span>
-              );
-            })}
-          </div>
-          {/* Shop button | Shop page */}
-          <div className="flex rounded-full bg-raised p-1">
-            {(["button", "page"] as const).map((x) => (
-              <button key={x} type="button" onClick={() => setTab(x)} className={cx("h-9 flex-1 rounded-full text-[14px] font-extrabold", tab === x ? "bg-accent text-black" : "text-ink-muted")}>{x === "button" ? "Shop button" : "Shop page"}</button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {card(null)}
-            {offers.map((o) => card(o.key))}
-          </div>
-          {!open ? (
-            <p className="text-center text-[13px] text-ink-muted">Coming soon: decorations are bought with Hype.</p>
-          ) : (
-            <div className="space-y-1.5 pt-1">
-              <button type="button" disabled={!buys.length || busy} onClick={() => void buy()} className="flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-extrabold text-black disabled:opacity-45">
-                {!buys.length ? "Pick a decoration" : d.free || !total ? (buys.length > 1 ? "Put both on for free" : "Put on for free") : buys.length > 1 ? `Buy both for ${total.toLocaleString("en-NG")} Hype` : `Buy for ${total.toLocaleString("en-NG")} Hype`}
-              </button>
-              <p className="text-center text-[12px] text-ink-muted">{d.free ? "Free for site admins." : `You have ${d.balance.toLocaleString("en-NG")} Hype · 30 days each`}</p>
-            </div>
-          )}
-        </div>
-      )}
-    </Modal>
-  );
-}
-
 /* --------------------------- the buyers' side --------------------------- */
 
 /** The buyers' page: search, price range, sort; items two or three across; an item opens with its photos. */
-export function ShopPage({ slug, embedded }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean }) {
+export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string }) {
   const { user } = useAuth();
   const toast = useToast();
   const router = useRouter();
@@ -1390,7 +1249,8 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
   const shown = found.slice(0, n);
   const moreLeft = found.length > n;
   // loading: the shop's own shape (header, search, chips, cards), not list rows
-  if (loading && !data) return <ShopSkeleton />;
+  // a shop with a look (known from the community page): its own skeleton, never the plain shop first
+  if (loading && !data) return knownLook && hasLook(knownLook) ? <LookShopSkeleton look={knownLook} name={knownName ?? ""} /> : <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
   const shop: ShopDTO = data;
   const open = shop.items.find((x) => x.id === openId) ?? null;
@@ -1407,6 +1267,10 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
       toast(errorMessage(e), "error");
     }
   };
+  // its shop look (Dec 2026): the page's colours, the cards and tags, and the front
+  const look = shop.look ?? null;
+  const dressed = hasLook(look);
+  const dressedCards = !!(look?.cards || look?.tags);
   const show = (x: ShopItemDTO) => {
     setOpenId(x.id);
     void CommunityService.countShopItem(slug, x.id, "view").catch(() => {});
@@ -1460,8 +1324,18 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         : []),
   ];
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col gap-4 p-4 lg:px-6">
-      {/* the header: back, the shop's round picture (its community's), its name; under it, the page's decoration */}
+    <div className={cx("mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col gap-4 p-4 lg:px-6", dressed && lookClasses(look))} style={dressed ? lookStyle(look) : undefined}>
+      {/* a shop look's front (Dec 2026): its scene with the shop's name on the sign, the back and Manage over it */}
+      {look?.front ? (
+        <div className="relative -mx-4 -mt-4 overflow-hidden lg:-mx-6">
+          <LookFront k={look.front} name={shop.name} height={176} />
+          {embedded ? null : <Link href={`/communities/${slug}`} className="absolute left-3 top-3 grid size-10 place-items-center rounded-full bg-black/45 text-white" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>}
+          {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="absolute right-3 top-3 inline-flex h-10 items-center rounded-full bg-black/45 px-4 text-[13px] font-bold text-white">Manage</Link> : null}
+        </div>
+      ) : null}
+      {look?.front ? (
+        <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || null].filter(Boolean).join(" · ")}</p>
+      ) : (
       <div className={cx("relative flex items-center gap-3", shop.pageDecor && "-mx-4 -mt-4 min-h-[104px] px-4 pt-6")}>
         <PageDecor decor={shop.pageDecor?.key} />
         {embedded ? null : <Link href={`/communities/${slug}`} className="relative grid size-10 place-items-center rounded-full bg-raised" aria-label="Back"><Icon name="chevron-left" size={18} /></Link>}
@@ -1474,6 +1348,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
         </div>
         {shop.canManage ? <Link href={`/communities/${slug}?settings=shop`} className="relative inline-flex h-10 items-center rounded-full bg-raised px-4 text-[13px] font-bold">Manage</Link> : null}
       </div>
+      )}
       {!shop.on ? <p className="rounded-[20px] bg-surface p-3 text-[14px] text-ink-muted">The shop is closed. Only you and the admins can see it.</p> : null}
       {/* search, then the filters */}
       <div className="flex items-center gap-2">
@@ -1494,7 +1369,59 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
           {cat} <Icon name="x" size={13} />
         </button>
       ) : null}
-      {filters ? (
+      {filters && dressed ? (
+        // Filter in the look (Dec 2026, the approved sheet): its top and bottom on the backdrop, the choices on the
+        // cards' paper (chosen chips turn over), Show on the look's own button with the live count. A sheet from the
+        // bottom at phone width; in the page on wider screens
+        <>
+          <button type="button" aria-label="Close" onClick={() => setFilters(false)} className="fixed inset-0 z-[120] bg-black/40 sm:hidden" />
+          <div role="dialog" aria-label="Filter" className="fixed inset-x-0 bottom-0 z-[121] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,.25)] sm:static sm:z-auto sm:max-h-none sm:rounded-[22px] sm:shadow-none" style={{ ...lookStyle(look), backgroundImage: "none" }}>
+            <div className="flex shrink-0 items-center px-4 pt-3 pb-2">
+              <b className="flex-1 text-[16px]">Filter</b>
+              <button type="button" onClick={() => setFilters(false)} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-raised"><Icon name="x" size={16} /></button>
+            </div>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4" style={CARD_VARS}>
+              <div className="space-y-2">
+                <p className="text-[13px] font-bold">Sort</p>
+                <div className="flex flex-wrap gap-2">{SHOP_SORTS.map((s) => <Chip key={s.id} on={sort === s.id} onClick={() => setSort(s.id)}>{s.label}</Chip>)}</div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-[13px] font-bold">Price (₦)</p>
+                <div className="flex items-center gap-2">
+                  <input value={min} inputMode="numeric" maxLength={12} onChange={(e) => setMin(e.target.value.replace(/[^\d]/g, ""))} placeholder="Min" className="h-10 w-full rounded-full bg-raised px-4 text-[14px] text-ink outline-none placeholder:text-ink-muted" />
+                  <span className="text-ink-muted">–</span>
+                  <input value={max} inputMode="numeric" maxLength={12} onChange={(e) => setMax(e.target.value.replace(/[^\d]/g, ""))} placeholder="Max" className="h-10 w-full rounded-full bg-raised px-4 text-[14px] text-ink outline-none placeholder:text-ink-muted" />
+                </div>
+              </div>
+              {cats.length ? (
+                <div className="space-y-2">
+                  <p className="text-[13px] font-bold">Category</p>
+                  <div className="flex flex-wrap gap-2">
+                    <Chip on={!cat} onClick={() => setCat(null)}>All</Chip>
+                    {cats.map((name) => <Chip key={name} on={!!cat && cat.toLowerCase() === name.toLowerCase()} onClick={() => setCat(name)}>{name}</Chip>)}
+                  </div>
+                </div>
+              ) : null}
+              {hasDigital ? (
+                <div className="space-y-2">
+                  <p className="text-[13px] font-bold">Kind</p>
+                  <div className="flex gap-2">
+                    <Chip on={kind === "all"} onClick={() => setKind("all")}>All</Chip>
+                    <Chip on={kind === "physical"} onClick={() => setKind("physical")}>Physical</Chip>
+                    <Chip on={kind === "digital"} onClick={() => setKind("digital")}>Digital</Chip>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+            <div className="flex shrink-0 items-center gap-3 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+              <button type="button" disabled={!filterOn && sort === "new"} onClick={() => (setMin(""), setMax(""), setKind("all"), setCat(null), setSort("new"))} className="h-11 rounded-full bg-raised px-5 text-[15px] font-bold disabled:opacity-45">Clear</button>
+              <button type="button" onClick={() => setFilters(false)} className="flex flex-1 justify-center">
+                {look?.btn ? <LookButton k={look.btn} className="w-full">{`Show ${found.length} ${found.length === 1 ? "item" : "items"}`}</LookButton> : <span className="inline-flex h-11 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-black">{`Show ${found.length} ${found.length === 1 ? "item" : "items"}`}</span>}
+              </button>
+            </div>
+          </div>
+        </>
+      ) : filters ? (
         <div className="space-y-3 rounded-[20px] bg-surface p-4">
           <p className="text-[13px] font-bold">Price (₦)</p>
           <div className="flex items-center gap-2">
@@ -1535,6 +1462,31 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
               </div>
               {/* Etsy's card (the approved design): a tall rounded photo, then the name, stars and price under it */}
               {/* the photo, then a soft panel under it with the name, stars · category and the price (Dec 2026 design) */}
+              {dressedCards ? (
+                // a look's card and price tag (shop-looks.css): the photo keeps its shape; the sale, sold-out and Digital
+                // marks move off the photo's corners, so the tag never covers them
+                <button type="button" onClick={() => show(x)} className="lk-card block w-full text-left">
+                  <div className="lk-ph relative aspect-[4/5] overflow-hidden bg-raised">
+                    {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
+                    {x.soldOut ? <span className="lk-sold">Sold out</span> : null}
+                    {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
+                  </div>
+                  {look?.tags ? <span className="lk-tag">{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
+                  <div className="lk-ti pr-9">
+                    <span className="block truncate">{x.name}</span>
+                    <small className="truncate">
+                      {[x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ")}
+                    </small>
+                    {/* the price here too when the tag isn't drawn, and the old price and % while on sale */}
+                    {!look?.tags ? <Price x={x} /> : onSale(x) ? (
+                      <span className="mt-0.5 flex items-center gap-1.5 text-[12px]">
+                        <s className="opacity-70">{x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}</s>
+                        <span className="rounded-full bg-[#E23B3B] px-1.5 py-px text-[11px] font-extrabold text-white">−{discountPct(x.price, x.salePrice!)}%</span>
+                      </span>
+                    ) : null}
+                  </div>
+                </button>
+              ) : (
               <button type="button" onClick={() => show(x)} className={cx("block w-full overflow-hidden rounded-[20px] bg-surface text-left", pageDecorCards(shop.pageDecor?.key) === "frame" && "ring-[1.5px] ring-[#C9A227]")}>
                 <div className="relative aspect-[4/5] overflow-hidden bg-raised">
                   {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
@@ -1555,6 +1507,7 @@ export function ShopPage({ slug, embedded }: { slug: string; /** inside the comm
                   <span className="block pr-8"><Price x={x} /></span>
                 </div>
               </button>
+              )}
             </li>
           ))}
 
@@ -1705,8 +1658,13 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           { label: "Report to Klique", danger: true, onClick: () => (setMenu(false), setToKlique(true)) },
         ]
       : [];
+  // the shop's look (Dec 2026): its backdrop, a frame round the photo, its price tag and button, words on solid panels
+  const look = shop.look ?? null;
+  const dressed = hasLook(look);
+  const panel = dressed ? "rounded-[18px] p-3" : "";
+  const panelStyle = dressed ? CARD_VARS : undefined;
   return (
-    <div className="space-y-4">
+    <div className={cx("space-y-4", dressed && cx(lookClasses(look), "-m-1 rounded-[24px] p-3"))} style={dressed ? lookStyle(look) : undefined}>
       {items.length ? (
         <div className="relative flex justify-end">
           <button type="button" aria-label="Product options" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="grid size-9 place-items-center rounded-full bg-raised hover:bg-line">
@@ -1728,7 +1686,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       ) : null}
       {photo ? (
         <div className="space-y-2">
-          <div className="relative overflow-hidden rounded-[22px] bg-raised">
+          <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
+            {look?.tags ? <span className="lk-tag origin-top-right scale-125">{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
               <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className="size-full object-cover" /></span>
             </button>
@@ -1751,14 +1710,14 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           ) : null}
         </div>
       ) : null}
-      <div className="space-y-1">
-        <p className="text-[12px] font-extrabold uppercase tracking-wide text-ink-muted">{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
+      <div className={cx("space-y-1", panel)} style={panelStyle}>
+        <p className={cx("text-[12px] font-extrabold uppercase tracking-wide", dressed ? "opacity-70" : "text-ink-muted")}>{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
         {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} big />}
         {onSale(x) && x.saleEndsAt ? <p className="text-[12px] text-ink-muted">Sale ends {shortDate(x.saleEndsAt)}</p> : null}
         <RatingLine r={x.rating} className="text-[13px]" />
         {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : null}
       </div>
-      {x.description ? <p className="whitespace-pre-line text-[14px] leading-relaxed">{x.description}</p> : null}
+      {x.description ? <p className={cx("whitespace-pre-line text-[14px] leading-relaxed", panel)} style={panelStyle}>{x.description}</p> : null}
       {/* the seller's links: a button each, with their own words on it (they open in a new tab) */}
       {x.links?.length ? (
         <div className="flex flex-col gap-2">
@@ -1782,7 +1741,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
       {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
       {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
-        {canMessage ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
+        {canMessage && look?.btn ? <button type="button" onClick={onMessage} className={cx("lk-sb flex-1", `lkb-${look.btn}`)}><span>Message to buy</span></button> : null}
+        {canMessage && !look?.btn ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
         {shop.phone ? (
           <>
             <a href={waLink(shop.phone, `Hi, I'm interested in “${x.name}” from ${shop.name} on Klique.`)} target="_blank" rel="noreferrer" onClick={onLead} className="inline-flex h-11 items-center rounded-full bg-raised px-5 text-[15px] font-bold">WhatsApp</a>
@@ -1812,7 +1772,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         </div>
       ) : null}
       {canReport && !reporting ? <p className="text-[12px]"><button type="button" onClick={() => setReporting(true)} className="font-bold text-ink-muted underline">Report this product</button></p> : null}
-      <ProductReviews slug={slug} item={x} />
+      {dressed ? <div className={panel} style={panelStyle}><ProductReviews slug={slug} item={x} /></div> : <ProductReviews slug={slug} item={x} />}
       {zoom && photo ? (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
           <span className="relative grid max-h-full max-w-full place-items-center"><ShopImg src={img(photo, 1800)} className="max-h-[92dvh] max-w-full object-contain" /></span>
@@ -1917,6 +1877,56 @@ export function ShopNeedsPro() {
               </li>
             ))}
           </ul>
+        </div>
+        {/* shop looks (Dec 2026): bought once with Hype, the shop's forever; off: not sold, shops that own it keep it */}
+        <div>
+          <p className="text-sm font-medium">Shop looks</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Owners buy a whole look, or single parts, once with Hype: it stays with their shop forever. A price of 0 makes it free. Off: not sold any more (shops that bought it keep it).</p>
+          <ul className="divide-y divide-line rounded-control border border-line">
+            {(data?.looks ?? []).map((o) => (
+              <li key={o.key} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+                <span className="relative h-[46px] w-[114px] shrink-0 overflow-hidden rounded-[10px]"><LookFront k={o.key} name={o.name} height={46} still className="!absolute inset-0" /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[14px] font-semibold">{o.name}</p>
+                  <p className="truncate text-[12px] text-ink-muted">{o.desc}</p>
+                </div>
+                <input
+                  aria-label={`${o.name} price in Hype`}
+                  value={prices[`look:${o.key}`] ?? String(o.price)}
+                  inputMode="numeric"
+                  onChange={(e) => setPrices((p) => ({ ...p, [`look:${o.key}`]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
+                  onBlur={() => {
+                    const raw = prices[`look:${o.key}`];
+                    const v = Number(raw);
+                    if (raw !== undefined && raw !== "" && v >= 0 && v !== o.price) void set({ looks: { [o.key]: { price: v } } });
+                  }}
+                  className="h-9 w-24 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
+                />
+                <span className="text-[12px] text-ink-muted">{o.price ? "Hype" : "Hype (free)"}</span>
+                <Switch checked={o.on} disabled={busy} onChange={(v) => void set({ looks: { [o.key]: { on: v } } })} label={o.on ? "On sale" : "Off"} />
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 mb-2 text-[13px] text-ink-muted">A single part of a paid look (buying all of a look&apos;s parts never costs more than the whole look):</p>
+          <div className="flex flex-wrap gap-3">
+            {LOOK_PARTS.map((k) => (
+              <label key={k} className="flex items-center gap-2 text-[13px]">
+                <span className="font-semibold">{LOOK_PART_NAMES[k]}</span>
+                <input
+                  aria-label={`${LOOK_PART_NAMES[k]} price in Hype`}
+                  value={prices[`part:${k}`] ?? (data?.partPrices ? String(data.partPrices[k]) : "")}
+                  inputMode="numeric"
+                  onChange={(e) => setPrices((p) => ({ ...p, [`part:${k}`]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
+                  onBlur={() => {
+                    const raw = prices[`part:${k}`];
+                    const v = Number(raw);
+                    if (raw !== undefined && raw !== "" && v >= 0 && v !== data?.partPrices?.[k]) void set({ parts: { [k]: { price: v } } });
+                  }}
+                  className="h-9 w-20 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
+                />
+              </label>
+            ))}
+          </div>
         </div>
         {SHOP_DECORATIONS.length ? <div>
           <p className="text-sm font-medium">Shop decorations (button and page)</p>

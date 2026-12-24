@@ -50,7 +50,7 @@ export async function listEmoji(viewer: IUser, slug: string): Promise<{ items: E
 }
 
 /**
- * A new emoji's file (Dec 2026): what's stored must really be a small PNG or WebP (its first bytes, not its name),
+ * A new emoji's file (Dec 2026): what's stored must really be a small PNG, WebP or JPG, or a GIF on Pro (its first bytes, not its name),
  * at most 256 KB. The app and website shrink it to 128 px first, so this only stops something sent around them.
  */
 async function assertEmojiFile(url: string, pro: boolean): Promise<{ animated: boolean }> {
@@ -68,7 +68,8 @@ async function assertEmojiFile(url: string, pro: boolean): Promise<{ animated: b
   const webp = String.fromCharCode(...head.slice(0, 4)) === "RIFF" && String.fromCharCode(...head.slice(8, 12)) === "WEBP";
   const gif = String.fromCharCode(...head.slice(0, 4)) === "GIF8";
   if (gif && !pro) throw new ApiError(403, "Animated emoji need Pro.", { code: "plan_limit" });
-  if (!png && !webp && !gif) throw badRequest("Use a PNG, WebP or JPG picture.");
+  const jpg = head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+  if (!png && !webp && !jpg && !gif) throw badRequest("Use a PNG, WebP or JPG picture.");
   return { animated: gif };
 }
 

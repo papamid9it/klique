@@ -70,7 +70,8 @@ export interface IAdCampaign {
   /** paid in dollars (Dec 2026, lib/fx): the dollar amount asked, in cents, locked when the checkout opened */
   paymentCharge?: { currency: "USD"; minor: number } | null;
   /** money that came in for this ad when it couldn't start it (cancelled, changed, a different amount): refund it */
-  latePayment?: { reference: string; amount: number; at: Date } | null;
+  /** `currency`: "USD" for a dollar payment (amount in dollars); older ones without it were naira */
+  latePayment?: { reference: string; amount: number; at: Date; currency?: "NGN" | "USD" } | null;
   /** the Paystack checkout for paymentRef, reused if they press Pay again */
   paymentUrl: string | null;
   paymentMethod: "paystack" | "flutterwave" | "opay" | "manual" | "apple" | "google" | null;

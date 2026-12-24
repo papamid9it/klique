@@ -104,7 +104,7 @@ export function AdRequests() {
                 {c.latePayment && (
                   <div className="flex flex-wrap items-center gap-2 rounded-card border border-danger/40 bg-danger/10 p-3">
                     <p className="min-w-0 flex-1 text-sm">
-                      <span className="font-semibold text-danger">Paid but couldn&apos;t start: refund needed.</span> {formatPrice(c.latePayment.amount, c.currency)} · ref <span className="font-mono select-all">{c.latePayment.reference}</span>. Refund it from the payment company, then mark it done.
+                      <span className="font-semibold text-danger">Paid but couldn&apos;t start: refund needed.</span> {c.latePayment.currency === "USD" ? `$${c.latePayment.amount.toFixed(2)}` : formatPrice(c.latePayment.amount, c.currency)} · ref <span className="font-mono select-all">{c.latePayment.reference}</span>. Refund it from the payment company, then mark it done.
                     </p>
                     <Button size="sm" loading={busy === c.id} onClick={() => void act(c, "refunded")}>
                       Mark refunded

@@ -1,5 +1,7 @@
 "use client";
 
+import { SharedPostCard } from "@/components/domain/chat/SharedPost";
+import { sharedPostIn, wordsWithPost } from "@/lib/post-link";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { Embeds } from "@/components/domain/chat/Embeds";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -614,6 +616,12 @@ export default function ConversationPage() {
                     </div>
                   ) : editingId === m.id ? (
                     <MessageEditor className="w-[min(32rem,80vw)]" initial={m.body} onCancel={() => setEditingId(null)} onSave={(body) => saveEdit(m, body)} />
+                  ) : postLinkOf(m.body) && !wordsWithPost(m.body, postLinkOf(m.body)!) && !m.replyTo && !m.images?.length && !m.sticker && !m.stickerUrl ? (
+                    // a shared Klique post on its own: its card, no bubble, the time beside it (Dec 2026)
+                    <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse", m.pending && "opacity-60")}>
+                      <SharedPostCard link={postLinkOf(m.body)!} given={m.sharedPost} />
+                      <BareTime m={m} onResend={() => void send(m)} />
+                    </div>
                   ) : (m.sticker || m.stickerUrl) && !m.body && !m.images?.length ? (
                     // a sticker on its own, no bubble: lined up with the bubbles' edge, its time tucked beside it (WhatsApp-style)
                     <div id={`msg-${m.id}`} className={cx("flex items-end gap-1.5", m.mine && "flex-row-reverse")}>
@@ -631,6 +639,8 @@ export default function ConversationPage() {
                     </div>
                   ) : (
                     <>
+                    {/* a shared post with words: the card, then the words in their bubble */}
+                    {postLinkOf(m.body) ? <SharedPostCard link={postLinkOf(m.body)!} given={m.sharedPost} className="mb-1" /> : null}
                     {(m.sticker || m.stickerUrl) && (
                       <div className={cx("mb-1 px-1")}>
                         <span className={cx("transition-opacity", m.pending && "opacity-45")}><StickerView id={m.sticker} url={m.stickerUrl} size={84} /></span>
@@ -638,7 +648,7 @@ export default function ConversationPage() {
                     )}
                     <div id={`msg-${m.id}`} className={cx("rounded-[20px] px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "bg-accent text-black" : m.mentions?.some((x) => x.id === user?.id) ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (m.mine ? "rounded-br-md" : "rounded-bl-md"))}>
                       {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
-                      {m.mentions?.length ? <ChatBody text={m.body} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={m.body} plain={(words) => <EmojiText text={words} />} />}
+                      {m.mentions?.length ? <ChatBody text={bodyWords(m.body)} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={bodyWords(m.body)} plain={(words) => <EmojiText text={words} />} />}
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}
                       <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} nextVoice={messages[i + 1] && !messages[i + 1].deleted && messages[i + 1].images?.length === 1 && isChatVoice(messages[i + 1].images[0]) ? messages[i + 1].images[0] : null} className={m.body ? "mt-1.5" : ""} />
                       <span className={cx("mt-0.5 flex items-baseline justify-end gap-1.5 font-mono text-[12px]", m.mine ? "text-accent-ink/70" : "text-ink-muted")}>
@@ -916,3 +926,10 @@ function BareTime({ m, onResend }: { m: { failed?: boolean; pending?: boolean; c
     </span>
   );
 }
+
+/** a shared Klique post's link in a message (the first one), and the words typed with it */
+const postLinkOf = (body: string | null | undefined) => (body ? sharedPostIn(body, typeof window === "undefined" ? [] : [window.location.hostname.toLowerCase()]) : null);
+const bodyWords = (body: string) => {
+  const l = postLinkOf(body);
+  return l ? wordsWithPost(body, l) : body;
+};

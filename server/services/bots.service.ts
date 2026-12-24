@@ -435,6 +435,9 @@ export async function botChannel(bot: IUser, channelId: string): Promise<{ space
   // a group's room (Dec 2026): the bot is in its groups as a member, through the community
   const sub = await Subcommunity.findById(channel.subcommunityId).lean<ISubcommunity>();
   if (!sub) throw notFound("No such channel.");
+  // reading, posting, editing, deleting, reacting: only in the groups (or their rooms) the owner picked under the bot's
+  // "Works in" (Dec 2026; "All rooms" alone doesn't reach groups)
+  if (!bot.bot?.appId || !groupReadAllowed(space.community, bot.bot.appId, channel)) throw forbidden(GROUP_NOT_ALLOWED);
   const groupSpace = { community: space.community, sub };
   return { space: groupSpace, access: await spaceAccess(groupSpace, bot), channel };
 }
@@ -520,7 +523,8 @@ export async function deliver(app: Pick<IBotApp, "_id" | "endpoint" | "signingSe
  * people write in a group (private ones especially) only reaches it when the owner picked that group or room under
  * the bot's "Works in". "All rooms" alone doesn't let it read groups.
  */
-function groupReadAllowed(c: ICommunity, botId: Types.ObjectId | string, channel: Pick<IChannel, "_id" | "subcommunityId" | "parentChannelId">): boolean {
+const GROUP_NOT_ALLOWED = "This bot can't work in this group's rooms. A community owner can pick the group under the bot's Works in.";
+export function groupReadAllowed(c: ICommunity, botId: Types.ObjectId | string, channel: Pick<IChannel, "_id" | "subcommunityId" | "parentChannelId">): boolean {
   if (!channel.subcommunityId) return true;
   const r = (c.botRules ?? []).find((x) => sid(x.botId) === sid(botId) && x.command === ALL_COMMANDS);
   if (!r || r.noGroups) return false;
@@ -577,13 +581,14 @@ export async function commandsHere(viewer: IUser, slug: string, here?: { channel
   if (!access.isMember) return [];
   const apps = await BotApp.find({ _id: { $in: space.community.bots ?? [] }, disabledAt: null }).lean<IBotApp[]>();
   // the room being typed in (with ?channel=): only commands allowed there; without it, `channelIds` as before
-  const room = here?.channel ? await Channel.findOne({ communityId: space.community._id, subcommunityId: space.sub?._id ?? null, slug: here.channel }).select("_id subcommunityId").lean<Pick<IChannel, "_id" | "subcommunityId">>() : null;
+  const room = here?.channel ? await Channel.findOne({ communityId: space.community._id, subcommunityId: space.sub?._id ?? null, slug: here.channel }).select("_id subcommunityId parentChannelId").lean<Pick<IChannel, "_id" | "subcommunityId" | "parentChannelId">>() : null;
   const at = room ? { id: sid(room._id), groupId: room.subcommunityId ? sid(room.subcommunityId) : null } : null;
   // only the ones this person may use
   return apps.flatMap((a) =>
     a.commands.flatMap((c) => {
       const rule = ruleFor(space.community, a._id, c.name);
-      if (!mayUse(rule, viewer, access) || (at && !ruleAllows(rule, at))) return [];
+      // (in a group's room, only bots the owner let into that group)
+      if (!mayUse(rule, viewer, access) || (at && !ruleAllows(rule, at)) || (room?.subcommunityId && !groupReadAllowed(space.community, a._id, room))) return [];
       return [{ botId: sid(a._id), bot: a.name, avatarUrl: a.avatarUrl, ...c, channelIds: at ? [] : rule.channelIds }];
     }),
   );
@@ -611,6 +616,8 @@ export async function runCommand(viewer: IUser, slug: string, channelSlug: strin
   const rule = ruleFor(space.community, app._id, cmd.name);
   if (!mayUse(rule, viewer, access)) throw forbidden(rule.who === "mods" ? `Only the owner, admins and moderators can use /${cmd.name} here.` : `You need a certain role to use /${cmd.name} here.`);
   if (!ruleAllows(rule, { id: sid(channel._id), groupId: channel.subcommunityId ? sid(channel.subcommunityId) : null })) throw forbidden(`/${cmd.name} can't be used in #${channel.name}.`);
+  // a group's room: only a bot the owner let into that group (what's typed there would reach it, and it would answer there)
+  if (!groupReadAllowed(space.community, app._id, channel)) throw forbidden(`${app.name} isn't used in this group.`);
   if (rule.cooldownSec && !isStaff(viewer, access)) {
     try {
       await rateLimitShared(`cmd-cool:${sid(space.community._id)}:${sid(app._id)}:${cmd.name}:${sid(viewer._id)}`, 1, rule.cooldownSec * 1000);
@@ -653,6 +660,7 @@ export async function pressCardButton(viewer: IUser, slug: string, channelSlug: 
   const app = await BotApp.findOne({ userId: message.authorId }).lean<IBotApp>();
   if (!app || app.disabledAt || !(space.community.bots ?? []).some((b) => sid(b) === sid(app._id))) throw notFound("That bot isn't in this community any more.");
   if (!app.endpoint) return { notice: `${app.name} isn't listening right now.` };
+  if (!groupReadAllowed(space.community, app._id, channel)) return { notice: `${app.name} isn't used in this group.` };
   rateLimit(`card-button:${sid(viewer._id)}`, 30, 60_000);
   const user = (await loadBriefs([viewer._id])).get(sid(viewer._id));
   const reply = await deliver(app, "button", { community: { id: sid(space.community._id), slug: space.community.slug, name: space.community.name }, channel: { id: sid(channel._id), slug: channel.slug, name: channel.name }, user, member: memberInfo(viewer, access), message: { id: sid(message._id) }, button: { id: button.id, label: button.label } });

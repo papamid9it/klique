@@ -117,7 +117,7 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       ...(c.paymentCharge ? { paidUsd: c.paymentCharge.minor / 100 } : {}),
       reviewNote: c.reviewNote,
       revision: c.revision ? { advertiser: c.revision.advertiser, title: c.revision.title, body: c.revision.body, imageUrl: c.revision.imageUrl, videoUrl: c.revision.videoUrl, ctaLabel: c.revision.ctaLabel, url: c.revision.url, interests: c.revision.interests, anyone: c.revision.anyone, at: new Date(c.revision.at).toISOString() } : null,
-      latePayment: c.latePayment ? { reference: c.latePayment.reference, amount: c.latePayment.amount, at: new Date(c.latePayment.at).toISOString() } : null,
+      latePayment: c.latePayment ? { reference: c.latePayment.reference, amount: c.latePayment.amount, at: new Date(c.latePayment.at).toISOString(), currency: c.latePayment.currency === "USD" ? "USD" : "NGN" } : null,
       paymentMethod: c.paymentMethod,
       paidAt: c.paidAt?.toISOString() ?? null,
       startsAt: c.startsAt?.toISOString() ?? null,
@@ -507,8 +507,12 @@ export async function fulfilCampaign(reference: string, paid: { status: string; 
   // dropped silently; the admins see it to refund (Dec 2026)
   if (c.latePayment?.reference === reference) return;
   console.warn("[ads] payment that can't start its ad", reference, c.status, paid.amount, c.amount * 100);
-  await AdCampaign.updateOne({ _id: c._id }, { $set: { latePayment: { reference, amount: Math.round(paid.amount / 100), at: paid.paid_at ? new Date(paid.paid_at) : new Date() } } });
-  void siteAdminIds().then((ids) => notify(ids, { title: "Ad payment needs a refund", body: `₦${Math.round(paid.amount / 100).toLocaleString("en-NG")} came in for "${c.title}", which couldn't start. Refund it from the payment company.`, data: { href: "/admin/ads?view=requests" } }, { category: "admin", ref: `ad:${sid(c._id)}` }));
+  // a dollar payment stays in dollars (cents to dollars), so the refund is the right amount
+  const usd = paid.currency === "USD";
+  const lateAmount = usd ? Math.round(paid.amount) / 100 : Math.round(paid.amount / 100);
+  const lateText = usd ? `$${lateAmount.toFixed(2)}` : `₦${lateAmount.toLocaleString("en-NG")}`;
+  await AdCampaign.updateOne({ _id: c._id }, { $set: { latePayment: { reference, amount: lateAmount, currency: usd ? "USD" : "NGN", at: paid.paid_at ? new Date(paid.paid_at) : new Date() } } });
+  void siteAdminIds().then((ids) => notify(ids, { title: "Ad payment needs a refund", body: `${lateText} came in for "${c.title}", which couldn't start. Refund it from the payment company.`, data: { href: "/admin/ads?view=requests" } }, { category: "admin", ref: `ad:${sid(c._id)}` }));
 }
 
 /** They came back from Paystack: confirm with Paystack directly (never trust the redirect alone). */

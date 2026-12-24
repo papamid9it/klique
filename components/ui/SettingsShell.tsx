@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { confirmLeave, useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -49,6 +50,7 @@ export function SettingsShell({
   title,
   children,
   footer,
+  help,
 }: {
   /** small label above the list, e.g. the community name */
   heading: string;
@@ -59,6 +61,8 @@ export function SettingsShell({
   title: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** this page's help guide (a ? beside the title opens it) */
+  help?: string | null;
 }) {
   // unsaved changes in the open section: closing settings or switching section asks first (Keep editing / Discard)
   const onClose = useCallback(() => void confirmLeave().then((ok) => ok && closeNow()), [closeNow]);
@@ -152,6 +156,11 @@ export function SettingsShell({
                 <Icon name="arrow-left" size={18} />
               </button>
               <h2 className="text-xl font-semibold tracking-[-0.02em]">{title}</h2>
+              {help && (
+                <Link href={help} aria-label={`Help: ${title}`} title="How this works" className="ml-auto inline-flex size-9 items-center justify-center rounded-full bg-raised text-[15px] font-extrabold text-ink-muted hover:text-ink">
+                  ?
+                </Link>
+              )}
             </div>
             <SubPageContext.Provider value={setSubPage}>{children}</SubPageContext.Provider>
           </main>

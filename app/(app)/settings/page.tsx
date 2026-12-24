@@ -1,5 +1,6 @@
 "use client";
 
+import { guideForSettings } from "@/lib/help";
 import { useInDesktopApp } from "@/lib/hooks/useInDesktopApp";
 import { ProfileEffect } from "@/components/ui/ProfileEffect";
 import { themeStyle } from "@/components/ui/profileTheme";
@@ -812,7 +813,11 @@ export default function SettingsPage() {
           </ul>
         </div>
       ))}
+      {/* how everything works (Dec 2026) */}
       <div className="border-t border-line pt-3">
+        <Link href="/help" className="flex h-10 w-full items-center gap-3 rounded-control px-2.5 text-left text-[15px] font-medium text-ink-muted transition hover:bg-raised/60 hover:text-ink md:h-9">
+          <Icon name="info" size={17} /> Help guides
+        </Link>
         <button type="button" onClick={out} className="flex h-10 w-full items-center gap-3 rounded-control px-2.5 text-left text-[15px] font-medium text-danger transition hover:bg-danger/10 md:h-9">
           <Icon name="logout" size={17} /> Log out
         </button>
@@ -845,6 +850,12 @@ export default function SettingsPage() {
                 <Icon name="arrow-left" size={18} />
               </button>
               <h1 className="text-xl font-semibold tracking-[-0.02em]">{TITLES[tab]}</h1>
+              {/* this page's help guide */}
+              {guideForSettings(tab) && (
+                <Link href={`/help/${guideForSettings(tab)!.slug}`} aria-label={`Help: ${TITLES[tab]}`} title="How this works" className="ml-auto inline-flex size-9 items-center justify-center rounded-full bg-raised text-[15px] font-extrabold text-ink-muted hover:text-ink">
+                  ?
+                </Link>
+              )}
             </div>
             {tab === "account" && (
               <AccountTab me={user} go={select} onSignOut={out} onEverywhere={everywhere} />

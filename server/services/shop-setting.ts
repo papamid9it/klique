@@ -1,6 +1,7 @@
 import "server-only";
 import { SHOP_CURRENCIES, SHOP_DECORATIONS, SHOP_STORAGE_DEFAULTS, type ShopCurrency, type ShopDecorKey } from "@/lib/shop";
-import type { ShopDecorOfferDTO } from "@/lib/types";
+import type { ShopDecorOfferDTO, ShopLookOfferDTO } from "@/lib/types";
+import { LOOK_PART_PRICES, LOOK_PARTS, SHOP_LOOKS, type LookPart, type LookPrices } from "@/lib/shop-looks";
 import { AppSetting } from "../models/AppSetting";
 
 /*
@@ -25,7 +26,7 @@ export const SHOP_TRIAL_DAYS = 30;
  * The Shop is free for every community since Dec 2026 (Jonah): `needsPro` is kept but never applied (see shop.service
  * access) and the admin switch for it is gone.
  */
-type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; decor?: Partial<Record<ShopDecorKey, { price?: number; on?: boolean }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>>; rates?: Partial<Record<ShopCurrency, number>> };
+type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; decor?: Partial<Record<ShopDecorKey, { price?: number; on?: boolean }>>; /** shop looks (lib/shop-looks): each look's full price and whether it's sold */ looks?: Record<string, { price?: number; on?: boolean }>; /** each part's price */ parts?: Partial<Record<LookPart, { price?: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>>; rates?: Partial<Record<ShopCurrency, number>> };
 const DEFAULT: Saved = { needsPro: false, since: null, trialDays: SHOP_TRIAL_DAYS, decor: {} };
 
 /** each plan's room for digital files (the admin's, else the default) */
@@ -45,7 +46,7 @@ export async function shopSetting(): Promise<Saved> {
 
 export async function setShopSetting(patch: Partial<Saved>): Promise<Saved> {
   const prev = await shopSetting();
-  const next = { ...prev, ...patch, decor: { ...(prev.decor ?? {}), ...(patch.decor ?? {}) }, storage: { ...(prev.storage ?? {}), ...(patch.storage ?? {}) }, rates: { ...(prev.rates ?? {}), ...(patch.rates ?? {}) } };
+  const next = { ...prev, ...patch, decor: { ...(prev.decor ?? {}), ...(patch.decor ?? {}) }, looks: { ...(prev.looks ?? {}), ...Object.fromEntries(Object.entries(patch.looks ?? {}).map(([k, v]) => [k, { ...(prev.looks?.[k] ?? {}), ...v }])) }, parts: { ...(prev.parts ?? {}), ...(patch.parts ?? {}) }, storage: { ...(prev.storage ?? {}), ...(patch.storage ?? {}) }, rates: { ...(prev.rates ?? {}), ...(patch.rates ?? {}) } };
   if (patch.needsPro && !prev.needsPro) next.since = new Date().toISOString();
   await AppSetting.updateOne({ _id: KEY }, { $set: { value: next } }, { upsert: true });
   cache = { at: Date.now(), value: next };
@@ -58,4 +59,16 @@ export function decorOffers(s: Saved): ShopDecorOfferDTO[] {
     const set = s.decor?.[d.key] ?? {};
     return { key: d.key, name: d.name, art: d.art, season: d.season, price: Math.max(0, Math.round(set.price ?? d.price)), on: set.on ?? true, place: d.place };
   });
+}
+
+/** Every shop look with its price (the admin's, else the default) and whether it's sold (Dec 2026). */
+export function lookOffers(s: Saved): ShopLookOfferDTO[] {
+  return SHOP_LOOKS.map((l) => ({ key: l.key, name: l.name, desc: l.desc, price: Math.max(0, Math.round(s.looks?.[l.key]?.price ?? l.price)), on: s.looks?.[l.key]?.on ?? true }));
+}
+/** The price list the server charges from: each look's full price and each part's (a free look's parts are free). */
+export function lookPrices(s: Saved): LookPrices {
+  return {
+    look: Object.fromEntries(lookOffers(s).map((o) => [o.key, o.price])),
+    part: Object.fromEntries(LOOK_PARTS.map((p) => [p, Math.max(0, Math.round(s.parts?.[p]?.price ?? LOOK_PART_PRICES[p]))])) as Record<LookPart, number>,
+  };
 }

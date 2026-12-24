@@ -175,8 +175,12 @@ async function deliverPhones(ids: string[], p: PushPayload) {
 
 /** how many phone addresses one account keeps (its newest): a few phones, never every old install */
 const KEEP_TOKENS = 5;
-/** Expo's answers that mean an address will never work again: forget it */
-const DEAD = new Set(["DeviceNotRegistered", "InvalidCredentials", "MismatchSenderId"]);
+/**
+ * Expo's answer that means an address will never work again (the app was uninstalled): forget it. Not
+ * "InvalidCredentials" or "MismatchSenderId": those mean OUR push keys are wrong, and every phone would answer it, so
+ * deleting on them would wipe everyone's notifications until they opened the app again. They're logged instead.
+ */
+const DEAD = new Set(["DeviceNotRegistered"]);
 
 type ExpoMessage = { to: string } & Record<string, unknown>;
 type ExpoAnswer = { data?: { status: string; details?: { error?: string } }[]; errors?: { code?: string; details?: Record<string, string[]> }[] };

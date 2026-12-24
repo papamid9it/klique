@@ -1,5 +1,7 @@
 "use client";
 
+import { SharedPostCard, usePostLink } from "./SharedPost";
+import { wordsWithPost } from "@/lib/post-link";
 import { chatTokens } from "@/lib/automod";
 import { isChatFile, isChatVoice } from "@/lib/media-size";
 import { download } from "@/components/ui/MediaViewer";
@@ -187,6 +189,10 @@ export const Message = memo(function Message({
   onOpenThread?: (slug: string) => void;
 }) {
   const [editing, setEditing] = useState(false);
+  // a shared Klique post: its card in place of its link, any words typed with it under (Dec 2026)
+  const postLink = usePostLink(m.deleted ? null : m.body);
+  const text = postLink ? wordsWithPost(m.body, postLink) : m.body;
+  const postCard = postLink && !editing ? <SharedPostCard link={postLink} given={m.sharedPost} className={text ? "mb-1.5" : "my-0.5"} /> : null;
   const sheet = useMessageSheet();
   // a sticker someone sent can be saved (stickers are for sharing); a picture only becomes a sticker if it's yours
   // stickers come from GIPHY: a sticker someone sent can be saved, a picture can't be turned into one
@@ -252,10 +258,13 @@ export const Message = memo(function Message({
       {!m.body && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId && !m.cards?.length ? (
         <p className="text-sm text-ink-muted italic">Sticker unavailable</p>
       ) : (
-        m.body && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
-          {look === "bubbles" ? <ChatBody text={m.body} mentions={m.mentions} meId={meId} onAccent={mine} /> : <Body text={m.body} mentions={m.mentions} meId={meId} mass={m.massMention} />}
+        <>
+        {look === "bubbles" ? null : postCard}
+        {text && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap">
+          {look === "bubbles" ? <ChatBody text={text} mentions={m.mentions} meId={meId} onAccent={mine} /> : <Body text={text} mentions={m.mentions} meId={meId} mass={m.massMention} />}
           <EditedTag at={m.editedAt} />
-        </p>
+        </p>}
+        </>
       )}
       <ChatImages images={m.images} mine={mine} onAccent={look === "bubbles" && mine} nextVoice={nextVoice} className={m.body ? "mt-1.5" : ""} />
     </>
@@ -322,9 +331,11 @@ export const Message = memo(function Message({
             </p>
           ) : null}
           {m.pinned ? <p className="mb-1 px-1">{pinnedTag}</p> : null}
+          {/* a shared post: its card on its own, no bubble; words typed with it in a bubble under it */}
+          {!m.deleted ? postCard : null}
           {m.deleted ? (
             <div className="rounded-[20px] border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">Message deleted</div>
-          ) : (
+          ) : postCard && !text && !m.replyTo && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId ? null : (
             <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-black" : m.mentionsMe ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
               {m.replyTo && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
               {sticker}
@@ -478,10 +489,13 @@ export const Message = memo(function Message({
                   // nothing to show: a sticker whose picture didn't save (sent while the app was updating)
                   <p className="text-sm text-ink-muted italic">Sticker unavailable</p>
                 ) : (
-                  m.body && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink">
-                    <Body text={m.body} mentions={m.mentions} meId={meId} mass={m.massMention} />
+                  <>
+                  {postCard}
+                  {text && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink">
+                    <Body text={text} mentions={m.mentions} meId={meId} mass={m.massMention} />
                     <EditedTag at={m.editedAt} />
-                  </p>
+                  </p>}
+                  </>
                 )}
                 <ChatImages images={m.images} mine={mine} nextVoice={nextVoice} />
                 {!!m.cards?.length && <Cards cards={m.cards} onPress={onCardPress ? (id) => onCardPress(m, id) : undefined} />}

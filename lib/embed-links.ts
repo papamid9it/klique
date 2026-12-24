@@ -11,6 +11,7 @@ export type EmbedKind =
   | { type: "link" };
 
 import { linkMatches } from "./automod";
+import { isPostUrl } from "./post-link";
 
 const YT_ID = /^[\w-]{11}$/;
 
@@ -58,7 +59,8 @@ export function linksIn(body: string, max = 3): string[] {
 /** The links whose card needs a fetched preview (a page, or Vimeo for its picture); the rest draw from the link alone. */
 export const previewLinks = (body: string) => linksIn(body).filter((u) => {
   const k = classifyUrl(u).type;
-  return k === "link" || k === "vimeo";
+  // a Klique post's link isn't fetched or saved: the chat draws the post's own card, per viewer (lib/post-link)
+  return (k === "link" || k === "vimeo") && !isPostUrl(u);
 });
 
 /** A preview picture's frame: its own shape when known (kept between tall and wide limits), else the usual 1.91:1. */

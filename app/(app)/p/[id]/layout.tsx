@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { cacheLife } from "next/cache";
 import type { ReactNode } from "react";
-import { postShare } from "@/server/services/share.service";
-import { postMetadata } from "@/lib/share-metadata";
+import { postOg } from "@/server/services/og.service";
+import { ogMetadata } from "@/lib/share-metadata";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  // what a signed-out visitor could see (a plain card for private, 18+ and explicit posts), cached like communities
+  // what a signed-out visitor could see (the plain private card for private, 18+ and explicit posts), cached like
+  // communities; only the community shows, never who posted it
   "use cache";
   cacheLife("minutes");
   const { id } = await params;
-  return postMetadata(id, await postShare(id));
+  return ogMetadata(await postOg(id), { type: "article" });
 }
 
 export default function Layout({ children }: { children: ReactNode }) {

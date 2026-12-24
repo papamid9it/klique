@@ -1,3 +1,5 @@
+import { previewWithPost } from "@/lib/post-link";
+import { sharedLineOnSend, withSharedPosts } from "./shared-post.service";
 import { after } from "next/server";
 import { previewLinks } from "@/lib/embed-links";
 import { previewFor } from "./unfurl.service";
@@ -180,7 +182,7 @@ async function toConversations(rows: IConversation[], viewer: IUser): Promise<Co
       other,
       lastMessage: c.lastMessage
         ? {
-            body: stripFormat(c.lastMessage.body),
+            body: stripFormat(previewWithPost(c.lastMessage.body)),
             senderId: sid(c.lastMessage.senderId),
             createdAt: c.lastMessage.createdAt.toISOString(),
             mine: sid(c.lastMessage.senderId) === sid(viewer._id),
@@ -300,7 +302,8 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
   const [tagged, pins] = await Promise.all([mentionsOf(messages), convo.group ? pinsOf(convo) : Promise.resolve(undefined)]);
   return {
     conversation: dto,
-    messages: messages.map((m) => ({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) })),
+    // a shared post's card, as this viewer may see it (one look-up for the page)
+    messages: await withSharedPosts(viewer, messages.map((m) => ({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) }))),
     hasMore,
     canSend: !blocked && !waiting,
     ...(cannotSendReason ? { cannotSendReason } : {}),
@@ -387,7 +390,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     const again = await Message.findOne({ conversationId: convo._id, createdAt: { $gte: new Date(Date.now() - 15 * 60_000) }, senderId: viewer._id, clientKey }).lean<IMessage>();
     if (again) {
       const replies = await replyRefs([again]);
-      return { ...toMessage(again, viewer._id, [], again.replyToId ? (replies.get(sid(again.replyToId)) ?? null) : null), ...withMentions(again, await mentionsOf([again])) };
+      return (await withSharedPosts(viewer, [{ ...toMessage(again, viewer._id, [], again.replyToId ? (replies.get(sid(again.replyToId)) ?? null) : null), ...withMentions(again, await mentionsOf([again])) }]))[0];
     }
   }
   const otherId = otherParticipant(convo, viewer._id);
@@ -423,7 +426,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     : await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, ...(clientKey ? { clientKey } : {}), ...(mentions.length ? { mentions } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
   if (!poll) fetchEmbedsLater(msg._id, body, convo);
   noteStickerUse(viewer._id, stickerUrl);
-  const preview = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images });
+  const preview = poll ? pollPreview(poll.question) : await sharedLineOnSend(body, previewOf({ body, sticker, stickerUrl, images }));
   await Conversation.updateOne(
     { _id: convo._id },
     {
@@ -464,7 +467,8 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     // muted it: no buzz (the unread count still goes up)
     if (!mutedFor(convo, otherId).muted) notify([otherId], { title: viewer.displayName, body: preview, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
   } else notify([otherId], { title: `${viewer.displayName} wants to message you`, body: preview, data: { type: "dm", conversationId: sid(convo._id) } }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${sid(convo._id)}` });
-  return sent;
+  // the sender's own copy gets the post's card (the live copy above never carries one: each side asks for its own)
+  return (await withSharedPosts(viewer, [sent]))[0];
 }
 
 export { toBrief };
