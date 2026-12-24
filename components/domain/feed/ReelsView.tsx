@@ -1,5 +1,6 @@
 "use client";
 
+import { goBack } from "@/lib/nav";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type TouchEvent } from "react";
@@ -325,8 +326,7 @@ function Reels({ start }: { start?: string }) {
   }, [status, requireAuth]);
   // opened from a link there may be nothing to go back to
   const leave = useCallback(() => {
-    if (window.history.length > 1) router.back();
-    else router.replace("/");
+    goBack(router, "/");
   }, [router]);
   const box = useRef<HTMLDivElement>(null);
   // now and then, between reels

@@ -779,6 +779,8 @@ export async function previewInvite(code: string, viewer: IUser | null): Promise
       interest: space.community.interest,
       slug: space.sub ? space.sub.slug : space.community.slug,
       ...(space.sub ? { parentName: space.community.name, parentSlug: space.community.slug } : {}),
+      // a valid invite shows the community's size (private ones too), unless its owner hides it
+      ...(!space.sub && state.active ? { memberCount: space.community.memberCountHidden ? null : (space.community.memberCount ?? 0) } : {}),
     },
   };
 }

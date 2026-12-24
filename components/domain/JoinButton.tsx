@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type ReactNode } from "react";
 import { audienceLabel, audienceRefusal } from "@/lib/constants";
 import { errorMessage } from "@/app/ApiCore";
 import { SpaceService } from "@/app/services/SpaceService";
@@ -31,8 +31,11 @@ export function JoinButton({
   iconOnly,
   size = "sm",
   askNow,
+  custom,
 }: {
   community: CommunityCardDTO;
+  /** draws the button itself (the shop before joining: the shop look's button), for Join and a sent request */
+  custom?: (b: { label: string; onClick?: () => void; busy: boolean; disabled?: boolean }) => ReactNode;
   onChange: (next: CommunityCardDTO) => void;
   iconOnly?: boolean;
   size?: "sm" | "md";
@@ -116,6 +119,7 @@ export function JoinButton({
   }
 
   if (v.pendingRequest) {
+    if (custom && !iconOnly) return <>{custom({ label: "Request sent", busy: false, disabled: true })}</>;
     return iconOnly ? (
       <button type="button" onClick={cancelRequest} disabled={busy} aria-label="Request pending — cancel" title="Request pending — tap to cancel" className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink-muted hover:bg-raised">
         <Icon name="clock" size={16} />
@@ -152,7 +156,9 @@ export function JoinButton({
 
   return (
     <>
-      {iconOnly ? (
+      {custom && !iconOnly ? (
+        custom({ label: isPrivate ? "Ask to join" : `Join ${community.name}`, onClick: click, busy })
+      ) : iconOnly ? (
         <button type="button" onClick={click} disabled={busy} aria-label={isPrivate ? `Request to join ${community.name}` : `Join ${community.name}`} className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:bg-raised active:scale-95 disabled:opacity-50">
           <Icon name={isPrivate ? "lock" : "plus"} size={16} />
         </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { goBack } from "@/lib/nav";
 import { guideForSettings } from "@/lib/help";
 import { useInDesktopApp } from "@/lib/hooks/useInDesktopApp";
 import { ProfileEffect } from "@/components/ui/ProfileEffect";
@@ -766,8 +767,7 @@ export default function SettingsPage() {
   }, []);
 
   const close = useCallback(() => {
-    if (window.history.length > 1) router.back();
-    else router.push("/");
+    goBack(router, "/");
   }, [router]);
 
   useEffect(() => {

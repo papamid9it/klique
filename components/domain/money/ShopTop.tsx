@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { lookTop } from "@/lib/shop-looks";
@@ -66,7 +66,9 @@ export function ShopTop({ rootRef, heroRef, left, right, search, filter, chips, 
   const fl = useRef<HTMLButtonElement>(null);
   const label = useRef<HTMLSpanElement>(null);
   const circles = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  const labelW = useRef(0);
+  // placed before the first paint (no flash of the controls at the wrong height)
+  useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const scroller = scrollerOf(root);
@@ -84,14 +86,17 @@ export function ShopTop({ rootRef, heroRef, left, right, search, filter, chips, 
       let p = ez(cl(y, run * 0.17, run * 0.71));
       let q = ez(cl(y, run * 0.64, run));
       if (snap) p = q = y >= run ? 1 : 0;
-      if (wide) p = Math.min(p, 1);
       if (cc.current) cc.current.style.transform = `translateY(${Math.max(PIN_Y, start - y)}px)`;
-      if (row.current) row.current.style.paddingLeft = row.current.style.paddingRight = `${50 * p}px`;
-      if (fl.current && label.current && !wide) {
-        fl.current.style.width = `${96 - 52 * p}px`;
-        fl.current.style.gap = `${7 * (1 - p)}px`;
-        label.current.style.maxWidth = `${44 * (1 - p)}px`;
-        label.current.style.opacity = String(1 - Math.min(1, p * 1.6));
+      // wide screens: room for everything, so the row keeps clear of back and ⋯ from the start and nothing shrinks
+      if (row.current) row.current.style.paddingLeft = row.current.style.paddingRight = `${wide ? 50 : 50 * p}px`;
+      if (fl.current && label.current) {
+        // the word's own width (a bigger text size makes it wider), so it's never cut while it shows
+        const lw = labelW.current || (labelW.current = label.current.scrollWidth || 44);
+        const k = wide ? 0 : p;
+        fl.current.style.width = `${44 + (lw + 8) * (1 - k)}px`;
+        fl.current.style.gap = `${7 * (1 - k)}px`;
+        label.current.style.maxWidth = `${lw * (1 - k)}px`;
+        label.current.style.opacity = String(1 - Math.min(1, k * 1.6));
       }
       if (dim.current) dim.current.style.opacity = String(q);
       if (circles.current) circles.current.style.setProperty("--q", `${q * 100}%`);
@@ -122,7 +127,7 @@ export function ShopTop({ rootRef, heroRef, left, right, search, filter, chips, 
     <div className="sticky top-0 z-30 h-0">
       {/* the dimmed page colour behind the pinned controls (no blur or shadow: cheap to scroll) */}
       <div ref={dim} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 border-b border-[var(--ln)] bg-[var(--dim)] opacity-0" style={{ height: PIN_Y + ROW_H + GAP + CHIPS_H + 10 }} />
-      <div ref={cc} className="absolute inset-x-0 top-0 grid grid-cols-[minmax(0,1fr)] gap-[10px] px-3 will-change-transform lg:px-6" style={{ transform: "translateY(400px)" }}>
+      <div ref={cc} className="absolute inset-x-0 top-0 grid grid-cols-[minmax(0,1fr)] gap-[10px] px-3 will-change-transform lg:px-6" style={{ transform: "translateY(188px)" }}>
         <div ref={row} className="flex gap-2">
           {search}
           <button
@@ -167,7 +172,7 @@ export function BackToTop({ show, rootRef, owner }: { show: boolean; rootRef: Re
       return () => clearTimeout(t);
     }
   }, [show]);
-  const go = () => {
+  const go = (fromKeys: boolean) => {
     const root = rootRef.current;
     if (!root) return;
     const s = scrollerOf(root);
@@ -176,14 +181,14 @@ export function BackToTop({ show, rootRef, owner }: { show: boolean; rootRef: Re
     const h = heightOf(s);
     if (!reduce && now > h * 3) s.scrollTo({ top: h, behavior: "auto" });
     s.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
-    // the search field: keyboard users land at the top of the shop
-    (root.querySelector("input[type=search], input") as HTMLInputElement | null)?.focus({ preventScroll: true });
+    // keyboard users land on the search box (a tap doesn't: that would open a phone's keyboard)
+    if (fromKeys) (root.querySelector("input[type=search]") as HTMLInputElement | null)?.focus({ preventScroll: true });
   };
   if (hidden && !show) return null;
   return (
     <button
       type="button"
-      onClick={go}
+      onClick={(e) => go(e.detail === 0)}
       aria-label="Back to top"
       className={cx(
         "fixed z-30 grid place-items-center rounded-full transition-[opacity,transform] duration-150 motion-reduce:transition-none",

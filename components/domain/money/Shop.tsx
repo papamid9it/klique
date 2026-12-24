@@ -38,7 +38,9 @@ import { SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURREN
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
-import type { CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO } from "@/lib/types";
+import { JoinButton } from "@/components/domain/JoinButton";
+import { goBack } from "@/lib/nav";
 
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
@@ -80,6 +82,34 @@ const shortDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: 
 
 /** A community's shop: a view inside its workspace (its panel stays beside it); `item` opens one product. */
 export const shopHref = (slug: string, item?: string) => `/communities/${slug}?view=shop${item ? `&item=${item}` : ""}`;
+
+/** the shop before joining, drawn by the shop page itself (so joining opens the whole shop in place): the four as items */
+function previewShop(p: ShopPreviewDTO): ShopDTO {
+  return {
+    community: { slug: p.community.slug, name: p.community.name, coverImage: p.community.coverImage },
+    on: true,
+    name: "Shop",
+    tagline: "",
+    signName: p.signName,
+    pins: [],
+    phone: null,
+    seller: null,
+    categories: [],
+    items: p.items.map((x) => ({ ...x, description: "", category: "", images: x.imageUrl ? [x.imageUrl] : [], hidden: false, links: [], files: [], rating: null, createdAt: "" }) as unknown as ShopItemDTO),
+    look: p.look,
+    canManage: false,
+    canToggle: false,
+    allowed: true,
+    trialEndsAt: null,
+    needsPro: false,
+    trialDays: 0,
+    proPrice: 0,
+    storage: null,
+    hypeOn: true,
+    termsAgreed: true,
+    rating: null,
+  } as unknown as ShopDTO;
+}
 
 /**
  * A shop photo (Dec 2026): a soft shimmer in its place while it loads, then it fades in, so a slow picture never shows
@@ -1095,12 +1125,20 @@ function NameMarks({ x, pins, staff }: { x: ShopItemDTO; pins: string[]; staff: 
   );
 }
 
-export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string }) {
+export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoined }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
   const { user } = useAuth();
   const toast = useToast();
   const router = useRouter();
   const sp = useSearchParams();
-  const { data, loading, error, reload } = useApi(() => CommunityService.shop(slug), [slug], { key: `shop:${slug}` });
+  // the shop before joining (Dec 2026): the count and the first four; once they join, the whole shop opens in place
+  // (the preview stays up until it arrives, so nothing flashes and the page keeps its scroll)
+  const pv = useApi(outsider ? () => CommunityService.shopPreview(slug) : null, [slug, !!outsider], { key: `shop-preview:${slug}` });
+  const fullShop = useApi(outsider ? null : () => CommunityService.shop(slug), [slug, !!outsider], { key: `shop:${slug}` });
+  const lastPreview = useRef<ShopPreviewDTO | null>(null);
+  if (pv.data) lastPreview.current = pv.data;
+  const preview = outsider ? pv.data : !fullShop.data && !fullShop.error ? lastPreview.current : null;
+  const data = preview ? previewShop(preview) : fullShop.data;
+  const { loading, error, reload } = outsider ? pv : fullShop;
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<ShopItemDTO | null>(null);
   const [reportingItem, setReportingItem] = useState<ShopItemDTO | null>(null);
@@ -1257,11 +1295,12 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
     }
     setSavingName(false);
   };
-  const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || null].filter(Boolean).join(" · ");
+  const productCount = preview ? preview.total : shop.items.filter((i) => !i.hidden).length;
+  const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || null].filter(Boolean).join(" · ");
   return (
-    <div ref={rootRef} className={cx("relative mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-6xl flex-col", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...topVars(look?.back) }}>
-      {/* the search, Filter and sort chips, and back and ⋯, scroll-linked (ShopTop) */}
-      <ShopTop
+    <div ref={rootRef} className={cx("relative mx-auto flex w-full max-w-6xl flex-col", preview ? "min-h-full" : "min-h-[calc(100dvh+12rem)]", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...topVars(look?.back) }}>
+      {/* the search, Filter and sort chips, and back and ⋯, scroll-linked (ShopTop); before joining only back */}
+      {preview ? (embedded ? null : <button type="button" onClick={() => goBack(router, `/communities/${slug}`)} className={cx(roundTop, "absolute top-3 left-3 z-20")} aria-label="Back"><Icon name="chevron-left" size={20} /></button>) : <ShopTop
         rootRef={rootRef}
         heroRef={heroRef}
         owner={shop.canManage}
@@ -1278,7 +1317,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
         chips={SHOP_SORTS.map((s) => (
           <button key={s.id} type="button" aria-pressed={sort === s.id} onClick={() => setSort(s.id)} className={cx("h-10 shrink-0 rounded-full border-[1.5px] px-3.5 text-[14px] font-semibold", sort === s.id ? "border-ink bg-ink text-canvas" : "border-[var(--ln)] bg-[var(--fill)] text-ink")}>{s.label}</button>
         ))}
-      />
+      />}
       {/* a shop look's front (Dec 2026): its scene with the shop's name on the sign */}
       {look?.front ? (
         <div ref={heroRef} className="relative overflow-hidden">
@@ -1291,12 +1330,12 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
           </span>
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-[22px] font-extrabold">{shop.signName || shop.name}</h1>
-            <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${shop.items.filter((i) => !i.hidden).length} products`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
+            <p className="truncate text-[13px] text-ink-muted">{[shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || shop.community.name].filter(Boolean).join(" · ")}</p>
           </div>
         </div>
       )}
       {/* the room the controls take (they're drawn over it, from ShopTop, so scrolling never moves the page) */}
-      <div aria-hidden style={{ height: SHOP_CONTROLS_SPACE }} />
+      <div aria-hidden style={{ height: preview ? 12 : SHOP_CONTROLS_SPACE }} />
       <div className="flex flex-1 flex-col gap-4 px-4 pb-24 lg:px-6">
       {look?.front && metaLine ? <p className="-mt-1 truncate text-[13px] text-ink-muted">{metaLine}</p> : null}
       {!shop.on ? <p className="rounded-[20px] bg-surface p-3 text-[14px] text-ink-muted">The shop is closed. Only you and the admins can see it.</p> : null}
@@ -1388,21 +1427,23 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
         </div>
       ) : null}
       {shown.length === 0 ? (
-        <EmptyState icon="bag" title={shop.items.length ? "Nothing matches" : "Nothing here yet"}>{shop.items.length ? "Try another search or price." : "Check back soon."}</EmptyState>
+        <EmptyState icon="bag" title={shop.items.length ? "Nothing matches" : "Nothing here yet"}>{shop.items.length ? "Try another search or price." : preview ? "Join to hear when the first products arrive." : "Check back soon."}</EmptyState>
       ) : (
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           {shown.map((x) => (
             <li key={x.id} className="relative">
-              {/* its ⋯ (bottom right of the panel): the product's options, without opening it */}
-              <div className="absolute right-1.5 bottom-1.5 z-10">
-                <OverflowMenu label={`${x.name} options`} compact items={cardMenu(x)} />
-              </div>
+              {/* its ⋯ (bottom right of the panel): the product's options, without opening it (members) */}
+              {preview ? null : (
+                <div className="absolute right-1.5 bottom-1.5 z-10">
+                  <OverflowMenu label={`${x.name} options`} compact items={cardMenu(x)} />
+                </div>
+              )}
               {/* Etsy's card (the approved design): a tall rounded photo, then the name, stars and price under it */}
               {/* the photo, then a soft panel under it with the name, stars · category and the price (Dec 2026 design) */}
               {dressedCards ? (
                 // a look's card and price tag (shop-looks.css): the photo keeps its shape; the sale, sold-out and Digital
                 // marks move off the photo's corners, so the tag never covers them
-                <button type="button" onClick={() => show(x)} className="lk-card block w-full text-left">
+                <button type="button" onClick={() => (preview ? router.push(shopHref(slug, x.id)) : show(x))} className="lk-card block w-full text-left">
                   <div className="lk-ph relative aspect-[4/5] overflow-hidden bg-raised">
                     {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
                     {x.soldOut ? <span className="lk-sold">Sold out</span> : null}
@@ -1424,7 +1465,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
                   </div>
                 </button>
               ) : (
-              <button type="button" onClick={() => show(x)} className="block w-full overflow-hidden rounded-[20px] bg-surface text-left">
+              <button type="button" onClick={() => (preview ? router.push(shopHref(slug, x.id)) : show(x))} className="block w-full overflow-hidden rounded-[20px] bg-surface text-left">
                 <div className="relative aspect-[4/5] overflow-hidden bg-raised">
                   {x.imageUrl ? <ShopImg src={img(x.imageUrl, 500)} className={cx("size-full object-cover", x.soldOut && "!opacity-50")} /> : null}
                   {onSale(x) ? <span className="absolute left-2 top-2 rounded-full bg-accent px-2 py-0.5 text-[11px] font-extrabold text-accent-ink">−{discountPct(x.price, x.salePrice!)}%</span> : null}
@@ -1447,14 +1488,45 @@ export function ShopPage({ slug, embedded, knownLook, knownName }: { slug: strin
               )}
             </li>
           ))}
-
+          {/* before joining: a faded row where the rest would be (there's more than these four) */}
+          {preview && preview.total > shown.length
+            ? Array.from({ length: Math.min(preview.total - shown.length, 4) }, (_, i) => (
+                <li key={`more-${i}`} aria-hidden className="opacity-35">
+                  <div className={dressedCards ? "lk-card block w-full" : "block w-full overflow-hidden rounded-[20px] bg-surface"}>
+                    <div className={cx("aspect-[4/5] bg-raised", dressedCards && "lk-ph")} />
+                    <div className={dressedCards ? "lk-ti" : "p-3"}>&nbsp;</div>
+                  </div>
+                </li>
+              ))
+            : null}
         </ul>
       )}
       {/* the next 20, in place */}
-      {shown.length > 0 && moreLeft ? (
+      {shown.length > 0 && moreLeft && !preview ? (
         <button type="button" onClick={() => setN((x) => x + 20)} className="mx-auto flex h-11 w-full max-w-xs items-center justify-center rounded-full border-[1.5px] border-ink text-[14px] font-extrabold hover:bg-raised">See more ({found.length - n})</button>
       ) : null}
       </div>
+      {/* before joining: the join panel, on the cards' paper, held at the bottom over a fade (the approved design) */}
+      {preview && outsider ? (
+        <div className="sticky bottom-0 z-20 mt-auto px-4 pt-16 pb-5 text-center" style={{ background: "linear-gradient(transparent, var(--canvas) 34%)" }}>
+          <div className="mx-auto max-w-md rounded-[20px] border border-[color-mix(in_srgb,var(--ci)_22%,transparent)] p-3.5 text-[14px] leading-[19px]" style={{ background: "var(--cb)", color: "var(--ci)" }}>
+            <b className="mb-0.5 block text-[17px]">{preview.total > preview.items.length ? `Join to see all ${preview.total}` : preview.total ? "Join to buy" : `Join ${preview.community.name}`}</b>
+            It&apos;s free. You can message the seller and buy.
+            <div className="mt-3">
+              <JoinButton
+                size="md"
+                community={outsider as CommunityCardDTO}
+                onChange={(next) => onJoined?.(next as CommunityDTO)}
+                custom={({ label, onClick, busy, disabled }) => (
+                  <button type="button" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined} className="block w-full disabled:cursor-default">
+                    {look?.btn ? <LookButton k={look.btn} className={cx("w-full", (busy || disabled) && "opacity-60")}>{label}</LookButton> : <span className={cx("inline-flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-ink", (busy || disabled) && "opacity-60")}>{label}</span>}
+                  </button>
+                )}
+              />
+            </div>
+          </div>
+        </div>
+      ) : null}
       {/* Shop name (the owner's ⋯): the sign's live preview while typing; the Shop button still says Shop */}
       {naming !== null ? (
         <Modal open onClose={() => setNaming(null)} title="Shop name">

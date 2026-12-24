@@ -653,6 +653,8 @@ export interface InvitePreviewDTO {
     parentName?: string;
     slug: string;
     parentSlug?: string;
+    /** a valid invite to a community: how many members it has (Dec 2026), unless its owner hides the number */
+    memberCount?: number | null;
   } | null;
   alreadyMember: boolean;
 }
@@ -2638,6 +2640,18 @@ export interface ShopProductPreviewDTO {
   look: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
   item: Pick<ShopItemDTO, "id" | "kind" | "name" | "description" | "imageUrl" | "images" | "price" | "salePrice" | "saleEndsAt" | "soldOut" | "currency" | "createdAt">;
 }
+
+/** The shop before joining (Dec 2026): a public community's shop for someone who hasn't joined: its look and name, how many products, and the first four (name, first photo, price only). */
+export interface ShopPreviewDTO {
+  community: { slug: string; name: string; coverImage: string | null; privacy: CommunityPrivacy };
+  signName: string | null;
+  look: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
+  /** every product the members see */
+  total: number;
+  /** at most 4 */
+  items: ShopPreviewItemDTO[];
+}
+export type ShopPreviewItemDTO = Pick<ShopItemDTO, "id" | "kind" | "name" | "imageUrl" | "price" | "salePrice" | "saleEndsAt" | "soldOut" | "currency">;
 
 export interface ShopItemDTO {
   id: Id;

@@ -4,7 +4,7 @@ import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
 import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
-import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
+import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
@@ -522,6 +522,59 @@ export async function productPreview(viewer: IUser | null, slug: string, id: str
     signName: c.shop?.signName?.trim() || null,
     look: lookOf(c),
     item: { id: sid(row._id), kind: row.kind, name: row.name, description: row.description, imageUrl: images[0] ?? null, images, price: row.price, salePrice: row.salePrice ?? null, saleEndsAt: iso(row.saleEndsAt), soldOut: !!row.soldOut, currency: row.currency ?? "NGN", createdAt: row.createdAt.toISOString() },
+  };
+}
+
+/**
+ * The shop before joining (Dec 2026, the approved "Shop before joining" design): someone who isn't a member opens a
+ * public community's shop and sees its look, its name, how many products it has and the first four (pinned and
+ * available first, then the newest; sold-out ones only when nothing else fills the four; never hidden ones), each with
+ * only its name, first photo and price. Joining shows the rest. A private or 18+ community's: 403 "members_only";
+ * members and its staff: 409 "member" (open the shop as usual). The full list (getShop) still refuses non-members.
+ */
+export const SHOP_PREVIEW_COUNT = 4;
+export async function shopPreview(viewer: IUser | null, slug: string): Promise<ShopPreviewDTO> {
+  const { space, access: a } = await resolveSpaceFor(viewer, slug);
+  if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
+  const c = space.community;
+  if (a.banned) throw forbidden("You can't use this community's shop.");
+  if (a.isMember || a.canManage || (viewer && isSiteAdmin(viewer))) throw new ApiError(409, "You're a member: open the shop.", { code: "member" });
+  if (c.privacy !== "public" || c.adult || !a.canView) throw new ApiError(403, "This shop is for members.", { code: "members_only" });
+  const gate = await access(c);
+  if (!c.shop?.on || !gate.allowed) throw notFound("This community doesn't have a shop.");
+  const base = { communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true } };
+  const fields = "name kind images imageUrl price salePrice saleEndsAt soldOut currency createdAt";
+  const pinIds = (c.shop?.pins ?? []).map(sid).filter((x) => Types.ObjectId.isValid(x));
+  const [total, pinnedRows] = await Promise.all([
+    ShopItem.countDocuments(base),
+    pinIds.length ? ShopItem.find({ ...base, _id: { $in: pinIds }, soldOut: { $ne: true } }).select(fields).lean<IShopItem[]>() : Promise.resolve([] as IShopItem[]),
+  ]);
+  // the pins in the owner's order
+  const rows = pinIds.map((id) => pinnedRows.find((x) => sid(x._id) === id)).filter((x): x is IShopItem => !!x).slice(0, SHOP_PREVIEW_COUNT);
+  if (rows.length < SHOP_PREVIEW_COUNT) {
+    const newest = await ShopItem.find({ ...base, soldOut: { $ne: true }, _id: { $nin: rows.map((x) => x._id) } }).select(fields).sort({ createdAt: -1, _id: -1 }).limit(SHOP_PREVIEW_COUNT - rows.length).lean<IShopItem[]>();
+    rows.push(...newest);
+  }
+  if (rows.length < SHOP_PREVIEW_COUNT) {
+    const sold = await ShopItem.find({ ...base, soldOut: true }).select(fields).sort({ createdAt: -1, _id: -1 }).limit(SHOP_PREVIEW_COUNT - rows.length).lean<IShopItem[]>();
+    rows.push(...sold);
+  }
+  return {
+    community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null, privacy: c.privacy },
+    signName: c.shop?.signName?.trim() || null,
+    look: lookOf(c),
+    total,
+    items: rows.map((row) => ({
+      id: sid(row._id),
+      kind: row.kind,
+      name: row.name,
+      imageUrl: (row.images?.length ? row.images[0] : row.imageUrl) ?? null,
+      price: row.price,
+      salePrice: row.salePrice ?? null,
+      saleEndsAt: iso(row.saleEndsAt),
+      soldOut: !!row.soldOut,
+      currency: row.currency ?? "NGN",
+    })),
   };
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { FeedService } from "@/app/services/FeedService";
 import { postHref } from "@/components/domain/feed/PostCard";
 import { Button } from "@/components/ui/Button";
@@ -18,6 +19,22 @@ import type { FeedPostDTO } from "@/lib/types";
  */
 export function SavedPosts({ onNavigate }: { onNavigate?: () => void }) {
   const { items, loading, loadingMore, error, hasMore, loadMore, reload } = usePaged<FeedPostDTO>((p) => FeedService.saved(p), [], { key: "saved-posts" });
+  // more on its own near the end (Dec 2026, the approved profile design), like Instagram's saved grid; the button
+  // stays for keyboards and for when the browser can't watch the scroll
+  const end = useRef<HTMLDivElement>(null);
+  const more = useRef(loadMore);
+  more.current = loadMore;
+  const busy = useRef(false);
+  busy.current = loadingMore;
+  useEffect(() => {
+    const el = end.current;
+    if (!el || !hasMore || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver((seen) => {
+      if (seen.some((e) => e.isIntersecting) && !busy.current) void more.current();
+    }, { rootMargin: "0px 0px 600px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [hasMore, items.length]);
   return (
     <div>
       <p className="mb-3 flex items-center gap-1.5 text-[13px] text-ink-muted">
@@ -59,7 +76,7 @@ export function SavedPosts({ onNavigate }: { onNavigate?: () => void }) {
             })}
           </ul>
           {hasMore && (
-            <div className="mt-3 flex justify-center">
+            <div ref={end} className="mt-3 flex justify-center">
               <Button size="sm" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Loading…" : "Show more"}</Button>
             </div>
           )}

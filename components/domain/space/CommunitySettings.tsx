@@ -84,6 +84,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const pauseSave = useAutoSave<boolean>();
   const massSave = useAutoSave<boolean>();
   const onlineSave = useAutoSave<boolean>();
+  const countSave = useAutoSave<boolean>();
   const boardsSave = useAutoSave<boolean>();
   const privacySave = useAutoSave<boolean>();
   const saveTo = async (patch: Parameters<typeof CommunityService.update>[1], done: string) => {
@@ -100,6 +101,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const setMemberEvents = (next: boolean) => eventsSave.run(() => saveTo({ memberEvents: next }, next ? "Members can suggest events" : "Only owners and admins post events now"), next);
   const setAutoPause = (next: boolean) => pauseSave.run(() => saveTo({ eventAutoPause: next }, next ? "Auto-pause is on" : "Auto-pause is off"), next);
   const setBoards = (next: boolean) => boardsSave.run(() => saveTo({ boardsOn: next }, next ? "Board turned on" : "Board turned off"), next);
+  const setCount = (next: boolean) => countSave.run(() => saveTo({ showMemberCount: next }, next ? "Member count shown" : "Member count hidden"), next);
   const setOnline = (next: boolean) => onlineSave.run(() => saveTo({ showOnline: next }, next ? "The member list shows who's online" : "Who's online is hidden"), next);
   const setMass = (next: boolean) => massSave.run(() => saveTo({ membersMassMention: next }, next ? "Members can mention everyone" : "Only owners and admins can mention everyone"), next);
   const setPrivacy = (next: boolean) => privacySave.run(() => saveTo({ privacy: next ? "private" : "public" }, next ? "Community is now private" : "Community is now public"), next);
@@ -298,6 +300,17 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "donations" && <CausesSettings c={c} />}
       {active === "payouts" && !c.official && isOwner && <PayoutsSettings slug={c.slug} />}
 
+      {active === "members" && c.viewer.canManage && (
+        <SettingsBlock>
+          <Switch
+            checked={countSave.pending ?? c.showMemberCount !== false}
+            status={countSave.status}
+            onChange={(v) => void setCount(v)}
+            label="Show member count"
+            hint={(countSave.pending ?? c.showMemberCount !== false) ? "Members and invited people can see it." : "Only you and your admins can see it. It's also hidden in Discover, search and link previews."}
+          />
+        </SettingsBlock>
+      )}
       {active === "members" && isOwner && (
         <SettingsBlock>
           <Switch

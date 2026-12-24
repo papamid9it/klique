@@ -1,6 +1,7 @@
 "use client";
 
 import { placeLabel } from "@/lib/places";
+import { membersText } from "@/lib/format";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -69,6 +70,7 @@ export default function InvitePage() {
           <div className="mt-3 flex flex-wrap justify-center gap-2">
             <Chip>{getInterest(data.target.interest).name}</Chip>
             <Chip>{placeLabel(data.target)}</Chip>
+            {typeof data.target.memberCount === "number" ? <Chip>{membersText(data.target.memberCount)}</Chip> : null}
           </div>
           <div className="mt-6">
             {data.alreadyMember ? (

@@ -1,5 +1,6 @@
 "use client";
 
+import { goBack } from "@/lib/nav";
 import { FreshEachVisit } from "@/components/ui/FreshEachVisit";
 import { moveMessage } from "@/lib/moveGroup";
 import { Modal } from "@/components/ui/Modal";
@@ -38,7 +39,8 @@ function NewCommunity() {
   }, [status, requireAuth]);
 
   // back to wherever they came from (or Communities when they landed here directly)
-  const leave = () => (window.history.length > 1 ? router.back() : router.push("/communities"));
+  // opened straight from a link (history of 1, WhatsApp's browser): Communities instead of out of Klique
+  const leave = () => goBack(router, "/communities");
 
   if (status !== "authed") {
     return <p role="status" className="py-16 text-center text-sm text-ink-muted">{status === "loading" ? "Loading…" : "Redirecting you to sign in…"}</p>;

@@ -4,7 +4,7 @@ import type { CityId, InterestId } from "@/lib/constants";
 
 /** a cause as its owner writes it: goal in Hype (null: no goal) */
 export type CauseInput = { label: string; verb?: string; title: string; description?: string; imageUrl?: string | null; goalHype?: number | null; main?: boolean };
-import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopProductPreviewDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopProductPreviewDTO, ShopPreviewDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -62,6 +62,8 @@ export interface CommunityInput {
   membersMassMention?: boolean;
   /** the member list shows how many are online (owner only) */
   showOnline?: boolean;
+  /** "Show member count" (owner and admins): off, only they see the number */
+  showMemberCount?: boolean;
   coverImage?: string | null;
 }
 
@@ -123,6 +125,7 @@ export const CommunityService = {
   pinShopItem: (slug: string, id: string, action: "pin" | "unpin" | "earlier" | "later", replace?: string | null) => api.put<Envelope<ShopDTO>>(`/api/communities/${slug}/shop/items/${id}/pin`, { action, replace: replace ?? null }),
   /** a shared product for someone who hasn't joined (public communities): that one product */
   shopProductPreview: (slug: string, id: string) => api.get<Envelope<ShopProductPreviewDTO>>(`/api/communities/${slug}/shop/items/${id}/preview`),
+  shopPreview: (slug: string) => api.get<Envelope<ShopPreviewDTO>>(`/api/communities/${slug}/shop/preview`),
   reportShopItem: (slug: string, id: string, input: { reason: string; details?: string }) => api.post<Envelope<{ reported: boolean }>>(`/api/communities/${slug}/shop/items/${id}/report`, input),
   shopReports: (slug: string) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports`),
   dismissShopReport: (slug: string, id: string) => api.delete<Envelope<{ dismissed: boolean }>>(`/api/communities/${slug}/shop/reports/${id}`),

@@ -218,14 +218,22 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
 
       {/* ------------------------------ tabs ------------------------------ */}
       <div className="flex min-w-0 flex-1 flex-col md:min-h-0">
-        <div role="tablist" aria-label="Profile sections" className="flex gap-1 overflow-x-auto no-bar border-b border-line px-4 pt-3 pr-14 md:px-5 md:pr-14">
+        {/* phone width (Dec 2026): the tabs pin at the top of the profile while its list scrolls under them */}
+        <div role="tablist" aria-label="Profile sections" className="flex gap-1 overflow-x-auto no-bar border-b border-line bg-surface px-4 pt-3 pr-14 max-md:sticky max-md:top-0 max-md:z-10 md:px-5 md:pr-14">
           {tabs.map((t) => (
             <button
               key={t.id}
               type="button"
               role="tab"
               aria-selected={tab === t.id}
-              onClick={() => setTab(t.id)}
+              onClick={(e) => {
+                setTab(t.id);
+                // pinned: it stays pinned and the new list starts at its top (phone width)
+                const bar = e.currentTarget.parentElement;
+                const box = bar?.closest(".overflow-y-auto") as HTMLElement | null;
+                if (bar && box && bar.getBoundingClientRect().top <= box.getBoundingClientRect().top + 1) box.scrollTop = bar.offsetTop;
+                e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }}
               className={cx(
                 "-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-semibold whitespace-nowrap transition",
                 tab === t.id ? "border-accent text-ink" : "border-transparent text-ink-muted hover:text-ink",
@@ -236,7 +244,7 @@ function ProfileBody({ handle, onClose, onOpenPerson, tryOn }: { handle: string;
             </button>
           ))}
         </div>
-        <div role="tabpanel" className="flex-1 space-y-2.5 p-4 md:min-h-0 md:overflow-y-auto md:p-5">
+        <div role="tabpanel" className="flex-1 space-y-2.5 p-4 max-md:min-h-[calc(100dvh-4rem)] md:min-h-0 md:overflow-y-auto md:p-5">
           {!view.visible ? (
             <Empty>Nothing to show here.</Empty>
           ) : tab === "activity" ? (

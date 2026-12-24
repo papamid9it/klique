@@ -703,10 +703,12 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         ) : view === "shop" && !g ? (
           <div className="relative min-h-0 flex-1 overflow-y-auto">
             {/* members only (Dec 2026): anyone else is asked to join first (the server checks it too) */}
-            {!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin ? (
+            {/* a public community's shop before joining (Dec 2026): its first four, then Join (opens it in place); a
+                private one's, or a shared product: the join card or that one product */}
+            {!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin && (c.privacy !== "public" || c.adult || sp.get("item")) ? (
               <ShopJoin c={c} itemId={sp.get("item")} onJoined={joined} />
             ) : (
-              <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} />
+              <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} outsider={!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin ? c : null} onJoined={joined} />
             )}
           </div>
         ) : view === "members" ? (
