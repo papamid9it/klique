@@ -29,7 +29,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
-import { LOOK_PART_NAMES, LOOK_PARTS } from "@/lib/shop-looks";
+import { LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -1572,7 +1572,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
                 onChange={(next) => onJoined?.(next as CommunityDTO)}
                 custom={({ label, onClick, busy, disabled }) => (
                   <button type="button" onClick={onClick} disabled={busy || disabled} aria-busy={busy || undefined} className="block w-full disabled:cursor-default">
-                    {look?.btn ? <LookButton k={look.btn} className={cx("w-full", (busy || disabled) && "opacity-60")}>{label}</LookButton> : <span className={cx("inline-flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-ink", (busy || disabled) && "opacity-60")}>{label}</span>}
+                    {look?.btn ? <LookButton k={look.btn} paper={look.cards ? shopLook(look.cards)?.card : null} className={cx("w-full", (busy || disabled) && "opacity-60")}>{label}</LookButton> : <span className={cx("inline-flex h-12 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-ink", (busy || disabled) && "opacity-60")}>{label}</span>}
                   </button>
                 )}
               />
@@ -1829,7 +1829,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         <div className="flex flex-col gap-2">
           {x.links.map((l, n) => (
             dressed && look?.btn && n === 0 && x.kind !== "digital" ? (
-              <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>{l.label}</span></a>
+              <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={cx("block", buttonOutline(look.btn, look.cards ? shopLook(look.cards)?.card : null) && "rounded-[14px] p-[3px]")} style={buttonOutline(look.btn, look.cards ? shopLook(look.cards)?.card : null) ? { border: `2px dashed ${buttonOutline(look.btn, look.cards ? shopLook(look.cards)?.card : null)}` } : undefined}><span className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>{l.label}</span></span></a>
             ) : (
               <a key={l.url} href={l.url} target="_blank" rel="noopener noreferrer nofollow ugc" className={cx("inline-flex h-11 items-center justify-center gap-2 px-5 text-[14px] font-extrabold text-ink transition", dressed ? "h-12 rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised hover:bg-line")}>
                 <Icon name="link" size={15} />

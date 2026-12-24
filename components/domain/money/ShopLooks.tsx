@@ -4,7 +4,7 @@ import "./shop-looks.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/components/ui/cx";
 import { LOOK_SCENES } from "@/lib/shop-looks-art";
-import { LOOK_BUTTON_FONT, lookFontFits, lookPatternSvg, lookSign, shopLook, type LookPart } from "@/lib/shop-looks";
+import { LOOK_BUTTON_FONT, buttonOutline, lookFontFits, lookPatternSvg, lookSign, shopLook, type LookPart } from "@/lib/shop-looks";
 import { LOOK_FONT_VARS, lookFontStack, sceneFonts } from "./lookFonts";
 
 /*
@@ -89,7 +89,15 @@ export function LookFront({ k, name, height = 146, still, className }: { k: stri
 }
 
 /** the Shop button as a look draws it (the community page; Decorate) */
-export function LookButton({ k, children, className, still }: { k: string; children: ReactNode; className?: string; still?: boolean }) {
+export function LookButton({ k, children, className, still, paper }: { k: string; children: ReactNode; className?: string; still?: boolean; /** the card paper it sits on: a dashed outline in its ink when the button wouldn't stand out */ paper?: { bg: string; ink: string } | null }) {
+  const outline = buttonOutline(k, paper);
+  if (outline) {
+    return (
+      <span className={cx("block w-full rounded-[14px] p-[3px]", className?.includes("w-full") ? "" : "inline-block w-auto")} style={{ border: `2px dashed ${outline}` }}>
+        <LookButton k={k} className={className} still={still}>{children}</LookButton>
+      </span>
+    );
+  }
   return (
     <span className={cx("lk-sb", `lkb-${k}`, LOOK_FONT_VARS, still && "lk-still", className)}>
       <span className="block max-w-full truncate" style={typeof children === "string" && !lookFontFits(LOOK_BUTTON_FONT[k], children) ? { fontFamily: "var(--font-sans), system-ui, sans-serif", fontStyle: "normal" } : undefined}>{children}</span>

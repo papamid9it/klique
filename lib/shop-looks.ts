@@ -642,3 +642,32 @@ export function lookTop(backKey: string | null | undefined): { bg: string; ink: 
   const [r, g, b] = rgbOf(ink);
   return { bg, ink, dim: mixHex(bg, "#000000", light ? 0.88 : 0.72), line: `rgba(${r},${g},${b},${light ? 0.62 : 0.55})`, fill: mixHex(bg, "#ffffff", light ? 0.55 : 0.88), light };
 }
+
+/** each Shop button's outer colour (its edge or its own border), for the contrast check against the paper it sits on */
+export const LOOK_BUTTON_EDGE: Record<string, string> = {
+  plain: "#c8f560", market: "#5a3620", adire: "#1c2a63", drop: "#0b0c0a", boutique: "#1f4a3a", receipt: "#fffdf5", sunset: "#c9416b", snow: "#c22f35", tape: "#20304a", chalk: "#9a6b3f",
+  picnic: "#e79a9a", note: "#f6c445", danfo: "#f7bd1f", kente: "#17120c", cinema: "#8e1b2c", green: "#3d8049", comic: "#111111", moon: "#eceefb", court: "#40200f",
+};
+const wcagLum = (h: string) => {
+  const c = h.replace("#", "");
+  const f = c.length === 3 ? c.split("").map((x) => x + x).join("") : c.slice(0, 6);
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const v = parseInt(f.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+/** WCAG contrast between two #hex colours */
+export const contrastOf = (a: string, b: string) => {
+  const [x, y] = [wcagLum(a), wcagLum(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
+};
+/**
+ * A look's Shop button on a card's paper (Dec 2026): when its edge doesn't stand out from the paper (under 3:1, e.g.
+ * Receipt's white button on its own white card), a 2 px dashed outline in the paper's ink. Null: it stands out.
+ */
+export function buttonOutline(btn: string | null | undefined, paper: { bg: string; ink: string } | null | undefined): string | null {
+  if (!paper || !/^#[0-9a-f]{3,8}$/i.test(paper.bg)) return null;
+  const edge = LOOK_BUTTON_EDGE[btn && LOOK_BUTTON_EDGE[btn] ? btn : "plain"];
+  return contrastOf(edge, paper.bg) < 3 ? paper.ink : null;
+}
