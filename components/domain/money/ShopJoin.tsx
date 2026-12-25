@@ -84,7 +84,7 @@ export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: str
           {/* the photo, with the look's drawn price tag on it as on the members' product page */}
           <div className="relative">
             {x.imageUrl ? <img src={img(x.imageUrl, 900)} alt="" className="aspect-square w-full rounded-[22px] object-cover" /> : <div className="aspect-square w-full rounded-[22px] bg-raised" />}
-            {lk.tags ? <span className="lk-tag origin-top-right scale-125">{nowText}</span> : null}
+            {lk.tags ? <span className="lk-tagbox"><span className="lk-tag origin-top-right scale-125">{nowText}</span></span> : null}
           </div>
           <div className="space-y-1 rounded-[18px] border border-line p-4" style={dressed ? { background: "var(--cb)", color: "var(--ci)" } : undefined}>
             {lk.tags ? null : <p className="text-[22px] font-extrabold">{nowText}</p>}

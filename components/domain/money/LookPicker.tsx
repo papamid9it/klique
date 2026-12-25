@@ -30,7 +30,7 @@ function Cards({ look, items, n = 2, real }: { look: LookOn; items: ShopItemDTO[
         <li key={x?.id ?? i}>
           <div className="lk-card block w-full text-left">
             <div className={cx("lk-ph relative overflow-hidden bg-raised", real ? "aspect-[4/5]" : "h-[96px]")}>{x?.imageUrl ? <img src={img(x.imageUrl)} alt="" className="size-full object-cover" /> : null}</div>
-            {look.tags ? <span className="lk-tag">{x ? money(priceNow(x), x.currency) : "₦6,500"}</span> : null}
+            {look.tags ? <span className="lk-tagbox"><span className="lk-tag">{x ? money(priceNow(x), x.currency) : "₦6,500"}</span></span> : null}
             <div className="lk-ti">
               <span className="block truncate">{x?.name ?? "Your product"}</span>
               {!look.tags ? <small>{x ? money(priceNow(x), x.currency) : "₦6,500"}</small> : null}

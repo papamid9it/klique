@@ -124,6 +124,8 @@ export function SoldOutMark({ k, big }: { k: string | null | undefined; big?: bo
 }
 
 /** the word on each look's "New" tag (the approved design): some looks shout it */
+/** the "New" tags drawn with a thin edge in their own ink (the rest have their own border) */
+const EDGED = new Set(["plain", "market", "adire", "drop", "boutique", "sunset", "tape", "picnic", "note", "kente", "cinema", "green", "comic", "moon"]);
 const NEW_WORD: Record<string, string> = { drop: "NEW", receipt: "NEW", danfo: "NEW", comic: "NEW!", court: "NEW", tape: "NEW" };
 /**
  * "New" on the Shop button (Dec 2026): something added since you last opened the shop. Each look's own tag (the Shop
@@ -134,7 +136,13 @@ export function LookNewTag({ k, inline, className }: { k: string | null | undefi
   const key = k && shopLook(k) ? k : "plain";
   return (
     <span aria-label="New items" role="img" className={cx("lkn", inline && "lkn-inline", key === "picnic" && "lkn-pk", key === "comic" && "lkn-cm", key === "moon" && "lkn-pl", LOOK_FONT_VARS, className)}>
-      <span aria-hidden className={cx("lkn-in", `lkn-${key}`)}>{NEW_WORD[key] ?? "New"}</span>
+      {EDGED.has(key) ? (
+        <span aria-hidden className={cx("lkn-ed", `lke-${key}`)}>
+          <span className={cx("lkn-in", `lkn-${key}`)}>{NEW_WORD[key] ?? "New"}</span>
+        </span>
+      ) : (
+        <span aria-hidden className={cx("lkn-in", `lkn-${key}`)}>{NEW_WORD[key] ?? "New"}</span>
+      )}
     </span>
   );
 }

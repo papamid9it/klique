@@ -29,7 +29,8 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
-import { LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
+import { LOOK_BUTTON_FONT, LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
+import { lookFontStack } from "./lookFonts";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -1505,7 +1506,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
                     {x.images.length > 1 ? <span className="absolute bottom-2 right-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">1/{x.images.length}</span> : null}
                     <SaleBadge x={x} tags={look?.tags} />
                   </div>
-                  {look?.tags ? <span className={cx("lk-tag", x.soldOut && "lk-out-tag")}>{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
+                  {look?.tags ? <span className="lk-tagbox"><span className={cx("lk-tag", x.soldOut && "lk-out-tag")}>{x.kind === "digital" ? (priceNow(x) ? `${Math.ceil(priceNow(x) / 10).toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span></span> : null}
                   <div className={cx("lk-ti pr-9", x.soldOut && "lk-out-ti")}>
                     <span className="block truncate"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</span>
                     {/* always one detail line (even empty), so every card in a row is the same height */}
@@ -1615,7 +1616,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
         </Modal>
       ) : null}
       {open ? (
-        <Modal open onClose={() => setOpenId(null)} title={open.name} size="lg">
+        <Modal open onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="lg">
           <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
@@ -1786,7 +1787,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {photo ? (
         <div className="space-y-2">
           <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
-            {look?.tags ? <span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span> : null}
+            {look?.tags ? <span className="lk-tagbox"><span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span></span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
               <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /></span>
             </button>
@@ -1813,6 +1814,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       <div className={cx("space-y-1", panel)} style={panelStyle}>
         <p className={cx("text-[12px] font-extrabold uppercase tracking-wide", dressed ? "opacity-70" : "text-ink-muted")}>{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
         {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} big />}
+        {/* the name in the look's own font (as on the app and the before-joining page); the words under it in the site's */}
+        <h2 className="line-clamp-3 pt-1 text-[20px] font-bold leading-snug" style={look?.btn || look?.cards ? { fontFamily: lookFontStack(LOOK_BUTTON_FONT[(look.btn || look.cards)!] ?? "Figtree"), fontWeight: 400 } : undefined}>{x.name}</h2>
         {onSale(x) && x.saleEndsAt ? <p className="text-[12px] text-ink-muted">Sale ends {shortDate(x.saleEndsAt)}</p> : null}
         <RatingLine r={x.rating} className="text-[13px]" />
         {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : null}
