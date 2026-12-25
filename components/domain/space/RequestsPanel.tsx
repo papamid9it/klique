@@ -90,6 +90,7 @@ export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: (
           <EntryAnswers answers={r.answers} />
         </li>
       ))}
+      <li><MoreOnScroll hasMore={!!first && first.length >= PAGE && !end} loading={more} count={data?.length ?? 0} onLoad={loadMore} /></li>
     </ul>
   );
 }
