@@ -6,6 +6,7 @@ import { cdn } from "../cdn";
 import { splitFocal } from "../focal";
 import { LOOK_SCENES } from "../shop-looks-art";
 import { LOOK_FONT_FILE, lookFontFits, lookSign, shopLook } from "../shop-looks";
+import { drawKey } from "../look-design";
 import type { OgData } from "@/server/services/og.service";
 import { OG_SIZE, OgCard, type OgPics } from "./cards";
 
@@ -69,7 +70,7 @@ async function photo(url: string | null, w: number, h: number, sharp: Sharp | nu
 }
 
 const sceneOf = (k: string | undefined) => {
-  const s = k ? LOOK_SCENES[k] : null;
+  const s = k ? LOOK_SCENES[drawKey(k) ?? k] : null;
   if (!s) return null;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 146" width="1200" height="487">${s.replaceAll("__U__", "og")}</svg>`;
   return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;

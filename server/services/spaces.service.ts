@@ -625,13 +625,15 @@ export async function removeMember(viewer: IUser, space: Space, access: SpaceAcc
 /* Join requests (private communities)                                 */
 /* ------------------------------------------------------------------ */
 
-export async function listRequests(space: Space, access: SpaceAccess): Promise<MembershipRequestDTO[]> {
+/** pending join requests, oldest first, a page at a time (Dec 2026): `after` (a request's time) for the next ones; no `limit`: 100 */
+export async function listRequests(space: Space, access: SpaceAccess, page: { after?: string; limit?: number } = {}): Promise<MembershipRequestDTO[]> {
   assertCanManage(access);
   // private communities, and public ones that asked for approval during a raid
   if (space.sub) return [];
-  const rows = await MembershipRequest.find({ ...spaceFilter(space), status: "pending" })
-    .sort({ createdAt: 1 })
-    .limit(100)
+  const after = page.after ? new Date(page.after) : null;
+  const rows = await MembershipRequest.find({ ...spaceFilter(space), status: "pending", ...(after && !Number.isNaN(+after) ? { createdAt: { $gt: after } } : {}) })
+    .sort({ createdAt: 1, _id: 1 })
+    .limit(Math.max(1, Math.min(100, page.limit ?? 100)))
     .lean<IMembershipRequest[]>();
   const briefs = await loadBriefs(rows.map((r) => r.userId));
   return rows.flatMap((r) => {

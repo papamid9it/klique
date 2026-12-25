@@ -10,7 +10,7 @@ import { money, onSale, priceNow } from "@/lib/shop";
 import type { CommunityCardDTO, CommunityDTO, ShopProductPreviewDTO } from "@/lib/types";
 import { goBack } from "@/lib/nav";
 import { shopHref } from "./Shop";
-import { LookButton, LookFront, lookClasses, lookStyle } from "./ShopLooks";
+import { LookButton, LookFront, lookClasses, lookStyle, useLookDesigns } from "./ShopLooks";
 import { lookFontStack } from "./lookFonts";
 import { LOOK_BUTTON_FONT, shopLook } from "@/lib/shop-looks";
 import { cx } from "@/components/ui/cx";
@@ -26,6 +26,7 @@ import { useAuth } from "@/components/providers/AuthProvider";
 const img = (u: string, w: number) => cdn(u.split("#")[0], { w });
 
 export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: string | null; onJoined: (next: CommunityDTO) => void }) {
+  useLookDesigns();
   const priv = c.privacy !== "public";
   const [preview, setPreview] = useState<ShopProductPreviewDTO | null>(null);
   useEffect(() => {

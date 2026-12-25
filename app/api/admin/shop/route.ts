@@ -1,14 +1,10 @@
 import { z } from "zod";
 import { readJson, withApi } from "@/server/http/api";
 import { assertAdmin, logAction } from "@/server/services/admin.service";
-import { SHOP_TRIAL_DAYS, lookOffers, lookPrices, setShopSetting, shopSetting, storageCaps } from "@/server/services/shop-setting";
+import { setShopSetting, shopSetting } from "@/server/services/shop-setting";
 import { isShopLookKey, shopLook } from "@/lib/shop-looks";
-import type { AdminShopDTO } from "@/lib/types";
 
-const view = async (): Promise<AdminShopDTO> => {
-  const s = await shopSetting();
-  return { needsPro: s.needsPro, trialDays: s.trialDays ?? SHOP_TRIAL_DAYS, looks: lookOffers(s), partPrices: lookPrices(s).part, storage: storageCaps(s) };
-};
+import { view } from "./view";
 
 export const GET = withApi({ auth: "required" }, async ({ viewer }) => {
   assertAdmin(viewer);
@@ -22,6 +18,8 @@ export const GET = withApi({ auth: "required" }, async ({ viewer }) => {
  */
 export const PUT = withApi({ auth: "required" }, async ({ req, viewer }) => {
   assertAdmin(viewer);
+  // the looks made in Admin → Shop are known before the keys are checked
+  await shopSetting();
   const patch = await readJson(
     req,
     z.object({

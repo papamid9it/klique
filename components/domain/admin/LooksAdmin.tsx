@@ -5,7 +5,9 @@ import { useEffect, useMemo, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { Badge, LoadMore, Panel, SearchBox, Segmented } from "@/components/domain/admin/AdminParts";
-import { LookButton, LookFront } from "@/components/domain/money/ShopLooks";
+import { LookButton, LookFront, keepAdminLookDesigns, useLookDesigns } from "@/components/domain/money/ShopLooks";
+import { LookDesigner, NewLookDialog } from "@/components/domain/admin/LookDesigner";
+import { setLookDesigns } from "@/lib/look-design";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -34,17 +36,31 @@ export function LooksAdmin() {
   const { data, error, loading, reload, setData } = useApi(() => AdminService.shop(), [], { key: "admin:shop" });
   const usage = useApi(() => AdminService.lookUsage(), [], { key: "admin:look-usage" });
   const [sel, setSel] = useState<string | null>(null);
+  const [part, setPart] = useState<"details" | "design" | "shops">("details");
+  const [making, setMaking] = useState(false);
+  // the list: searchable, 20 at a time (like the shop's products)
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(20);
+  // every look's design as saved, drafts too, drawn here (the editor's preview adds the one being changed)
+  const designs = useMemo(() => data?.designs ?? {}, [data]);
+  keepAdminLookDesigns();
+  useEffect(() => setLookDesigns(designs), [designs]);
+  useLookDesigns();
   const looks = useMemo(() => data?.looks ?? [], [data]);
   const pick = sel ?? looks[0]?.key ?? null;
   const look = looks.find((l) => l.key === pick) ?? null;
   if (loading && !data) return <RowSkeleton rows={6} />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   const count = (k: string) => usage.data?.[k] ?? { using: 0, owns: 0 };
+  const term = find.trim().toLowerCase();
+  const matching = term ? looks.filter((o) => o.name.toLowerCase().includes(term) || o.desc.toLowerCase().includes(term)) : looks;
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-      <Panel title={`All looks · ${looks.length}`}>
+      <NewLookDialog open={making} onClose={() => setMaking(false)} onMade={(key, d) => (setData(d), setSel(key), setPart("design"), setMaking(false))} />
+      <Panel title={`All looks · ${looks.length}`} action={<Button size="sm" onClick={() => setMaking(true)}>New look</Button>}>
+        <div className="border-b border-line p-3"><SearchBox value={find} onChange={(v) => (setFind(v), setShown(20))} placeholder="Search looks" /></div>
         <ul className="divide-y divide-line">
-          {looks.map((o) => {
+          {matching.slice(0, shown).map((o) => {
             const n = count(o.key);
             return (
               <li key={o.key}>
@@ -54,17 +70,25 @@ export function LooksAdmin() {
                     <b className="block truncate text-[14px]">{o.name}</b>
                     <small className="block truncate text-[12px] text-ink-muted">{`${hype(o.price)} · ${usage.data ? `${shops(n.using)} using${n.owns ? `, ${n.owns} more own it` : ""}` : "…"}`}</small>
                   </span>
-                  <Badge tone={o.on ? "good" : "neutral"}>{o.on ? "In store" : "Hidden"}</Badge>
+                  <Badge tone={o.on ? "good" : designs[o.key]?.draft ? "accent" : "neutral"}>{o.on ? "In store" : designs[o.key]?.draft ? "Draft" : "Hidden"}</Badge>
                 </button>
               </li>
             );
           })}
         </ul>
+        {!matching.length ? <p className="p-4 text-center text-[14px] text-ink-muted">No looks match.</p> : null}
+        <div className="p-3"><LoadMore hasMore={matching.length > shown} loading={false} onClick={() => setShown((n) => n + 20)} /></div>
       </Panel>
       {look ? (
-        <div className="space-y-4">
-          <LookEditor key={look.key} look={look} using={count(look.key).using} owns={count(look.key).owns} onSaved={(d) => (setData(d), void usage.reload())} />
-          <LookShops key={`s-${look.key}`} look={look} using={count(look.key).using} owns={count(look.key).owns} />
+        <div className="min-w-0 space-y-4">
+          <Segmented label="Edit" value={part} onChange={setPart} options={[{ id: "details", label: "Details" }, { id: "design", label: "Colours, front and button" }, { id: "shops", label: "Communities", count: count(look.key).using + count(look.key).owns }]} />
+          {part === "details" ? (
+            <LookEditor key={look.key} look={look} draft={!!designs[look.key]?.draft} custom={!!designs[look.key]?.custom} using={count(look.key).using} owns={count(look.key).owns} onSaved={(d) => (setData(d), void usage.reload())} />
+          ) : part === "design" ? (
+            <LookDesigner key={`d-${look.key}`} look={look} designs={designs} using={count(look.key).using} onSaved={setData} />
+          ) : (
+            <LookShops key={`s-${look.key}`} look={look} using={count(look.key).using} owns={count(look.key).owns} />
+          )}
         </div>
       ) : null}
     </div>
@@ -72,7 +96,7 @@ export function LooksAdmin() {
 }
 
 /** a look's name, line, price and place in the store, with a preview; each save says first what it does to shops */
-function LookEditor({ look, using, owns, onSaved }: { look: ShopLookOfferDTO; using: number; owns: number; onSaved: (d: AdminShopDTO) => void }) {
+function LookEditor({ look, draft, custom, using, owns, onSaved }: { look: ShopLookOfferDTO; draft: boolean; custom: boolean; using: number; owns: number; onSaved: (d: AdminShopDTO) => void }) {
   const toast = useToast();
   const ask = useConfirm();
   const [name, setName] = useState(look.name);
@@ -94,7 +118,7 @@ function LookEditor({ look, using, owns, onSaved }: { look: ShopLookOfferDTO; us
     // what this does to the shops that have it, in plain words (Jonah's rules)
     const lines: string[] = [];
     if (patch.on === false) lines.push(`It leaves the store: no new shop can buy it. The ${shops(have)} that have it keep it, can keep using it and can switch back to it any time.`);
-    if (patch.on === true) lines.push("It goes back in the store: any shop can get it again.");
+    if (patch.on === true) lines.push(draft ? "It goes in the store for the first time: every shop can see it and get it." : "It goes back in the store: any shop can get it again.");
     if (patch.price !== undefined && look.price === 0 && patch.price > 0) lines.push(`It stops being free. The ${shops(have)} that already have it keep it free forever; only shops that don't have it yet pay ${hype(patch.price)}.`);
     else if (patch.price === 0) lines.push("It becomes free for every shop.");
     else if (patch.price !== undefined && patch.price > look.price) lines.push(`The price goes up to ${hype(patch.price)}. Shops that bought it keep it and never pay again; a shop that bought only some parts pays the new price for the parts it doesn't have.`);
@@ -103,6 +127,12 @@ function LookEditor({ look, using, owns, onSaved }: { look: ShopLookOfferDTO; us
     if (!(await ask({ title: `Save ${look.name}?`, body: lines.join("\n\n"), confirmLabel: "Save", danger: patch.on === false }))) return;
     setBusy(true);
     try {
+      // a new look's name and line live with its design; a draft put in the store stops being a draft
+      const designs = (await AdminService.shop()).data.designs ?? {};
+      const mine = designs[look.key];
+      if (mine?.custom && (patch.name !== undefined || patch.desc !== undefined || (patch.on && mine.draft))) {
+        await AdminService.saveLookDesign(look.key, { ...mine, ...(patch.name !== undefined ? { name: patch.name } : {}), ...(patch.desc !== undefined ? { desc: patch.desc } : {}), ...(patch.on ? { draft: false } : {}) });
+      }
       onSaved((await AdminService.setShop({ looks: { [look.key]: patch } })).data);
       toast("Saved", "success");
     } catch (e) {
@@ -118,7 +148,7 @@ function LookEditor({ look, using, owns, onSaved }: { look: ShopLookOfferDTO; us
           <TextField label="Name" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
           <TextField label="Description" value={desc} maxLength={90} onChange={(e) => setDesc(e.target.value)} />
           <TextField label="Price in Hype (0 is free)" value={price} inputMode="numeric" maxLength={7} onChange={(e) => setPrice(e.target.value.replace(/[^\d]/g, ""))} />
-          <Switch checked={on} onChange={setOn} label="In the store" hint={on ? "Shops can buy it." : "Hidden: no new shop can buy it. Shops that have it keep it."} />
+          <Switch checked={on} onChange={setOn} label="In the store" hint={on ? "Shops can buy it." : draft ? "A draft: only you see it, here. Switch it on to put it in the store." : custom ? "Hidden: no new shop can buy it. Shops that have it keep it (a look you made is never deleted, only hidden)." : "Hidden: no new shop can buy it. Shops that have it keep it."} />
           <p className="text-[13px] text-ink-muted">{`${shops(using)} use it now${owns ? `, and ${shops(owns)} more own it without using it` : ""}. They keep it whatever you change here; a change to it shows on their shops too.`}</p>
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => void save()} loading={busy} disabled={!changed || (price !== "" && !Number.isFinite(p))}>Save changes</Button>

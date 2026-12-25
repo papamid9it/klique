@@ -120,6 +120,8 @@ export const CommunityService = {
   /** Decorate: the shop looks on sale, the owner's Hype, what the shop owns and wears */
   shopLooks: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
   /** shop looks: put parts on (a look's key) or take them off (null); bought once, kept forever. `expect`: the total shown */
+  /** take a look off your shop's Decorate list, or put it back (it stays yours) */
+  hideShopLook: (slug: string, key: string, hidden: boolean) => api.patch<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/look`, { key, hidden }),
   setShopLook: (slug: string, parts: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string | null>>, expect: number) => api.put<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/look`, { parts, expect }),
   /** pins (Dec 2026): pin to the top, unpin, or move among the pins (owner and admins; a fifth needs `replace`) */
   pinShopItem: (slug: string, id: string, action: "pin" | "unpin" | "earlier" | "later", replace?: string | null) => api.put<Envelope<ShopDTO>>(`/api/communities/${slug}/shop/items/${id}/pin`, { action, replace: replace ?? null }),
@@ -127,14 +129,14 @@ export const CommunityService = {
   shopProductPreview: (slug: string, id: string) => api.get<Envelope<ShopProductPreviewDTO>>(`/api/communities/${slug}/shop/items/${id}/preview`),
   shopPreview: (slug: string) => api.get<Envelope<ShopPreviewDTO>>(`/api/communities/${slug}/shop/preview`),
   reportShopItem: (slug: string, id: string, input: { reason: string; details?: string }) => api.post<Envelope<{ reported: boolean }>>(`/api/communities/${slug}/shop/items/${id}/report`, input),
-  shopReports: (slug: string) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports`),
+  shopReports: (slug: string, before?: string | null, limit = 30) => api.get<Envelope<ShopReportDTO[]>>(`/api/communities/${slug}/shop/reports?${new URLSearchParams({ limit: String(limit), ...(before ? { before } : {}) })}`),
   dismissShopReport: (slug: string, id: string) => api.delete<Envelope<{ dismissed: boolean }>>(`/api/communities/${slug}/shop/reports/${id}`),
   signShopFile: (slug: string, id: string, f: { name: string; type: string; size: number }) => api.post<Envelope<{ uploadUrl: string; headers: Record<string, string>; key: string }>>(`/api/communities/${slug}/shop/items/${id}/files/sign`, f),
   addShopFile: (slug: string, id: string, f: { key: string; name: string; type: string; size: number }) => api.post<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}/files`, f),
   removeShopFile: (slug: string, id: string, key: string) => api.delete<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}/files?key=${encodeURIComponent(key)}`),
   downloadShopFile: (slug: string, id: string, key: string) => api.get<Envelope<{ url: string; name: string }>>(`/api/communities/${slug}/shop/items/${id}/files/download`, { key }),
   unlockShopItem: (slug: string, id: string) => api.post<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}/unlock`, {}),
-  myShopPurchases: () => api.get<Envelope<ShopPurchaseDTO[]>>("/api/me/shop-purchases"),
+  myShopPurchases: (before?: string | null, limit = 30) => api.get<Envelope<ShopPurchaseDTO[]>>(`/api/me/shop-purchases?${new URLSearchParams({ limit: String(limit), ...(before ? { before } : {}) })}`),
   countShopItem: (slug: string, id: string, what: "view" | "tap") => api.post<Envelope<{ ok: boolean }>>(`/api/communities/${slug}/shop/items/${id}/tap`, { what }),
   review: (slug: string, after?: string | null) => api.get<Envelope<CommunityReviewDTO>>(`/api/communities/${slug}/review`, after ? { after } : undefined),
   growth: (slug: string) => api.get<Envelope<GrowthStatsDTO>>(`/api/communities/${slug}/growth`),

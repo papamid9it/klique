@@ -1,4 +1,5 @@
 import ApiClient from "@/app/ApiCore";
+import type { LookDesign } from "@/lib/look-design";
 import type { AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
 
 const api = new ApiClient();
@@ -18,6 +19,12 @@ export const AdminService = {
   /** Admin → Plans: "Shop needs Pro" (off: every community's shop is free; on: Pro, each community's first month free) */
   shop: () => api.get<Envelope<AdminShopDTO>>("/api/admin/shop"),
   setShop: (patch: { needsPro?: boolean; trialDays?: number; looks?: Record<string, { price?: number; on?: boolean; name?: string; desc?: string }>; parts?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", { price: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> }) => api.put<Envelope<AdminShopDTO>>("/api/admin/shop", patch),
+  /** Admin → Shop: a look's colours, font, front, pieces and button, saved whole (lib/look-design) */
+  saveLookDesign: (key: string, design: LookDesign) => api.put<Envelope<AdminShopDTO>>(`/api/admin/shop/designs/${encodeURIComponent(key)}`, design),
+  /** a drawn look back to how it ships */
+  resetLookDesign: (key: string) => api.delete<Envelope<AdminShopDTO>>(`/api/admin/shop/designs/${encodeURIComponent(key)}`),
+  /** a new look from a template, as a draft */
+  newLook: (b: { base: string; name: string; price: number }) => api.post<Envelope<{ key: string; shop: AdminShopDTO }>>("/api/admin/shop/designs", b),
   /** Admin → Shop: shops using each look, and owning it without using it */
   lookUsage: () => api.get<Envelope<AdminLookUsageDTO>>("/api/admin/shop/looks"),
   /** the communities with one look, a page at a time */

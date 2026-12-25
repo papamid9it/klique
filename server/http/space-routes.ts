@@ -113,9 +113,11 @@ export const memberTransfer = withApi<WithUser, "required">({ auth: "required" }
   return transferOwnership(viewer, space, access, params.userId);
 });
 
-export const requests = withApi<Base, "required">({ auth: "required" }, async ({ params, viewer }) => {
+export const requests = withApi<Base, "required">({ auth: "required" }, async ({ req, params, viewer }) => {
   const { space, access } = await resolveSpaceFor(viewer, params.slug, params.subSlug);
-  return listRequests(space, access);
+  // a page at a time (`limit`, then `after`); older apps: the first 100
+  const q = readQuery(req, z.object({ after: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }));
+  return listRequests(space, access, q);
 });
 
 type WithRequest = Base & { requestId: string };

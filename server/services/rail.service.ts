@@ -24,8 +24,12 @@ const ZERO = "000000000000000000000000";
  * unread and how many unread messages tag you. Each channel is checked against the role you hold
  * in ITS space, so a staff room or a private channel you're not in never lights up your rail.
  */
+/** the most memberships the side rail ever reads (communities and their groups; plans allow 200 joined plus 25 owned) */
+const RAIL_MAX = 1000;
+
 export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
-  const memberships = await Membership.find({ userId: viewer._id, status: "active" }).lean<IMembership[]>();
+  // never unbounded: joining is capped by plan (Pro 200, plus the ones you own); this is the hard stop, oldest first as before
+  const memberships = await Membership.find({ userId: viewer._id, status: "active" }).sort({ _id: 1 }).limit(RAIL_MAX).lean<IMembership[]>();
   const parentRole = new Map<string, IMembership["role"]>();
   const groupRole = new Map<string, IMembership["role"]>();
   for (const m of memberships) {

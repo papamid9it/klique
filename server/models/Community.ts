@@ -137,7 +137,7 @@ export interface ICommunity {
     openedAt: Date | null;
     /** shop looks (lib/shop-looks, Dec 2026): what's on, part by part (a look's key), and every part the shop owns
      * ("<look>:<part>"), bought once and kept forever (it stays with the community) */
-    look?: { on?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string | null>>; owned?: string[]; /** Hype paid so far towards each look (parts bought one by one never total more than the look) */ paid?: Record<string, number> } | null;
+    look?: { on?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string | null>>; owned?: string[]; /** Hype paid so far towards each look (parts bought one by one never total more than the look) */ paid?: Record<string, number>; /** looks the owner took off their Decorate list (still theirs) */ hidden?: string[]; /** when the shop first got each look (Admin → Shop) */ since?: Record<string, Date> } | null;
     /** when members were last told about new items or a sale (at most one a day) */
     notifiedAt?: Date | null;
     /** the Seller Terms (lib/shop SHOP_SELLER_TERMS): when, and by whom, they were agreed to (needed to open it) */

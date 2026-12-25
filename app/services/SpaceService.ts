@@ -56,7 +56,7 @@ export const SpaceService = {
   removeMember: (slug: string, userId: string, opts: { ban?: boolean; subSlug?: string } = {}) =>
     api.delete<Envelope<{ removed: boolean }>>(`${base(slug, opts.subSlug)}/members/${userId}`, { ban: opts.ban ? "true" : undefined }),
 
-  requests: (slug: string) => api.get<Envelope<MembershipRequestDTO[]>>(`${base(slug)}/requests`),
+  requests: (slug: string, page?: { after?: string | null; limit?: number }) => api.get<Envelope<MembershipRequestDTO[]>>(`${base(slug)}/requests${page ? `?${new URLSearchParams({ ...(page.limit ? { limit: String(page.limit) } : {}), ...(page.after ? { after: page.after } : {}) })}` : ""}`),
   decideRequest: (slug: string, requestId: string, action: "approve" | "reject") =>
     api.post<Envelope<{ requestId: string; action: string }>>(`${base(slug)}/requests/${requestId}`, { action }),
 

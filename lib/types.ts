@@ -2858,6 +2858,8 @@ export interface ShopDecorShopDTO {
   owned: string[];
   /** Hype the shop has paid so far towards each look (its parts never total more than the whole look) */
   paid?: Record<string, number>;
+  /** looks the owner took off their Decorate list (still theirs; put back any time, free) */
+  hidden?: string[];
 }
 
 /** A shop look (lib/shop-looks): its full price in Hype, paid once (0: free); `on` false: not sold now (Admin) */
@@ -2933,6 +2935,8 @@ export interface AdminShopDTO {
   partPrices?: Record<"front" | "back" | "cards" | "tags" | "btn", number>;
   /** each plan's room for a shop's digital files, in bytes */
   storage?: { free: number; lite: number; pro: number };
+  /** the looks made or changed in Admin → Shop, drafts too (lib/look-design) */
+  designs?: Record<string, import("./look-design").LookDesign>;
 }
 
 export interface ShopItemInput {

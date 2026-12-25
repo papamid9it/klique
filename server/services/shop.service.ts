@@ -19,6 +19,7 @@ import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
 import { SHOP_TRIAL_DAYS, lookOffers, lookPrices, shopSetting, storageCaps } from "./shop-setting";
 import { LOOK_PARTS, isShopLookKey, lookCost, shopLook, type ShopLookParts } from "@/lib/shop-looks";
+import { isCustomLookKey } from "@/lib/look-design";
 import { resolveSpaceFor } from "./spaces.service";
 import { planOf } from "./subscriptions.service";
 
@@ -115,13 +116,14 @@ const lookOnOf = (c: ICommunity): ShopDecorShopDTO["lookOn"] => {
   const out: ShopDecorShopDTO["lookOn"] = {};
   for (const p of LOOK_PARTS) {
     const k = c.shop?.look?.on?.[p];
-    if (k && isShopLookKey(k)) out[p] = k;
+    // a look made in Admin → Shop counts even before this server has read the designs (they load with the setting)
+    if (k && (isShopLookKey(k) || isCustomLookKey(k))) out[p] = k;
   }
   return out;
 };
 const ownedOf = (c: ICommunity) => (c.shop?.look?.owned ?? []).filter((x) => typeof x === "string");
 /** Hype paid so far towards each look */
-const paidOf = (c: ICommunity): Record<string, number> => Object.fromEntries(Object.entries(c.shop?.look?.paid ?? {}).filter(([k, v]) => isShopLookKey(k) && typeof v === "number" && v > 0));
+const paidOf = (c: ICommunity): Record<string, number> => Object.fromEntries(Object.entries(c.shop?.look?.paid ?? {}).filter(([k, v]) => (isShopLookKey(k) || isCustomLookKey(k)) && typeof v === "number" && v > 0));
 const lookOf = (c: ICommunity) => lookOnOf(c) as NonNullable<ShopDTO["look"]>;
 
 /** For the community page's Shop button: its name and look while it's on and allowed, else null (`decor`: always null, for older apps). */
@@ -691,7 +693,22 @@ export async function getDecorShop(viewer: IUser, slug: string): Promise<ShopDec
   if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
   const [s, me] = await Promise.all([shopSetting(), User.findById(viewer._id).select("giftHype").lean<Pick<IUser, "giftHype">>()]);
   // offers / current / currentPage: the old 30-day decorations (removed Dec 2026), always empty, for older apps
-  return { offers: [], current: null, currentPage: null, hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), looks: lookOffers(s), partPrices: lookPrices(s).part, lookOn: lookOnOf(c), owned: ownedOf(c), paid: paidOf(c) };
+  return { offers: [], current: null, currentPage: null, hypeOn: HYPE_ENABLED, balance: me?.giftHype ?? 0, free: isSiteAdmin(viewer), looks: lookOffers(s), partPrices: lookPrices(s).part, lookOn: lookOnOf(c), owned: ownedOf(c), paid: paidOf(c), hidden: (c.shop?.look?.hidden ?? []).filter((x): x is string => typeof x === "string") };
+}
+
+/**
+ * Take a look off the owner's Decorate list, or put it back (Dec 2026, Jonah): it stays the shop's for good (bought
+ * or taken free), it only stops showing in the list. One the shop is wearing can't be taken off the list.
+ */
+export async function setLookHidden(viewer: IUser, slug: string, key: string, hidden: boolean): Promise<ShopDecorShopDTO> {
+  const { community: c, canToggle } = await loadShop(viewer, slug);
+  if (!canToggle) throw forbidden("Only the community's owner can decorate its shop.");
+  await shopSetting();
+  if (!isShopLookKey(key) && !isCustomLookKey(key)) throw badRequest("We don't know that look.");
+  if (hidden && LOOK_PARTS.some((p) => c.shop?.look?.on?.[p] === key)) throw badRequest("It's on your shop now. Switch to another look first, then remove it from your list.");
+  if (!c.shop?.look) await Community.updateOne({ _id: c._id, $or: [{ "shop.look": null }, { "shop.look": { $exists: false } }] }, { $set: { "shop.look": { on: {}, owned: [] } } });
+  await Community.updateOne({ _id: c._id }, hidden ? { $addToSet: { "shop.look.hidden": key } } : { $pull: { "shop.look.hidden": key } });
+  return getDecorShop(viewer, slug);
 }
 
 /**
@@ -816,10 +833,12 @@ export async function reportItem(viewer: IUser, slug: string, id: string, input:
 }
 
 /** The reports on this shop's items, newest first (owner and admins). */
-export async function listReports(viewer: IUser, slug: string): Promise<ShopReportDTO[]> {
+/** reports, newest first, a page at a time (Dec 2026): `before` (a report's time) for the next ones; no `limit`: 200 */
+export async function listReports(viewer: IUser, slug: string, page: { before?: string; limit?: number } = {}): Promise<ShopReportDTO[]> {
   const { community: c, canManage } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can see reports.");
-  const rows = await ShopReport.find({ communityId: c._id }).sort({ createdAt: -1 }).limit(200).lean<IShopReport[]>();
+  const before = page.before ? new Date(page.before) : null;
+  const rows = await ShopReport.find({ communityId: c._id, ...(before && !Number.isNaN(+before) ? { createdAt: { $lt: before } } : {}) }).sort({ createdAt: -1, _id: -1 }).limit(Math.max(1, Math.min(200, page.limit ?? 200))).lean<IShopReport[]>();
   const [items, briefs] = await Promise.all([ShopItem.find({ _id: { $in: rows.map((r) => r.itemId) } }).select("name images imageUrl").lean<IShopItem[]>(), loadBriefs(rows.map((r) => r.userId))]);
   const byId = new Map(items.map((x) => [sid(x._id), x]));
   return rows.flatMap((r) => {
@@ -1004,8 +1023,16 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
 }
 
 /** Everything you unlocked in shops, newest first, with its files. */
-export async function myPurchases(viewer: IUser): Promise<ShopPurchaseDTO[]> {
-  const rows = await ShopPurchase.find({ userId: viewer._id }).sort({ createdAt: -1 }).limit(200).lean<IShopPurchase[]>();
+/**
+ * What you unlocked, newest first, a page at a time (Dec 2026): `before` (a purchase's time) for the next ones. With no
+ * `limit` (older apps), the newest 200, as before.
+ */
+export async function myPurchases(viewer: IUser, page: { before?: string; limit?: number } = {}): Promise<ShopPurchaseDTO[]> {
+  const before = page.before ? new Date(page.before) : null;
+  const rows = await ShopPurchase.find({ userId: viewer._id, ...(before && !Number.isNaN(+before) ? { createdAt: { $lt: before } } : {}) })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(Math.max(1, Math.min(200, page.limit ?? 200)))
+    .lean<IShopPurchase[]>();
   const [items, communities] = await Promise.all([
     ShopItem.find({ _id: { $in: rows.map((r) => r.itemId) } }).lean<IShopItem[]>(),
     Community.find({ _id: { $in: rows.map((r) => r.communityId) } }).select("slug name shop").lean<ICommunity[]>(),

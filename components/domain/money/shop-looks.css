@@ -264,3 +264,45 @@
 .lko-vinyl{background:#fff2e0;color:#191526;border:2px solid #f24e7e;font:400 15px/1 var(--lk-bungee),"Bungee",sans-serif;padding:8px 12px;transform:rotate(-4deg)}
 .lko-papercut{background:#fbfaf6;color:#2f3a33;border:1px solid #c9d1c6;border-radius:20px;font:400 15px/1 var(--lk-youngserif),"Young Serif",serif;padding:9px 14px;box-shadow:0 3px 6px #2f3a3333}
 .lke-cobweb{color:#fff}.lke-clockwork{color:#3a2412}.lke-matchday{color:#111}.lke-love{color:#fff}.lke-bubblegum{color:#7a1d55}.lke-boardroom{color:#14213a}.lke-terminal{color:#070b08}.lke-vinyl{color:#fff}.lke-papercut{color:#2f3a33}
+/* looks made or recoloured in Admin → Shop (Dec 2026, lib/look-design): one generic drawing of each part, in the
+   look's own colours (--g*, --b*, --s*, --n* from ShopLooks.lookStyle and each part) and its template's shapes */
+.lkc-gen .lk-card{border-radius:var(--gr,12px);overflow:hidden}
+.lkce-thin .lk-card{border:1.5px solid var(--ge)}.lkce-thick .lk-card{border:3px solid var(--ge)}.lkce-dashed .lk-card{outline:1.5px dashed var(--ge);outline-offset:-6px}
+.lkt-gen .lk-tag{background:var(--gtb);color:var(--gti);font-family:var(--gtf);font-weight:700;padding:6px 10px}
+.lkt-gen .lk-tagbox{--tink:var(--gti)}
+.lkta-tr .lk-tag{right:8px;top:8px}.lkta-tl .lk-tag{left:8px;top:8px}.lkta-bl .lk-tag{left:0;bottom:62px}.lkta-bc .lk-tag{left:50%;translate:-50% 0;bottom:58px}.lkta-br .lk-tag{right:0;bottom:52px}
+.lkts-pill .lk-tag{border-radius:16px}.lkts-box .lk-tag{border-radius:4px}
+.lkts-hang .lk-tag{border-radius:3px 3px 10px 10px;top:16px}.lkts-hang .lk-tag::before{content:"";position:absolute;left:50%;top:-16px;width:1px;height:16px;background:var(--gta)}
+.lkts-circle .lk-tag{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;padding:0;font-size:12px}
+.lkts-arrow .lk-tag{padding:7px 18px 7px 10px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%)}
+.lkts-burst .lk-tag{width:76px;height:64px;display:grid;place-items:center;padding:0;font-size:13px;clip-path:polygon(50% 0,60% 17%,78% 6%,80% 25%,100% 28%,88% 45%,100% 62%,81% 68%,80% 90%,62% 80%,50% 100%,39% 81%,20% 92%,20% 70%,0 65%,12% 47%,0 28%,20% 25%,22% 6%,40% 17%)}
+.lkts-torn .lk-tag{padding:9px 13px 10px;transform:rotate(-3deg);clip-path:polygon(0 8%,9% 0,22% 6%,35% 1%,50% 7%,63% 0,78% 5%,92% 0,100% 9%,97% 30%,100% 52%,96% 74%,100% 93%,88% 100%,72% 94%,55% 100%,40% 95%,24% 100%,10% 94%,0 100%,3% 72%,0 50%,4% 28%)}
+.lkts-ribbon .lk-tag{padding:8px 12px 18px;clip-path:polygon(0 0,100% 0,100% 64%,50% 100%,0 64%)}
+.lkb-gen{background:var(--bb);color:var(--bi);font-weight:700}
+.lkbs-pill{border-radius:24px}.lkbs-rounded{border-radius:12px}.lkbs-square{border-radius:3px}
+.lkbs-cut{clip-path:polygon(12px 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%,0 12px)}
+.lkbs-ticket{border-radius:6px;-webkit-mask:radial-gradient(circle 7px at 0 50%,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 98%,#000) 100% 0/51% 100% no-repeat;mask:radial-gradient(circle 7px at 0 50%,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 7px at 100% 50%,#0000 98%,#000) 100% 0/51% 100% no-repeat}
+.lkbs-arrow{border-radius:6px 0 0 6px;padding-right:34px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%)}
+.lkbe-thin{box-shadow:inset 0 0 0 1.5px var(--ba)}.lkbe-thick{box-shadow:inset 0 0 0 3px var(--ba)}.lkbe-dashed{outline:2px dashed var(--ba);outline-offset:-5px}
+.lkbp-stripes{background-image:repeating-linear-gradient(135deg,#ffffff24 0 8px,#0000 8px 16px)}
+.lkbp-dots{background-image:radial-gradient(circle,#ffffff2e 2.5px,#0000 3px);background-size:14px 14px}
+.lkbp-checks{background-image:linear-gradient(45deg,#ffffff1c 25%,#0000 25% 75%,#ffffff1c 75%),linear-gradient(45deg,#ffffff1c 25%,#0000 25% 75%,#ffffff1c 75%);background-size:16px 16px;background-position:0 0,8px 8px}
+.lko-gen{background:var(--sb);color:var(--si);font-weight:700;font-size:15px;padding:9px 14px}
+.lkos-pill{border-radius:20px}.lkos-box{border-radius:4px}.lkos-stamp{background:#0000;color:var(--sb);border:2.5px solid var(--sb);transform:rotate(-8deg);background-color:color-mix(in srgb,var(--si) 82%,#0000)}
+.lkos-burst,.lkos-star{width:104px;height:86px;padding:0;text-align:center;clip-path:polygon(50% 0,57% 12%,68% 3%,71% 16%,84% 11%,84% 25%,97% 26%,91% 39%,100% 50%,91% 61%,97% 74%,84% 75%,84% 89%,71% 84%,68% 97%,57% 88%,50% 100%,43% 88%,32% 97%,29% 84%,16% 89%,16% 75%,3% 74%,9% 61%,0 50%,9% 39%,3% 26%,16% 25%,16% 11%,29% 16%,32% 3%,43% 12%)}
+.lkos-circle,.lkos-heart{border-radius:30px;padding:14px 18px}
+.lkn-gen{background:var(--nb);color:var(--ni);font-size:12px;font-weight:800;padding:5px 9px}
+.lkns-pill{border-radius:12px}.lkns-box,.lkns-stamp{border-radius:4px}.lkns-circle{width:38px;height:38px;border-radius:50%;padding:0}
+.lkns-star,.lkns-burst{width:46px;height:44px;padding:0;clip-path:polygon(50% 0,61% 33%,97% 35%,68% 56%,79% 91%,50% 70%,21% 91%,32% 56%,3% 35%,39% 33%)}
+.lkns-heart{width:44px;height:40px;padding:0 0 5px;clip-path:path("M22 39C8 30 0 22 0 12C0 5 5 0 12 0C16 0 20 2 22 6C24 2 28 0 32 0C39 0 44 5 44 12C44 22 36 30 22 39Z")}
+/* a front's moving pieces: transform and opacity only, held still with reduced motion and in the picker */
+.lkp{transform-box:fill-box;transform-origin:center}
+.lkp-float{animation:lkp-float var(--dur) ease-in-out infinite}@keyframes lkp-float{50%{transform:translateY(calc(var(--amt)*-10px))}}
+.lkp-swing{transform-origin:50% 0;animation:lkp-swing var(--dur) ease-in-out infinite}@keyframes lkp-swing{0%,100%{transform:rotate(calc(var(--amt)*-12deg))}50%{transform:rotate(calc(var(--amt)*12deg))}}
+.lkp-drop{animation:lkp-drop var(--dur) ease-in-out infinite}@keyframes lkp-drop{50%{transform:translateY(calc(var(--amt)*18px))}}
+.lkp-roll{animation:lkp-roll var(--dur) ease-in-out infinite alternate}@keyframes lkp-roll{from{transform:translateX(calc(var(--amt)*-60px)) rotate(-200deg)}to{transform:translateX(calc(var(--amt)*60px)) rotate(200deg)}}
+.lkp-spin{animation:lkp-spin var(--dur) linear infinite}@keyframes lkp-spin{to{transform:rotate(360deg)}}
+.lkp-drift{animation:lkp-drift var(--dur) ease-in-out infinite alternate}@keyframes lkp-drift{from{transform:translateX(calc(var(--amt)*-40px))}to{transform:translateX(calc(var(--amt)*40px))}}
+.lkp-blink{animation:lkp-blink var(--dur) ease-in-out infinite}@keyframes lkp-blink{50%{opacity:.3}}
+.lk-still .lkp,.lk-real .lk-tag.lkp{animation:none!important}
+@media (prefers-reduced-motion:reduce){.lkp{animation:none!important}}

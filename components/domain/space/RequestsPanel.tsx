@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
+import type { MembershipRequestDTO } from "@/lib/types";
 import { errorMessage } from "@/app/ApiCore";
 import { SpaceService } from "@/app/services/SpaceService";
 import { PersonRow } from "@/components/domain/PersonRow";
@@ -12,10 +14,32 @@ import { useApi } from "@/lib/hooks/useApi";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { EntryAnswers } from "./EntryQuestions";
 
+/** requests loaded at a time */
+const PAGE = 30;
+
 /** Pending join requests for a private community. */
 export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: () => void }) {
   const toast = useToast();
-  const { data, loading, error, reload, setData } = useApi(() => SpaceService.requests(slug), [slug]);
+  const { data: first, loading, error, reload, setData } = useApi(() => SpaceService.requests(slug, { limit: PAGE }), [slug]);
+  // the next ones as the bottom comes into view (MoreOnScroll)
+  const [later, setLater] = useState<MembershipRequestDTO[]>([]);
+  const [end, setEnd] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => (setLater([]), setEnd(false)), [first]);
+  const data = first ? [...first, ...later] : null;
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last || more) return;
+    setMore(true);
+    try {
+      const r = (await SpaceService.requests(slug, { after: last.createdAt, limit: PAGE })).data;
+      setLater((x) => [...x, ...r.filter((p) => !x.some((y) => y.id === p.id))]);
+      if (r.length < PAGE) setEnd(true);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setMore(false);
+  };
   // a new request arrives while you're looking: it appears
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "notify" && e.category === "admin", debounceMs: 400 });
   const [busy, setBusy] = useState<string | null>(null);
@@ -25,6 +49,7 @@ export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: (
     try {
       await SpaceService.decideRequest(slug, id, action);
       setData((prev) => (prev ?? []).filter((r) => r.id !== id));
+      setLater((prev) => prev.filter((r) => r.id !== id));
       toast(action === "approve" ? "Request approved" : "Request declined", "success");
       onDecided?.();
     } catch (e) {

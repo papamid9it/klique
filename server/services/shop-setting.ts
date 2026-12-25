@@ -2,6 +2,7 @@ import "server-only";
 import { SHOP_STORAGE_DEFAULTS } from "@/lib/shop";
 import type { ShopLookOfferDTO } from "@/lib/types";
 import { LOOK_PART_PRICES, LOOK_PARTS, SHOP_LOOKS, type LookPart, type LookPrices } from "@/lib/shop-looks";
+import { setLookDesigns, type LookDesign } from "@/lib/look-design";
 import { AppSetting } from "../models/AppSetting";
 
 /*
@@ -27,7 +28,7 @@ export const SHOP_TRIAL_DAYS = 30;
  * The Shop is free for every community since Dec 2026 (Jonah): `needsPro` is kept but never applied (see shop.service
  * access) and the admin switch for it is gone.
  */
-type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; /** shop looks (lib/shop-looks): each look's full price and whether it's sold */ looks?: Record<string, { price?: number; on?: boolean; /** the admin's own name and line for it (Admin → Shop) */ name?: string; desc?: string }>; /** each part's price */ parts?: Partial<Record<LookPart, { price?: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> };
+type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; /** shop looks (lib/shop-looks): each look's full price and whether it's sold */ looks?: Record<string, { price?: number; on?: boolean; /** the admin's own name and line for it (Admin → Shop) */ name?: string; desc?: string }>; /** each part's price */ parts?: Partial<Record<LookPart, { price?: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>>; /** looks made or changed in Admin → Shop (lib/look-design), by look key */ designs?: Record<string, LookDesign> };
 const DEFAULT: Saved = { needsPro: false, since: null, trialDays: SHOP_TRIAL_DAYS };
 
 /** each plan's room for digital files (the admin's, else the default) */
@@ -39,22 +40,31 @@ export async function shopSetting(): Promise<Saved> {
   if (cache && Date.now() - cache.at < 30_000) return cache.value;
   const row = await AppSetting.findById(KEY).lean<{ value?: Partial<Saved> }>();
   const value = { ...DEFAULT, ...(row?.value ?? {}) };
+  // the looks made or changed in Admin → Shop join the drawn ones (lib/look-design)
+  setLookDesigns(value.designs ?? {});
   cache = { at: Date.now(), value };
   return value;
 }
 
-export async function setShopSetting(patch: Partial<Saved>): Promise<Saved> {
+export async function setShopSetting(patch: Partial<Omit<Saved, "designs">> & { designs?: Record<string, LookDesign | null> }): Promise<Saved> {
   const prev = await shopSetting();
-  const next = { ...prev, ...patch, looks: { ...(prev.looks ?? {}), ...Object.fromEntries(Object.entries(patch.looks ?? {}).map(([k, v]) => [k, { ...(prev.looks?.[k] ?? {}), ...v }])) }, parts: { ...(prev.parts ?? {}), ...(patch.parts ?? {}) }, storage: { ...(prev.storage ?? {}), ...(patch.storage ?? {}) } };
+  // a design replaced whole, or (null) taken away: a drawn look back to how it ships
+  const designs = { ...(prev.designs ?? {}) };
+  for (const [k, d] of Object.entries(patch.designs ?? {})) {
+    if (d) designs[k] = d;
+    else delete designs[k];
+  }
+  const next = { ...prev, ...patch, looks: { ...(prev.looks ?? {}), ...Object.fromEntries(Object.entries(patch.looks ?? {}).map(([k, v]) => [k, { ...(prev.looks?.[k] ?? {}), ...v }])) }, parts: { ...(prev.parts ?? {}), ...(patch.parts ?? {}) }, storage: { ...(prev.storage ?? {}), ...(patch.storage ?? {}) }, designs };
   if (patch.needsPro && !prev.needsPro) next.since = new Date().toISOString();
   await AppSetting.updateOne({ _id: KEY }, { $set: { value: next } }, { upsert: true });
+  setLookDesigns(designs);
   cache = { at: Date.now(), value: next };
   return next;
 }
 
 /** Every shop look with its price (the admin's, else the default) and whether it's sold (Dec 2026). */
 export function lookOffers(s: Saved): ShopLookOfferDTO[] {
-  return SHOP_LOOKS.map((l) => ({ key: l.key, name: s.looks?.[l.key]?.name || l.name, desc: s.looks?.[l.key]?.desc ?? l.desc, price: Math.max(0, Math.round(s.looks?.[l.key]?.price ?? l.price)), on: s.looks?.[l.key]?.on ?? true }));
+  return SHOP_LOOKS.map((l) => ({ key: l.key, name: s.looks?.[l.key]?.name || l.name, desc: s.looks?.[l.key]?.desc ?? l.desc, price: Math.max(0, Math.round(s.looks?.[l.key]?.price ?? l.price)), on: s.looks?.[l.key]?.on ?? !s.designs?.[l.key]?.draft }));
 }
 /** The price list the server charges from: each look's full price and each part's (a free look's parts are free). */
 export function lookPrices(s: Saved): LookPrices {

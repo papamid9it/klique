@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
+import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -31,7 +32,7 @@ import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_BUTTON_FONT, LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
 import { lookFontStack } from "./lookFonts";
-import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn } from "./ShopLooks";
+import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn, useLookDesigns } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useApi } from "@/lib/hooks/useApi";
@@ -39,7 +40,7 @@ import { SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURREN
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
-import type { CommunityCardDTO, CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO } from "@/lib/types";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { goBack } from "@/lib/nav";
 
@@ -702,7 +703,26 @@ export function Products({ slug, shop, reload, limit, onSeeAll, full }: { slug: 
 /** Buyers' reports on items (to the owner and admins, not Klique): what, why, who; open the item or dismiss. */
 function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   const toast = useToast();
-  const { data, loading, error, reload } = useApi(() => CommunityService.shopReports(slug), [slug], { key: `shop-reports:${slug}` });
+  const { data: first, loading, error, reload } = useApi(() => CommunityService.shopReports(slug, null, PURCHASES_PAGE), [slug], { key: `shop-reports:${slug}` });
+  // older reports as the bottom comes into view (MoreOnScroll)
+  const [older, setOlder] = useState<ShopReportDTO[]>([]);
+  const [end, setEnd] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => (setOlder([]), setEnd(false)), [first]);
+  const data = first ? [...first, ...older] : null;
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last || more) return;
+    setMore(true);
+    try {
+      const r = (await CommunityService.shopReports(slug, last.createdAt, PURCHASES_PAGE)).data;
+      setOlder((x) => [...x, ...r.filter((p) => !x.some((y) => y.id === p.id))]);
+      if (r.length < PURCHASES_PAGE) setEnd(true);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setMore(false);
+  };
   const dismiss = async (id: string) => {
     try {
       await CommunityService.dismissShopReport(slug, id);
@@ -729,6 +749,7 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
           <Button size="sm" variant="ghost" onClick={() => void dismiss(r.id)}>Dismiss</Button>
         </li>
       ))}
+      <li><MoreOnScroll hasMore={!!first && first.length >= PURCHASES_PAGE && !end} loading={more} count={data.length} onLoad={loadMore} /></li>
     </ul>
   );
 }
@@ -1143,6 +1164,7 @@ function NameMarks({ x, pins, staff }: { x: ShopItemDTO; pins: string[]; staff: 
 }
 
 export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoined }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
+  useLookDesigns();
   const { user } = useAuth();
   const toast = useToast();
   const router = useRouter();
@@ -1698,6 +1720,7 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
 
 /** One item: its photos (arrows and thumbnails), price, words, and Message / WhatsApp / Call. */
 function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen, onChanged, onRemoved }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void; onChanged?: () => void; onRemoved?: () => void }) {
+  useLookDesigns();
   const toast = useToast();
   const [i, setI] = useState(0);
   const [reporting, setReporting] = useState(false);
@@ -2007,9 +2030,32 @@ const removeAsk = (x: Pick<ShopItemDTO, "name" | "sales">) => (x.sales ? `Remove
 /* ------------------------------ My purchases ------------------------------ */
 
 /** Everything you unlocked in community shops, with its files to download (the website's My purchases). */
+/** purchases loaded at a time on My purchases */
+const PURCHASES_PAGE = 30;
+
 export function MyPurchases() {
   const toast = useToast();
-  const { data, loading, error, reload } = useApi(() => CommunityService.myShopPurchases(), [], { key: "my-shop-purchases" });
+  const { data: first, loading, error, reload } = useApi(() => CommunityService.myShopPurchases(null, PURCHASES_PAGE), [], { key: "my-shop-purchases" });
+  // the next ones as the bottom comes into view (MoreOnScroll, like every long list)
+  const [older, setOlder] = useState<ShopPurchaseDTO[]>([]);
+  const [end, setEnd] = useState(false);
+  const [more, setMore] = useState(false);
+  useEffect(() => (setOlder([]), setEnd(false)), [first]);
+  const data = first ? [...first, ...older] : null;
+  const hasMore = !!first && first.length >= PURCHASES_PAGE && !end;
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last || more) return;
+    setMore(true);
+    try {
+      const r = (await CommunityService.myShopPurchases(last.createdAt, PURCHASES_PAGE)).data;
+      setOlder((x) => [...x, ...r.filter((p) => !x.some((y) => y.id === p.id))]);
+      if (r.length < PURCHASES_PAGE) setEnd(true);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setMore(false);
+  };
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-[24px] font-extrabold">My purchases</h1>
@@ -2057,6 +2103,7 @@ export function MyPurchases() {
           ))}
         </ul>
       )}
+      <MoreOnScroll hasMore={hasMore} loading={more} count={data?.length ?? 0} onLoad={loadMore} />
     </div>
   );
 }

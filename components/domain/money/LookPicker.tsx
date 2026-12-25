@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { CommunityService } from "@/app/services/CommunityService";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -15,7 +15,7 @@ import { money, priceNow } from "@/lib/shop";
 import { LOOK_CARD_EDGE, LOOK_PART_NAMES, LOOK_PARTS, lookCost, lookLeft, ownedKey, partCost, shopLook, SHOP_LOOKS, type LookPart, type ShopLookParts } from "@/lib/shop-looks";
 import { LOOK_FONT_VARS } from "./lookFonts";
 import type { ShopDTO, ShopItemDTO } from "@/lib/types";
-import { hasLook, LookButton, lookClasses, LookFront, lookStyle, type LookOn } from "./ShopLooks";
+import { hasLook, LookButton, lookClasses, LookFront, lookStyle, type LookOn, useLookDesigns } from "./ShopLooks";
 
 const img = (u: string | null | undefined, w = 300) => (u ? cdn(u.split("#")[0], { w }) : "");
 const hype = (n: number) => `${n.toLocaleString("en-NG")} Hype`;
@@ -44,6 +44,7 @@ function Cards({ look, items, n = 2, real }: { look: LookOn; items: ShopItemDTO[
 
 /** the shop as it would look: the front, then products (`full`: the whole page, scrolling) */
 function ShopPreview({ look, shop, full }: { look: LookOn; shop: ShopDTO; full?: boolean }) {
+  useLookDesigns();
   return (
     <div className={cx("relative", lookClasses(look, !!full), full ? "min-h-full" : "h-full overflow-hidden")} style={hasLook(look) ? lookStyle(look) : { background: "var(--canvas)" }}>
       {look.front ? (
@@ -70,7 +71,9 @@ function ShopPreview({ look, shop, full }: { look: LookOn; shop: ShopDTO; full?:
  * looks": each part from any look, paid at once. Bought looks and parts are the shop's forever; switching between
  * owned ones is free. The server works the price out again and charges once. Closing the preview changes nothing.
  */
-type Tab = "all" | "free" | "mine";
+type Tab = "all" | "free" | "mine" | "removed";
+/** looks shown at a time (more as the bottom comes into view), like the shop's own products */
+const STEP = 20;
 
 /** a small still picture of one part of a look (the mix lists) */
 function PartPicture({ part, k, name, h }: { part: LookPart; k: string | null; name: string; h: number }) {
@@ -88,6 +91,9 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
   const ask = useConfirm();
   const { data: d, loading, error, reload, setData } = useApi(() => CommunityService.shopLooks(slug), [slug], { key: `shop-decor:${slug}` });
   const [tab, setTab] = useState<Tab>("all");
+  const [q, setQ] = useState("");
+  const [more, setMore] = useState(STEP);
+  const end = useRef<HTMLDivElement>(null);
   // the shop as previewed, part by part (null: the list); the Mix parts list, and one part's strip
   const [draft, setDraft] = useState<ShopLookParts | null>(null);
   const [mixing, setMixing] = useState(false);
@@ -118,7 +124,12 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
     return keys.length === 1 ? (keys[0] ? (lookName(keys[0])) : "Plain") : "Your own mix";
   };
   const shown = SHOP_LOOKS.filter((l) => offer(l.key)?.on || ownsAny(l.key));
-  const list = tab === "free" ? shown.filter((l) => !offer(l.key)?.price) : tab === "mine" ? shown.filter((l) => ownsAny(l.key)) : shown;
+  // looks the owner took off their list stay theirs, under Removed (Dec 2026)
+  const hidden = new Set(d?.hidden ?? []);
+  const kept = shown.filter((l) => (tab === "removed" ? hidden.has(l.key) : !hidden.has(l.key)));
+  const term = q.trim().toLowerCase();
+  const all = (tab === "free" ? kept.filter((l) => !offer(l.key)?.price) : tab === "mine" ? kept.filter((l) => ownsAny(l.key)) : kept).filter((l) => !term || lookName(l.key).toLowerCase().includes(term));
+  const list = all.slice(0, more);
   const status0 = (k: string) => (usesAll(k) ? "On your shop" : usesSome(k) ? "Partly on" : ownsAll(k) && offer(k)?.price ? "Yours" : offer(k)?.price ? (lookLeft(k, prices, paid) ? hype(lookLeft(k, prices, paid)) : "Yours") : "Free");
   // a look the store doesn't sell any more stays the shop's own (Dec 2026, Jonah): said so on it
   const status = (k: string) => (offer(k) && !offer(k)?.on && ownsAny(k) ? `${status0(k)} · No longer sold` : status0(k));
@@ -134,6 +145,25 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
   // the looks a part can come from: on sale, or that part already the shop's
   const forPart = (p: LookPart) => SHOP_LOOKS.filter((l) => offer(l.key)?.on || owned.has(ownedKey(l.key, p)));
 
+  // the next looks as the bottom of the list comes into view; back to the first ones on a new tab or search
+  useEffect(() => setMore(STEP), [tab, q]);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || list.length >= all.length) return;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && setMore((n) => n + STEP));
+    io.observe(el);
+    return () => io.disconnect();
+  }, [list.length, all.length]);
+  // take a look off the list, or put it back: it stays the shop's either way
+  const hide = async (k: string, h: boolean) => {
+    if (h && !(await ask({ title: `Remove ${lookName(k)} from your list?`, body: "It stays yours. Find it under Removed and put it back any time, free.", confirmLabel: "Remove", danger: false }))) return;
+    try {
+      setData((await CommunityService.hideShopLook(slug, k, h)).data);
+      toast(h ? "Removed from your list" : "Back in your list", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
   const put = async (next: ShopLookParts, charge: number, done: string) => {
     setBusy(true);
     try {
@@ -183,12 +213,16 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
               {LOOK_PARTS.every((p) => !on[p]) ? null : <button type="button" disabled={busy} onClick={() => void put({}, 0, "Taken off. Your shop is plain")} className={outline}>Take off</button>}
             </div>
             <button type="button" onClick={() => (setDraft({ ...on }), setMixing(true))} className={cx(outline, "mx-3 mb-2.5 h-11 shrink-0")}><Icon name="sliders" size={16} /> Mix your own</button>
-            {/* All · Free · Yours */}
-            <div className="mx-3 mb-3 grid shrink-0 grid-cols-3 rounded-[14px] border border-line p-[3px]">
-              {(["all", "free", "mine"] as const).map((x) => (
-                <button key={x} type="button" aria-pressed={tab === x} onClick={() => setTab(x)} className={cx("h-10 rounded-[11px] text-[15px] font-semibold", tab === x ? "bg-ink text-canvas" : "text-ink-muted hover:bg-raised")}>{x === "all" ? "All" : x === "free" ? "Free" : "Yours"}</button>
+            {/* All · Free · Yours (· Removed, once something is) */}
+            <div className={cx("mx-3 mb-2 grid shrink-0 rounded-[14px] border border-line p-[3px]", hidden.size || tab === "removed" ? "grid-cols-4" : "grid-cols-3")}>
+              {(hidden.size || tab === "removed" ? (["all", "free", "mine", "removed"] as const) : (["all", "free", "mine"] as const)).map((x) => (
+                <button key={x} type="button" aria-pressed={tab === x} onClick={() => setTab(x)} className={cx("h-10 rounded-[11px] text-[15px] font-semibold", tab === x ? "bg-ink text-canvas" : "text-ink-muted hover:bg-raised")}>{x === "all" ? "All" : x === "free" ? "Free" : x === "mine" ? "Yours" : "Removed"}</button>
               ))}
             </div>
+            <label className="mx-3 mb-3 block shrink-0">
+              <span className="sr-only">Search looks</span>
+              <input type="search" value={q} maxLength={40} onChange={(e) => setQ(e.target.value)} placeholder="Search looks" className="h-10 w-full rounded-full bg-raised px-4 text-[15px] outline-none" />
+            </label>
             <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-2 content-start gap-3 overflow-y-auto px-3 pb-5 [scrollbar-width:none]">
               {list.length ? list.map((l) => {
                 const lit = usesSome(l.key);
@@ -199,10 +233,16 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                     <div className="grid gap-2.5 p-2.5">
                       <div className="leading-tight"><b className="block truncate text-[15px]">{lookName(l.key)}</b><small className={cx("text-[14px]", lit || st === "Free" ? "font-bold text-accent-text" : "text-ink-muted")}>{st}</small></div>
                       <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} className={cx(outline, "w-full")}>Preview</button>
+                      {tab === "removed" ? (
+                        <button type="button" onClick={() => void hide(l.key, false)} className="text-[13px] font-semibold text-accent-text hover:underline">Put back in my list</button>
+                      ) : ownsAny(l.key) && !usesSome(l.key) ? (
+                        <button type="button" onClick={() => void hide(l.key, true)} className="text-[13px] text-ink-muted hover:underline">Remove from my list</button>
+                      ) : null}
                     </div>
                   </div>
                 );
-              }) : <p className="col-span-2 px-5 py-12 text-center text-ink-muted">{tab === "mine" ? "Looks you buy show here. They are yours forever." : "Nothing here yet."}</p>}
+              }) : <p className="col-span-2 px-5 py-12 text-center text-ink-muted">{term ? "No looks match." : tab === "mine" ? "Looks you buy show here. They are yours forever." : tab === "removed" ? "Looks you remove from your list show here. They stay yours." : "Nothing here yet."}</p>}
+              <div ref={end} aria-hidden className="col-span-2 h-px" />
             </div>
           </>
         )}
