@@ -14,6 +14,7 @@ import { cdn } from "@/lib/cdn";
 import { cx } from "@/components/ui/cx";
 import { SHOP_REPLY_MAX, SHOP_REVIEW_MAX } from "@/lib/shop";
 import type { ShopItemDTO, ShopReviewDTO, ShopReviewsDTO } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 /*
  * Product reviews on the website (Dec 2026), the same as the app's: the rating, the two newest, "Write a review", and
@@ -41,7 +42,7 @@ export function RatingLine({ r, className }: { r: ShopItemDTO["rating"]; classNa
     <span className={cx("inline-flex items-center gap-1 text-[12px]", className)}>
       <span aria-hidden>★</span>
       <b>{r.avg.toFixed(1)}</b>
-      <span className="text-ink-muted">({r.count})</span>
+      <span className="text-ink-muted">({compactCount(r.count)})</span>
     </span>
   );
 }
@@ -232,7 +233,7 @@ function AllReviews({ slug, item, first, onClose, onWrite, onReport, onDeleteMin
     return () => io.disconnect();
   }, [next, loading, stars, load]);
   return (
-    <Modal open onClose={onClose} title={`${first.count} ${first.count === 1 ? "review" : "reviews"}`} size="lg">
+    <Modal open onClose={onClose} title={`${compactCount(first.count)} ${first.count === 1 ? "review" : "reviews"}`} size="lg">
       <div className="space-y-4">
         <div className="flex items-center gap-4">
           <div className="text-center">
@@ -291,7 +292,7 @@ export function ProductReviews({ slug, item }: { slug: string; item: ShopItemDTO
           <div className="text-center">
             <p className="text-[36px] font-extrabold leading-none">{d.avg.toFixed(1)}</p>
             <Stars n={d.avg} className="text-[12px]" />
-            <p className="text-[12px] text-ink-muted">{d.count} {d.count === 1 ? "review" : "reviews"}</p>
+            <p className="text-[12px] text-ink-muted">{compactCount(d.count)} {d.count === 1 ? "review" : "reviews"}</p>
           </div>
           {/* the bars only once there are a few to compare */}
           {d.count >= 3 ? <Bars d={d} /> : null}
@@ -310,7 +311,7 @@ export function ProductReviews({ slug, item }: { slug: string; item: ShopItemDTO
         <CantReview why={user ? d.whyNot : "Sign in to write a review."} />
       ) : null}
       {others.length ? <ul>{others.slice(0, 2).map((r) => <Row key={r.id} r={r} slug={slug} d={d} onReport={setReporting} onChanged={load} />)}</ul> : null}
-      {d.count > 2 ? <button type="button" onClick={() => setAll(true)} className="h-11 w-full rounded-full border-[1.5px] border-ink text-[15px] font-extrabold hover:bg-raised">See all {d.count} reviews</button> : null}
+      {d.count > 2 ? <button type="button" onClick={() => setAll(true)} className="h-11 w-full rounded-full border-[1.5px] border-ink text-[15px] font-extrabold hover:bg-raised">See all {compactCount(d.count)} reviews</button> : null}
       {all ? <AllReviews slug={slug} item={item} first={d} onClose={() => setAll(false)} onWrite={write} onReport={setReporting} onDeleteMine={() => void removeMine()} /> : null}
       {writing ? <WriteReview slug={slug} item={item} mine={d.mine} onClose={() => setWriting(false)} onSaved={() => (setWriting(false), load())} /> : null}
       <ReportDialog open={!!reporting} onClose={() => setReporting(null)} targetType="shopReview" targetId={reporting?.id ?? ""} subject="this review" />

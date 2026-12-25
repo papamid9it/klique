@@ -9,7 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Modal } from "@/components/ui/Modal";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { relativeStamp } from "@/lib/format";
+import { relativeStamp, compactCount } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { ChannelDTO, Envelope, ThreadDTO } from "@/lib/types";
 import { ChatPane } from "./ChatPane";
@@ -166,7 +166,7 @@ export function ThreadsModal({ slug, channel, onOpen, onClose }: { slug: string;
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{t.name}</span>
                   <span className="block truncate text-xs text-ink-muted">
-                    {t.count} {t.count === 1 ? "reply" : "replies"}
+                    {compactCount(t.count)} {t.count === 1 ? "reply" : "replies"}
                     {t.lastAt && now ? ` · last ${relativeStamp(t.lastAt, now)}` : ""}
                     {t.startedBy ? ` · started by ${t.startedBy.displayName}` : ""}
                   </span>

@@ -18,7 +18,7 @@ import { cx } from "@/components/ui/cx";
 import { RowSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/States";
 import { eventPhoto } from "@/lib/fake";
-import { compactCount, dateChip, formatPrice, formatTime } from "@/lib/format";
+import { compactCount, dateChip, formatPrice, formatTime, eventTime, dotted } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
 import { useEventActions } from "@/lib/hooks/useEventActions";
 import { KliquePhotoCard } from "@/components/domain/crews/parts";
@@ -64,7 +64,7 @@ function EventTile({ e, onChange }: { e: EventDTO; onChange: (e: EventDTO) => vo
           {e.title}
         </Link>
         <p className="truncate font-mono text-[12px] text-ink-muted">
-          {formatTime(e.startsAt, e.timeZone)} · {e.online ? "Online" : e.venue}
+          {dotted(eventTime(e), e.online ? "Online" : e.venue)}
         </p>
         <div className="mt-auto flex items-center justify-between gap-2 pt-2">
           <span className="inline-flex items-center gap-1 font-mono text-[12px] text-ink-muted">

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { cx } from "./cx";
+import { compactCount } from "@/lib/format";
 
 export interface TabItem {
   id: string;
@@ -24,7 +25,7 @@ export function Tabs({ items, active, onChange, label }: { items: TabItem[]; act
         const inner = (
           <>
             {t.label}
-            {t.count != null && t.count > 0 && <span className={cx("text-[12.5px]", selected ? "text-canvas/70" : "text-ink-muted")}>{t.count}</span>}
+            {t.count != null && t.count > 0 && <span className={cx("text-[12.5px]", selected ? "text-canvas/70" : "text-ink-muted")}>{compactCount(t.count)}</span>}
           </>
         );
         return t.href ? (

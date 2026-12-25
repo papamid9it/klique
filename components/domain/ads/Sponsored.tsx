@@ -8,7 +8,7 @@ import { usePlace } from "@/components/providers/PlaceProvider";
 import { cx } from "@/components/ui/cx";
 import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
-import { dateChip, formatDateShort, formatTime, goingText, membersText } from "@/lib/format";
+import { dateChip, formatDateShort, formatTime, goingText, membersText, dotted, hasTime, eventDate } from "@/lib/format";
 import { eventPhoto } from "@/lib/fake";
 import { useApi } from "@/lib/hooks/useApi";
 import { placeShort } from "@/lib/places";
@@ -80,7 +80,7 @@ export function useAdSlot(slot: AdSlot, ctx: { interest?: string; q?: string; ex
   return { ads: shown, ready: !enabled || !loading };
 }
 
-const subline = (ad: AdDTO) => (ad.event ? `${formatDateShort(ad.event.startsAt)} · ${ad.event.online ? "Online" : ad.event.venue || placeShort(ad.event)}` : ad.body);
+const subline = (ad: AdDTO) => (ad.event ? `${eventDate(ad.event)} · ${ad.event.online ? "Online" : ad.event.venue || placeShort(ad.event)}` : ad.body);
 
 /** Where the ad leads: the event page for promoted events, the advertiser's site for brand ads. */
 function AdLink({ ad, className, children, label }: { ad: AdDTO; className?: string; children: React.ReactNode; label?: string }) {
@@ -309,7 +309,7 @@ export function SponsoredEventTile({ ad, fill }: { ad: AdDTO; /** stand at the f
           </AdLink>
           <span className="mt-0.5 flex min-w-0 items-center gap-1 text-[12.5px] text-ink-muted">
             <span className={cx("shrink-0 font-mono text-[11px] tracking-[.06em] uppercase", AD_WORD)}>Promoted</span>
-            <span className="min-w-0 truncate">· {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}</span>
+            <span className="min-w-0 truncate">· {dotted(`${d.weekday}${hasTime(e) ? ` ${formatTime(e.startsAt, e.timeZone)}` : ""}`, goingText(e.goingCount))}</span>
             <button type="button" onClick={report.open} className="ml-auto shrink-0 rounded-full px-1 font-mono text-[11px] hover:bg-raised hover:text-ink" aria-label={`Report this ad from ${ad.advertiser || e.title}`}>
               Ad · Report
             </button>

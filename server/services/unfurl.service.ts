@@ -176,6 +176,16 @@ async function ownPreview(url: URL): Promise<LinkPreviewDTO | null | undefined> 
   const base = appUrl().replace(/\/$/, "");
   const [, kind, id] = url.pathname.split("/");
   if (!id) return undefined;
+  // a shop, or one of its products (the website's links: /communities/<slug>?view=shop&item=<id>), or a person's
+  // profile: their own share card (Dec 2026); a private one stays the plain card
+  const shopItem = kind === "communities" ? url.searchParams.get("item") : null;
+  const shopView = kind === "communities" && (url.searchParams.get("view") === "shop" || url.pathname.split("/")[3] === "shop");
+  if (shopView || kind === "people") {
+    const { ogForRoute } = await import("./og.service");
+    const r = await ogForRoute(kind === "people" ? "profile" : shopItem ? "product" : "shop", kind === "people" ? id : (shopItem ?? id));
+    if (r.data.kind === "private" || r.data.kind === "home") return null;
+    return { url: url.toString(), siteName: "Klique", title: r.title, description: r.description, image: `${base}${r.image}`, imageWidth: 1200, imageHeight: 630, videoUrl: null } as LinkPreviewDTO;
+  }
   const found =
     kind === "p" ? { info: await postShare(id), image: `${base}/og/post/${id}` }
     // an event: its own flyer (its share picture's address carries a build-made code, so it can't be guessed here)

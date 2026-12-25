@@ -690,6 +690,8 @@ export interface EventDTO {
   onlineUrl: string | null;
   /** streamed live on Klique: watched from the event page; `live` while it's on; `canStream`: you're its host */
   streamed?: boolean;
+  /** false: no start time set, only the day (Dec 2026): show the date alone */
+  timeSet?: boolean;
   live?: LiveDTO | null;
   canStream?: boolean;
   venue: string;
@@ -797,7 +799,7 @@ export interface MyCrewDTO {
 export interface CrewDTO extends CrewCardDTO {
   /** null unless you're in the crew */
   meetupPoint: string | null;
-  event: { id: Id; title: string; startsAt: ISODate; endsAt: ISODate | null; timeZone: string; venue: string; online: boolean; coverImage: string | null; city: CityId; country: string } | null;
+  event: { id: Id; title: string; startsAt: ISODate; endsAt: ISODate | null; timeZone: string; timeSet?: boolean; venue: string; online: boolean; coverImage: string | null; city: CityId; country: string } | null;
   /**
    * Who's in. Everyone for the people in it, the host, the community's owner and admins and site admins; for
    * anyone else only the host and the people they know (friends), and `membersLimited` is true.

@@ -1,5 +1,6 @@
 "use client";
 
+import { PostLinkCards } from "@/components/domain/chat/SharedPost";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
@@ -67,6 +68,8 @@ export function LongPost({ post, clamp, onOpen }: { post: Pick<FeedPostDTO, "tit
       <p className={cx("text-[14.5px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap text-ink/85", clamp && "line-clamp-6")}>
         <RichText text={post.caption} refs={post.refs} formatted />
       </p>
+      {/* a Klique post linked in it: that post's card (the open post, not the feed's shortened one) */}
+      {!clamp ? <PostLinkCards text={post.caption} className="pt-1" /> : null}
       {clamp && onOpen && post.caption.length > 180 && (
         <button type="button" onClick={onOpen} className="text-[13px] font-semibold text-ink-muted hover:text-ink">
           … more

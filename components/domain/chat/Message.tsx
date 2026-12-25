@@ -13,7 +13,7 @@ import { OverflowMenu, type OverflowItem } from "@/components/domain/OverflowMen
 import { Icon } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/Avatar";
 import { cx } from "@/components/ui/cx";
-import { formatClock } from "@/lib/format";
+import { formatClock, compactCount } from "@/lib/format";
 import type { ChannelMessageDTO, MentionDTO } from "@/lib/types";
 import { REACTIONS, type ReactionKind } from "@/lib/reactions";
 import { useQuickReactions } from "@/lib/hooks/useQuickReactions";
@@ -347,7 +347,7 @@ export const Message = memo(function Message({
           {m.thread && !m.deleted && (
             <button type="button" onClick={() => onOpenThread?.(m.thread!.slug)} className="mt-1 inline-flex max-w-full items-center gap-1.5 px-1 text-[13px] hover:underline">
               <Icon name="message" size={13} className="text-accent-text" />
-              <span className="font-bold text-accent-text">{m.thread.count} {m.thread.count === 1 ? "reply" : "replies"}</span>
+              <span className="font-bold text-accent-text">{compactCount(m.thread.count)} {m.thread.count === 1 ? "reply" : "replies"}</span>
               {m.thread.lastBy ? <span className="truncate text-ink-muted">· {m.thread.lastBy.split(" ")[0]}</span> : null}
             </button>
           )}
@@ -509,7 +509,7 @@ export const Message = memo(function Message({
               <button type="button" onClick={() => onOpenThread?.(m.thread!.slug)} className="mt-1 inline-flex max-w-full items-center gap-1.5 rounded-control border border-line bg-raised/60 px-2.5 py-1 text-[13px] text-ink-muted hover:border-ink-muted/50 hover:text-ink">
                 <Icon name="message" size={13} />
                 <span className="font-semibold text-accent-text">
-                  {m.thread.count} {m.thread.count === 1 ? "reply" : "replies"}
+                  {compactCount(m.thread.count)} {m.thread.count === 1 ? "reply" : "replies"}
                 </span>
                 <span className="truncate">{m.thread.name}</span>
                 {m.thread.lastBy && <span className="hidden shrink-0 text-[12px] sm:inline">· last from {m.thread.lastBy.split(" ")[0]}</span>}

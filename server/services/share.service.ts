@@ -1,5 +1,5 @@
 import "server-only";
-import { formatDateShort, isFree } from "@/lib/format";
+import { formatDateShort, isFree, eventDate } from "@/lib/format";
 import { getInterest } from "@/lib/constants";
 import { placeLabel } from "@/lib/places";
 import { connectDb } from "../db";
@@ -32,7 +32,7 @@ export async function eventShare(id: string): Promise<ShareInfo | null> {
   try {
     const e = await getEvent(null, id);
     const where = e.online ? "Online" : [e.venue, placeLabel(e)].filter(Boolean).join(", ");
-    const when = formatDateShort(e.startsAt, e.timeZone);
+    const when = eventDate(e);
     return {
       title: e.title,
       description: `${when} · ${where}${e.description ? ` · ${e.description.slice(0, 140)}` : ""}`,

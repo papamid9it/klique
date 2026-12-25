@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cdn } from "@/lib/cdn";
 import type { CommunityCardDTO } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 /**
  * A community's QR code link, getklique.app/c/<slug> (Dec 2026). A public community: straight to it. A private one
@@ -60,7 +61,7 @@ export function QrView() {
             <span className="grid size-24 place-items-center rounded-full bg-raised text-[32px] font-bold">{card.name.slice(0, 1).toUpperCase()}</span>
           )}
           <h1 className="mt-4 text-[22px] font-semibold">{card.name}</h1>
-          <p className="mt-1 text-[14px] text-ink-muted">Private community{card.memberCount != null ? ` · ${card.memberCount.toLocaleString("en-NG")} members` : ""}</p>
+          <p className="mt-1 text-[14px] text-ink-muted">Private community{card.memberCount != null ? ` · ${compactCount(card.memberCount)} members` : ""}</p>
           <p className="mt-3 text-[14px] text-ink-muted">You were given its QR code. Ask to join and its owner will let you in.</p>
           <div className="mt-5">
             <JoinButton size="md" community={card} onChange={(next) => (next.viewer?.isMember ? router.replace(`/communities/${next.slug}`) : setCard(next))} />

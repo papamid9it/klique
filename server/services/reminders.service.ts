@@ -17,7 +17,17 @@ const LEAD_MS = 75 * 60 * 1000;
 
 export async function runReminders(): Promise<{ events: number; notified: number }> {
   const now = new Date();
-  const due = await Event.find({ cancelled: false, review: null, reminderSentAt: null, startsAt: { $gt: now, $lte: new Date(+now + LEAD_MS) } })
+  // with a time: about an hour before. With no time (Dec 2026): on the morning of its day, once its 9am has come
+  // (it's saved as 9am in its own zone), for up to three hours, worded without a time
+  const due = await Event.find({
+    cancelled: false,
+    review: null,
+    reminderSentAt: null,
+    $or: [
+      { timeSet: { $ne: false }, startsAt: { $gt: now, $lte: new Date(+now + LEAD_MS) } },
+      { timeSet: false, startsAt: { $lte: now, $gt: new Date(+now - 3 * 60 * 60 * 1000) } },
+    ],
+  })
     .limit(200)
     .lean<IEvent[]>();
 
@@ -29,7 +39,9 @@ export async function runReminders(): Promise<{ events: number; notified: number
     const going = await Rsvp.find({ eventId: e._id, status: "going" }).select("userId").lean<{ userId: IEvent["_id"] }[]>();
     await notifyNow(
       going.map((g) => g.userId),
-      { title: "Starting soon", body: `${e.title} · ${when(e.startsAt, e.timeZone)}`, data: { type: "event", id: String(e._id) } },
+      e.timeSet === false
+        ? { title: "Today", body: e.title, data: { type: "event", id: String(e._id) } }
+        : { title: "Starting soon", body: `${e.title} · ${when(e.startsAt, e.timeZone)}`, data: { type: "event", id: String(e._id) } },
       // push only (Dec 2026): a reminder isn't kept in Notifications
       { category: "events", ref: `event:${String(e._id)}`, image: e.coverImage ?? null, action: { kind: "event", eventId: String(e._id) }, noInbox: true },
     );

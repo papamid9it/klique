@@ -218,7 +218,7 @@ function TrayReceived({ target }: { target: GiftTarget }) {
       {s.items.map((g) => (
         <li key={g.giftId} title={g.name} className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted">
           <GiftArt gift={g} size={18} />
-          <span className="font-mono tabular-nums">{g.count}</span>
+          <span className="font-mono tabular-nums">{compactCount(g.count)}</span>
         </li>
       ))}
     </ul>

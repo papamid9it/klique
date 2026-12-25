@@ -7,7 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
 import { useDataSaver } from "@/lib/hooks/useDataSaver";
-import { sharedPostIn, type PostLink } from "@/lib/post-link";
+import { postLinksIn, sharedPostIn, type PostLink } from "@/lib/post-link";
 import type { FeedPostDTO, SharedPostDTO } from "@/lib/types";
 import { viewsText } from "@/lib/views";
 
@@ -154,5 +154,24 @@ export function SharedPostCard({ link, given, className }: { link: PostLink; giv
       </button>
       {open ? <PostDialog post={open} onChange={setOpen} onClose={() => setOpen(null)} /> : null}
     </>
+  );
+}
+
+/**
+ * Klique post links typed or pasted in a caption, a comment or a board post (Dec 2026, Jonah: "it should show like
+ * this too"): each one's card under the words, the same card a chat shows (the community's name, never who posted;
+ * a private one stays "unavailable"). At most `max`; the links stay in the words as links.
+ */
+export function PostLinkCards({ text, max = 2, className }: { text: string | null | undefined; max?: number; className?: string }) {
+  const links = useMemo(() => {
+    if (!text) return [];
+    const seen = new Set<string>();
+    return postLinksIn(text, hosts()).filter((l) => (seen.has(l.id) ? false : (seen.add(l.id), true))).slice(0, max);
+  }, [text, max]);
+  if (!links.length) return null;
+  return (
+    <div className={cx("flex flex-wrap gap-2", className)}>
+      {links.map((l) => <SharedPostCard key={l.id} link={l} />)}
+    </div>
   );
 }

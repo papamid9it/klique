@@ -34,8 +34,7 @@ import { PostsPanel } from "@/components/domain/space/PostsPanel";
 import { FeedPanel } from "@/components/domain/feed/FeedPanel";
 import { PostsSidebar } from "@/components/domain/feed/PostsSidebar";
 import { CommunityRail } from "@/components/layout/CommunityRail";
-import { ShopPage } from "@/components/domain/money/Shop";
-import { ShopJoin } from "@/components/domain/money/ShopJoin";
+import { shopHref } from "@/components/domain/money/Shop";
 import { noteCommunityOpened } from "@/components/layout/prefetchCommunity";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { PaidGroupJoin } from "@/components/domain/space/PaidGroupJoin";
@@ -74,6 +73,7 @@ import { openedFromOutside } from "@/lib/entry";
 import { ReviewView } from "@/components/domain/space/ReviewView";
 import { ThreadSide, ThreadsModal } from "@/components/domain/chat/Threads";
 import { ChatMedia } from "@/components/domain/chat/ChatMedia";
+import { compactCount } from "@/lib/format";
 
 const VIEWS: Record<WorkspaceView, { label: string; icon: IconName }> = {
   dashboard: { label: "Dashboard", icon: "sliders" },
@@ -268,6 +268,12 @@ function CommunityWorkspace({ slug }: { slug: string }) {
     setData((d: CommunityDTO | null) => (d ? { ...d, news: { ...d.news, [newsPart]: false } } : d));
     void CommunityService.seen(slug, newsPart).catch(() => {});
   }, [newsPart, hasNews, slug, setData]);
+  // the Shop is a full-screen page of its own now (Dec 2026): old ?view=shop links (and pushes) go there
+  const shopItem = sp.get("item");
+  const toShop = view === "shop" && !gSlug;
+  useEffect(() => {
+    if (toShop) router.replace(shopHref(slug, shopItem ?? undefined));
+  }, [toShop, router, slug, shopItem]);
   const activeBoard = boards.find((b) => b.slug === sp.get("b")) ?? boards[0] ?? null;
   const requestedChannel = sp.get("c");
   const activeChannel: ChannelDTO | null = view || crewOpen ? null : (pool.find((x) => x.slug === requestedChannel) ?? mainRoom(pool, gSlug ? null : channels.data?.mainChannel));
@@ -287,7 +293,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         const all = [...(gSlug ? d.channels : clear(d.channels)), ...d.groups.flatMap((x) => (x.slug === gSlug ? clear(x.channels) : x.channels))];
         const crewUnread = (myCrews.data ?? []).reduce((n, x) => n + (x.unreadCount ?? 0), 0);
         mutateApi<MyCommunityDTO[]>("my-communities", (list) =>
-          list.map((m) => (m.slug === slug ? { ...m, unread: all.some((x) => x.unread) || crewUnread > 0, unreadCount: Math.min(99, all.reduce((n, x) => n + (x.unreadCount ?? 0), 0) + crewUnread), mentions: all.reduce((n, x) => n + (x.mentions ?? 0), 0) } : m)),
+          list.map((m) => (m.slug === slug ? { ...m, unread: all.some((x) => x.unread) || crewUnread > 0, unreadCount: Math.min(100, all.reduce((n, x) => n + (x.unreadCount ?? 0), 0) + crewUnread), mentions: all.reduce((n, x) => n + (x.mentions ?? 0), 0) } : m)),
         );
       }
     },
@@ -383,6 +389,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   // owners and admins, and anyone whose roles give them moderation tools (they see just those tabs)
   const canSettings = gSlug ? !!g?.viewer.canManage : c.viewer.canManage || (c.viewer.perms ?? []).some((p) => ["kick", "ban", "timeout", "manageRoles", "viewModLog", "manageWebhooks", "manageEmoji"].includes(p));
   const setSettings = (tab: string | null) => {
+    // opened from the Shop's ⋯ (its own page now): closing goes back to the shop
+    if (!tab && sp.get("from") === "shop") return router.push(shopHref(slug));
     const q = new URLSearchParams(sp.toString());
     if (q.get("view") === "manage") q.delete("view");
     // a row's own page (?page=) belongs to the tab it was opened from
@@ -591,7 +599,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
                 <h2 className="truncate text-[15px] font-bold tracking-[-0.01em]">{activeChannel.type === "announcement" ? "" : "# "}{headerTitle}</h2>
                 <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
                   {c.onlineCount ? <span className="size-[7px] shrink-0 rounded-full bg-[#22C55E]" aria-hidden /> : null}
-                  <span className="truncate">{c.onlineCount ? `${c.onlineCount} online · ` : ""}{g ? `${g.name} · ${c.name}` : c.name}</span>
+                  <span className="truncate">{c.onlineCount ? `${compactCount(c.onlineCount)} online · ` : ""}{g ? `${g.name} · ${c.name}` : c.name}</span>
                 </p>
               </div>
             </>
@@ -701,16 +709,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <DashboardView c={c} />
           </Scroll>
         ) : view === "shop" && !g ? (
-          <div className="relative min-h-0 flex-1 overflow-y-auto">
-            {/* members only (Dec 2026): anyone else is asked to join first (the server checks it too) */}
-            {/* a public community's shop before joining (Dec 2026): its first four, then Join (opens it in place); a
-                private one's, or a shared product: the join card or that one product */}
-            {!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin && (c.privacy !== "public" || c.adult || sp.get("item")) ? (
-              <ShopJoin c={c} itemId={sp.get("item")} onJoined={joined} />
-            ) : (
-              <ShopPage slug={slug} embedded knownLook={c?.shop?.look} knownName={c?.shop?.name ?? c?.name} outsider={!c.viewer.isMember && !c.viewer.canManage && !user?.isAdmin ? c : null} onJoined={joined} />
-            )}
-          </div>
+          // on its way to the shop's own page (above)
+          <div className="min-h-0 flex-1" />
         ) : view === "members" ? (
           <Scroll inner full side={<CommunitySide c={c} />}>
             <SectionHeader title="Members" />

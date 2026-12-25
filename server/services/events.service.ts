@@ -1,3 +1,4 @@
+import { EVENT_DAYS_AHEAD } from "@/lib/constants";
 import { searchFilter } from "./search-terms";
 import { Types, type QueryFilter } from "mongoose";
 import { awaitingReview } from "./review-filter";
@@ -248,10 +249,17 @@ export async function getEvent(viewer: IUser | null, id: string): Promise<EventD
 /* Create / update / delete                                            */
 /* ------------------------------------------------------------------ */
 
-function validateTimes(startsAt: Date, endsAt: Date | null | undefined, mustBeFuture: boolean) {
+/** how far ahead an event can start (lib/constants EVENT_DAYS_AHEAD) */
+function validateTimes(startsAt: Date, endsAt: Date | null | undefined, mustBeFuture: boolean, timeSet = true) {
   const errors: Record<string, string> = {};
-  if (mustBeFuture && startsAt.getTime() < Date.now() - 60 * 60 * 1000) {
-    errors.startsAt = "Pick a start time in the future.";
+  // no time (Dec 2026): it's saved as 9am of its day, so later the same day it's still fine (until that day is over)
+  if (mustBeFuture && startsAt.getTime() < Date.now() - (timeSet ? 60 * 60 * 1000 : 15 * 60 * 60 * 1000)) {
+    errors.startsAt = timeSet ? "Pick a start time in the future." : "Pick today or a later day.";
+  }
+  // at most a month ahead (Dec 2026, Jonah: the app's calendar, the website's date field and here all agree)
+  // (a day's grace: the last day the pickers offer can start at any time on it, in any zone)
+  if (mustBeFuture && startsAt.getTime() > Date.now() + (EVENT_DAYS_AHEAD + 1) * 24 * 60 * 60 * 1000) {
+    errors.startsAt = `Events can be set up to a month ahead. Pick a date on or before ${new Date(Date.now() + EVENT_DAYS_AHEAD * 24 * 60 * 60 * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}.`;
   }
   if (endsAt && endsAt <= startsAt) errors.endsAt = "The end has to be after the start.";
   if (Object.keys(errors).length) throw new ApiError(422, Object.values(errors)[0], { errors });
@@ -275,7 +283,7 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
   assertVerified(viewer);
   if (!(opts.reviewedImport && isSiteAdmin(viewer))) await limitShared(`event-create:${sid(viewer._id)}`, 20, 24 * 60 * 60 * 1000, "You can post up to 20 events a day. Try again tomorrow.");
   assertPlace(input, true);
-  validateTimes(input.startsAt, input.endsAt, true);
+  validateTimes(input.startsAt, input.endsAt, true, input.timeSet !== false);
 
   let space: Space | null = null;
   // a member's event: it waits for the space's owner or an admin to approve it
@@ -334,16 +342,18 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
     city: input.city,
     online: input.online || input.streamed,
     streamed: input.streamed,
+    timeSet: input.timeSet !== false,
     timeZone: sentZone(input.timeZone),
-    ticketUrl: input.ticketUrl || null,
-    ticketLabel: input.ticketLabel ?? "",
+    // a live event on Klique is free (Dec 2026, Jonah): no price and no ticket link
+    ticketUrl: input.streamed ? null : input.ticketUrl || null,
+    ticketLabel: input.streamed ? "" : (input.ticketLabel ?? ""),
     onlineUrl: input.online && !input.streamed ? input.onlineUrl || null : null,
     currency: input.currency ?? currencyOf(input.country),
     neighborhood: input.neighborhood,
     venue: input.streamed ? STREAM_VENUE : input.venue,
     startsAt: input.startsAt,
     endsAt: input.endsAt ?? null,
-    priceNaira: input.priceNaira,
+    priceNaira: input.streamed ? 0 : input.priceNaira,
     capacity: input.capacity ?? null,
     coverImage: input.coverImage || null,
     review: submitted ? "pending" : null,
@@ -374,7 +384,7 @@ async function announceEvent(doc: IEvent, space: Space, hostId: Types.ObjectId) 
     .lean<{ userId: Types.ObjectId }[]>();
   notify(
     members.map((m) => m.userId),
-    { title: `New event in ${space.sub?.name ?? space.community.name}`, body: `${doc.title} · ${when(doc.startsAt, doc.timeZone)}`, data: { type: "event", id: sid(doc._id) } },
+    { title: `New event in ${space.sub?.name ?? space.community.name}`, body: `${doc.title} · ${when(doc.startsAt, doc.timeZone, doc.timeSet)}`, data: { type: "event", id: sid(doc._id) } },
     // several new events from one place bundle into one line
     // one buzz for a run of new events until they look (several posted in a row don't buzz everyone several times)
     { pushOnce: true, image: doc.coverImage ?? null, action: { kind: "event", eventId: sid(doc._id) }, category: "events", groupKey: `new-events:${sid(space.sub?._id ?? space.community._id)}`, many: (n) => `${n} new events in ${space.sub?.name ?? space.community.name}`, ref: `event:${sid(doc._id)}` },
@@ -405,7 +415,7 @@ async function askReviewers(doc: IEvent, space: Space, host: IUser) {
   const place = space.sub?.name ?? space.community.name;
   notify(
     (await reviewersOf(space)).filter((id) => sid(id) !== sid(host._id)),
-    { title: `${host.displayName} sent an event for ${place}`, body: `${doc.title} · ${when(doc.startsAt, doc.timeZone)}. Approve it to post it.`, data: { type: "event", id: sid(doc._id) } },
+    { title: `${host.displayName} sent an event for ${place}`, body: `${doc.title} · ${when(doc.startsAt, doc.timeZone, doc.timeSet)}. Approve it to post it.`, data: { type: "event", id: sid(doc._id) } },
     { actorId: host._id, image: doc.coverImage ?? null, action: { kind: "eventReview", eventId: sid(doc._id) }, category: "admin", groupKey: `event-review:${sid(space.sub?._id ?? space.community._id)}`, many: (n) => `${n} events waiting for approval in ${place}`, ref: `event-review:${sid(doc._id)}` },
   );
 }
@@ -520,7 +530,11 @@ export async function pendingEvents(viewer: IUser, communityId: Types.ObjectId):
 }
 
 /** "Sat 18 Oct, 4:00 PM" in the event's zone, with its name when it isn't Lagos ("… 4:00 PM EST") */
-export const when = (d: Date, zone?: string | null) => d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: zone || DEFAULT_ZONE }) + zoneSuffix(d, zone);
+/** "Sat 28 Dec, 7:00 pm"; with no time set (`timeSet` false), the day alone: "Sat 28 Dec" */
+export const when = (d: Date, zone?: string | null, timeSet?: boolean | null) =>
+  timeSet === false
+    ? d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: zone || DEFAULT_ZONE })
+    : d.toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true, timeZone: zone || DEFAULT_ZONE }) + zoneSuffix(d, zone);
 
 /** What an edit changed that someone going would want to know (a new picture, say, isn't worth a notification). */
 function whatChanged(event: IEvent, set: Partial<IEvent>): string[] {
@@ -544,7 +558,8 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
 
   const startsAt = patch.startsAt ?? event.startsAt;
   const endsAt = patch.endsAt === undefined ? event.endsAt : patch.endsAt;
-  validateTimes(startsAt, endsAt, patch.startsAt !== undefined);
+  // the start is only checked when it really moves: an event set further ahead before the limit can still be edited
+  validateTimes(startsAt, endsAt, patch.startsAt !== undefined && +patch.startsAt !== +event.startsAt, (patch.timeSet ?? event.timeSet) !== false);
 
   if (patch.capacity !== undefined && patch.capacity !== null && patch.capacity < event.goingCount) {
     throw new ApiError(422, `${event.goingCount} people are already going — capacity can't go below that.`, {
@@ -569,12 +584,15 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
   if (patch.neighborhood !== undefined) set.neighborhood = patch.neighborhood;
   if (patch.venue !== undefined) set.venue = patch.venue;
   if (patch.startsAt !== undefined) set.startsAt = patch.startsAt;
+  // moved later (or given a time after the morning's "Today"): its reminder goes again before the new start
+  if ((patch.startsAt !== undefined && +patch.startsAt !== +event.startsAt && +patch.startsAt > Date.now()) || (patch.timeSet === true && event.timeSet === false)) set.reminderSentAt = null;
   // new times come with the zone they were typed in (none: an older app, Lagos)
   if (patch.startsAt !== undefined || patch.endsAt !== undefined || patch.timeZone !== undefined) set.timeZone = sentZone(patch.timeZone);
   if (patch.endsAt !== undefined) set.endsAt = patch.endsAt;
   if (patch.priceNaira !== undefined) set.priceNaira = patch.priceNaira;
   if (patch.capacity !== undefined) set.capacity = patch.capacity;
   if (patch.coverImage !== undefined) set.coverImage = patch.coverImage || null;
+  if (patch.timeSet !== undefined) set.timeSet = patch.timeSet;
   if (patch.cancelled !== undefined) set.cancelled = patch.cancelled;
   if (patch.streamed !== undefined) {
     if (patch.streamed) {
@@ -584,6 +602,8 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
     }
     set.streamed = patch.streamed;
   }
+  // a live event on Klique is free (Dec 2026, Jonah): turning one on, or saving one, clears any price and ticket link
+  if (patch.streamed ?? event.streamed) Object.assign(set, { priceNaira: 0, ticketUrl: null, ticketLabel: "" });
 
   // a turned-down event the host has fixed goes back to the owners and admins
   const resubmit = event.review === "rejected" && patch.cancelled !== true;
@@ -618,7 +638,7 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
       going.map((g) => g.userId),
       cancelledNow
         ? { title: "Event cancelled", body: `${set.title ?? event.title} has been cancelled.`, data: { type: "event", id } }
-        : { title: "New time", body: `${set.title ?? event.title} is now ${when(patch.startsAt as Date, (set.timeZone as string | undefined) ?? event.timeZone)}${placeMoved ? ` at ${patch.venue}` : ""}.`, data: { type: "event", id } },
+        : { title: "New time", body: `${set.title ?? event.title} is now ${when(patch.startsAt as Date, (set.timeZone as string | undefined) ?? event.timeZone, (set.timeSet as boolean | undefined) ?? event.timeSet)}${placeMoved ? ` at ${patch.venue}` : ""}.`, data: { type: "event", id } },
       { category: "events", ref: `event:${id}` },
     );
   }

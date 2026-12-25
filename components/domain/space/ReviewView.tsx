@@ -12,7 +12,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, eventDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import type { CommunityDTO } from "@/lib/types";
 
@@ -69,7 +69,7 @@ export function ReviewView({ c, onDecided }: { c: CommunityDTO; onDecided: () =>
                     {e.title}
                   </Link>
                   <p className="truncate text-[12.5px] text-ink-muted">
-                    {e.host.displayName} · {formatDateShort(e.startsAt, e.timeZone)} · {e.online ? "Online" : e.venue}
+                    {e.host.displayName} · {eventDate(e)} · {e.online ? "Online" : e.venue}
                   </p>
                 </div>
                 <div className="flex gap-2">

@@ -1,6 +1,6 @@
 import "server-only";
 import type { Types } from "mongoose";
-import { isInterestId } from "@/lib/constants";
+import { EVENT_FINDER_ON, isInterestId } from "@/lib/constants";
 import type { DraftBulkResult, DraftDTO, DraftPatch, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, SourceDTO } from "@/lib/types";
 import { getCountry, slugify } from "@/lib/places";
 import { badRequest, notFound } from "../http/errors";
@@ -150,7 +150,13 @@ export async function recentRuns(): Promise<FinderRunDTO[]> {
 }
 
 /** The nightly cron: saved searches (one at a time), the saved pages, and anything left unfinished. */
-export const nightlyFinder = () => cronFinder();
+// switched off (lib/constants EVENT_FINDER_ON): the nightly job finds and fetches nothing
+export const nightlyFinder = async () => (EVENT_FINDER_ON ? cronFinder() : { skipped: "The event finder is off." });
+
+/** Admin's finder routes, while the finder is switched off: as if they weren't there. */
+export function assertFinderOn() {
+  if (!EVENT_FINDER_ON) throw notFound("The event finder is off.");
+}
 
 const toDto = (d: IEventDraft): DraftDTO => ({
   id: String(d._id),

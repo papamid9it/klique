@@ -15,6 +15,7 @@ import { UserName } from "@/components/ui/UserName";
 import { cx } from "@/components/ui/cx";
 import { useNow } from "@/lib/hooks/useApi";
 import type { PollDTO, UserBrief } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 const DURATIONS = [
   { hours: 1, label: "1 hour" },
@@ -230,7 +231,7 @@ export function PollCard({ id }: { id: string }) {
               </button>
               {showResults && poll.votersVisible && a.votes > 0 && (
                 <button type="button" onClick={() => void showVoters(a.id)} className="mt-0.5 ml-1 text-[12px] text-ink-muted hover:text-ink hover:underline">
-                  {a.votes} {a.votes === 1 ? "vote" : "votes"}
+                  {compactCount(a.votes)} {a.votes === 1 ? "vote" : "votes"}
                 </button>
               )}
             </li>

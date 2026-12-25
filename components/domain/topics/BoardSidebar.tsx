@@ -14,7 +14,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { UserName } from "@/components/ui/UserName";
 import { LIMITS } from "@/lib/constants";
-import { formatDateShort, formatTime } from "@/lib/format";
+import { formatDateShort, formatTime, compactCount, eventTime, dotted, eventDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import { softNavigate } from "@/lib/nav";
 import type { BoardDTO } from "@/lib/types";
@@ -52,7 +52,7 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
         <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
           <div className="rounded-control bg-raised px-3 py-2">
             <dt className="text-[12px] text-ink-muted">Topics</dt>
-            <dd className="font-mono text-base font-semibold">{board.topicCount}</dd>
+            <dd className="font-mono text-base font-semibold">{compactCount(board.topicCount)}</dd>
           </div>
           <div className="rounded-control bg-raised px-3 py-2">
             <dt className="text-[12px] text-ink-muted">Who can post</dt>
@@ -82,8 +82,8 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-2 text-[13.5px] font-medium">{t.title}</span>
                     <span className="mt-0.5 flex gap-3 font-mono text-[12px] text-ink-muted">
-                      <span>♥ {t.likeCount}</span>
-                      <span>💬 {t.commentCount}</span>
+                      <span>♥ {compactCount(t.likeCount)}</span>
+                      <span>💬 {compactCount(t.commentCount)}</span>
                     </span>
                   </span>
                 </button>
@@ -115,7 +115,7 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
                       <UserName name={c.user.displayName} effect={c.user.nameEffect} />
                     </span>
                     <span className="block font-mono text-[12px] text-ink-muted">
-                      {[c.topics ? `${c.topics} ${c.topics === 1 ? "topic" : "topics"}` : "", c.comments ? `${c.comments} ${c.comments === 1 ? "comment" : "comments"}` : ""].filter(Boolean).join(" · ")}
+                      {[c.topics ? `${c.topics} ${c.topics === 1 ? "topic" : "topics"}` : "", c.comments ? `${compactCount(c.comments)} ${c.comments === 1 ? "comment" : "comments"}` : ""].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                 </ProfileTrigger>
@@ -142,13 +142,13 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
               <li key={e.id}>
                 <Link href={`/events/${e.id}`} className="flex items-center gap-3 rounded-control px-2 py-1.5 transition hover:bg-raised">
                   <span className="flex w-11 shrink-0 flex-col items-center rounded-control bg-raised py-1 leading-none">
-                    <span className="text-[12px] font-semibold text-accent-text uppercase">{formatDateShort(e.startsAt, e.timeZone).split(" ")[2]}</span>
-                    <span className="text-base font-semibold">{formatDateShort(e.startsAt, e.timeZone).split(" ")[1]}</span>
+                    <span className="text-[12px] font-semibold text-accent-text uppercase">{eventDate(e).split(" ")[2]}</span>
+                    <span className="text-base font-semibold">{eventDate(e).split(" ")[1]}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-medium">{e.title}</span>
                     <span className="block truncate text-[12px] text-ink-muted">
-                      {formatTime(e.startsAt, e.timeZone)} · {e.online ? "Online" : e.venue}
+                      {dotted(eventTime(e), e.online ? "Online" : e.venue)}
                     </span>
                   </span>
                 </Link>

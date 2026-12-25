@@ -15,7 +15,7 @@ import { CardGridSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { isInterestId, type InterestId } from "@/lib/constants";
 import { isDateFilter, type DateFilter } from "@/lib/dates";
-import { formatDateLong } from "@/lib/format";
+import { formatDateLong, compactCount } from "@/lib/format";
 import { dayKeyIn } from "@/lib/timezones";
 import { useApi, useDebounced, useNow, usePaged } from "@/lib/hooks/useApi";
 import { CONTINENTS, getCountry, parseScope, scopeFlag, scopeLabel, scopeParent, scopeToString, type Scope } from "@/lib/places";
@@ -236,7 +236,7 @@ export function EventsExplorer() {
                 "Counting what's on…"
               ) : o.total ? (
                 <>
-                  <span className="font-semibold text-ink">{o.total.toLocaleString("en-US")}</span> upcoming{o.online ? <> · <span className="font-semibold text-ink">{o.online}</span> online</> : null}
+                  <span className="font-semibold text-ink">{o.total.toLocaleString("en-US")}</span> upcoming{o.online ? <> · <span className="font-semibold text-ink">{compactCount(o.online)}</span> online</> : null}
                   {places.length > 1 ? <> · across {places.length} {childNoun}</> : null}
                 </>
               ) : (
@@ -354,7 +354,7 @@ export function EventsExplorer() {
           <div className="mt-4 flex flex-wrap gap-2 xl:hidden" role="group" aria-label={`Browse ${childNoun}`}>
             {places.map((p) => (
               <button key={p.scope} type="button" onClick={() => place.setScope(p.s)} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-dashed border-line px-3 text-[13px] text-ink-muted hover:border-ink-muted hover:text-ink">
-                <span aria-hidden="true">{scopeFlag(p.s)}</span> {scopeLabel(p.s)} <span className="font-mono text-[12px]">{p.count}</span>
+                <span aria-hidden="true">{scopeFlag(p.s)}</span> {scopeLabel(p.s)} <span className="font-mono text-[12px]">{compactCount(p.count)}</span>
               </button>
             ))}
           </div>
@@ -424,7 +424,7 @@ export function EventsExplorer() {
                     <button type="button" onClick={() => place.setScope(p.s)} className="flex w-full items-center gap-2.5 rounded-control px-2 py-2 text-left hover:bg-raised">
                       <span className="w-5 text-center" aria-hidden="true">{scopeFlag(p.s)}</span>
                       <span className="min-w-0 flex-1 truncate text-sm font-medium">{scopeLabel(p.s)}</span>
-                      <span className="font-mono text-[12px] text-ink-muted">{p.count}</span>
+                      <span className="font-mono text-[12px] text-ink-muted">{compactCount(p.count)}</span>
                     </button>
                   </li>
                 ))}

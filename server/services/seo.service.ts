@@ -26,7 +26,8 @@ export async function eventJsonLd(id: string): Promise<Record<string, unknown> |
       "@type": "Event",
       name: e.title,
       description: e.description.slice(0, 500) || `${e.title} in ${place}.`,
-      startDate: e.startsAt,
+      // no time set: the day alone (YYYY-MM-DD in its zone), as schema.org allows
+      startDate: e.timeSet === false ? new Intl.DateTimeFormat("en-CA", { timeZone: e.timeZone || "Africa/Lagos" }).format(new Date(e.startsAt)) : e.startsAt,
       ...(e.endsAt ? { endDate: e.endsAt } : {}),
       eventStatus: "https://schema.org/EventScheduled",
       eventAttendanceMode: e.online ? "https://schema.org/OnlineEventAttendanceMode" : "https://schema.org/OfflineEventAttendanceMode",

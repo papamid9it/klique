@@ -18,6 +18,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { cdn } from "@/lib/cdn";
 import { BOT_PERMISSIONS, READ_MESSAGES } from "@/lib/roles";
 import type { Envelope, UserBrief } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 const api = new ApiClient();
 type Invite = {
@@ -47,7 +48,7 @@ function PlacePic({ c, size }: { c: Pick<Place, "image" | "name">; size: number 
   );
 }
 
-const placeLine = (c: Place) => (c.already ? "Already added" : c.full ? `All ${c.cap} bot and webhook slots used` : `${(c.members ?? 0).toLocaleString("en-NG")} ${c.members === 1 ? "member" : "members"}`);
+const placeLine = (c: Place) => (c.already ? "Already added" : c.full ? `All ${c.cap} bot and webhook slots used` : `${compactCount((c.members ?? 0))} ${c.members === 1 ? "member" : "members"}`);
 
 /** "Add to": the picked community, and a drop-down list of the rest (a search box once there are many) */
 function CommunityPicker({ list, value, onChange }: { list: Place[]; value: string; onChange: (slug: string) => void }) {

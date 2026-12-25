@@ -90,6 +90,8 @@ function Shell({ children }: { children: ReactNode }) {
   if (pathname.replace(/\/$/, "") === "/pricing") return <>{children}</>;
   // A bot's invite (Dec 2026, like Discord's "add to server"): one decision, full screen
   if (pathname.startsWith("/bots/")) return <>{children}</>;
+  // A community's shop (Dec 2026): the whole window, like a store's own page; its top bar leads back to the community
+  if (/^\/communities\/[^/]+\/shop\/?$/.test(pathname)) return <>{children}</>;
 
   if (isWorkspace(pathname)) {
     return (

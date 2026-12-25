@@ -39,6 +39,8 @@ export interface EventInput {
   onlineUrl?: string | null;
   /** streamed live on Klique (an online event in a community) */
   streamed?: boolean;
+  /** false: no start time, just the day */
+  timeSet?: boolean;
   venue: string;
   /** ISO 8601 */
   startsAt: string;

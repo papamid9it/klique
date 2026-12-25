@@ -84,8 +84,8 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
     toCount.map(async (ch) => {
       const after = readBy.get(sid(ch._id)) ?? ZERO;
       const [n, u] = await Promise.all([
-        ChannelMessage.countDocuments({ channelId: ch._id, mentions: viewer._id, deletedAt: null, _id: { $gt: after } }, { limit: 99 }),
-        ChannelMessage.countDocuments({ channelId: ch._id, authorId: { $ne: viewer._id }, deletedAt: null, _id: { $gt: after } }, { limit: 99 }),
+        ChannelMessage.countDocuments({ channelId: ch._id, mentions: viewer._id, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
+        ChannelMessage.countDocuments({ channelId: ch._id, authorId: { $ne: viewer._id }, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
       ]);
       add(mentionTotals, sid(ch.communityId), n);
       // where you were mentioned, for the list's line ("You were mentioned in #picks")
@@ -163,11 +163,11 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
         // new for you only when someone else wrote something you haven't seen (Dec 2026): your own last message, or a room
         // you've never opened that has nothing new from others, no longer makes it look unread with no count
         unread: !mutedCommunities.has(sid(c._id)) && ((unreadTotals.get(sid(c._id)) ?? 0) > 0 || (mentionTotals.get(sid(c._id)) ?? 0) > 0),
-        unreadCount: mutedCommunities.has(sid(c._id)) ? 0 : Math.min(99, unreadTotals.get(sid(c._id)) ?? 0),
+        unreadCount: mutedCommunities.has(sid(c._id)) ? 0 : Math.min(100, unreadTotals.get(sid(c._id)) ?? 0),
         ...(mutedCommunities.has(sid(c._id)) ? { muted: true } : {}),
         ...(pinned.has(sid(c._id)) ? { pinned: true } : {}),
         ...(liveIn.has(sid(c._id)) ? { live: true } : {}),
-        mentions: Math.min(99, mentionTotals.get(sid(c._id)) ?? 0),
+        mentions: Math.min(100, mentionTotals.get(sid(c._id)) ?? 0),
         lastActivityAt: (slot.last ?? null)?.toISOString() ?? null,
         preview: previewFor(sid(c._id), slot),
       };

@@ -13,6 +13,7 @@ import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { pluralize } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
+import { EVENT_FINDER_ON } from "@/lib/constants";
 
 /** whole naira (formatNaira says "Free" for 0, which reads wrong for money earned) */
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
@@ -109,7 +110,7 @@ function AdminOverviewPageContent() {
                 <Icon name="check" size={15} />
               </span>
               <span>
-                <span className="font-semibold">All clear.</span> <span className="text-ink-muted">No reports, ad requests, payouts or imported events are waiting.</span>
+                <span className="font-semibold">All clear.</span> <span className="text-ink-muted">{EVENT_FINDER_ON ? "No reports, ad requests, payouts or imported events are waiting." : "No reports, ad requests or payouts are waiting."}</span>
               </span>
             </div>
           ) : (
@@ -117,7 +118,7 @@ function AdminOverviewPageContent() {
               <QueueCard label="Reports" count={q.openReports} urgent={q.urgentReports} href="/admin/reports" icon="flag" hint="Oldest first" />
               <QueueCard label="Ad requests" count={q.pendingAds} href="/admin/ads?view=requests" icon="megaphone" hint="Waiting for review" />
               <QueueCard label="Payouts" count={q.pendingPayouts} href="/admin/payouts" icon="coin" hint="Requested by communities" />
-              <QueueCard label="Event inbox" count={q.pendingDrafts} href="/admin/inbox" icon="ticket" hint="Found by the event finder" />
+              {EVENT_FINDER_ON ? <QueueCard label="Event inbox" count={q.pendingDrafts} href="/admin/inbox" icon="ticket" hint="Found by the event finder" /> : null}
             </div>
           )}
         </section>
@@ -163,7 +164,7 @@ function AdminOverviewPageContent() {
             <Link href="/admin/people?filter=unverified" className="hover:text-ink hover:underline">
               {pluralize(o.people.unverified, "unverified email")}
             </Link>{" "}
-            · {pluralize(o.events.imported, "imported event")}
+            {EVENT_FINDER_ON ? <> · {pluralize(o.events.imported, "imported event")}</> : null}
           </p>
         </section>
 

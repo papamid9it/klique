@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { formatTime } from "@/lib/format";
+import { dotted, eventTime } from "@/lib/format";
 import { useDebounced, usePaged } from "@/lib/hooks/useApi";
 import { placeShort } from "@/lib/places";
 import type { AdminEventFilter, AdminEventRow } from "@/lib/types";
@@ -119,7 +119,7 @@ function AdminEventsPageContent() {
                 <div className="pl-14 text-[13px] md:pl-0">
                   <p>{new Date(e.startsAt).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</p>
                   <p className="text-xs text-ink-muted">
-                    {formatTime(e.startsAt)} · {e.online ? "Online" : placeShort(e)}
+                    {dotted(eventTime(e), e.online ? "Online" : placeShort(e))}
                   </p>
                 </div>
                 <p className="truncate pl-14 text-[13px] text-ink-muted md:pl-0">{e.host ? `@${e.host.handle}` : "Deleted user"}</p>

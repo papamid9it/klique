@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { ANDROID_APP_URL } from "@/lib/constants";
 import { cdn } from "@/lib/cdn";
-import { dateChip, eventPrice, formatTime, goingShown, goingText } from "@/lib/format";
+import { dateChip, eventPrice, formatTime, goingShown, goingText, eventTime, dotted } from "@/lib/format";
 import { placeLabel } from "@/lib/places";
 import type { EventDTO } from "@/lib/types";
 import { communitiesForLanding, upcomingForLanding } from "@/server/services/landing.service";
@@ -252,7 +252,7 @@ export default async function About() {
                   {first && <DateChip e={first} />}
                 </div>
                 <div className="t">{first?.title ?? "Sunset Skate · Lekki"}</div>
-                <div className="s">{first ? `${formatTime(first.startsAt, first.timeZone)} · ${where(first)}` : "5:00 PM · Lekki"}</div>
+                <div className="s">{first ? dotted(eventTime(first), where(first)) : "5:00 PM · Lekki"}</div>
                 <div className="going">
                   <b>Going</b>
                 </div>
@@ -470,7 +470,7 @@ export default async function About() {
                   </div>
                   <div className="t">{e.title}</div>
                   <div className="s">
-                    {formatTime(e.startsAt, e.timeZone)} · {where(e)}
+                    {dotted(eventTime(e), where(e))}
                   </div>
                   <div className="price">
                     {eventPrice(e.priceNaira, e.currency)}

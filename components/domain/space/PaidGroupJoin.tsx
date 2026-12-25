@@ -9,6 +9,7 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import type { SubcommunityDTO } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 /**
  * A paid group seen from outside (Dec 2026): what it is, how many are in, and Join for its price in Hype. Once paid,
@@ -47,7 +48,7 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
       <p className="eyebrow">Paid group · {group.parent.name}</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{group.name}</h1>
       {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted">{group.description}</p>}
-      {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{group.memberCount.toLocaleString("en-NG")} {group.memberCount === 1 ? "member" : "members"}</p>}
+      {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{compactCount(group.memberCount)} {group.memberCount === 1 ? "member" : "members"}</p>}
       <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void join()}>
         {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype${group.billing === "monthly" ? " a month" : ""}`}
       </Button>

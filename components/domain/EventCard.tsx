@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { getInterest } from "@/lib/constants";
-import { dateChip, formatDateShort, formatPrice, isFree, goingText } from "@/lib/format";
+import { dateChip, formatDateShort, formatPrice, isFree, goingText, eventDate } from "@/lib/format";
 import { flag, placeShort } from "@/lib/places";
 import { useEventActions } from "@/lib/hooks/useEventActions";
 import type { EventDTO } from "@/lib/types";
@@ -71,7 +71,7 @@ export function EventCard({ event, onChange }: { event: EventDTO; onChange: (e: 
           </Link>
         </h3>
         <p className="mt-2 flex items-center gap-1.5 text-[13px] text-ink-muted">
-          <Icon name="clock" size={13} className="shrink-0" /> {formatDateShort(event.startsAt, event.timeZone)}
+          <Icon name="clock" size={13} className="shrink-0" /> {eventDate(event)}
         </p>
         <p className="mt-1 flex items-center gap-1.5 truncate text-[13px] text-ink-muted">
           {event.online ? <Icon name="globe" size={13} className="shrink-0" /> : <span className="w-[13px] shrink-0 text-center leading-none" aria-hidden="true">{flag(event.country)}</span>}

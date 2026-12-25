@@ -10,6 +10,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { LIMITS } from "@/lib/constants";
 import { GroupFormModal } from "./GroupFormModal";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "./SettingsList";
+import { compactCount } from "@/lib/format";
 
 /**
  * Community settings → Groups (Dec 2026, as in the app): the groups you run, each with its picture and members, and
@@ -37,7 +38,7 @@ export function GroupsPanel({ slug, name, canCreate }: { slug: string; name: str
               imageName={g.name}
               title={g.name}
               tag={g.visibility === "private" ? <Icon name="lock" size={12} className="shrink-0 text-ink-muted" /> : undefined}
-              sub={`${(g.memberCount ?? 0).toLocaleString("en-NG")} ${g.memberCount === 1 ? "member" : "members"}`}
+              sub={`${compactCount((g.memberCount ?? 0))} ${g.memberCount === 1 ? "member" : "members"}`}
               onClick={() => router.push(`/communities/${slug}?g=${g.slug}&settings=overview`)}
               right={
                 <RowMenu

@@ -675,7 +675,7 @@ export function ChannelList({
                             className={cx("flex h-8 items-center gap-2 rounded-control px-2 text-[13px] transition", open ? "bg-raised text-ink" : n ? "font-semibold text-ink hover:bg-raised/60" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}
                           >
                             <span className="truncate">{p.title}</span>
-                            {n > 0 && <span className="ml-auto shrink-0 font-mono text-[12px] font-bold text-ink">{n >= 99 ? "99+" : n} new</span>}
+                            {n > 0 && <span className="ml-auto shrink-0 font-mono text-[12px] font-bold text-ink">{n > 99 ? "99+" : n} new</span>}
                           </SoftLink>
                         </li>
                       );

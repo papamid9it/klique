@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { EventService } from "@/app/services/EventService";
 import { Icon } from "@/components/ui/Icon";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, compactCount, eventDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import type { CommunityDTO } from "@/lib/types";
 
@@ -24,12 +24,12 @@ export function CommunitySide({ c }: { c: CommunityDTO }) {
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-muted">
           {c.memberCount != null && (
             <span className="inline-flex items-center gap-1.5">
-              <Icon name="users" size={13} /> {c.memberCount.toLocaleString("en-NG")} {c.memberCount === 1 ? "member" : "members"}
+              <Icon name="users" size={13} /> {compactCount(c.memberCount)} {c.memberCount === 1 ? "member" : "members"}
             </span>
           )}
           {!!c.onlineCount && (
             <span className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-success" /> {c.onlineCount} online
+              <span className="size-2 rounded-full bg-success" /> {compactCount(c.onlineCount)} online
             </span>
           )}
         </p>
@@ -52,7 +52,7 @@ export function CommunitySide({ c }: { c: CommunityDTO }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-semibold">{e.title}</span>
-                    <span className="block truncate text-[12.5px] text-ink-muted">{formatDateShort(e.startsAt, e.timeZone)}</span>
+                    <span className="block truncate text-[12.5px] text-ink-muted">{eventDate(e)}</span>
                   </span>
                 </Link>
               </li>

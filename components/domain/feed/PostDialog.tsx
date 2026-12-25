@@ -1,5 +1,6 @@
 "use client";
 
+import { PostLinkCards } from "@/components/domain/chat/SharedPost";
 import { useViewAfter, viewsText } from "@/lib/views";
 import { useEffect, useRef, useState } from "react";
 import { setPathUnderneath, softNavigate } from "@/lib/nav";
@@ -113,6 +114,8 @@ export function PostView({ post, onChange, onClose, focusComment }: { post: Feed
                 <div className="space-y-1.5">
                   {post.title && <h2 className="text-[17px] leading-snug font-bold break-words">{post.title}</h2>}
                   {post.caption && <p className="text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink">{post.caption}</p>}
+                  {/* a Klique post linked in it: that post's card */}
+                  <PostLinkCards text={post.caption} className="pt-1" />
                 </div>
               ) : null}
               <div className="-ml-1.5 flex flex-wrap items-center gap-0.5">

@@ -23,6 +23,7 @@ import { cx } from "@/components/ui/cx";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { CommunityDTO, EventDTO, LiveDTO, LiveNowDTO } from "@/lib/types";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { compactCount } from "@/lib/format";
 
 /**
  * Live in a community's left panel: a red LIVE row while someone streams (opens the player), "Go live" for the people
@@ -143,7 +144,7 @@ function WatchModal({ c, live, onClose, onEnded }: { c: Pick<CommunityDTO, "slug
           <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{c.name}</span>
           {viewers > 0 && (
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted" title={`${viewers} watching`}>
-              <Icon name="eye" size={15} /> {viewers.toLocaleString()}
+              <Icon name="eye" size={15} /> {compactCount(viewers)}
             </span>
           )}
           <span className="rounded-[5px] bg-danger px-1.5 py-px font-mono text-[11px] font-bold text-white">LIVE</span>
@@ -519,7 +520,7 @@ function LiveCard({ x, onWatch }: { x: LiveNowDTO; onWatch: () => void }) {
       <span className="relative block aspect-video overflow-hidden rounded-[8px] border border-line bg-raised transition group-hover:border-ink-muted/60">
         <LivePreview live={x.live} cover={x.community.coverImage} />
         <span className="absolute top-2 left-2 rounded-[4px] bg-danger px-1.5 text-[11px] leading-[18px] font-extrabold tracking-[.03em] text-white">LIVE</span>
-        {x.live.viewers ? <span className="absolute bottom-2 left-2 rounded-[4px] bg-black/70 px-1.5 text-[12px] leading-[18px] font-semibold text-white">{x.live.viewers.toLocaleString()} watching</span> : null}
+        {x.live.viewers ? <span className="absolute bottom-2 left-2 rounded-[4px] bg-black/70 px-1.5 text-[12px] leading-[18px] font-semibold text-white">{compactCount(x.live.viewers)} watching</span> : null}
       </span>
       <span className="mt-2 flex items-start gap-2.5">
         <span className="size-8 shrink-0 overflow-hidden rounded-full bg-raised">

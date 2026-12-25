@@ -27,6 +27,7 @@ import type { FriendStatusDTO, UserBrief } from "@/lib/types";
 import { UserName } from "@/components/ui/UserName";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
+import { compactCount } from "@/lib/format";
 
 type Tab = "all" | "pending" | "add";
 
@@ -152,7 +153,7 @@ export default function FriendsPage() {
                 className={cx("inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-[13px] font-medium transition", t.id === "add" ? (tab === "add" ? "bg-accent/20 text-accent-text" : "bg-accent text-accent-ink hover:brightness-110") : tab === t.id ? "bg-raised text-ink" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}
               >
                 {t.label}
-                {typeof t.count === "number" && t.count > 0 && <span className={cx("rounded-full px-1.5 font-mono text-[12px]", t.id === "pending" ? "bg-danger text-white" : "bg-line text-ink-muted")}>{t.count}</span>}
+                {typeof t.count === "number" && t.count > 0 && <span className={cx("rounded-full px-1.5 font-mono text-[12px]", t.id === "pending" ? "bg-danger text-white" : "bg-line text-ink-muted")}>{compactCount(t.count)}</span>}
               </button>
             ))}
           </div>

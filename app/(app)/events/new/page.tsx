@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { SelectField, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { LIMITS, isInterestId, type InterestId } from "@/lib/constants";
-import { CURRENCIES, formatDateShort, eventPrice, membersText } from "@/lib/format";
+import { CURRENCIES, formatDateShort, eventPrice, membersText, lastEventIso, eventDate } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/hooks/useApi";
 import { isHttpLink, normalizeLink } from "@/lib/links";
 import { wallToIso } from "@/lib/timezones";
@@ -38,6 +38,8 @@ function toIso(date: string, time: string, zone: string): string | null {
 }
 
 /** Which step asks for each field, so an error about one goes back to that step (as in the app: three short steps) */
+/** the start an event with no set time is saved with: 9am on its day, in its zone */
+const NO_TIME = "09:00";
 const STEP1 = ["title", "description", "interest", "date", "startsAt", "endsAt", "coverImage"];
 const STEP2 = ["city", "country", "region", "neighborhood", "venue", "onlineUrl", "priceNaira", "capacity", "ticketUrl", "ticketLabel"];
 const stepOf = (errs: Record<string, string>): 1 | 2 | null => (STEP1.some((k) => errs[k]) ? 1 : STEP2.some((k) => errs[k]) ? 2 : null);
@@ -69,7 +71,8 @@ function NewEventForm() {
   const [ticketLabel, setTicketLabel] = useState("");
   const [onlineUrl, setOnlineUrl] = useState("");
   const [date, setDate] = useState("");
-  const [start, setStart] = useState("");
+  // a sensible start time to begin with; clear it for an event with no set time (Dec 2026)
+  const [start, setStart] = useState("19:00");
   const [end, setEnd] = useState("");
   // an event over several days: the day it ends (empty: the same day it starts)
   const [endDate, setEndDate] = useState("");
@@ -82,6 +85,9 @@ function NewEventForm() {
   const [cover, setCover] = useState("");
   const [communitySlug, setCommunitySlug] = useState(params.get("community") ?? "");
   const [subSlug, setSubSlug] = useState(params.get("sub") ?? "");
+  // started from inside a community or a group (Dec 2026, Jonah): it goes there, shown, not a choice
+  const fixedPlace = !!params.get("community");
+  const fixedSub = fixedPlace && !!params.get("sub");
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -112,7 +118,7 @@ function NewEventForm() {
   const pickedSub = subs.find((s) => s.slug === subSlug);
   const privateSpace = pickedCommunity?.privacy === "private" || !!pickedSub;
 
-  const priceNum = priceMode === "free" ? 0 : priceMode === "tbc" ? null : Math.max(0, Math.round(Number(price) || 0));
+  const priceNum = online && streamed ? 0 : priceMode === "free" ? 0 : priceMode === "tbc" ? null : Math.max(0, Math.round(Number(price) || 0));
   const cur = currency ?? currencyOf(place.country);
   // the times are typed in the place's zone (Lagos for Nigeria)
   const { zone, choices: zoneChoices, setZone } = usePlaceZone(place);
@@ -122,8 +128,7 @@ function NewEventForm() {
     const next: Record<string, string> = {};
     if (!title.trim()) next.title = "Give your event a name.";
     if (!date) next.date = "Pick a date.";
-    if (!start) next.startsAt = "Pick a start time.";
-    const from = toIso(date, start, zone);
+    const from = toIso(date, start || NO_TIME, zone);
     const to = endIso();
     if (to && from && to <= from) next.endsAt = endDate && endDate !== date ? "The end has to be after the start." : "End time must be after the start.";
     if (upTo === 1) return next;
@@ -131,7 +136,7 @@ function NewEventForm() {
     if (!place.city) next.city = "Which city or town is it in?";
     const joinLink = online && !streamed ? normalizeLink(onlineUrl) : "";
     if (joinLink && !isHttpLink(joinLink)) next.onlineUrl = "Enter a valid link, like https://meet.google.com/abc-defg-hij";
-    if (priceMode === "paid" && !(Number(price) > 0)) next.priceNaira = "Add the price, or pick Free or Not sure yet.";
+    if (!(online && streamed) && priceMode === "paid" && !(Number(price) > 0)) next.priceNaira = "Add the price, or pick Free or Not sure yet.";
     const tix = normalizeLink(ticketUrl);
     if (tix && !isHttpLink(tix)) next.ticketUrl = "Enter a valid link, like https://tix.africa/your-event";
     const cap = capacity.trim() ? Math.round(Number(capacity)) : null;
@@ -162,7 +167,8 @@ function NewEventForm() {
     if (step !== 3) return goNext();
     if (!requireAuth()) return;
     const next: Record<string, string> = problems(2);
-    const startsAt = toIso(date, start, zone);
+    // no time set: saved as 9am on its day, marked so it shows the day alone
+    const startsAt = toIso(date, start || NO_TIME, zone);
     const endsAt = endIso();
     const tickets = normalizeLink(ticketUrl);
     const joinLink = online && !streamed ? normalizeLink(onlineUrl) : "";
@@ -180,13 +186,14 @@ function NewEventForm() {
       ...place,
       neighborhood,
       online,
-      ticketUrl: tickets || null,
+      ticketUrl: online && streamed ? null : tickets || null,
       ticketLabel: ticketLabel.trim(),
       onlineUrl: joinLink || null,
       streamed: online && streamed,
       currency: cur,
       venue: online && streamed ? "Live on Klique" : venue.trim(),
       startsAt,
+      timeSet: !!start,
       endsAt,
       timeZone: zone,
       priceNaira: priceNum,
@@ -275,11 +282,28 @@ function NewEventForm() {
       <>
       <ImageField kind="photo" label="Flyer or cover picture (optional)" value={cover} onChange={setCover} reposition={{ aspect: 16 / 9, title: "Choose what shows on event cards", description: "The event page shows your whole flyer. Lists and Home show a wide strip of it: drag to pick which part, and pinch, scroll or use the slider to zoom." }} error={errors.coverImage} hint="Your flyer or poster, any shape: the event page shows all of it. Event cards show a wide strip; use Reposition to pick which part. We'll use artwork if you skip it." />
       <TextField label="Event name" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={LIMITS.eventTitle} error={errors.title} placeholder="Sunday sunset skate" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <TextField label="Starts on" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} />
-        <TextField label="Starts at" type="time" value={start} onChange={(e) => setStart(e.target.value)} error={errors.startsAt} />
-        <TextField label="Ends on (optional)" type="date" min={date || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} hint="Only for an event over more than one day." />
-        <TextField label="Ends at (optional)" type="time" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.endsAt} />
+      {/* when (Dec 2026, Jonah): Today, Tomorrow or a date up to a month ahead, then the time; the end the same way */}
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium">Starts</p>
+        <div className="flex flex-wrap gap-2">
+          <DayButton on={date === dayIso(0)} onClick={() => setDate(dayIso(0))}>Today</DayButton>
+          <DayButton on={date === dayIso(1)} onClick={() => setDate(dayIso(1))}>Tomorrow</DayButton>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="Or pick a date" type="date" min={dayIso(0)} max={lastEventIso()} value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} hint="Up to a month ahead." />
+          <TextField label="Starts at (optional)" type="time" value={start} onChange={(e) => setStart(e.target.value)} error={errors.startsAt} hint="Clear it if there's no set time." />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <p className="text-[13px] font-medium">Ends (optional)</p>
+        <div className="flex flex-wrap gap-2">
+          <DayButton on={!!date && endDate === date} onClick={() => date && setEndDate(date)}>Same day</DayButton>
+          <DayButton on={!!date && endDate === dayIso(1, date)} onClick={() => date && setEndDate(dayIso(1, date))}>Next day</DayButton>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <TextField label="Or pick a date" type="date" min={date || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <TextField label="Ends at" type="time" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.endsAt} />
+        </div>
       </div>
       <ZoneField zone={zone} choices={zoneChoices} onChange={setZone} />
       <TextArea label="What's it about? (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={LIMITS.eventDescription} counter={LIMITS.eventDescription} error={errors.description} hint="Who it's for, what to bring, anything people should know." />
@@ -315,7 +339,10 @@ function NewEventForm() {
       <PlaceFields value={place} onChange={setPlace} neighborhood={neighborhood} onNeighborhood={setNeighborhood} errors={errors} />
       {!(online && streamed) && <TextField label={online ? "Where to join" : "Venue"} value={venue} onChange={(e) => setVenue(e.target.value)} maxLength={LIMITS.venue} error={errors.venue} placeholder={online ? "Zoom, Google Meet, a Discord server…" : "Name of the spot"} />}
       {online && !streamed && <TextField label="Join link (optional)" type="url" inputMode="url" value={onlineUrl} onChange={(e) => setOnlineUrl(e.target.value)} onBlur={() => setOnlineUrl((v) => normalizeLink(v))} error={errors.onlineUrl} placeholder="https://meet.google.com/…" hint="Shows as a Join online button on the event." />}
-      {/* the price, as one choice */}
+      {/* the price, as one choice; a live event on Klique is free (Dec 2026, Jonah) */}
+      {online && streamed ? (
+        <p className="rounded-control bg-raised px-3.5 py-3 text-sm"><b>Free.</b> Live events on Klique are free to watch.</p>
+      ) : (
       <fieldset className="space-y-3">
         <legend className="mb-1.5 text-[13px] font-medium">Price</legend>
         <div role="radiogroup" aria-label="Price" className="grid grid-cols-3 gap-1 rounded-control bg-raised p-1">
@@ -338,8 +365,9 @@ function NewEventForm() {
         {priceMode === "tbc" && <p className="text-sm text-ink-muted">It shows &ldquo;Price TBC&rdquo; until you add one.</p>}
         {priceMode !== "paid" && errors.priceNaira && <p className="text-sm text-danger">{errors.priceNaira}</p>}
       </fieldset>
+      )}
       <TextField label="Capacity (optional)" type="number" inputMode="numeric" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} error={errors.capacity} hint="Leave empty for unlimited spots." />
-      {tickets || ticketUrl ? (
+      {online && streamed ? null : tickets || ticketUrl ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Ticket link" type="url" inputMode="url" value={ticketUrl} onChange={(e) => setTicketUrl(e.target.value)} onBlur={() => setTicketUrl((v) => normalizeLink(v))} error={errors.ticketUrl} placeholder="https://tix.africa/…" hint="Shows as a button on the event." />
           <TextField label="Button name (optional)" value={ticketLabel} onChange={(e) => setTicketLabel(e.target.value)} maxLength={LIMITS.ticketLabel} error={errors.ticketLabel} placeholder="Get tickets" />
@@ -361,7 +389,7 @@ function NewEventForm() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {cover.trim() ? <img src={cover.trim()} alt="" className="aspect-[16/9] w-full object-cover" /> : <div className="flex aspect-[16/9] w-full items-center justify-center bg-raised text-ink-muted"><Icon name="calendar" size={30} /></div>}
         <div className="space-y-1 p-4">
-          <p className="eyebrow">{online ? "Online" : place.city || "Event"} · {toIso(date, start, zone) ? formatDateShort(toIso(date, start, zone)!, zone) : ""}</p>
+          <p className="eyebrow">{online ? "Online" : place.city || "Event"} · {toIso(date, start || NO_TIME, zone) ? eventDate({ startsAt: toIso(date, start || NO_TIME, zone)!, timeZone: zone, timeSet: !!start }) : ""}</p>
           <h2 className="text-xl font-semibold tracking-[-0.02em]">{title.trim()}</h2>
           <p className="text-sm text-ink-muted">{venue.trim()}{neighborhood ? ` · ${neighborhood}` : ""}</p>
           <p className="text-sm font-semibold">{eventPrice(priceNum, cur)}</p>
@@ -370,7 +398,7 @@ function NewEventForm() {
       </section>
       <fieldset className="space-y-4 rounded-card border border-line bg-surface p-4">
         <legend className="px-1 text-[13px] font-medium">Where it&apos;s posted</legend>
-        {siteAdmin ? (
+        {siteAdmin && !fixedPlace ? (
           <AdminCommunityPicker
             officialName="Klique HQ"
             value={communitySlug}
@@ -395,7 +423,9 @@ function NewEventForm() {
             </span>
           </p>
         )}
-        {communitySlug && subs.length > 0 && (
+        {fixedSub ? (
+          <p className="flex items-center gap-2 text-sm"><Icon name="hash" size={15} className="text-ink-muted" /><span className="font-semibold">{pickedSub?.name ?? subSlug}</span></p>
+        ) : communitySlug && subs.length > 0 && (
           <SelectField label="Group" value={subSlug} onChange={(e) => setSubSlug(e.target.value)} error={errors.subSlug}>
             {groupsOnly ? <option value="">Pick a group you run</option> : <option value="">Whole community</option>}
             {subs.map((g) => (
@@ -469,6 +499,20 @@ function FreshEventForm() {
     <FreshEachVisit id={sp.toString()}>
       <NewEventForm />
     </FreshEachVisit>
+  );
+}
+
+/** a day as a date field's YYYY-MM-DD: today plus `add`, or `from` plus `add` */
+function dayIso(add: number, from?: string): string {
+  const d = from ? new Date(`${from}T12:00:00`) : new Date();
+  d.setDate(d.getDate() + add);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function DayButton({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} onClick={onClick} className={`h-10 rounded-full px-4 text-[15px] font-semibold transition ${on ? "bg-ink text-canvas" : "bg-raised text-ink hover:bg-line"}`}>
+      {children}
+    </button>
   );
 }
 

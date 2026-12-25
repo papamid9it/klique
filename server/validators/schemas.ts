@@ -472,6 +472,8 @@ const eventFields = {
   onlineUrl: clearableUrl,
   /** streamed live on Klique (online, in a community): its host goes live from the event */
   streamed: z.boolean().default(false),
+  /** false: no start time, just the day (its start is sent as 9am in its time zone) */
+  timeSet: z.boolean().optional(),
   capacity: z.number().int().min(1).max(100_000).optional().nullable(),
   coverImage: clearableUrl,
 };
@@ -503,6 +505,7 @@ export const eventUpdateSchema = z.object({
   ticketLabel: z.string().trim().max(LIMITS.ticketLabel, `Keep it to ${LIMITS.ticketLabel} characters`).optional(),
   onlineUrl: clearableUrl,
   streamed: z.boolean().optional(),
+  timeSet: z.boolean().optional(),
   capacity: z.number().int().min(1).max(100_000).optional().nullable(),
   coverImage: clearableUrl,
   cancelled: z.boolean().optional(),

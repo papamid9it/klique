@@ -1,7 +1,7 @@
 "use client";
 
 import { setAdminAlerts } from "@/lib/hooks/useAdminAlerts";
-import { PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
+import { EVENT_FINDER_ON, PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
 import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -28,7 +28,8 @@ const MENU: { title: string | null; items: Item[] }[] = [
     items: [
       { href: "/admin/reports", label: "Reports", icon: "flag", count: (s) => s.reports.open },
       { href: "/admin/feedback", label: "Feedback", icon: "message" },
-      { href: "/admin/inbox", label: "Event finder", icon: "ticket", count: (s) => s.pendingDrafts },
+      // the event finder is switched off (lib/constants EVENT_FINDER_ON)
+      ...(EVENT_FINDER_ON ? [{ href: "/admin/inbox", label: "Event finder", icon: "ticket" as const, count: (s: AdminSummaryDTO) => s.pendingDrafts }] : []),
     ],
   },
   {

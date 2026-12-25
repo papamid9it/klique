@@ -497,7 +497,7 @@ export async function getCrew(viewer: IUser | null, crewId: string): Promise<Cre
   return {
     ...card,
     meetupPoint: inCrew ? crew.meetupPoint : null,
-    event: event ? { id: sid(event._id), title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt ? event.endsAt.toISOString() : null, timeZone: event.timeZone || DEFAULT_ZONE, venue: event.venue, online: !!event.online, coverImage: event.coverImage, city: event.city, country: event.country ?? "NG" } : null,
+    event: event ? { id: sid(event._id), title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt ? event.endsAt.toISOString() : null, timeZone: event.timeZone || DEFAULT_ZONE, ...(event.timeSet === false ? { timeSet: false } : {}), venue: event.venue, online: !!event.online, coverImage: event.coverImage, city: event.city, country: event.country ?? "NG" } : null,
     members: shown.map((m) => briefs.get(sid(m.userId)) ?? GHOST),
     membersLimited,
     requests: pending.map((m) => ({ user: briefs.get(sid(m.userId)) ?? GHOST, message: m.message, createdAt: m.createdAt.toISOString() })),
@@ -639,7 +639,7 @@ export async function crewUnreadCounts(userId: Types.ObjectId, crewIds: Types.Ob
   await Promise.all(
     crewIds.slice(0, 50).map(async (id) => {
       const after = readBy.get(sid(id));
-      const n = await CrewMessage.countDocuments({ crewId: id, userId: { $ne: userId }, ...(after ? { _id: { $gt: after } } : {}) }, { limit: 99 });
+      const n = await CrewMessage.countDocuments({ crewId: id, userId: { $ne: userId }, ...(after ? { _id: { $gt: after } } : {}) }, { limit: 100 });
       if (n) out.set(sid(id), n);
     }),
   );

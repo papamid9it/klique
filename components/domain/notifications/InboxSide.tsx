@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { UserName } from "@/components/ui/UserName";
-import { formatTime } from "@/lib/format";
+import { formatTime, eventTime } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { UserBrief } from "@/lib/types";
 
@@ -137,7 +137,7 @@ export function InboxSide() {
                   <Link href={`/events/${e.id}`} className="flex items-center gap-2.5 rounded-control px-1.5 py-1.5 hover:bg-raised">
                     <span className="inline-flex h-9 w-14 shrink-0 flex-col items-center justify-center rounded-[10px] bg-raised font-mono text-[12px] leading-tight text-ink-muted">
                       <span className="font-semibold text-ink">{lagosDay(e.startsAt) === today ? "Today" : "Tmrw"}</span>
-                      {formatTime(e.startsAt, e.timeZone)}
+                      {eventTime(e)}
                     </span>
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-semibold">{e.title}</span>

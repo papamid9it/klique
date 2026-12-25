@@ -43,7 +43,9 @@ export const switchPoint = (row: HTMLElement) => row.offsetTop + ROW_TOP - BAR_T
 /** what the page can ask of the bar: open the search (from the page's lookalike), or go back to where it appears */
 export type ShopBarApi = { open: () => void; hold: () => void };
 
-export function ShopBar({ rootRef, rowRef, chipsRef, roomRef, api, left, right, q, setQ, placeholder, filter, chips, owner, blocked, layoutKey }: {
+export function ShopBar({ rootRef, rowRef, chipsRef, roomRef, api, left, right, q, setQ, placeholder, filter, chips, owner, blocked, layoutKey, bleed }: {
+  /** the shop on its own full-screen page: the bar's colour runs to the window's edges, past the shop's column */
+  bleed?: boolean;
   rootRef: RefObject<HTMLElement | null>;
   /** the page's own search row and chips (the bar matches them) */
   rowRef: RefObject<HTMLElement | null>;
@@ -156,7 +158,7 @@ export function ShopBar({ rootRef, rowRef, chipsRef, roomRef, api, left, right, 
         ref={bar}
         inert={!on}
         aria-hidden={!on}
-        className={cx("absolute inset-x-0 top-0 border-b border-[var(--hair)] bg-[var(--tb)] text-[var(--ti)] transition-opacity duration-150 motion-reduce:transition-none", on ? "opacity-100" : "pointer-events-none opacity-0")}
+        className={cx("absolute inset-x-0 top-0 border-b border-[var(--hair)] bg-[var(--tb)] text-[var(--ti)] transition-opacity duration-150 motion-reduce:transition-none", bleed && "shadow-[0_0_0_100vmax_var(--tb)] [clip-path:inset(0_-100vmax)]", on ? "opacity-100" : "pointer-events-none opacity-0")}
       >
         {left ? <div className={cx("absolute top-[14px] left-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:left-6", on ? "translate-x-0" : "-translate-x-[14px]")}>{left}</div> : null}
         {right ? <div className={cx("absolute top-[14px] right-3 transition-transform duration-200 ease-out motion-reduce:transition-none lg:right-6", on ? "translate-x-0" : "translate-x-[14px]")}>{right}</div> : null}

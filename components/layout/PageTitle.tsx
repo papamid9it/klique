@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { compactCount } from "@/lib/format";
 
 /** A page's title, app-sized (Dec 2026, the desktop polish: like Discord's and Slack's, so the content starts near the top). */
 export function PageTitle({ eyebrow, title, action, children }: { eyebrow?: string; title: string; action?: ReactNode; children?: ReactNode }) {
@@ -52,7 +53,7 @@ export function PillTabs<T extends string>({ label, items, active, onChange }: {
           >
             {t.icon}
             {t.label}
-            {t.count != null && t.count > 0 && <span className={`font-mono text-[12px] ${on ? "opacity-70" : "text-ink-muted"}`}>{t.count}</span>}
+            {t.count != null && t.count > 0 && <span className={`font-mono text-[12px] ${on ? "opacity-70" : "text-ink-muted"}`}>{compactCount(t.count)}</span>}
           </button>
         );
       })}

@@ -103,7 +103,7 @@ async function myBoardPosts(viewer: IUser, communityId: Types.ObjectId): Promise
     chats.map(async (c) => {
       const r = readOf.get(sid(c._id));
       if (r?.muted || (r?.lastReadMessageId && sid(r.lastReadMessageId) >= sid(c.lastMessageId))) return;
-      const n = await ChannelMessage.countDocuments({ channelId: c._id, authorId: { $ne: viewer._id }, deletedAt: null, ...(r?.lastReadMessageId ? { _id: { $gt: r.lastReadMessageId } } : {}) }, { limit: 99 });
+      const n = await ChannelMessage.countDocuments({ channelId: c._id, authorId: { $ne: viewer._id }, deletedAt: null, ...(r?.lastReadMessageId ? { _id: { $gt: r.lastReadMessageId } } : {}) }, { limit: 100 });
       if (n) unread.set(sid(c.topicId), n);
     }),
   );

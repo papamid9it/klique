@@ -44,6 +44,7 @@ import type { MenuEntry } from "@/components/ui/Dropdown";
 import type { CommunityCardDTO, CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO } from "@/lib/types";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { goBack } from "@/lib/nav";
+import { compactCount } from "@/lib/format";
 
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
@@ -84,7 +85,8 @@ const shortDate = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: 
 /* ------------------------------ shared bits ------------------------------ */
 
 /** A community's shop: a view inside its workspace (its panel stays beside it); `item` opens one product. */
-export const shopHref = (slug: string, item?: string) => `/communities/${slug}?view=shop${item ? `&item=${item}` : ""}`;
+// the shop's own full-screen page (Dec 2026); old /communities/<slug>?view=shop links land there too
+export const shopHref = (slug: string, item?: string) => `/communities/${slug}/shop${item ? `?item=${item}` : ""}`;
 
 /** the shop before joining, drawn by the shop page itself (so joining opens the whole shop in place): the four as items */
 function previewShop(p: ShopPreviewDTO): ShopDTO {
@@ -470,7 +472,7 @@ function Overview({ slug, shop, owner, go }: { slug: string; shop: ShopDTO; owne
               {days.map((d) => {
                 const acts = d.leads + (d.orders ?? 0);
                 return (
-                  <div key={d.day} title={`${dayLabel(d.day)}: ${d.views} views, ${d.leads} leads${d.orders ? `, ${d.orders} orders` : ""}`} className="relative flex h-full flex-1 items-end justify-center">
+                  <div key={d.day} title={`${dayLabel(d.day)}: ${compactCount(d.views)} views, ${d.leads} leads${d.orders ? `, ${d.orders} orders` : ""}`} className="relative flex h-full flex-1 items-end justify-center">
                     <div className="w-full rounded-t-full bg-line" style={{ height: `${Math.max(d.views ? 3 : 1.5, (d.views / peak) * 100)}%` }} />
                     {acts ? <div className="absolute bottom-0 w-1/2 rounded-t-full bg-[#C8F560]" style={{ height: `${Math.max(3, (Math.min(acts, peak) / peak) * 100)}%` }} /> : null}
                   </div>
@@ -504,7 +506,7 @@ function Overview({ slug, shop, owner, go }: { slug: string; shop: ShopDTO; owne
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <span className="size-10 shrink-0 overflow-hidden rounded-[10px] bg-raised">{x.imageUrl ? <img src={cdn(x.imageUrl, { w: 80 })} alt="" className="size-full object-cover" /> : null}</span>
                   <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{x.name}</span>
-                  <span className="text-[12px] text-ink-muted">{[`${x.views} views`, `${x.leads} leads`, ...(x.sold ? [`${x.sold} sold`] : [])].join(" · ")}</span>
+                  <span className="text-[12px] text-ink-muted">{[`${compactCount(x.views)} views`, `${x.leads} leads`, ...(x.sold ? [`${x.sold} sold`] : [])].join(" · ")}</span>
                 </li>
               ))}
             </ol>
@@ -1163,7 +1165,7 @@ function NameMarks({ x, pins, staff }: { x: ShopItemDTO; pins: string[]; staff: 
   );
 }
 
-export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoined }: { slug: string; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
+export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider, onJoined }: { slug: string; /** its own full-screen page (Dec 2026): the look across the whole window, the back button in the stuck bar (the page's top bar has its own) */ full?: boolean; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
   useLookDesigns();
   const { user } = useAuth();
   const toast = useToast();
@@ -1188,6 +1190,13 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   const [min, setMin] = useState("");
   const [max, setMax] = useState("");
   const [filters, setFilters] = useState(false);
+  // Esc closes Filter (a panel over the products now, on every screen size)
+  useEffect(() => {
+    if (!filters) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFilters(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [filters]);
   // one category's products (Dec 2026: picked in Filter)
   const [cat, setCat] = useState<string | null>(null);
   // pinned products first, only in the default order (Newest, no search or filter)
@@ -1324,7 +1333,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
     }
   };
   const menu: MenuEntry[] = [
-    ...(shop.canManage ? [{ label: "Shop name", icon: "edit" as const, onSelect: () => setNaming(shop.signName ?? "") }, { label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop`) }] : []),
+    ...(shop.canManage ? [{ label: "Shop name", icon: "edit" as const, onSelect: () => setNaming(shop.signName ?? "") }, { label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }] : []),
     { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
   ];
   const saveName = async () => {
@@ -1344,22 +1353,22 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
   // a community that needs points to join (Lite and Pro, and the Klique Team, don't): the panel says so, not "free"
   const needPoints = outsider && !user?.isAdmin && !user?.badge && (outsider.minPointsJoin ?? 0) > (user?.points ?? 0) ? outsider.minPointsJoin : 0;
   // the plain shop's facts under its name: only the ones there are
-  const facts = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, productCount ? `${productCount} ${productCount === 1 ? "product" : "products"}` : null].filter(Boolean).join(" · ");
+  const facts = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${compactCount(shop.rating.count)})` : null, productCount ? `${productCount} ${productCount === 1 ? "product" : "products"}` : null].filter(Boolean).join(" · ");
   // back (on its own page) and ⋯ (not before joining): on the sign's corners, and the same in the bar
-  const backNode = embedded ? null : preview ? <button type="button" onClick={() => goBack(router, `/communities/${slug}`)} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></button> : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>;
+  const backNode = embedded ? null : preview || full ? <button type="button" onClick={() => goBack(router, `/communities/${slug}`)} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></button> : <Link href={`/communities/${slug}`} className={roundTop} aria-label="Back"><Icon name="chevron-left" size={20} /></Link>;
   const menuNode = preview ? null : <Dropdown items={menu} align="right" width={208} label="Shop menu" trigger={({ props }) => <button {...props} type="button" aria-label="Shop menu" className={roundTop}><Icon name="more" size={18} /></button>} />;
   const corners = (
     <>
-      {backNode ? <div className="absolute top-[14px] left-3 z-10 lg:left-6">{backNode}</div> : null}
+      {backNode && !full ? <div className="absolute top-[14px] left-3 z-10 lg:left-6">{backNode}</div> : null}
       {menuNode ? <div className="absolute top-[14px] right-3 z-10 lg:right-6">{menuNode}</div> : null}
     </>
   );
   const chipButtons = SHOP_SORTS.map((s) => (
     <button key={s.id} type="button" aria-pressed={sort === s.id} onClick={() => setSort(s.id)} className={cx("h-10 shrink-0 rounded-full border-[1.5px] px-[15px] text-[14px] font-semibold", sort === s.id ? "border-[var(--ti)] bg-[var(--ti)] text-[var(--tb)]" : "border-[var(--ln)] bg-[var(--fill)] text-[var(--ti)]")}>{s.label}</button>
   ));
-  const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${shop.rating.count})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || null].filter(Boolean).join(" · ");
-  return (
-    <div ref={rootRef} className={cx("relative mx-auto flex w-full max-w-6xl flex-col min-h-full [overflow-anchor:none]", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...topVars(look?.back) }}>
+  const metaLine = [shop.rating?.count ? `★ ${shop.rating.avg.toFixed(1)} (${compactCount(shop.rating.count)})` : null, `${productCount} ${productCount === 1 ? "product" : "products"}`, shop.tagline || null].filter(Boolean).join(" · ");
+  const page = (
+    <div ref={rootRef} className={cx("relative mx-auto flex w-full flex-col min-h-full [overflow-anchor:none]", full ? "max-w-[1280px]" : "max-w-6xl", dressed && lookClasses(look))} style={{ ...(dressed ? lookStyle(look) : {}), ...(full && dressed ? { background: "transparent", backgroundImage: "none" } : {}), ...topVars(look?.back) }}>
       {/* the ready-made bar (ShopTop): it appears only once the page's own search row and chips reach its places */}
       {preview ? null : (
         <ShopBar
@@ -1378,6 +1387,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
           filter={{ onClick: () => setFilters((f) => !f), count: filterCount, open: filters }}
           chips={chipButtons}
           layoutKey={`${shop.items.length}:${n}:${look?.front ?? ""}:${productCount}`}
+          bleed={full}
         />
       )}
       {/* the sign: a look's front (its scene with the shop's name), or the plain shop's picture, name and facts; back
@@ -1426,10 +1436,10 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
       {filters && dressed ? (
         // Filter in the look (Dec 2026, the approved sheet): its top and bottom on the backdrop, the choices on the
         // cards' paper (chosen chips turn over), Show on the look's own button with the live count. A sheet from the
-        // bottom at phone width; in the page on wider screens
+        // bottom at phone width; on wider screens a panel from the right, over the products (the full-screen design)
         <>
-          <button type="button" aria-label="Close" onClick={() => setFilters(false)} className="fixed inset-0 z-[120] bg-black/40 sm:hidden" />
-          <div role="dialog" aria-label="Filter" className="fixed inset-x-0 bottom-0 z-[121] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,.25)] sm:static sm:z-auto sm:max-h-none sm:rounded-[22px] sm:shadow-none" style={{ ...lookStyle(look), backgroundImage: "none" }}>
+          <button type="button" aria-label="Close" onClick={() => setFilters(false)} className="fixed inset-0 z-[120] bg-black/40 sm:bg-black/25" />
+          <div role="dialog" aria-label="Filter" className="fixed inset-x-0 bottom-0 z-[121] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,.25)] sm:inset-y-0 sm:left-auto sm:max-h-none sm:w-[380px] sm:rounded-tr-none sm:rounded-l-[24px] sm:shadow-[-10px_0_40px_rgba(0,0,0,.22)]" style={{ ...lookStyle(look), backgroundImage: "none" }}>
             <div className="flex shrink-0 items-center px-4 pt-3 pb-2">
               <b className="flex-1 text-[16px]">Filter</b>
               <button type="button" onClick={() => setFilters(false)} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-raised"><Icon name="x" size={16} /></button>
@@ -1476,7 +1486,15 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
           </div>
         </>
       ) : filters ? (
-        <div className="space-y-3 rounded-[20px] bg-surface p-4">
+        // the plain shop's Filter: the same sheet (phones) or panel from the right (wider screens), in the site's colours
+        <>
+        <button type="button" aria-label="Close" onClick={() => setFilters(false)} className="fixed inset-0 z-[120] bg-black/40 sm:bg-black/25" />
+        <div role="dialog" aria-label="Filter" className="fixed inset-x-0 bottom-0 z-[121] flex max-h-[85dvh] flex-col overflow-hidden rounded-t-[24px] shadow-[0_-8px_30px_rgba(0,0,0,.25)] sm:inset-y-0 sm:left-auto sm:max-h-none sm:w-[380px] sm:rounded-tr-none sm:rounded-l-[24px] sm:shadow-[-10px_0_40px_rgba(0,0,0,.22)] bg-canvas text-ink">
+          <div className="flex shrink-0 items-center px-4 pt-3 pb-2">
+            <b className="flex-1 text-[16px]">Filter</b>
+            <button type="button" onClick={() => setFilters(false)} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-raised"><Icon name="x" size={16} /></button>
+          </div>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
           <p className="text-[13px] font-bold">Price (₦)</p>
           <div className="flex items-center gap-2">
             <input value={min} inputMode="numeric" onChange={(e) => setMin(e.target.value.replace(/[^\d]/g, ""))} placeholder="Min" className="h-10 w-full rounded-full bg-raised px-4 text-[14px] outline-none" />
@@ -1503,6 +1521,11 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
           ) : null}
           {filtered ? <button type="button" onClick={() => (setQ(""), setMin(""), setMax(""), setKind("all"), setCat(null), setSort("new"))} className="text-[13px] font-bold underline">Clear all</button> : null}
         </div>
+          <div className="flex shrink-0 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+            <button type="button" onClick={() => setFilters(false)} className="inline-flex h-11 w-full items-center justify-center rounded-full bg-accent text-[15px] font-bold text-accent-ink">{`Show ${found.length} ${found.length === 1 ? "item" : "items"}`}</button>
+          </div>
+        </div>
+        </>
       ) : null}
       {shown.length === 0 ? (
         <EmptyState icon="bag" title={shop.items.length ? "Nothing matches" : "Nothing here yet"}>{shop.items.length ? "Try another search or price." : preview ? "Join to hear when the first products arrive." : "Check back soon."}</EmptyState>
@@ -1638,7 +1661,7 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
         </Modal>
       ) : null}
       {open ? (
-        <Modal open onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="lg">
+        <Modal open onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="xl">
           <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
@@ -1654,6 +1677,14 @@ export function ShopPage({ slug, embedded, knownLook, knownName, outsider, onJoi
       {/* a short shop's extra room, just enough to reach where the bar appears (ShopBar sets it) */}
       <div ref={roomRef} aria-hidden className="shrink-0" />
     </div>
+  );
+  // its own page: the look's backdrop across the whole window, the shop in a column up to 1,280px wide
+  return full ? (
+    <div className={cx("min-h-[calc(100dvh-57px)] overflow-x-clip", dressed && lookClasses(look))} style={dressed ? lookStyle(look) : undefined}>
+      {page}
+    </div>
+  ) : (
+    page
   );
 }
 
@@ -1807,8 +1838,10 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           ) : null}
         </div>
       ) : null}
+      {/* wider screens (the full-screen design): the photos on the left, staying put, and everything else beside them */}
+      <div className={cx(photo && "md:grid md:grid-cols-2 md:items-start md:gap-5")}>
       {photo ? (
-        <div className="space-y-2">
+        <div className="space-y-2 md:sticky md:top-0">
           <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
             {look?.tags ? <span className="lk-tagbox"><span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span></span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
@@ -1834,6 +1867,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           ) : null}
         </div>
       ) : null}
+      <div className={cx("space-y-4", photo && "mt-4 md:mt-0")}>
       <div className={cx("space-y-1", panel)} style={panelStyle}>
         <p className={cx("text-[12px] font-extrabold uppercase tracking-wide", dressed ? "opacity-70" : "text-ink-muted")}>{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
         {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} big />}
@@ -1910,6 +1944,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       ) : null}
       {canReport && !reporting ? <p className="text-[12px]"><button type="button" onClick={() => setReporting(true)} className="font-bold text-ink-muted underline">Report this product</button></p> : null}
       {dressed ? <div className={panel} style={panelStyle}><ProductReviews slug={slug} item={x} /></div> : <ProductReviews slug={slug} item={x} />}
+      </div>
+      </div>
       {zoom && photo ? (
         <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
           <span className="relative grid max-h-full max-w-full place-items-center"><ShopImg src={img(photo, 1800)} className="max-h-[92dvh] max-w-full object-contain" /></span>

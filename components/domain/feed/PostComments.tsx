@@ -1,5 +1,6 @@
 "use client";
 
+import { PostLinkCards } from "@/components/domain/chat/SharedPost";
 import { autoModPopup } from "@/components/domain/chat/AutoModNotice";
 import { WhoReacted } from "./WhoReacted";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
@@ -70,6 +71,7 @@ function CommentText({ text, to, refs }: { text: string; to: FeedCommentDTO["aut
     </ProfileTrigger>
   );
   return (
+    <>
     <p className="mt-0.5 text-[14px] leading-relaxed break-words whitespace-pre-wrap">
       {m ? (
         <>
@@ -83,6 +85,9 @@ function CommentText({ text, to, refs }: { text: string; to: FeedCommentDTO["aut
         </>
       )}
     </p>
+    {/* a Klique post linked in the comment: its card (one) */}
+    <PostLinkCards text={text} max={1} className="mt-1.5" />
+    </>
   );
 }
 

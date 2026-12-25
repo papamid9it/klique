@@ -18,7 +18,7 @@ import { Icon, type IconName } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { AD_PLACEMENTS, AD_REACHES } from "@/lib/ads";
-import { formatPrice } from "@/lib/format";
+import { formatPrice, compactCount } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { softNavigate } from "@/lib/nav";
 import { useSubPage } from "@/lib/hooks/useSubPage";
@@ -237,8 +237,8 @@ export function AdsOverview({ list }: { list: AdCampaignDTO[] }) {
     <div className="space-y-7">
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <Stat label="Running now" value={String(t.running)} />
-        <Stat label="Views" value={t.views.toLocaleString("en-NG")} hint="Times your ads were shown" />
-        <Stat label="Taps" value={t.taps.toLocaleString("en-NG")} hint="Times people tapped them" />
+        <Stat label="Views" value={compactCount(t.views)} hint="Times your ads were shown" />
+        <Stat label="Taps" value={compactCount(t.taps)} hint="Times people tapped them" />
         <Stat label="Tap rate" value={rate(t.views, t.taps)} hint="Taps ÷ views" />
         <Stat label="Spent" value={money.checkout(t.spent)} hint="All time" />
       </div>
@@ -377,7 +377,7 @@ function AdPage({ c, onBack }: { c: AdCampaignDTO; onBack: () => void }) {
     ["Who sees it", `${c.reach === "world" ? "Everywhere" : c.placeLabel}${c.interests?.length ? ` · into ${c.interests.join(", ")}` : ""}`],
     ["When", c.startsAt && c.endsAt ? `${day(c.startsAt)} – ${day(c.endsAt)}` : `${c.days} ${c.days === 1 ? "day" : "days"}${c.startOn ? ` from ${day(c.startOn)}` : ", from when it's paid"}`],
     ["Cost", paidText(c, money.checkout)],
-    ...(c.impressions || c.clicks ? ([["Results", `${c.impressions.toLocaleString("en-NG")} views · ${c.clicks.toLocaleString("en-NG")} taps`]] as [string, string][]) : []),
+    ...(c.impressions || c.clicks ? ([["Results", `${compactCount(c.impressions)} views · ${compactCount(c.clicks)} taps`]] as [string, string][]) : []),
   ];
   return (
     <div className="space-y-4">
@@ -518,8 +518,8 @@ export function AdsTable({ list }: { list: AdCampaignDTO[] }) {
             <p className="mt-2 text-sm">{phaseLine(c, now, money.checkout)}</p>
             {c.status === "paid" && (
               <p className="mt-1 flex gap-4 font-mono text-xs text-ink-muted">
-                <span>{c.impressions.toLocaleString("en-NG")} {c.impressions === 1 ? "view" : "views"}</span>
-                <span>{c.clicks.toLocaleString("en-NG")} {c.clicks === 1 ? "tap" : "taps"}</span>
+                <span>{compactCount(c.impressions)} {c.impressions === 1 ? "view" : "views"}</span>
+                <span>{compactCount(c.clicks)} {c.clicks === 1 ? "tap" : "taps"}</span>
                 <span>{rate(c.impressions, c.clicks)}</span>
               </p>
             )}

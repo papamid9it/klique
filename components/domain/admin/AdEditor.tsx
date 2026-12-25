@@ -15,7 +15,7 @@ import { ImageField } from "@/components/ui/ImageField";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { cx } from "@/components/ui/cx";
 import { type InterestId } from "@/lib/constants";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, eventDate } from "@/lib/format";
 import { useApi, useDebounced } from "@/lib/hooks/useApi";
 import { parseScope, scopeLabel, type Place } from "@/lib/places";
 import type { AdDTO, AdInput, AdminAdDTO, AdminCommunityRow, AdminEventRow, AdSlot } from "@/lib/types";
@@ -86,7 +86,7 @@ function EventPicker({ value, onPick }: { value: AdminAdDTO["event"]; onPick: (e
     <div className="space-y-2">
       {value && (
         <p className="rounded-control border border-line bg-raised/50 px-3 py-2 text-sm">
-          <span className="text-ink-muted">Promoting:</span> <span className="font-semibold">{value.title}</span> · {formatDateShort(value.startsAt)}
+          <span className="text-ink-muted">Promoting:</span> <span className="font-semibold">{value.title}</span> · {eventDate(value)}
         </p>
       )}
       <TextField label={value ? "Pick a different event" : "Event to promote"} type="search" maxLength={80} placeholder="Search upcoming public events" value={q} onChange={(e) => setQ(e.target.value)} hint="Only Klique's own events can be promoted: a community's events are for its members." />
@@ -98,7 +98,7 @@ function EventPicker({ value, onPick }: { value: AdminAdDTO["event"]; onPick: (e
             <li key={e.id}>
               <button type="button" onClick={() => onPick(e)} className={cx("flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-raised/60", value?.id === e.id && "bg-raised")}>
                 <span className="min-w-0 truncate font-medium">{e.title}</span>
-                <span className="shrink-0 font-mono text-[12px] text-ink-muted">{formatDateShort(e.startsAt)}</span>
+                <span className="shrink-0 font-mono text-[12px] text-ink-muted">{eventDate(e)}</span>
               </button>
             </li>
           ))
@@ -180,7 +180,7 @@ export function AdEditor({ ad, onClose, onSaved }: { ad: AdminAdDTO | "new"; onC
     kind: f.kind,
     advertiser: f.kind === "event" ? f.advertiser || "Event host" : f.advertiser || "Advertiser",
     title: (f.kind === "event" ? f.title || f.event?.title : f.title) || "Your headline",
-    body: f.kind === "event" ? (f.event ? formatDateShort(f.event.startsAt) : "Pick an event") : f.body || "A short line about the offer.",
+    body: f.kind === "event" ? (f.event ? eventDate(f.event) : "Pick an event") : f.body || "A short line about the offer.",
     imageUrl: f.imageUrl || null,
     ctaLabel: f.ctaLabel || (f.kind === "event" ? "See event" : "Learn more"),
     url: f.kind === "brand" ? f.url || "#" : null,

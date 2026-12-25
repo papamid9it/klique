@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import { placeLabel } from "@/lib/places";
 import type { CommunityDTO } from "@/lib/types";
+import { compactCount } from "@/lib/format";
 
 /**
  * A community link opened from outside Klique, like a Discord invite: its picture, name, what it is, how many are online
@@ -41,12 +42,12 @@ export function InviteCard({ c, onJoined }: { c: CommunityDTO; onJoined: (next: 
             {c.onlineCount !== undefined && (
               <span className="inline-flex items-center gap-1.5">
                 <span className="size-2 rounded-full bg-[#23a55a]" aria-hidden="true" />
-                {c.onlineCount.toLocaleString("en-NG")} online
+                {compactCount(c.onlineCount)} online
               </span>
             )}
             <span className="inline-flex items-center gap-1.5">
               <span className="size-2 rounded-full bg-ink-muted" aria-hidden="true" />
-              {c.memberCount == null ? (c.privacy === "private" ? "Private" : "Public") : `${members.toLocaleString("en-NG")} ${members === 1 ? "member" : "members"}`}
+              {c.memberCount == null ? (c.privacy === "private" ? "Private" : "Public") : `${compactCount(members)} ${members === 1 ? "member" : "members"}`}
             </span>
           </p>
           {c.description && <p className="mx-auto mt-4 line-clamp-4 max-w-sm text-sm leading-relaxed text-ink-muted">{c.description}</p>}

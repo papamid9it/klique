@@ -12,7 +12,7 @@ import { HypePurchase } from "../models/Wallet";
 import { HomeStyleReport } from "../models/HomeStyleReport";
 import { FeedComment, FeedPost, FeedVote, type IFeedPost } from "../models/FeedPost";
 import { Reaction } from "../models/Reaction";
-import { VOICE_ENABLED } from "@/lib/constants";
+import { EVENT_FINDER_ON, VOICE_ENABLED } from "@/lib/constants";
 import { liveProviders, PROVIDER_LABEL } from "./payments-setting";
 import { Types } from "mongoose";
 import { publish, rtChannel } from "./realtime";
@@ -683,8 +683,10 @@ export async function adminSummary(): Promise<AdminSummaryDTO> {
   // ads: new requests, changes to running ads, and money that came in for an ad that couldn't start (refund it)
   const [reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification] = await Promise.all([reportCounts(), EventDraft.countDocuments({ status: "pending" }), AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] }), Payout.countDocuments({ status: "requested" }), Community.countDocuments({ "verificationRequest.status": "pending" })]);
   // everything waiting on an admin: the account bar's badge (Dec 2026)
-  const total = (reports.open ?? 0) + pendingDrafts + pendingAds + pendingPayouts + pendingVerification;
-  return { reports, pendingDrafts, pendingAds, pendingPayouts, pendingVerification, total };
+  // the event finder switched off: its waiting drafts aren't anyone's job (they stay in the database)
+  const drafts = EVENT_FINDER_ON ? pendingDrafts : 0;
+  const total = (reports.open ?? 0) + drafts + pendingAds + pendingPayouts + pendingVerification;
+  return { reports, pendingDrafts: drafts, pendingAds, pendingPayouts, pendingVerification, total };
 }
 
 /** an ObjectId for a moment: windows a collection by its _id index (an _id starts with its creation time) */
@@ -774,7 +776,8 @@ export async function adminOverview(days: (typeof OVERVIEW_RANGES)[number] = 30)
     Community.countDocuments({ memberCount: { $gte: min } }),
     Report.countDocuments({ status: "open" }),
     Report.countDocuments({ status: "open", priority: { $gte: 2 } }),
-    EventDraft.countDocuments({ status: "pending" }),
+    // the event finder switched off (lib/constants EVENT_FINDER_ON): no drafts waiting on anyone
+    EVENT_FINDER_ON ? EventDraft.countDocuments({ status: "pending" }) : 0,
     AdCampaign.countDocuments({ status: "pending" }),
     Payout.countDocuments({ status: "requested" }),
     User.aggregate<{ _id: string; n: number }>(perDay({ createdAt: { $gte: start } })),
@@ -825,7 +828,7 @@ export async function systemStatus(): Promise<SystemStatusDTO> {
       { id: "report", label: "Report email", ok: !!(process.env.NEXT_PUBLIC_REPORT_EMAIL?.trim() || process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim()), detail: process.env.NEXT_PUBLIC_REPORT_EMAIL?.trim() ? `Shown for abuse and safety reports: ${process.env.NEXT_PUBLIC_REPORT_EMAIL.trim()}` : "NEXT_PUBLIC_REPORT_EMAIL isn't set, so abuse and safety reports point to the support email.", optional: true },
       { id: "support", label: "Support email", ok: !!process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim(), detail: process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() ? `Shown on Terms and Privacy: ${process.env.NEXT_PUBLIC_SUPPORT_EMAIL.trim()}` : "NEXT_PUBLIC_SUPPORT_EMAIL isn't set, so Terms and Privacy have no contact address." },
       { id: "payments", label: "Payments on the website", ok: true, detail: live.length ? `On with ${live.map((p) => PROVIDER_LABEL[p]).join(" and ")}. Switch them in Payments below.` : "Off: buying happens in the phone app (Google Play and Apple). Switch it on in Payments below.", optional: true },
-      { id: "cron", label: "Scheduled jobs", ok: !!cronSecret(), detail: cronSecret() ? "CRON_SECRET is set: reminders, cleanup and the nightly event finder can run." : "CRON_SECRET isn't set, so reminders, cleanup and the nightly event finder won't run." },
+      { id: "cron", label: "Scheduled jobs", ok: !!cronSecret(), detail: cronSecret() ? "CRON_SECRET is set: reminders, cleanup and the other daily jobs can run." : "CRON_SECRET isn't set, so reminders, cleanup and the other daily jobs won't run." },
     ],
     admins: [...adminEmails()],
     appUrl: appUrl(),

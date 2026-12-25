@@ -36,7 +36,7 @@ import { usePlaceZone, YourTime, ZoneField } from "@/components/domain/places/Zo
 import { isoToWall, wallToIso, zoneFitsCountry, zoneForPlace } from "@/lib/timezones";
 import { LIMITS, isInterestId, type InterestId } from "@/lib/constants";
 import { currencyOf, placeLabel, type Place } from "@/lib/places";
-import { CURRENCIES, formatDateLong, formatDateShort, formatTime, eventPrice } from "@/lib/format";
+import { CURRENCIES, formatDateLong, formatDateShort, formatTime, eventPrice, hasTime, eventDate } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
 import { useEventActions } from "@/lib/hooks/useEventActions";
 import { domainOf, isHttpLink, normalizeLink } from "@/lib/links";
@@ -73,7 +73,8 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
   const [ticketLabel, setTicketLabel] = useState(event.ticketLabel ?? "");
   const [onlineUrl, setOnlineUrl] = useState(event.onlineUrl ?? "");
   const [date, setDate] = useState(s.date);
-  const [start, setStart] = useState(s.time);
+  // no time set: the field starts empty (clear it again for an event with no set time)
+  const [start, setStart] = useState(event.timeSet === false ? "" : s.time);
   const [end, setEnd] = useState(en?.time ?? "");
   // over several days: the day it ends (empty: the same day it starts)
   const [endDate, setEndDate] = useState(en && en.date !== s.date ? en.date : "");
@@ -86,12 +87,11 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!title.trim() || (!venue.trim() && !(online && streamed)) || !date || !start) {
+    if (!title.trim() || (!venue.trim() && !(online && streamed)) || !date) {
       setErrors({
         ...(title.trim() ? {} : { title: "Title is required." }),
         ...(venue.trim() ? {} : { venue: "Venue is required." }),
         ...(date ? {} : { date: "Pick a date." }),
-        ...(start ? {} : { startsAt: "Pick a start time." }),
       });
       return;
     }
@@ -123,7 +123,8 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
         streamed: online && streamed,
         currency,
         venue: online && streamed ? "Live on Klique" : venue.trim(),
-        startsAt: toIso(date, start, zone),
+        startsAt: toIso(date, start || "09:00", zone),
+        timeSet: !!start,
         endsAt: end ? toIso(endDate || date, end, zone) : endDate && endDate !== date ? toIso(endDate, "23:59", zone) : null,
         timeZone: zone,
         // empty: not known yet; 0: free
@@ -170,7 +171,7 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
         {online && !streamed && <TextField label="Join link (optional)" type="url" inputMode="url" value={onlineUrl} onChange={(e) => setOnlineUrl(e.target.value)} onBlur={() => setOnlineUrl((v) => normalizeLink(v))} error={errors.onlineUrl} placeholder="https://meet.google.com/…" hint="Shows as a Join online button." />}
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Starts on" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.date} />
-          <TextField label="Starts at" type="time" value={start} onChange={(e) => setStart(e.target.value)} error={errors.startsAt} />
+          <TextField label="Starts at (optional)" type="time" value={start} onChange={(e) => setStart(e.target.value)} error={errors.startsAt} hint="Clear it if there's no set time." />
           <TextField label="Ends on (optional)" type="date" min={date || undefined} value={endDate} onChange={(e) => setEndDate(e.target.value)} hint="Only for an event over more than one day." />
           <TextField label="Ends at" type="time" value={end} onChange={(e) => setEnd(e.target.value)} error={errors.endsAt} />
         </div>
@@ -395,18 +396,24 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
                   // over several days: both days, and when it starts and ends
                   <>
                     <span className="font-medium">{formatDateLong(event.startsAt, event.timeZone)} – {formatDateLong(event.endsAt, event.timeZone)}</span>
-                    <span className="block text-ink-muted">Starts {formatTime(event.startsAt, event.timeZone)}{isoToWall(event.endsAt, event.timeZone).time === "23:59" ? "" : ` · ends ${formatTime(event.endsAt, event.timeZone)}`}</span>
+                    {hasTime(event) ? <span className="block text-ink-muted">Starts {formatTime(event.startsAt, event.timeZone)}{isoToWall(event.endsAt, event.timeZone).time === "23:59" ? "" : ` · ends ${formatTime(event.endsAt, event.timeZone)}`}</span> : null}
                   </>
                 ) : (
                   <>
                     <span className="font-medium">{formatDateLong(event.startsAt, event.timeZone)}</span>
-                    <span className="block text-ink-muted">
-                      {formatTime(event.startsAt, event.timeZone)}
-                      {event.endsAt ? ` – ${formatTime(event.endsAt, event.timeZone)}` : ""}
-                    </span>
+                    {/* no time set: the day alone */}
+                    {hasTime(event) ? (
+                      <span className="block text-ink-muted">
+                        {formatTime(event.startsAt, event.timeZone)}
+                        {event.endsAt ? ` – ${formatTime(event.endsAt, event.timeZone)}` : ""}
+                      </span>
+                    ) : event.endsAt && isoToWall(event.endsAt, event.timeZone).time !== "23:59" ? (
+                      // no start time, but an end time: that much is known
+                      <span className="block text-ink-muted">Ends {formatTime(event.endsAt, event.timeZone)}</span>
+                    ) : null}
                   </>
                 )}
-                <YourTime iso={event.startsAt} zone={event.timeZone} />
+                {hasTime(event) ? <YourTime iso={event.startsAt} zone={event.timeZone} /> : null}
               </dd>
             </div>
             <div className="flex gap-3">
@@ -552,7 +559,7 @@ function EventView({ event, onChange }: { event: EventDTO; onChange: (e: EventDT
             </div>
           )}
           <div className="flex flex-wrap gap-2">
-            {!event.review && <ShareButton path={`/events/${event.id}`} text={`${event.title} — ${formatDateShort(event.startsAt, event.timeZone)}`} />}
+            {!event.review && <ShareButton path={`/events/${event.id}`} text={`${event.title} — ${eventDate(event)}`} />}
             {/* its QR code (Dec 2026): for posters and flyers; a private event's link still asks for access */}
             {!event.review && (
               <button type="button" onClick={() => setQrOpen(true)} aria-label="QR code" title="QR code" className="inline-flex h-10 items-center gap-1.5 rounded-full bg-raised px-4 text-[14px] font-semibold hover:bg-line">

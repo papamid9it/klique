@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { KliqueGridSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, eventDate } from "@/lib/format";
 import { useApi, useDebounced, usePaged } from "@/lib/hooks/useApi";
 import { FilterChip, FilterSearch, FilterSelect } from "@/components/domain/space/ListFilters";
 import { useSteps } from "@/lib/hooks/useSteps";
@@ -160,7 +160,7 @@ function EventCrewList({ event, onChanged }: { event: EventDTO; onChanged: () =>
         <Link href={`/events/${event.id}`} className="min-w-0 flex-1 hover:underline">
           <span className="block truncate text-lg font-bold">{event.title}</span>
           <span className="block truncate text-[13px] text-ink-muted">
-            {formatDateShort(event.startsAt, event.timeZone)}
+            {eventDate(event)}
             {event.venue ? ` · ${event.venue}` : ""}
           </span>
         </Link>

@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { cx } from "@/components/ui/cx";
 import { relativeStamp } from "@/lib/format";
 import type { AuditEntryDTO } from "@/lib/types";
+import { EVENT_FINDER_ON } from "@/lib/constants";
 
 /* Small pieces shared by the admin console pages. */
 
@@ -266,7 +267,7 @@ export const AUDIT_FILTERS: { id: string; label: string }[] = [
   { id: "content.", label: "Content" },
   { id: "event.", label: "Events" },
   { id: "community.", label: "Communities" },
-  { id: "draft.", label: "Event inbox" },
+  ...(EVENT_FINDER_ON ? [{ id: "draft.", label: "Event inbox" }] : []),
   { id: "ad.", label: "Ads" },
   { id: "effect.", label: "Effects" },
   { id: "payout.", label: "Payouts" },

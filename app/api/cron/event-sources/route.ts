@@ -24,5 +24,6 @@ function authorised(req: NextRequest) {
 export async function GET(req: NextRequest) {
   if (!authorised(req)) return NextResponse.json({ success: false, message: "Not allowed." }, { status: 401 });
   await connectDb();
+  // nightlyFinder does nothing while the finder is switched off (lib/constants EVENT_FINDER_ON)
   return NextResponse.json({ success: true, ...(await nightlyFinder()) });
 }

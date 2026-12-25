@@ -310,6 +310,14 @@ export const TRENDING_MIN_COMMENTS = 30;
  */
 export const VOICE_ENABLED = false;
 
+/**
+ * The event finder (Admin → Event finder: saved searches, saved pages, the review queue and the nightly search) is
+ * switched off (Dec 2026, Jonah). Nothing of it shows or runs and its routes answer 404; its drafts, searches and
+ * pages stay in the database untouched, and events already posted from it are ordinary events. Flip to true to bring
+ * it all back.
+ */
+export const EVENT_FINDER_ON = false;
+
 /** Where "Get it in the app" sends people. */
 export const ANDROID_PACKAGE = "app.getklique.mobile";
 export const ANDROID_APP_URL = `https://play.google.com/store/apps/details?id=${ANDROID_PACKAGE}`;
@@ -341,3 +349,6 @@ export type Presence = (typeof PRESENCES)[number]["id"];
  */
 /** Turned on in Vercel: NEXT_PUBLIC_OPEN_IN_DESKTOP=1 (then redeploy). Not set: off. */
 export const OPEN_IN_DESKTOP_ENABLED = process.env.NEXT_PUBLIC_OPEN_IN_DESKTOP === "1";
+
+/** how far ahead an event can start, in days (Dec 2026, Jonah: a month; the app, the website and the server all use it) */
+export const EVENT_DAYS_AHEAD = 31;

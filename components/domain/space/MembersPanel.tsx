@@ -31,6 +31,7 @@ import { PostBanModal } from "./PostBanModal";
 import { EventBanModal } from "./EventBanModal";
 import { TimeoutModal, timeLeft } from "./TimeoutModal";
 import { MemberRolesModal, RoleChip } from "./RolesPanel";
+import { compactCount } from "@/lib/format";
 
 const isTimedOut = (m: MemberDTO, now: Date | null) => !!now && !!m.timedOutUntil && +new Date(m.timedOutUntil) > +now;
 
@@ -167,7 +168,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
     {counts?.total !== undefined && (
       <p className="mb-2 text-sm text-ink-muted">
         {counts.total.toLocaleString("en-NG")} {counts.total === 1 ? "person" : "people"}
-        {counts.online ? ` · ${counts.online.toLocaleString("en-NG")} online` : ""}
+        {counts.online ? ` · ${compactCount(counts.online)} online` : ""}
       </p>
     )}
     <label className="relative mb-3 block">

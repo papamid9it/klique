@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useApi } from "@/lib/hooks/useApi";
 import { hourLabel, WEEKDAYS, weekChange } from "@/lib/growth";
+import { compactCount } from "@/lib/format";
 
 /** How the community is doing: Lite sees who's active and the week; Pro also the best times and most active members. */
 export function GrowthStats({ slug }: { slug: string }) {
@@ -66,7 +67,7 @@ export function GrowthStats({ slug }: { slug: string }) {
               <li key={m.user.id} className="flex items-center gap-3 px-4 py-2.5">
                 <Avatar name={m.user.displayName} src={m.user.avatarUrl} size={32} />
                 <span className="min-w-0 flex-1 truncate text-sm font-medium">{m.user.displayName}</span>
-                <span className="font-mono text-xs text-ink-muted">{m.messages.toLocaleString("en-NG")}</span>
+                <span className="font-mono text-xs text-ink-muted">{compactCount(m.messages)}</span>
               </li>
             ))}
           </ul>

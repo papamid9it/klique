@@ -11,7 +11,7 @@ import { Cover } from "@/components/ui/Cover";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { UserName } from "@/components/ui/UserName";
-import { compactCount, formatDateShort, formatTime, membersText } from "@/lib/format";
+import { compactCount, formatDateShort, formatTime, membersText, eventTime, dotted, eventDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import type { CommunityCardDTO, CommunityDTO } from "@/lib/types";
 
@@ -97,13 +97,13 @@ export function PostsSidebar({ c, onCommunity }: { c: CommunityDTO; onCommunity:
               <li key={e.id}>
                 <Link href={`/events/${e.id}`} className="flex items-center gap-3 rounded-control px-2 py-1.5 transition hover:bg-raised">
                   <span className="flex w-11 shrink-0 flex-col items-center rounded-control bg-raised py-1 leading-none">
-                    <span className="text-[12px] font-semibold text-accent-text uppercase">{formatDateShort(e.startsAt, e.timeZone).split(" ")[2]}</span>
-                    <span className="text-base font-semibold">{formatDateShort(e.startsAt, e.timeZone).split(" ")[1]}</span>
+                    <span className="text-[12px] font-semibold text-accent-text uppercase">{eventDate(e).split(" ")[2]}</span>
+                    <span className="text-base font-semibold">{eventDate(e).split(" ")[1]}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13.5px] font-medium">{e.title}</span>
                     <span className="block truncate text-[12px] text-ink-muted">
-                      {formatTime(e.startsAt, e.timeZone)} · {e.online ? "Online" : e.venue}
+                      {dotted(eventTime(e), e.online ? "Online" : e.venue)}
                     </span>
                   </span>
                 </Link>

@@ -467,6 +467,8 @@ export async function toEvents(events: IEvent[], viewer: IUser | null): Promise<
           })()
         : {}),
       venue: e.venue,
+      // no time set: just the day (the start is 9am in its zone)
+      ...(e.timeSet === false ? { timeSet: false } : {}),
       startsAt: e.startsAt.toISOString(),
       timeZone: e.timeZone || DEFAULT_ZONE,
       endsAt: e.endsAt ? e.endsAt.toISOString() : null,

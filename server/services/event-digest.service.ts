@@ -70,7 +70,7 @@ export async function runEventDigests(now = new Date()): Promise<number> {
         Event.find({ communityId: c._id, subcommunityId: null, cancelled: false, review: null, startsAt: { $gte: now, $lt: new Date(+now + 7 * DAY) } }).sort({ startsAt: 1 }).limit(10).lean<IEvent[]>(),
       ]);
       if (!channel || !owner || !events.length) continue;
-      const lines = events.map((e) => `• ${when(e.startsAt, e.timeZone)} · ${e.title}${e.online ? " (online)" : e.venue ? `, ${e.venue}` : ""}\n  ${appUrl()}/events/${String(e._id)}`);
+      const lines = events.map((e) => `• ${when(e.startsAt, e.timeZone, e.timeSet)} · ${e.title}${e.online ? " (online)" : e.venue ? `, ${e.venue}` : ""}\n  ${appUrl()}/events/${String(e._id)}`);
       const body = `This week in ${c.name}:\n${lines.join("\n")}`;
       const bot = { _id: c._id, name: "Event reminders", avatarUrl: null, allowMassMention: false };
       await postWebhookMessage(bot, owner, channel, body.slice(0, 1900));

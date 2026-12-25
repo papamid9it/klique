@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { Types } from "mongoose";
-import { formatDateShort } from "@/lib/format";
+import { formatDateShort, eventDate } from "@/lib/format";
 import { placeLabel } from "@/lib/places";
 import { money, onSale, priceNow, discountPct } from "@/lib/shop";
 import { connectDb } from "../db";
@@ -146,7 +146,7 @@ export async function eventOg(id: string): Promise<OgResult> {
       {
         data: { kind: "event", title: clip(e.title, 70), weekday: part({ weekday: "long" }), day: part({ day: "numeric" }), month: part({ month: "long" }), where: clip(where, 60), cover: e.coverImage ?? null },
         title: e.title,
-        description: `${formatDateShort(e.startsAt, e.timeZone)} · ${where}`,
+        description: `${eventDate(e)} · ${where}`,
         alt: `${e.title}, ${part({ day: "numeric", month: "long" })}`,
       },
       "event",

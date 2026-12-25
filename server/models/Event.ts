@@ -41,6 +41,8 @@ export interface IEvent {
   onlineUrl?: string | null;
   /** an online event streamed live on Klique (in its community, by its host): people press Going, and are told when it's on */
   streamed?: boolean;
+  /** false: no start time, just the day */
+  timeSet?: boolean;
   capacity: number | null;
   coverImage: string | null;
   goingCount: number;
@@ -89,6 +91,8 @@ const EventSchema = new Schema<IEvent>(
     ticketLabel: { type: String, default: "", maxlength: 30 },
     onlineUrl: { type: String, default: null, maxlength: 500 },
     streamed: { type: Boolean, default: false },
+    /** false: no start time set, just the day (Dec 2026); saved as 9am in its time zone so lists and reminders work */
+    timeSet: { type: Boolean, default: true },
     capacity: { type: Number, default: null, min: 1 },
     coverImage: { type: String, default: null },
     goingCount: { type: Number, default: 0 },

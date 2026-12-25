@@ -5,6 +5,7 @@
  * always produce identical text.
  */
 import { DEFAULT_ZONE, zoneLabel } from "./timezones";
+import { EVENT_DAYS_AHEAD } from "./constants";
 
 const TZ = DEFAULT_ZONE;
 
@@ -193,4 +194,24 @@ export function initials(name: string): string {
 
 export function whatsappShareUrl(text: string, url: string): string {
   return `https://wa.me/?text=${encodeURIComponent(`${text}\n${url}`)}`;
+}
+
+/** the last day an event can start on (lib/constants EVENT_DAYS_AHEAD from today), as a date field's YYYY-MM-DD */
+export function lastEventIso(): string {
+  const d = new Date();
+  d.setDate(d.getDate() + EVENT_DAYS_AHEAD);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** does an event have a start time (Dec 2026: the time is optional; without one only the day shows) */
+export const hasTime = (e: { timeSet?: boolean | null }) => e.timeSet !== false;
+/** an event's start time ("7:00 PM"), or "" when it has none */
+export const eventTime = (e: { startsAt: string; timeZone?: string | null; timeSet?: boolean | null }) => (hasTime(e) ? formatTime(e.startsAt, e.timeZone) : "");
+/** words joined with " · ", leaving out the empty ones */
+export const dotted = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(" · ");
+/** an event's day and start ("Sat 28 Dec · 7:00 PM"), or the day alone ("Sat 28 Dec") when it has no time */
+export function eventDate(e: { startsAt: string | Date; timeZone?: string | null; timeSet?: boolean | null }): string {
+  if (e.timeSet !== false) return formatDateShort(e.startsAt, e.timeZone);
+  const p = lagosParts(e.startsAt, e.timeZone);
+  return `${p.weekday.slice(0, 3)} ${p.day} ${p.month.slice(0, 3)}`;
 }

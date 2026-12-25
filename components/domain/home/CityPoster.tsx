@@ -16,7 +16,7 @@ import { usePlace } from "@/components/providers/PlaceProvider";
 import { Cover } from "@/components/ui/Cover";
 import { cx } from "@/components/ui/cx";
 import { eventPhoto } from "@/lib/fake";
-import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown } from "@/lib/format";
+import { compactCount, dateChip, formatDateShort, formatTime, goingText, membersShown, dotted, hasTime, eventDate } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import { useHomeKliques } from "./useHomeKliques";
 import { SponsoredBox, SponsoredEventTile, SponsoredListRow, useAds, useHomepageAd } from "@/components/domain/ads/Sponsored";
@@ -140,7 +140,7 @@ export function CityPoster({
               <Cover src={eventPhoto(top.id, top.coverImage)} seed={top.id} interest={top.interest} className="absolute inset-0 !rounded-none" />
               <span aria-hidden className="absolute inset-0 bg-[linear-gradient(to_top,rgba(0,0,0,.88)_0%,rgba(0,0,0,.45)_38%,transparent_68%)]" />
             </Link>
-            <span className="pointer-events-none absolute top-4 left-4 rounded-full bg-white px-3 py-1 text-[12px] font-extrabold text-black">{formatDateShort(top.startsAt)}</span>
+            <span className="pointer-events-none absolute top-4 left-4 rounded-full bg-white px-3 py-1 text-[12px] font-extrabold text-black">{eventDate(top)}</span>
             <div className="pointer-events-none absolute inset-x-6 bottom-6 flex flex-wrap items-end gap-x-6 gap-y-4 text-white">
               <div className="min-w-0 flex-[1_1_320px]">
                 <h2 className="line-clamp-2 font-display text-[clamp(30px,3.2vw,48px)] leading-[.92] font-black tracking-[-0.02em] uppercase">{top.title}</h2>
@@ -181,7 +181,7 @@ export function CityPoster({
                         <span className="block p-3">
                           <span className="block truncate text-[14px] font-semibold group-hover:underline">{e.title}</span>
                           <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">
-                            {d.weekday} {formatTime(e.startsAt, e.timeZone)} · {goingText(e.goingCount)}
+                            {dotted(`${d.weekday}${hasTime(e) ? ` ${formatTime(e.startsAt, e.timeZone)}` : ""}`, goingText(e.goingCount))}
                           </span>
                         </span>
                       </Link>

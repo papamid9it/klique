@@ -20,7 +20,7 @@ import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { communityNews, rankMyCommunities } from "@/lib/constants";
 import { eventPhoto } from "@/lib/fake";
-import { formatDateShort, relativeStamp, goingText, membersText } from "@/lib/format";
+import { formatDateShort, relativeStamp, goingText, membersText, eventDate } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import type { InterestId } from "@/lib/constants";
 import type { CommunityCardDTO, EventDTO } from "@/lib/types";
@@ -32,7 +32,7 @@ const PILL = "absolute top-2.5 right-2.5 inline-flex h-7 min-w-7 items-center ju
 
 /** An event in the big grid, in the same look as a place's tile: its picture, title and when. */
 function EventTile({ e, big }: { e: EventDTO; big?: boolean }) {
-  const when = formatDateShort(e.startsAt, e.timeZone);
+  const when = eventDate(e);
   return (
     <Link href={`/events/${e.id}`} aria-label={`${e.title}, ${when}`} className={big ? "relative col-span-2 h-56 overflow-hidden rounded-[20px] border border-line lg:col-span-2 lg:row-span-2 lg:h-auto" : "relative h-36 overflow-hidden rounded-card border border-line lg:h-auto"}>
       <Cover src={eventPhoto(e.id, e.coverImage)} seed={e.id} interest={e.interest} className="absolute inset-0" />
@@ -183,7 +183,7 @@ export function CommunitiesHome() {
                 const unread = c.mentions || c.unreadCount;
                 return (
                   <Row key={c.id} href={`/communities/${c.slug}`} src={c.coverImage} seed={c.id} interest={c.interest} title={c.name}
-                    line={`${unread ? `${c.mentions ? `@${c.mentions}` : c.unreadCount >= 99 ? "99+" : c.unreadCount} new · ` : ""}${communityNews(c) ?? (c.lastActivityAt ? `Active ${relativeStamp(c.lastActivityAt)}` : "Quiet lately")}`} />
+                    line={`${unread ? `${c.mentions ? `@${c.mentions}` : c.unreadCount > 99 ? "99+" : c.unreadCount} new · ` : ""}${communityNews(c) ?? (c.lastActivityAt ? `Active ${relativeStamp(c.lastActivityAt)}` : "Quiet lately")}`} />
                 );
               })}
             </div>

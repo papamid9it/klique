@@ -8,7 +8,7 @@ import { eventPhoto } from "@/lib/fake";
 import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { getInterest } from "@/lib/constants";
-import { dateChip, formatTime, goingShown } from "@/lib/format";
+import { dateChip, formatTime, goingShown, hasTime } from "@/lib/format";
 import { useEventActions } from "@/lib/hooks/useEventActions";
 import { flag, placeShort } from "@/lib/places";
 import type { EventDTO } from "@/lib/types";
@@ -38,7 +38,7 @@ export function EventRow({ event, onChange }: { event: EventDTO; onChange: (e: E
           {event.review && <ReviewBadge status={event.review.status} />}
         </h3>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12.5px] text-ink-muted">
-          <span className="inline-flex items-center gap-1"><Icon name="clock" size={12} /> {formatTime(event.startsAt, event.timeZone)}</span>
+          {hasTime(event) ? <span className="inline-flex items-center gap-1"><Icon name="clock" size={12} /> {formatTime(event.startsAt, event.timeZone)}</span> : null}
           <span className="inline-flex min-w-0 items-center gap-1">
             {event.online ? <Icon name="globe" size={12} /> : <span aria-hidden="true">{flag(event.country)}</span>}
             <span className="truncate">{event.online ? "Online" : `${event.venue} · ${placeShort(event)}`}</span>
