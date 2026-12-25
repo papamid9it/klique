@@ -87,6 +87,8 @@ function PartPicture({ part, k, name, h }: { part: LookPart; k: string | null; n
 }
 
 export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: string; shop: ShopDTO; onClose: () => void; onChanged: () => void; TopUp: (p: { need: number; what?: string; onClose: () => void }) => React.ReactNode }) {
+  // looks made in Admin → Shop join the list once they arrive
+  useLookDesigns();
   const toast = useToast();
   const ask = useConfirm();
   const { data: d, loading, error, reload, setData } = useApi(() => CommunityService.shopLooks(slug), [slug], { key: `shop-decor:${slug}` });

@@ -248,3 +248,12 @@ export function frontDesign(k: string | null | undefined) {
   const d = lookDesign(k);
   return { image: d?.front?.image ?? null, pos: d?.front?.pos ?? "bottom", pieces: (d?.pieces ?? []).slice(0, MAX_PIECES), still: !!d?.still };
 }
+
+/** the drawn looks whose price tag sits low on the photo (the sale badge goes to the top then) */
+const LOW_TAGS = new Set(["kente", "picnic", "boutique", "clockwork", "bubblegum"]);
+/** does a look's price tag sit low on the photo: a drawn look's own, or a generic look's template position */
+export function tagSitsLow(k: string | null | undefined): boolean {
+  if (!k) return false;
+  if (isGenericLook(k)) return ["bl", "bc"].includes(genericParts(k).shapes.at);
+  return LOW_TAGS.has(k);
+}

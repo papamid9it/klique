@@ -3,6 +3,7 @@
 import "./shop-looks.css";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/components/ui/cx";
+import { cdn } from "@/lib/cdn";
 import { LOOK_SCENES } from "@/lib/shop-looks-art";
 import { LOOK_BUTTON_FONT, LOOK_SIGN_WIDTH, buttonOutline, lookFontFits, lookPatternSvg, lookSign, shopLook, type LookPart } from "@/lib/shop-looks";
 import { LOOK_FONT_VARS, lookFontStack, sceneFonts } from "./lookFonts";
@@ -105,7 +106,7 @@ export function LookFront({ k, name, height = 146, still, className }: { k: stri
         // the look's own picture, with a soft shade where the name sits so it always reads
         <>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={fd.image} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
+          <img src={cdn(fd.image, { w: 640 })} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
           <div aria-hidden className="absolute inset-0" style={{ background: fd.pos === "top" ? "linear-gradient(#0008,#0000 60%)" : fd.pos === "middle" ? "linear-gradient(#0000 20%,#0006 50%,#0000 80%)" : "linear-gradient(#0000 40%,#0008)" }} />
         </>
       ) : null}

@@ -20,13 +20,15 @@ const PAGE = 30;
 /** Pending join requests for a private community. */
 export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: () => void }) {
   const toast = useToast();
-  const { data: first, loading, error, reload, setData } = useApi(() => SpaceService.requests(slug, { limit: PAGE }), [slug]);
+  const { data: first, loading, error, reload } = useApi(() => SpaceService.requests(slug, { limit: PAGE }), [slug]);
   // the next ones as the bottom comes into view (MoreOnScroll)
   const [later, setLater] = useState<MembershipRequestDTO[]>([]);
+  const [gone, setGone] = useState<Set<string>>(new Set());
   const [end, setEnd] = useState(false);
   const [more, setMore] = useState(false);
   useEffect(() => (setLater([]), setEnd(false)), [first]);
   const data = first ? [...first, ...later] : null;
+  // the next page starts after the last one loaded, decided or not
   const loadMore = async () => {
     const last = data?.[data.length - 1];
     if (!last || more) return;
@@ -48,8 +50,8 @@ export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: (
     setBusy(id);
     try {
       await SpaceService.decideRequest(slug, id, action);
-      setData((prev) => (prev ?? []).filter((r) => r.id !== id));
-      setLater((prev) => prev.filter((r) => r.id !== id));
+      // gone from the list where it is (the pages loaded after it stay)
+      setGone((g) => new Set(g).add(id));
       toast(action === "approve" ? "Request approved" : "Request declined", "success");
       onDecided?.();
     } catch (e) {
@@ -61,7 +63,7 @@ export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: (
 
   if (loading) return <RowSkeleton rows={2} />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
-  const pending = (data ?? []).filter((r) => r.status === "pending");
+  const pending = (data ?? []).filter((r) => r.status === "pending" && !gone.has(r.id));
   if (!pending.length) {
     return (
       <EmptyState icon="users" title="No pending requests" compact>

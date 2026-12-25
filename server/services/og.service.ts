@@ -6,6 +6,7 @@ import { placeLabel } from "@/lib/places";
 import { money, onSale, priceNow, discountPct } from "@/lib/shop";
 import { connectDb } from "../db";
 import { Community, type ICommunity } from "../models/Community";
+import { shopSetting } from "./shop-setting";
 import { FeedPost, type IFeedPost } from "../models/FeedPost";
 import { ShopItem, type IShopItem } from "../models/ShopItem";
 import { User } from "../models/User";
@@ -165,6 +166,8 @@ const lookOf = (c: C) => {
 
 export async function shopOg(slug: string): Promise<OgResult> {
   await connectDb();
+  // the looks made in Admin → Shop, so the picture draws them
+  await shopSetting();
   const c = await Community.findOne({ slug: slug.toLowerCase() }).select(PUBLIC_FIELDS).lean<C>();
   if (!isOpen(c) || !c.shop?.on) return PRIVATE;
   const name = c.shop.name || "Shop";
@@ -174,6 +177,8 @@ export async function shopOg(slug: string): Promise<OgResult> {
 export async function productOg(id: string): Promise<OgResult> {
   if (!Types.ObjectId.isValid(id)) return PRIVATE;
   await connectDb();
+  // the looks made in Admin → Shop, so the picture draws them
+  await shopSetting();
   const x = await ShopItem.findOne({ _id: id, hidden: false, removedAt: null, storageHidden: { $ne: true } }).lean<IShopItem>();
   if (!x) return PRIVATE;
   const c = await Community.findById(x.communityId).select(PUBLIC_FIELDS).lean<C>();

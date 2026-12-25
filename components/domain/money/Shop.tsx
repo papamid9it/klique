@@ -32,6 +32,7 @@ import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_BUTTON_FONT, LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
 import { lookFontStack } from "./lookFonts";
+import { tagSitsLow } from "@/lib/look-design";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn, useLookDesigns } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -145,7 +146,6 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 /** "₦8,000 ₦10,000 −20%": the price now, the old price struck through, and a lime badge while on sale. */
 /** a card's sale badge (Dec 2026): the photo's bottom-left corner, or its top-left where the look's tag sits low */
-const SALE_TOP = new Set(["kente", "picnic", "boutique", "clockwork", "bubblegum"]);
 function SaleBadge({ x, tags }: { x: ShopItemDTO; tags: string | null | undefined }) {
   if (!onSale(x) || x.soldOut) return null;
   const digital = x.kind === "digital";
@@ -153,7 +153,7 @@ function SaleBadge({ x, tags }: { x: ShopItemDTO; tags: string | null | undefine
   const pct = discountPct(x.price, x.salePrice!);
   return (
     <>
-      <span aria-hidden className={cx("absolute left-2 z-[3] rounded-[6px] bg-[#E23B3B] px-1.5 py-0.5 text-[11px] font-extrabold text-white", tags && SALE_TOP.has(tags) ? "top-2" : "bottom-2")}>−{pct}%</span>
+      <span aria-hidden className={cx("absolute left-2 z-[3] rounded-[6px] bg-[#E23B3B] px-1.5 py-0.5 text-[11px] font-extrabold text-white", tagSitsLow(tags) ? "top-2" : "bottom-2")}>−{pct}%</span>
       <span className="sr-only">{`, was ${was}, ${pct}% off`}</span>
     </>
   );
