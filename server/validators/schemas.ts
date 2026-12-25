@@ -691,7 +691,7 @@ export const adminReportsQuery = pageQuery.extend({
 });
 
 export const adminReportActionSchema = z.object({
-  action: z.enum(["dismiss", "reviewing", "remove", "suspend", "remove-and-suspend"]),
+  action: z.enum(["dismiss", "reviewing", "remove", "suspend", "remove-and-suspend", "refund", "takedown"]),
   note: z.string().trim().max(300).default(""),
 });
 

@@ -106,6 +106,46 @@ async function payoutDtos(rows: IPayout[], full = false): Promise<PayoutDTO[]> {
   }));
 }
 
+/* ------------------------------ receipts ------------------------------ */
+
+const PART_NAME: Record<string, string> = { shop: "Shop sales", group: "Paid groups", donation: "Causes and donations" };
+
+/**
+ * A paid payout's receipt (Dec 2026): for the community's owner and admins, and Klique's admins. What it was made of
+ * (shop sales, paid groups, causes), Klique's cut, refunds taken back, where it went (the account partly hidden).
+ */
+export async function payoutReceipt(viewer: IUser, id: string) {
+  const p = Types.ObjectId.isValid(id) ? await Payout.findById(id).lean<IPayout>() : null;
+  if (!p || p.kind === "gifts" || !p.communityId) throw notFound("We couldn't find that payout.");
+  const c = await Community.findById(p.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
+  if (!isSiteAdmin(viewer)) {
+    if (!c) throw notFound("We couldn't find that payout.");
+    const { access } = await resolveSpaceFor(viewer, c.slug);
+    if (!access.canManage) throw forbidden("Only the community's owner and admins can see its receipts.");
+  }
+  if (p.status !== "paid") throw badRequest("A receipt comes once the payout is paid.");
+  const rows = await Payment.aggregate<{ _id: string; gross: number; fee: number; net: number; n: number }>([
+    { $match: { payoutId: p._id } },
+    { $group: { _id: "$kind", gross: { $sum: "$amount" }, fee: { $sum: "$fee" }, net: { $sum: "$net" }, n: { $sum: 1 } } },
+  ]);
+  const parts = rows.map((r) => ({ name: PART_NAME[r._id] ?? r._id, count: r.n, gross: r.gross, fee: r.fee, net: r.net }));
+  return {
+    receiptNo: `KQ-${sid(p._id).slice(-8).toUpperCase()}`,
+    community: c ? { name: c.name, slug: c.slug } : { name: "A community that was deleted", slug: "" },
+    requestedAt: p.createdAt.toISOString(),
+    paidAt: p.decidedAt?.toISOString() ?? null,
+    reference: p.reference,
+    amount: p.amount,
+    usd: p.usd ?? null,
+    rate: p.rate ?? null,
+    parts,
+    kliqueCut: parts.reduce((t, x) => t + x.fee, 0),
+    gross: parts.reduce((t, x) => t + x.gross, 0),
+    refundsTakenBack: p.clawback ?? 0,
+    sentTo: { bankName: p.bank.bankName, accountName: p.bank.accountName, account: mask(p.bank.accountNumber) },
+  };
+}
+
 /* ------------------------------ paying ------------------------------ */
 
 /** Count a payment once Paystack says it's paid in full (the webhook and the redirect can both arrive: only the first counts). */
@@ -151,6 +191,12 @@ export async function verifyPayment(viewer: IUser, reference: string): Promise<{
 
 /* ------------------------------ balance and payouts ------------------------------ */
 
+/** What a community is still owed (Dec 2026): not yet asked for, and asked for but not paid yet (naira). */
+export async function communityOwed(communityId: Types.ObjectId): Promise<{ available: number; requested: number }> {
+  const b = await balanceOf(communityId);
+  return { available: Math.max(0, b.available), requested: Math.max(0, b.requested) };
+}
+
 async function balanceOf(communityId: Types.ObjectId) {
   const rows = await Payment.aggregate<{ _id: { status: string; kind: string }; net: number }>([
     { $match: { communityId, status: "paid" } },
@@ -161,7 +207,9 @@ async function balanceOf(communityId: Types.ObjectId) {
   // one balance and one minimum for all of a community's money; the parts it came from, for the breakdown
   const availableBy = { donation: 0, shop: 0, group: 0 };
   for (const r of rows) if ((r._id.status === "none" || r._id.status === "rejected") && r._id.kind in availableBy) availableBy[r._id.kind as keyof typeof availableBy] += r.net;
-  return { available: sum("none") + sum("rejected"), requested: sum("requested"), paidOut: sum("paid"), availableBy };
+  // refunds Klique made after an earlier payout (Dec 2026) come off what's available
+  const owedBack = Math.max(0, (await Community.findById(communityId).select("moneyOwedBack").lean<{ moneyOwedBack?: number }>())?.moneyOwedBack ?? 0);
+  return { available: sum("none") + sum("rejected") - owedBack, requested: sum("requested"), paidOut: sum("paid"), availableBy, owedBack };
 }
 
 /** The community's money, for its owner and admins: balance, buttons, recent payments, payouts. */
@@ -206,6 +254,8 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
     fees: { donationPercent: config.donationFeePercent },
     minPayout: config.minPayout,
     ...balance,
+    // Klique holding it (an open complaint), Dec 2026
+    ...(community.moneyHold ? { held: { reason: community.moneyHold.reason } } : {}),
     totals: { donations: t.get("donation") ?? 0, last30: last30[0]?.n ?? 0, shop: t.get("shop") ?? 0, groups: t.get("group") ?? 0 },
     buttons: buttons.map(buttonDto),
     recent: await paymentDtos(recent),
@@ -237,6 +287,8 @@ export async function listBanks(): Promise<{ code: string; name: string }[]> {
 export async function requestPayout(viewer: IUser, slug: string, input: z.infer<typeof payoutRequestSchema>): Promise<CommunityMoneyDTO> {
   const { community, access } = await managedCommunity(viewer, slug);
   if (access.role !== "owner") throw forbidden("Only the community's owner can ask for a payout.");
+  // Klique is holding its money while a complaint is open (Dec 2026)
+  if (community.moneyHold) throw forbidden(`Klique is holding this community's money for now: ${community.moneyHold.reason} You can ask for a payout once it's lifted.`);
   if (!(await communityPayoutsOn())) throw forbidden("Payouts to communities are paused for now. What your community raised is kept.");
   await rateLimitShared(`payout:${sid(community._id)}`, 5, 24 * 60 * 60 * 1000);
   if (await Payout.exists({ communityId: community._id, status: "requested" })) throw conflict("There's already a payout waiting. You can ask again once it's paid.");
@@ -257,8 +309,10 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   // claim every paid payment not paid out yet (and those a turned-down payout let go)
   const releasable = await Payout.find({ communityId: community._id, status: "rejected" }).distinct("_id");
   const eligible = await Payment.find({ communityId: community._id, status: "paid", $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }).select("_id net").lean<Pick<IPayment, "_id" | "net">[]>();
-  const amount = eligible.reduce((t, p) => t + p.net, 0);
-  if (amount < config.minPayout) throw badRequest(`The smallest payout is ${naira(config.minPayout)}. There's ${naira(amount)} so far.`);
+  // refunds Klique made after an earlier payout come out of this one first (Dec 2026)
+  const clawback = Math.max(0, community.moneyOwedBack ?? 0);
+  const amount = eligible.reduce((t, p) => t + p.net, 0) - clawback;
+  if (amount < config.minPayout) throw badRequest(`The smallest payout is ${naira(config.minPayout)}. There's ${naira(Math.max(0, amount))} so far${clawback ? ` (after ${naira(clawback)} of refunds Klique made earlier)` : ""}.`);
   // a crypto payout: its dollars at today's rate, locked now (the transfer is sent in USDT)
   let usd: number | null = null;
   let rate: number | null = null;
@@ -268,16 +322,18 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
     usd = Math.floor((amount / rate) * 100) / 100;
   }
   // sent on its payout day (lib/gifts: the 10th, two months on), once the app stores have paid Klique (Dec 2026)
-  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, bank, dueOn: payoutDayFor(new Date()), ...(usd !== null ? { usd, rate } : {}) });
+  const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, clawback, bank, dueOn: payoutDayFor(new Date()), ...(usd !== null ? { usd, rate } : {}) });
+  if (clawback) await Community.updateOne({ _id: community._id }, { $inc: { moneyOwedBack: -clawback } });
   // claim them, but only the ones still free (two requests at the same moment, from two devices: each payment goes to
   // one payout only, never both), then the payout is what it really claimed
   await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) }, $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }, { $set: { payoutId: payout._id } });
-  const claimed = (await Payment.find({ payoutId: payout._id }).select("net").lean<Pick<IPayment, "net">[]>()).reduce((t, p) => t + p.net, 0);
+  const claimed = (await Payment.find({ payoutId: payout._id }).select("net").lean<Pick<IPayment, "net">[]>()).reduce((t, p) => t + p.net, 0) - clawback;
   if (claimed !== amount) {
     if (claimed < config.minPayout) {
-      // the other request got them: this one goes away
+      // the other request got them: this one goes away (and the refunds it took out go back on the community)
       await Payment.updateMany({ payoutId: payout._id }, { $set: { payoutId: null } });
       await Payout.deleteOne({ _id: payout._id });
+      if (clawback) await Community.updateOne({ _id: community._id }, { $inc: { moneyOwedBack: clawback } });
       throw conflict("There's already a payout waiting. You can ask again once it's paid.");
     }
     await Payout.updateOne({ _id: payout._id }, { $set: { amount: claimed, ...(rate ? { usd: Math.floor((claimed / rate) * 100) / 100 } : {}) } });
@@ -338,6 +394,8 @@ export async function decidePayout(admin: IUser, id: string, decision: "paid" | 
   if (!p) throw notFound("We couldn't find that payout.");
   if (p.status !== "requested") throw conflict(`This payout was already ${p.status === "paid" ? "paid" : "turned down"}.`);
   if (decision === "paid" && !input.reference?.trim()) throw new ApiError(422, "Add the transfer reference.", { errors: { reference: "Required" } });
+  // a community whose money Klique is holding (an open complaint) isn't paid until it's lifted (Dec 2026)
+  if (decision === "paid" && p.kind !== "gifts" && (await Community.exists({ _id: p.communityId, moneyHold: { $ne: null } }))) throw conflict("This community's money is on hold. Lift the hold first, or turn the payout down.");
   if (decision === "rejected" && !input.note?.trim()) throw new ApiError(422, "Say why, so the owner can fix it.", { errors: { note: "Required" } });
   const done = await Payout.findOneAndUpdate({ _id: p._id, status: "requested" }, { $set: { status: decision, reference: input.reference?.trim() ?? "", note: input.note?.trim() ?? "", decidedById: admin._id, decidedAt: new Date() } }, { returnDocument: "after" }).lean<IPayout>();
   if (!done) throw conflict("Someone else just decided on this payout.");
@@ -346,12 +404,16 @@ export async function decidePayout(admin: IUser, id: string, decision: "paid" | 
     await gifts.afterPayoutDecision(done, admin);
     return (await payoutDtos([done], true))[0];
   }
-  if (decision === "rejected") await Payment.updateMany({ payoutId: p._id }, { $set: { payoutId: null } });
+  if (decision === "rejected") {
+    await Payment.updateMany({ payoutId: p._id }, { $set: { payoutId: null } });
+    // the refunds it took out go back on the community, for its next payout
+    if (p.clawback) await Community.updateOne({ _id: p.communityId }, { $inc: { moneyOwedBack: p.clawback } });
+  }
   const c = await Community.findById(p.communityId).select("slug name").lean<Pick<ICommunity, "slug" | "name">>();
   notify(
     [p.requestedById],
     decision === "paid"
-      ? { title: `${naira(p.amount)} paid out to ${p.bank.bankName}`, body: `For ${c?.name ?? "your community"}. Transfer reference ${done.reference}.`, data: { href: `/communities/${c?.slug}?view=dashboard` } }
+      ? { title: `${naira(p.amount)} paid out to ${p.bank.bankName}`, body: `For ${c?.name ?? "your community"}. Transfer reference ${done.reference}. Your receipt is ready.`, data: { href: `/receipt/payout/${sid(p._id)}` } }
       : { title: `Your payout for ${c?.name ?? "your community"} was turned down`, body: done.note, data: { href: `/communities/${c?.slug}?view=dashboard` } },
     { actorId: admin._id, category: "admin", ref: `payout:${sid(p._id)}` },
   );

@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
-import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/gifts";
 import { PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { PlanBadge } from "./PlanTab";
 
@@ -24,13 +24,12 @@ const nextMonth = () => {
  * Settings → Your perks, the same as the app's: your plan with its badge, a bar for each limit, Hype (bought) beside
  * points (earned), and money paid to you. Lite and Pro come up as one quiet line at the bottom, never more.
  */
-export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => void }) {
+export function PerksTab({ go }: { go: (tab: "plan" | "hype") => void }) {
   const { user } = useAuth();
   const sub = useApi(() => SubscriptionService.mine(), [], { key: "my-plan" });
-  // Hype and award earnings are off for now (lib/gifts HYPE_ENABLED, GIFT_EARNINGS_ENABLED)
+  // Hype is off for now (lib/gifts HYPE_ENABLED); award earnings were removed (Dec 2026)
   const wallet = useApi(HYPE_ENABLED ? () => GiftService.wallet() : null, [], { key: "gift-wallet" });
   const mine = useApi(() => CommunityService.mine(), [], { key: "my-communities" });
-  const earnings = useApi(GIFT_EARNINGS_ENABLED ? () => GiftService.earnings() : null, [], { key: "gift-earnings" });
   const s = sub.data;
   // the page's own shape while it loads: the plan card, the four rings two by two, the points row
   if (sub.loading && !s)
@@ -46,8 +45,6 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
   const plan: PlanId = s.plan;
   const cfg = s.config;
   const owned = (mine.data ?? []).filter((c) => c.role === "owner").length;
-  const e = earnings.data?.totals;
-  const waiting = e ? e.available + e.onHold + e.requested : null;
   const badge = s.siteAdmin ? "team" : plan === "free" ? null : plan;
   const box = "rounded-[18px] border border-line bg-surface";
 
@@ -112,7 +109,7 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink"><Icon name="heart" size={20} /></span>
         <span className="min-w-0 flex-1">
           <span className="block text-[20px] font-extrabold tabular-nums">{ng(user?.points ?? 0)} points</span>
-          <span className="block text-[12.5px] text-ink-muted">{GIFTS_ANY_ENABLED ? "From likes, awards and showing up at events" : "From likes and showing up at events"}</span>
+          <span className="block text-[12.5px] text-ink-muted">From likes and showing up at events</span>
         </span>
         <Icon name="chevron-right" size={16} className="text-ink-muted" />
       </button>
@@ -121,22 +118,12 @@ export function PerksTab({ go }: { go: (tab: "plan" | "hype" | "earnings") => vo
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-raised"><Icon name="gift" size={20} /></span>
           <span className="min-w-0 flex-1">
             <span className="block text-[20px] font-extrabold tabular-nums">{ng(wallet.data?.balance ?? 0)} Hype</span>
-            <span className="block text-[12.5px] text-ink-muted">{GIFTS_ANY_ENABLED ? "For sending awards" : "For community causes"}</span>
+            <span className="block text-[12.5px] text-ink-muted">For community causes</span>
           </span>
           <Icon name="chevron-right" size={16} className="text-ink-muted" />
         </button>
       )}
 
-      {GIFT_EARNINGS_ENABLED && (
-      <button type="button" onClick={() => go("earnings")} className={`${box} flex items-center gap-3 px-4 py-3.5 text-left transition hover:bg-raised`}>
-        <Icon name="coin" size={21} className="shrink-0" />
-        <span className="min-w-0 flex-1">
-          <span className="block text-base font-semibold">Earnings</span>
-          <span className="block text-[13px] text-ink-muted">{waiting === null ? "Awards paid to you" : `₦${ng(waiting)} waiting · awards paid to you`}</span>
-        </span>
-        <Icon name="chevron-right" size={16} className="text-ink-muted" />
-      </button>
-      )}
 
     </div>
   );

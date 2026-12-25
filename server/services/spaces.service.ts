@@ -469,7 +469,11 @@ export async function transferOwnership(viewer: IUser, space: Space, access: Spa
   // the new owner hears about it (the old one stays on as an admin)
   const name = space.sub?.name ?? space.community.name;
   const href = space.sub ? `/communities/${space.community.slug}?g=${space.sub.slug}` : `/communities/${space.community.slug}`;
-  notify([target.userId], { title: `You now own ${name}`, body: `${viewer.displayName} handed ${space.sub ? "this group" : "this community"} over to you. They stay on as an admin.`, data: { href } }, { actorId: viewer._id, category: "community", ref: `community:${sid(space.community._id)}` });
+  // a community's money goes with it (Dec 2026): both are told plainly; a payout already asked for still goes to the
+  // old owner's payout method (it was sent with the request)
+  const money = !space.sub;
+  notify([target.userId], { title: `You now own ${name}`, body: `${viewer.displayName} handed ${space.sub ? "this group" : "this community"} over to you. They stay on as an admin.${money ? " Its money (shop sales, paid groups, causes) and payouts are yours now: add your payout method in Settings." : ""}`, data: { href } }, { actorId: viewer._id, category: "community", ref: `community:${sid(space.community._id)}` });
+  if (money) notify([viewer._id], { title: `${name} has a new owner`, body: "Its money and payouts go to the new owner from now on. A payout you already asked for is still paid to you.", data: { href } }, { category: "community", ref: `community-handover:${sid(space.community._id)}` });
   return { ownerId: userId };
 }
 

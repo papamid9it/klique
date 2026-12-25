@@ -320,3 +320,5 @@
 .lkt-boutique .lk-tag,.lkt-picnic .lk-tag,.lkt-bubblegum .lk-tag,.lkta-bc .lk-tag{left:6px;right:6px;margin-inline:auto;width:fit-content;translate:none;max-width:none}
 /* tilted tags lean further out: a little more room so their corners stay inside the card */
 .lkt-receipt .lk-tag,.lkt-note .lk-tag,.lkt-darkroom .lk-tag,.lkt-paint .lk-tag,.lkts-torn .lk-tag{max-width:calc(100% - 40px)}
+/* the price always sits on top: a sold-out stamp or a look's pieces never cover it */
+.lk-tagbox{z-index:4}

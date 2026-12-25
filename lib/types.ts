@@ -1037,6 +1037,8 @@ export interface ReplyRefDTO {
 }
 
 export interface MessageDTO {
+  /** asked about a shop product (Dec 2026): the chat shows a one-line warning about paying */
+  fromShop?: boolean;
   id: Id;
   conversationId: Id;
   senderId: Id;
@@ -1148,7 +1150,7 @@ export interface ConversationDetailDTO {
 
 /* ------------------------------ safety ------------------------------ */
 
-export type ReportTargetType = "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview";
+export type ReportTargetType = "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase";
 
 export interface ReportInput {
   targetType: ReportTargetType;
@@ -1600,6 +1602,10 @@ export interface PayoutDTO {
 
 /** A community's money, for its owner and admins. */
 export interface CommunityMoneyDTO {
+  /** Klique is holding the money while a complaint is settled: no payout meanwhile (Dec 2026) */
+  held?: { reason: string };
+  /** refunds Klique made after an earlier payout, taken from the next one (naira) */
+  owedBack?: number;
   fees: { donationPercent: number };
   minPayout: number;
   /** paid in and not paid out (after Klique's fee) */
@@ -1847,7 +1853,7 @@ export interface AuthConfigDTO {
 /* ------------------------------- admin ------------------------------ */
 
 export type ReportStatus = "open" | "reviewing" | "actioned" | "dismissed";
-export type ReportAction = "dismiss" | "reviewing" | "remove" | "suspend" | "remove-and-suspend";
+export type ReportAction = "dismiss" | "reviewing" | "remove" | "suspend" | "remove-and-suspend" | "refund" | "takedown";
 
 export interface ReportTargetDTO {
   /** what was reported, in a line */
@@ -1863,6 +1869,8 @@ export interface ReportTargetDTO {
   gone: boolean;
   /** "Remove" is offered for these; communities are too big a hammer for one click */
   removable: boolean;
+  /** a purchase complaint whose Hype can be given back (Dec 2026) */
+  refundable?: boolean;
 }
 
 export interface ReportDTO {
@@ -2679,7 +2687,11 @@ export interface ShopItemDTO {
   imageUrl: string | null;
   /** up to 8 photos, the first is the cover */
   images: string[];
+  /** Klique asked for it to come down (its people only): hidden from buyers until it's removed, changed or appealed */
+  takedown?: { reason: string };
   soldOut: boolean;
+  /** how many are left, when the shop counts them (physical) */
+  stock?: number;
   /** hidden from buyers (only the seller's dashboard shows it) */
   hidden: boolean;
   createdAt: ISODate;
@@ -2794,6 +2806,12 @@ export interface ShopDTO {
   name: string;
   /** a line under the name, or "" */
   tagline: string;
+  /** where it delivers, the fee (naira) and where to pick up; null: not said (Dec 2026) */
+  delivery?: { areas: string; fee: number | null; pickup: string } | null;
+  /** a sale on everything, while it runs (Dec 2026): its prices are already in the products */
+  sale?: { percent: number; startsAt: string | null; endsAt: string; name: string; scope: "all" | "category" | "items"; category: string; itemIds: string[] } | null;
+  /** Klique's decisions, for the shop's people (Dec 2026) */
+  klique?: { closed: { reason: string; until: string | null } | null; held: { reason: string } | null; appealed: string[] };
   /** the name on the shop's own sign (its look's front, the top of its page), set in Shop settings; null: "Shop". The
    *  Shop button always says Shop */
   signName?: string | null;
@@ -2965,6 +2983,8 @@ export interface ShopItemInput {
   imageUrl?: string | null;
   images?: string[];
   soldOut?: boolean;
+  /** how many are left (physical); null: not counted */
+  stock?: number | null;
   hidden?: boolean;
   /** up to 3 links, each a button with its own label (lib/shop cleanShopLinks) */
   links?: { label: string; url: string }[];
@@ -2993,4 +3013,20 @@ export interface SharedPostDTO {
   textBg?: string | null;
   /** a spoiler: no cover drawn until it's opened */
   spoiler?: boolean;
+}
+
+/** an owner's appeal against Klique's decision (Dec 2026, Admin → Appeals) */
+export interface AdminAppealDTO {
+  id: Id;
+  community: { id: Id; slug: string; name: string };
+  kind: "shop_closed" | "takedown" | "money_hold";
+  item: { id: Id; name: string } | null;
+  by: UserBrief | null;
+  message: string;
+  status: "open" | "lifted" | "kept";
+  reply: string;
+  createdAt: ISODate;
+  decidedAt: ISODate | null;
+  /** the reason Klique gave for the decision being appealed */
+  why: string;
 }

@@ -13,6 +13,8 @@ export const shopItemSchema = z.object({
   imageUrl: z.string().max(600).nullable().optional(),
   images: z.array(z.string().max(600)).max(SHOP_MAX_PHOTOS).optional(),
   soldOut: z.boolean().optional(),
+  /** how many are left (physical, Dec 2026); null: not counted. At 0 it's sold out by itself */
+  stock: z.number().int().min(0).max(100_000).nullable().optional(),
   hidden: z.boolean().optional(),
   /** where to get it, more about it: a button each, with its own label */
   /** digital: the link buyers get once they unlock it (private); "" or null clears it */

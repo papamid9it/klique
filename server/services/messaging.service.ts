@@ -132,6 +132,8 @@ const toMessageShown = (m: IMessage, viewerId: Types.ObjectId, reactions: Reacti
   ...(m.embedsPending && !m.deletedAt ? { embedsPending: true } : {}),
   // a group chat's owner removed someone else's message
   ...(m.deletedAt && m.deletedById && sid(m.deletedById) !== sid(m.senderId) ? { deletedByAdmin: true } : {}),
+  // started from a shop product (Dec 2026): the chat shows its one-line warning about paying
+  ...(m.shopItemId ? { fromShop: true } : {}),
   pollId: m.deletedAt || !m.pollId ? null : sid(m.pollId),
   ...(m.wave ? { wave: true } : {}),
 });

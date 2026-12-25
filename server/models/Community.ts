@@ -102,6 +102,12 @@ export interface ICommunity {
    * and can't take causes; "suspended" is also read only and nobody joins. `until` null: until lifted.
    */
   standing?: { state: "restricted" | "suspended"; until: Date | null; reason: string; at: Date } | null;
+  /** Klique is holding its money while a complaint is open (Dec 2026): no payout can be asked for or paid */
+  moneyHold?: { reason: string; at: Date; by: Types.ObjectId } | null;
+  /** refunds Klique made after this community was already paid out (naira): taken from its next payout */
+  moneyOwedBack?: number;
+  /** Klique closed its shop (Dec 2026): until a date, or until lifted */
+  shopClosed?: { reason: string; until: Date | null; at: Date; by: Types.ObjectId } | null;
   /** the emoji on the owner's picture inside this community; the owner chooses it, and it stays if ownership moves */
   ownerIcon?: string | null;
   /**
@@ -132,6 +138,10 @@ export interface ICommunity {
     name: string;
     /** a line under the name in the shop */
     tagline?: string;
+    /** where it delivers, for how much, and where to pick up (Dec 2026); null: not said */
+    delivery?: { areas: string; fee: number | null; pickup: string } | null;
+    /** a sale on everything (Dec 2026): % off every product without its own sale, until a date */
+    sale?: { percent: number; startsAt?: Date | null; endsAt: Date; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: Types.ObjectId[]; told?: boolean } | null;
     /** the name on the shop's own sign (its look's front, the top of its page); none: "Shop". The Shop button always says Shop */
     signName?: string | null;
     /** products pinned to the top (Dec 2026), in order, at most lib/shop SHOP_MAX_PINS */
@@ -176,7 +186,7 @@ const CommunitySchema = new Schema<ICommunity>(
     termsBy: { type: Schema.Types.ObjectId, default: null },
     qrCode: { type: String, default: null },
     goalsSeen: { type: [String], default: undefined },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, signName: { type: String, default: null, maxlength: 30 }, pins: { type: [Schema.Types.ObjectId], default: undefined }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, delivery: { type: { areas: { type: String, default: "", maxlength: 160 }, fee: { type: Number, default: null }, pickup: { type: String, default: "", maxlength: 160 } }, default: null, _id: false }, sale: { type: { percent: Number, startsAt: Date, endsAt: Date, name: { type: String, default: "" }, scope: { type: String, default: "all" }, category: { type: String, default: "" }, itemIds: { type: [Schema.Types.ObjectId], default: undefined }, told: { type: Boolean, default: false } }, default: null, _id: false }, signName: { type: String, default: null, maxlength: 30 }, pins: { type: [Schema.Types.ObjectId], default: undefined }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },
@@ -197,6 +207,9 @@ const CommunitySchema = new Schema<ICommunity>(
     verified: { type: Boolean, default: false },
     verificationRequest: { type: { status: String, requestedAt: Date, note: String, _id: false }, default: null },
     standing: { type: { state: { type: String, enum: ["restricted", "suspended"] }, until: Date, reason: String, at: Date, _id: false }, default: null },
+    moneyHold: { type: { reason: String, at: Date, by: Schema.Types.ObjectId, _id: false }, default: null },
+    moneyOwedBack: { type: Number, default: 0 },
+    shopClosed: { type: { reason: String, until: Date, at: Date, by: Schema.Types.ObjectId, _id: false }, default: null },
     ownerIcon: { type: String, default: null, maxlength: 16 },
     membersMassMention: { type: Boolean, default: false },
     onlineHidden: { type: Boolean, default: undefined },

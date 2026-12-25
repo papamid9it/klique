@@ -17,7 +17,6 @@ import { relativeStamp } from "@/lib/format";
 import { useNow } from "@/lib/hooks/useApi";
 import type { FeedPostDTO } from "@/lib/types";
 import { ShareButton } from "@/components/domain/ShareButton";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 import { compactCount } from "@/lib/format";
 import { SaveButton, VoteControl, postHref, useVote } from "./PostCard";
 import { PostComments } from "./PostComments";
@@ -125,7 +124,6 @@ export function PostView({ post, onChange, onClose, focusComment }: { post: Feed
                   {post.commentCount > 0 && <span className="tabular-nums">{compactCount(post.commentCount)}</span>}
                 </span>
                 <ShareButton path={postHref(post)} text={post.title || post.caption ? `${(post.title || post.caption).slice(0, 80)} · ${post.community.name}` : `A post in ${post.community.name}`} variant="pill" size="sm" iconOnly />
-                <GiftButton target={{ type: "post", id: post.id }} authorId={post.author.id} off={!!post.community.explicit} variant="pill" />
                 <SaveButton post={post} onChange={onChange} />
                 {/* views, like TikTok and Instagram */}
                 <span className="ml-auto inline-flex items-center gap-1 pr-1 text-[13px] font-semibold text-ink-muted">

@@ -37,6 +37,20 @@ export function priceNow(x: { price: number; salePrice?: number | null; saleEnds
   return onSale(x, now) ? (x.salePrice as number) : x.price;
 }
 
+/** "3 left" when a counted product is running low (10 or fewer), else null (Dec 2026) */
+/** a shop's delivery and pickup in plain lines: "Delivers to Lekki · ₦2,000", "Pickup: Yaba" (Dec 2026) */
+export function deliveryLines(d: { areas: string; fee: number | null; pickup: string } | null | undefined): string[] {
+  if (!d) return [];
+  const fee = d.fee == null ? null : d.fee === 0 ? "free delivery" : `₦${d.fee.toLocaleString("en-NG")} delivery`;
+  const out: string[] = [];
+  if (d.areas) out.push(`Delivers to ${d.areas}${fee ? ` · ${fee}` : ""}`);
+  else if (fee) out.push(fee[0].toUpperCase() + fee.slice(1));
+  if (d.pickup) out.push(`Pickup: ${d.pickup}`);
+  return out;
+}
+
+export const lowStock = (x: { stock?: number | null; soldOut?: boolean }) => (!x.soldOut && typeof x.stock === "number" && x.stock > 0 && x.stock <= 10 ? `${x.stock} left` : null);
+
 export function onSale(x: { price: number; salePrice?: number | null; saleEndsAt?: string | null }, now = Date.now()): boolean {
   return x.salePrice != null && x.salePrice < x.price && (!x.saleEndsAt || +new Date(x.saleEndsAt) > now);
 }

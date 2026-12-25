@@ -36,8 +36,8 @@ import { tagSitsLow } from "@/lib/look-design";
 import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleton, SoldOutMark, type LookOn, useLookDesigns } from "./ShopLooks";
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
-import { useApi } from "@/lib/hooks/useApi";
-import { SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
+import { useApi, useNow } from "@/lib/hooks/useApi";
+import { deliveryLines, lowStock, SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
@@ -119,7 +119,7 @@ function previewShop(p: ShopPreviewDTO): ShopDTO {
  * A shop photo (Dec 2026): a soft shimmer in its place while it loads, then it fades in, so a slow picture never shows
  * as a blank box. Already loaded (from the cache, or before the page woke up): shown straight away.
  */
-function ShopImg({ src, className }: { src: string; className?: string }) {
+function ShopImg({ src, className, alt = "" }: { src: string; className?: string; /** what the photo shows (the product page's own photos; cards have their name as words) */ alt?: string }) {
   const [loaded, setLoaded] = useState(false);
   const ref = useRef<HTMLImageElement | null>(null);
   useEffect(() => {
@@ -129,7 +129,7 @@ function ShopImg({ src, className }: { src: string; className?: string }) {
     <>
       {loaded ? null : <span aria-hidden className="skeleton absolute inset-0" />}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img ref={ref} src={src} alt="" onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} className={cx("transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", className)} />
+      <img ref={ref} src={src} alt={alt} onLoad={() => setLoaded(true)} onError={() => setLoaded(true)} className={cx("transition-opacity duration-300", loaded ? "opacity-100" : "opacity-0", className)} />
     </>
   );
 }
@@ -188,6 +188,40 @@ const change = (now: number, before: number) => (before ? `${now >= before ? "+"
 const dayLabel = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
 /** Community settings → Shop: the seller's dashboard (owner and admins; only the owner opens, closes or decorates it). */
+/** Klique's decisions on a shop, for its people, each with Appeal (the owner): closed, money held, take-downs. */
+export function KliqueNotices({ slug, shop, owner, onChanged }: { slug: string; shop: ShopDTO; owner: boolean; onChanged: () => void }) {
+  const toast = useToast();
+  const k = shop.klique;
+  const downs = shop.items.filter((x) => x.takedown);
+  if (!k?.closed && !k?.held && !downs.length) return null;
+  const appealFor = async (kind: "shop_closed" | "takedown" | "money_hold", itemId?: string) => {
+    const message = window.prompt("Tell Klique why it should think again:")?.trim();
+    if (!message) return;
+    try {
+      await CommunityService.appeal(slug, { kind, itemId: itemId ?? null, message });
+      toast("Appeal sent. You'll hear back.", "success");
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const sent = (key: string) => k?.appealed.includes(key);
+  const row = (title: string, body: string, key: string, onAppeal: () => void) => (
+    <div key={key} className="rounded-[18px] border border-danger/30 bg-danger/5 p-3.5">
+      <p className="text-[14px] font-bold">{title}</p>
+      <p className="mt-0.5 text-[13px] text-ink-muted">{body}</p>
+      {owner ? (sent(key) ? <p className="mt-2 text-[13px] font-semibold">Appeal sent: Klique will reply.</p> : <Button size="sm" className="mt-2" onClick={onAppeal}>Appeal</Button>) : null}
+    </div>
+  );
+  return (
+    <div className="space-y-2">
+      {k?.closed ? row(`Klique closed your shop${k.closed.until ? ` until ${new Date(k.closed.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`, `${k.closed.reason} Buyers can't see it; what they bought stays theirs.`, "shop_closed", () => void appealFor("shop_closed")) : null}
+      {k?.held ? row("Klique is holding your money for now", `${k.held.reason} No payout until it's lifted.`, "money_hold", () => void appealFor("money_hold")) : null}
+      {downs.map((x) => row(`Klique asked you to take down “${x.name}”`, `${x.takedown!.reason} It's hidden from buyers. Remove it, change it, or appeal.`, `takedown:${x.id}`, () => void appealFor("takedown", x.id)))}
+    </div>
+  );
+}
+
 export function ShopSettings({ c }: { c: CommunityDTO }) {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => CommunityService.shop(c.slug), [c.slug], { key: `shop:${c.slug}` });
@@ -203,7 +237,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   // first time (the owner hasn't agreed to the Seller Terms yet): the setup slides, then this dashboard
   const setup = data.canToggle && !data.termsAgreed && !setupClosed ? <ShopSetup slug={c.slug} shop={data} communityName={c.name} onClose={() => setSetupClosed(true)} onDone={(d) => (setData(d), setSetupClosed(true))} /> : null;
-  const save = async (patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null }) => {
+  const save = async (patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"]; sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null }) => {
     setBusy(true);
     try {
       const res = await CommunityService.updateShop(c.slug, patch);
@@ -222,6 +256,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   return (
     <div className="space-y-5">
       {setup}
+      {/* Klique's decisions (Dec 2026): the shop closed, its money held, products to take down, each with Appeal */}
+      <KliqueNotices slug={c.slug} shop={data} owner={c.viewer.role === "owner"} onChanged={() => void reload()} />
       {/* the sections as tabs (Shopify's and Etsy's way): Overview, Products, Sales (the owner), Reports, Settings */}
       {(() => {
         const reports = data.items.reduce((n, x) => n + (x.reports ?? 0), 0);
@@ -284,7 +320,7 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       ) : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "categories" ? <ShopCategories slug={c.slug} shop={data} onSaved={setData} /> : null}
-      {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
+      {tab === "settings" ? <><ShopInfo shop={data} busy={busy} save={save} /><ShopSale shop={data} busy={busy} save={save} /></> : null}
       {upgrade ? (
         <Modal open onClose={() => setUpgrade(false)} title="The Shop comes with Pro" size="sm">
           <div className="space-y-4 text-center">
@@ -755,18 +791,82 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   );
 }
 
-function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null }) => Promise<void> }) {
+/** The shop's sale (Dec 2026): a name, % off, a start and end, and everything, a category or picked products. A
+ *  product with its own discount keeps whichever price is lower. Members hear when it starts. */
+function ShopSale({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null }) => Promise<void> }) {
+  const s = shop.sale;
+  const nowAt = +(useNow() ?? 0);
+  const [pct, setPct] = useState(s ? String(s.percent) : "20");
+  const [starts, setStarts] = useState(s?.startsAt ? s.startsAt.slice(0, 10) : "");
+  const [ends, setEnds] = useState(s ? s.endsAt.slice(0, 10) : "");
+  const [name, setName] = useState(s?.name ?? "");
+  const [scope, setScope] = useState<"all" | "category" | "items">(s?.scope ?? "all");
+  const [category, setCategory] = useState(s?.category ?? shop.categories[0] ?? "");
+  const [picked, setPicked] = useState<string[]>(s?.itemIds ?? []);
+  const n = Number(pct);
+  const startIso = starts ? new Date(`${starts}T00:00:00`).toISOString() : null;
+  const endIso = ends ? new Date(`${ends}T23:59:00`).toISOString() : "";
+  const ok = n >= 5 && n <= 90 && !!ends && +new Date(endIso) > nowAt && (!startIso || +new Date(startIso) < +new Date(endIso)) && (scope !== "category" || !!category) && (scope !== "items" || picked.length > 0);
+  const live = shop.items.filter((x) => !x.hidden);
+  return (
+    <section className="mt-5 space-y-3 rounded-[22px] bg-surface p-4">
+      <p className="text-[15px] font-bold">Sale</p>
+      <p className="text-[13px] text-ink-muted">{s ? `${s.name || "A sale"}: ${s.percent}% off, ${s.startsAt && +new Date(s.startsAt) > nowAt ? `from ${new Date(s.startsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ` : ""}until ${new Date(s.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "Like Black Friday: a name, a % off and dates, for everything, a category or products you pick. A product with its own discount keeps whichever price is lower. Members hear about it when it starts."}</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField label="Name (shown on the shop)" value={name} maxLength={40} placeholder="Black Friday" onChange={(e) => setName(e.target.value)} />
+        <TextField label="% off" value={pct} inputMode="numeric" maxLength={2} onChange={(e) => setPct(e.target.value.replace(/[^\d]/g, ""))} />
+        <TextField label="Starts (empty: now)" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} />
+        <TextField label="Ends on" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Chip on={scope === "all"} onClick={() => setScope("all")}>Everything</Chip>
+        {shop.categories.length ? <Chip on={scope === "category"} onClick={() => setScope("category")}>A category</Chip> : null}
+        <Chip on={scope === "items"} onClick={() => setScope("items")}>Products I pick</Chip>
+      </div>
+      {scope === "category" ? (
+        <div className="flex flex-wrap gap-2">{shop.categories.map((c2) => <Chip key={c2} on={category === c2} onClick={() => setCategory(c2)}>{c2}</Chip>)}</div>
+      ) : null}
+      {scope === "items" ? (
+        <ul className="max-h-60 space-y-1 overflow-y-auto">
+          {live.map((x) => (
+            <li key={x.id}>
+              <label className="flex items-center gap-2 text-[14px]">
+                <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, x.id] : p.filter((id) => id !== x.id)))} className="size-4" />
+                <span className="truncate">{x.name}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex gap-2">
+        <Button variant="primary" disabled={!ok || busy} onClick={() => void save({ sale: { percent: n, startsAt: startIso, endsAt: endIso, name: name.trim(), scope, ...(scope === "category" ? { category } : {}), ...(scope === "items" ? { itemIds: picked } : {}) } })}>{s ? "Save the sale" : "Start the sale"}</Button>
+        {s ? <Button disabled={busy} onClick={() => void save({ sale: null })}>End it now</Button> : null}
+      </div>
+    </section>
+  );
+}
+
+function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"] }) => Promise<void> }) {
   const [sign, setSign] = useState(shop.signName ?? "");
   const [tagline, setTagline] = useState(shop.tagline);
   const [phone, setPhone] = useState(shop.phone ?? "");
-  const changed = sign.trim() !== (shop.signName ?? "") || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
+  // delivery and pickup (Dec 2026): what every buyer asks first
+  const [areas, setAreas] = useState(shop.delivery?.areas ?? "");
+  const [fee, setFee] = useState(shop.delivery?.fee != null ? String(shop.delivery.fee) : "");
+  const [pickup, setPickup] = useState(shop.delivery?.pickup ?? "");
+  const deliveryNow = { areas: areas.trim(), fee: fee === "" ? null : Number(fee), pickup: pickup.trim() };
+  const deliveryChanged = deliveryNow.areas !== (shop.delivery?.areas ?? "") || deliveryNow.fee !== (shop.delivery?.fee ?? null) || deliveryNow.pickup !== (shop.delivery?.pickup ?? "");
+  const changed = sign.trim() !== (shop.signName ?? "") || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "") || deliveryChanged;
   return (
     <div className="space-y-4 rounded-[20px] bg-surface p-5">
       {/* the name on the shop's own sign and page (Dec 2026); the Shop button always says Shop */}
       <TextField label="Name on your shop (optional)" hint="Shown on your shop's sign and page, like “Thrift Lagos”. Empty: “Shop”. The Shop button always says Shop." value={sign} maxLength={30} placeholder="Shop" onChange={(e) => setSign(e.target.value)} />
       <TextField label="Tagline (optional)" hint="A line under the name, like “Jerseys, caps and match-day gear”." value={tagline} maxLength={80} onChange={(e) => setTagline(e.target.value)} />
-      <TextField label="Phone for calls and WhatsApp (optional)" hint="Without one, buyers message you on Klique." value={phone} maxLength={24} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
-      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ signName: sign.trim() || null, tagline: tagline.trim(), phone: phone || null })}>Save</Button>
+      <TextField label="Delivers to (optional)" hint="Areas you deliver to, like “Lagos Island and Lekki”." value={areas} maxLength={160} onChange={(e) => setAreas(e.target.value)} />
+      <TextField label="Delivery fee in ₦ (optional)" hint="Empty: you'll agree it with the buyer. 0: free delivery." value={fee} inputMode="numeric" maxLength={8} onChange={(e) => setFee(e.target.value.replace(/[^\d]/g, ""))} />
+      <TextField label="Pickup point (optional)" hint="Where buyers can collect, like “Yaba, near the tech hub”." value={pickup} maxLength={160} onChange={(e) => setPickup(e.target.value)} />
+      <TextField label="Phone for calls (optional)" hint="Without one, buyers message you on Klique." value={phone} maxLength={24} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
+      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ signName: sign.trim() || null, tagline: tagline.trim(), phone: phone || null, ...(deliveryChanged ? { delivery: deliveryNow } : {}) })}>Save</Button>
     </div>
   );
 }
@@ -915,6 +1015,8 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [ends, setEnds] = useState(item?.saleEndsAt ? item.saleEndsAt.slice(0, 10) : "");
   const [hidden, setHidden] = useState(item?.hidden ?? false);
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
+  // how many are left (physical, Dec 2026): empty means not counted
+  const [stock, setStock] = useState(item?.stock != null ? String(item.stock) : "");
   // where to get it, more about it: up to 3 buttons, each with the seller's own words on it
   const [links, setLinks] = useState<{ label: string; url: string }[]>(item?.links ?? []);
   // the private link buyers get once they unlock it
@@ -949,6 +1051,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       images,
       hidden,
       soldOut,
+      ...(kind === "physical" ? { stock: stock.trim() === "" ? null : Math.max(0, Math.min(100_000, Math.round(Number(stock) || 0))) } : {}),
       links: links.filter((l) => l.url.trim()),
       ...(kind === "digital" ? { unlockUrl: unlockLink.trim() || null } : {}),
     };
@@ -1072,6 +1175,9 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
             </div>
             {progress ? <p className="text-[13px] text-ink-muted">{progress}</p> : null}
             <Switch checked={!hidden} onChange={(v) => setHidden(!v)} label="Show in the shop" hint={item ? "Off hides it from buyers." : "Members hear about new products (at most once a day)."} />
+            {kind === "physical" ? (
+              <TextField label="How many you have (optional)" hint="Shows “3 left” when it's running low, and Sold out by itself at 0. Leave empty not to count." value={stock} inputMode="numeric" maxLength={6} onChange={(e) => setStock(e.target.value.replace(/[^\d]/g, ""))} placeholder="Not counted" />
+            ) : null}
             <Switch checked={soldOut} onChange={setSoldOut} label="Sold out" hint="Buyers still see it, marked Sold out." />
           </div>
         ) : null}
@@ -1170,6 +1276,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
   const toast = useToast();
   const router = useRouter();
   const sp = useSearchParams();
+  // the clock, for the sale banner (starts later)
+  const now = useNow();
   // the shop before joining (Dec 2026): the count and the first four; once they join, the whole shop opens in place
   // (the preview stays up until it arrives, so nothing flashes and the page keeps its scroll)
   const pv = useApi(outsider ? () => CommunityService.shopPreview(slug) : null, [slug, !!outsider], { key: `shop-preview:${slug}` });
@@ -1310,6 +1418,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
       ? [
           ...pinMenu(x),
           { label: "Edit product", icon: "edit" as const, onSelect: () => setEditingItem(x) },
+          // counted stock: one sold takes one off (at 0 it's sold out by itself)
+          ...(typeof x.stock === "number" && x.stock > 0 ? [{ label: `Sold one (${x.stock} left)`, icon: "check" as const, onSelect: () => void patchItem(x, { stock: x.stock! - 1 }, x.stock === 1 ? "That was the last one: sold out" : `${x.stock! - 1} left`) }] : []),
           { label: x.soldOut ? "Back in stock" : "Mark sold out", icon: "bag" as const, onSelect: () => void patchItem(x, { soldOut: !x.soldOut }, x.soldOut ? "Back in stock" : "Marked sold out") },
           { label: x.hidden ? "Show in the shop" : "Hide from the shop", icon: "eye" as const, onSelect: () => void patchItem(x, { hidden: !x.hidden }, x.hidden ? "Showing in the shop" : "Hidden from buyers") },
           { label: "Delete", icon: "trash" as const, danger: true, onSelect: () => void removeItem(x) },
@@ -1407,6 +1517,10 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
         </div>
       )}
       {look?.front && metaLine ? <p className="truncate px-4 pt-2 text-[13px] text-ink-muted lg:px-6">{metaLine}</p> : null}
+      {/* a sale on everything (Dec 2026) */}
+      {shop.sale && (!shop.sale.startsAt || +new Date(shop.sale.startsAt) <= +(now ?? 0)) ? <p className="mx-4 mt-2 rounded-full bg-accent px-3.5 py-1.5 text-[13px] font-bold text-accent-ink lg:mx-6">{shop.sale.name ? `${shop.sale.name}: ` : ""}{shop.sale.percent}% off {shop.sale.scope === "category" ? shop.sale.category : shop.sale.scope === "items" ? "picked products" : "everything"} until {new Date(shop.sale.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</p> : null}
+      {/* delivery and pickup, so buyers don't have to ask */}
+      {deliveryLines(shop.delivery).length ? <p className="flex flex-wrap items-center gap-x-3 gap-y-0.5 px-4 pt-1.5 text-[13px] text-ink-muted lg:px-6"><Icon name="bag" size={13} />{deliveryLines(shop.delivery).map((l) => <span key={l}>{l}</span>)}</p> : null}
       {preview ? (
         <div aria-hidden className="h-3" />
       ) : (
@@ -1555,7 +1669,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
                     <span className="block truncate"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</span>
                     {/* always one detail line (even empty), so every card in a row is the same height */}
                     <small className="truncate">
-                      {[x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ") || "\u00a0"}
+                      {[lowStock(x), x.rating?.count ? `★ ${x.rating.avg.toFixed(1)}` : null, x.kind === "digital" ? "Digital" : null, x.category || null].filter(Boolean).join(" · ") || "\u00a0"}
                     </small>
                     {/* the price here too when the tag isn't drawn (the price now; the old one is on the product page) */}
                     {!look?.tags ? <Price x={x} card /> : null}
@@ -1575,6 +1689,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
                   <p className="truncate text-[14px] font-semibold leading-snug"><NameMarks x={x} pins={pins} staff={shop.canManage} />{x.name}</p>
                   {/* always one detail line (even empty), so every card in a row is the same height */}
                   <p className="flex items-center gap-1 truncate text-[12px] text-ink-muted">
+                    {lowStock(x) ? <b className="text-ink">{lowStock(x)}</b> : null}
+                    {lowStock(x) && (x.rating?.count || x.category) ? <span>·</span> : null}
                     {x.rating?.count ? <><span className="text-ink">★</span><b className="text-ink">{x.rating.avg.toFixed(1)}</b></> : null}
                     {x.rating?.count && x.category ? <span>·</span> : null}
                     {x.category ? <span className="truncate">{x.category}</span> : null}
@@ -1844,7 +1960,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
             {look?.tags ? <span className="lk-tagbox"><span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span></span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
-              <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /></span>
+              <span className="relative block aspect-square w-full"><ShopImg key={photo} src={img(photo, 900)} alt={x.images.length > 1 ? `${x.name}, photo ${i + 1} of ${x.images.length}` : x.name} className={cx("size-full object-cover", x.soldOut && "lk-out-ph")} /></span>
             </button>
             {x.soldOut ? <SoldOutMark k={look?.tags} big /> : null}
             {x.images.length > 1 ? (
@@ -1874,7 +1990,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         <h2 className="line-clamp-3 pt-1 text-[20px] font-bold leading-snug" style={look?.btn || look?.cards ? { fontFamily: lookFontStack(LOOK_BUTTON_FONT[(look.btn || look.cards)!] ?? "Figtree"), fontWeight: 400 } : undefined}>{x.name}</h2>
         {onSale(x) && x.saleEndsAt ? <p className="text-[12px] text-ink-muted">Sale ends {shortDate(x.saleEndsAt)}</p> : null}
         <RatingLine r={x.rating} className="text-[13px]" />
-        {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : null}
+        {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : lowStock(x) ? <p className="text-[13px] font-bold">Only {lowStock(x)}</p> : null}
       </div>
       {x.description ? <p className={cx("whitespace-pre-line text-[14px] leading-relaxed", panel)} style={panelStyle}>{x.description}</p> : null}
       {/* in a look: the ways to buy, the note and the seller on the card's paper, every button with a clear shape (the
@@ -1922,7 +2038,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {/* sold directly: said here, on the product */}
       {x.kind !== "digital" ? (
         <p className={cx("flex gap-2 bg-raised p-3 text-[13px] leading-snug text-ink-muted", dressed ? "rounded-[14px]" : "rounded-[18px]")}>
-          <Icon name="info" size={16} className="mt-0.5 shrink-0" /> You pay the seller directly. Klique doesn&apos;t take the payment or handle delivery, so agree on both before you pay.
+          <Icon name="info" size={16} className="mt-0.5 shrink-0" /> {deliveryLines(shop.delivery).length ? `${deliveryLines(shop.delivery).join(". ")}. ` : ""}You pay the seller directly. Klique doesn&apos;t take the payment or handle delivery, so agree on both before you pay.
         </p>
       ) : null}
       </div>
@@ -2068,8 +2184,33 @@ const removeAsk = (x: Pick<ShopItemDTO, "name" | "sales">) => (x.sales ? `Remove
 /** purchases loaded at a time on My purchases */
 const PURCHASES_PAGE = 30;
 
+const COMPLAINT_REASONS = [
+  { id: "not_received", label: "I paid and got nothing" },
+  { id: "broken", label: "The file or link doesn't work" },
+  { id: "not_as_described", label: "It's not what was described" },
+  { id: "other", label: "Something else" },
+];
+
 export function MyPurchases() {
   const toast = useToast();
+  const [complaining, setComplaining] = useState<ShopPurchaseDTO | null>(null);
+  const [why, setWhy] = useState("");
+  const [details, setDetails] = useState("");
+  const [sending, setSending] = useState(false);
+  const complain = async () => {
+    if (!complaining) return;
+    setSending(true);
+    try {
+      await CommunityService.complainPurchase(complaining.id, { reason: why, details: details.trim() || undefined });
+      toast("Sent. Klique will tell you what happens.", "success");
+      setComplaining(null);
+      setWhy("");
+      setDetails("");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setSending(false);
+  };
   const { data: first, loading, error, reload } = useApi(() => CommunityService.myShopPurchases(null, PURCHASES_PAGE), [], { key: "my-shop-purchases" });
   // the next ones as the bottom comes into view (MoreOnScroll, like every long list)
   const [older, setOlder] = useState<ShopPurchaseDTO[]>([]);
@@ -2134,11 +2275,23 @@ export function MyPurchases() {
               ) : (
                 <p className="text-[13px] text-ink-muted">The seller removed the files. Message them if you still need it.</p>
               )}
+              {/* something went wrong with it (Dec 2026): to Klique, not the seller; they hear how it goes */}
+              <button type="button" onClick={() => setComplaining(p)} className="text-[13px] font-semibold text-ink-muted underline">Problem with this purchase</button>
             </li>
           ))}
         </ul>
       )}
       <MoreOnScroll hasMore={hasMore} loading={more} count={data?.length ?? 0} onLoad={loadMore} />
+      {complaining ? (
+        <Modal open onClose={() => setComplaining(null)} title="Problem with this purchase" size="sm">
+          <div className="space-y-3">
+            <p className="text-[14px] text-ink-muted">{complaining.item.name}. Klique looks at it and tells you what happens. If it was paid with Hype, it can be refunded.</p>
+            <div className="flex flex-wrap gap-2">{COMPLAINT_REASONS.map((r) => <Chip key={r.id} on={why === r.id} onClick={() => setWhy(r.id)}>{r.label}</Chip>)}</div>
+            <TextArea label="What happened (optional)" value={details} onChange={(e) => setDetails(e.target.value)} maxLength={1000} />
+            <Button variant="primary" disabled={!why || sending} loading={sending} onClick={() => void complain()}>Send to Klique</Button>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

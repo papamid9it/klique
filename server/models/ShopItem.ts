@@ -31,6 +31,8 @@ export interface IShopItem {
   images: string[];
   category: string;
   soldOut: boolean;
+  /** how many are left (physical); null: not counted. 0 marks it sold out by itself */
+  stock?: number | null;
   /** digital: its files, kept private (lib/shop: up to 5, 500 MB each, 2 GB a shop); bought ones download on signed links */
   files: { key: string; name: string; size: number; type: string }[];
   /** digital sales, and the Hype paid for them */
@@ -38,6 +40,8 @@ export interface IShopItem {
   hypeEarned: number;
   /** hidden from buyers (the seller still sees it) */
   hidden: boolean;
+  /** Klique asked its owner to take it down (Dec 2026): hidden from buyers until they act or an appeal lifts it */
+  takedown?: { reason: string; at: Date; by: Types.ObjectId } | null;
   /**
    * taken out of the shop by its seller after people bought it (Dec 2026): gone from the shop, search and the seller's
    * list, can't be bought, and its files no longer count toward the shop's room; buyers keep it (and its files) in My
@@ -74,10 +78,12 @@ const ShopItemSchema = new Schema<IShopItem>(
     images: { type: [String], default: [] },
     category: { type: String, default: "", maxlength: 24 },
     soldOut: { type: Boolean, default: false },
+    stock: { type: Number, default: null },
     files: { type: [{ key: String, name: String, size: Number, type: { type: String }, _id: false }], default: [] },
     sales: { type: Number, default: 0 },
     hypeEarned: { type: Number, default: 0 },
     hidden: { type: Boolean, default: false },
+    takedown: { type: { reason: String, at: Date, by: Schema.Types.ObjectId, _id: false }, default: null },
     removedAt: { type: Date, default: null },
     links: { type: [{ label: { type: String, maxlength: 30 }, url: { type: String, maxlength: 500 }, _id: false }], default: undefined },
     unlockUrl: { type: String, maxlength: 500, default: null },

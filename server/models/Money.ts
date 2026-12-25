@@ -144,6 +144,8 @@ export interface IPayout {
   listedAt?: Date | null;
   requestedById: Types.ObjectId;
   amount: number;
+  /** refunds made after an earlier payout, taken out of this one (naira; given back if it's turned down) */
+  clawback?: number;
   /** a bank account, or for someone outside Nigeria a crypto wallet: bankCode "crypto:<network>", the network's name,
    *  and the wallet address in accountNumber */
   bank: PayoutBank;
@@ -169,6 +171,7 @@ const PayoutSchema = new Schema<IPayout>(
     listedAt: { type: Date, default: null },
     requestedById: { type: Schema.Types.ObjectId, ref: "User", required: true },
     amount: { type: Number, required: true, min: 1 },
+    clawback: { type: Number, default: 0 },
     bank: { type: bankSchema, required: true },
     usd: { type: Number, default: null },
     rate: { type: Number, default: null },

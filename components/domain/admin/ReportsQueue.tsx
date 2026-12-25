@@ -28,7 +28,7 @@ const STATUSES: { id: ReportStatus; label: string }[] = [
   { id: "dismissed", label: "Dismissed" },
 ];
 const KIND: Record<ReportDTO["targetType"], string> = {
-  shopItem: "Shop product",
+  shopPurchase: "Purchase complaint", shopItem: "Shop product",
   shopReview: "Shop review",
   live: "Live stream",
   user: "Person",
@@ -137,6 +137,17 @@ function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void 
           {r.status === "open" && (
             <Button size="sm" variant="ghost" onClick={() => act("reviewing")} loading={busy === "reviewing"} disabled={!!busy}>
               Mark reviewing
+            </Button>
+          )}
+          {/* shop (Dec 2026): give a purchase's Hype back; ask the owner to take the product down (hidden at once) */}
+          {r.target.refundable && (
+            <Button size="sm" variant="primary" onClick={() => { const why = window.prompt("Refund the Hype. A line for the buyer and the shop's owner (optional):") ?? null; if (why !== null) void act("refund", why.trim()); }} loading={busy === "refund"} disabled={!!busy}>
+              <Icon name="coin" size={14} /> Refund Hype
+            </Button>
+          )}
+          {(r.targetType === "shopItem" || r.targetType === "shopPurchase") && !r.target.gone && (
+            <Button size="sm" variant="ghost" onClick={() => { const why = window.prompt("Why should it come down? The owner sees this:") ?? ""; if (why.trim()) void act("takedown", why.trim()); }} loading={busy === "takedown"} disabled={!!busy}>
+              <Icon name="eye" size={14} /> Ask the owner to take it down
             </Button>
           )}
           {r.target.removable && !r.target.gone && (

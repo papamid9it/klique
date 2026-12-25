@@ -61,6 +61,10 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rati
     imageUrl: images[0] ?? null,
     images,
     soldOut: !!x.soldOut,
+    // Klique asked for it to come down (its people only): why
+    ...(staff && x.takedown ? { takedown: { reason: x.takedown.reason } } : {}),
+    // how many are left, when counted (physical)
+    ...(x.kind !== "digital" && typeof x.stock === "number" ? { stock: x.stock } : {}),
     hidden: x.hidden,
     createdAt: x.createdAt.toISOString(),
     views: staff ? x.views : null,
@@ -153,15 +157,79 @@ export async function loadShop(viewer: IUser | null, slug: string, opts: { buyer
   return { community: space.community, canManage, canToggle: a.role === "owner" || admin };
 }
 
+/** the shop's sale (Dec 2026), while it runs: started and not ended */
+export function shopSaleOf(c: Pick<ICommunity, "shop">) {
+  const s = c.shop?.sale;
+  return s && +new Date(s.endsAt) > Date.now() && (!s.startsAt || +new Date(s.startsAt) <= Date.now()) ? s : null;
+}
+
+/** is this product in the sale: everything, one category, or the ones picked */
+const inSale = (s: NonNullable<ReturnType<typeof shopSaleOf>>, x: { _id?: Types.ObjectId; category?: string | null }) =>
+  !s.scope || s.scope === "all" ? true : s.scope === "category" ? (x.category ?? "").trim().toLowerCase() === (s.category ?? "").toLowerCase() : !!x._id && (s.itemIds ?? []).some((id) => sid(id) === sid(x._id!));
+
+/** a product as buyers see it during the shop's sale: whichever is lower of its own sale and the shop's, never both */
+export function withShopSale<T extends Pick<IShopItem, "price" | "salePrice" | "saleEndsAt" | "currency"> & { _id?: Types.ObjectId; category?: string | null }>(x: T, c: Pick<ICommunity, "shop">): T {
+  const s = shopSaleOf(c);
+  if (!s || !inSale(s, x)) return x;
+  const off = x.price * (1 - s.percent / 100);
+  const shopPrice = x.currency === "USD" ? Math.round(off * 100) / 100 : Math.max(0, Math.floor(off));
+  const own = x.salePrice != null && (!x.saleEndsAt || +new Date(x.saleEndsAt) > Date.now()) ? x.salePrice : null;
+  if (own != null && own <= shopPrice) return x;
+  return { ...x, salePrice: shopPrice, saleEndsAt: new Date(s.endsAt) };
+}
+
+/** a sale set to start later: members hear when it starts (called from the reminder run) */
+export async function startDueSales(now = new Date()) {
+  const due = await Community.find({ "shop.sale.told": false, "shop.sale.startsAt": { $lte: now }, "shop.sale.endsAt": { $gt: now } }).select("shop ownerId slug name explicit official").limit(50).lean<ICommunity[]>();
+  for (const c of due) {
+    const claimed = await Community.updateOne({ _id: c._id, "shop.sale.told": false }, { $set: { "shop.sale.told": true } });
+    if (claimed.modifiedCount) await tellSale(c, { _id: c.ownerId } as IUser);
+  }
+  return due.length;
+}
+
+/** members hear that a sale on everything started (the one-alert-a-day rule applies) */
+async function tellSale(c: ICommunity, actor: IUser) {
+  try {
+    if (isKlique(c) || c.explicit) return;
+    const fresh = await Community.findById(c._id).select("shop ownerId slug name").lean<ICommunity>();
+    const s = fresh ? shopSaleOf(fresh) : null;
+    if (!fresh?.shop?.on || !s) return;
+    const cutoff = new Date(Date.now() - NOTIFY_EVERY_MS);
+    const claimed = await Community.updateOne({ _id: c._id, $or: [{ "shop.notifiedAt": null }, { "shop.notifiedAt": { $lt: cutoff } }] }, { $set: { "shop.notifiedAt": new Date() } });
+    if (!claimed.modifiedCount) return;
+    const members = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", userId: { $ne: actor._id } }).select("userId").limit(5000).lean<{ userId: Types.ObjectId }[]>();
+    const what = !s.scope || s.scope === "all" ? "everything" : s.scope === "category" ? s.category : "picked products";
+    notify(members.map((m) => m.userId), { title: `${s.name ? `${s.name} at` : "Sale in"} ${c.name}'s Shop`, body: `${s.percent}% off ${what} until ${new Date(s.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.`, data: { href: `/communities/${c.slug}/shop` } }, { category: "shop", groupKey: `shop:${sid(c._id)}`, ref: `shop:${sid(c._id)}` });
+  } catch (err) {
+    console.warn("[shop sale notify]", (err as Error)?.message);
+  }
+}
+
+/** what Klique decided about a shop, for its people: closed, its money held, and which appeals are already in */
+async function kliqueState(c: ICommunity, closed: { reason: string; until: Date | null } | null) {
+  const { Appeal } = await import("../models/Appeal");
+  const open = await Appeal.find({ communityId: c._id, status: "open" }).select("kind itemId").lean<{ kind: string; itemId: Types.ObjectId | null }[]>();
+  return {
+    closed: closed ? { reason: closed.reason, until: closed.until ? new Date(closed.until).toISOString() : null } : null,
+    held: c.moneyHold ? { reason: c.moneyHold.reason } : null,
+    appealed: open.map((a) => (a.itemId ? `${a.kind}:${sid(a.itemId)}` : a.kind)),
+  };
+}
+
 /** The Shop: buyers see the items that aren't hidden (and nothing while it's off); the owner and admins see it all. */
 export async function getShop(viewer: IUser | null, slug: string): Promise<ShopDTO> {
   const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   const [gate, setting] = await Promise.all([access(c), shopSetting()]);
-  const on = !!c.shop?.on && gate.allowed;
+  // closed by Klique (Dec 2026): dark for buyers; its people see why, and Appeal
+  const { shopClosedNow } = await import("./shop-moderation.service");
+  const closed = shopClosedNow(c);
+  if (closed && !canManage) throw notFound("This shop is closed for now. Things you already bought are still in My purchases.");
+  const on = !!c.shop?.on && gate.allowed && !closed;
   if (!on && !canManage) throw notFound("This community doesn't have a shop.");
   const [rows, briefs, reported, mine] = await Promise.all([
     // buyers: not hidden by the seller, nor by the shop being over its file storage
-    ShopItem.find({ communityId: c._id, removedAt: null, ...(canManage ? {} : { hidden: false, storageHidden: { $ne: true } }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
+    ShopItem.find({ communityId: c._id, removedAt: null, ...(canManage ? {} : { hidden: false, storageHidden: { $ne: true }, takedown: null }) }).sort({ position: 1, createdAt: -1 }).lean<IShopItem[]>(),
     loadBriefs([c.ownerId]),
     canManage ? ShopReport.aggregate<{ _id: Types.ObjectId; n: number }>([{ $match: { communityId: c._id } }, { $group: { _id: "$itemId", n: { $sum: 1 } } }]) : Promise.resolve([]),
     viewer ? ShopPurchase.find({ communityId: c._id, userId: viewer._id }).select("itemId").lean<{ itemId: Types.ObjectId }[]>() : Promise.resolve([]),
@@ -175,13 +243,21 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     on,
     name: "Shop",
     tagline: c.shop?.tagline ?? "",
+    delivery: c.shop?.delivery ?? null,
+    // the shop's sale: buyers while it runs; its people also before it starts (to edit it)
+    sale: (() => {
+      const s = canManage ? (c.shop?.sale && +new Date(c.shop.sale.endsAt) > Date.now() ? c.shop.sale : null) : shopSaleOf(c);
+      return s ? { percent: s.percent, startsAt: s.startsAt ? new Date(s.startsAt).toISOString() : null, endsAt: new Date(s.endsAt).toISOString(), name: s.name ?? "", scope: s.scope ?? "all", category: s.category ?? "", itemIds: (s.itemIds ?? []).map((id) => sid(id)) } : null;
+    })(),
+    // Klique's decisions, for the shop's people (Dec 2026): closed, money held, appeals already sent
+    ...(canManage ? { klique: await kliqueState(c, closed) } : {}),
     signName: c.shop?.signName?.trim() || null,
     // pinned products, in order (the owner's; buyers get only the ones they can see)
     pins: (c.shop?.pins ?? []).map(sid).filter((id) => canManage || rows.some((x) => sid(x._id) === id)),
     phone: c.shop?.phone ?? null,
     seller: briefs.get(sid(c.ownerId)) ?? null,
     categories: shopCategories(c.shop?.categories, rows),
-    items: rows.map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
+    items: rows.map((x) => (canManage ? x : withShopSale(x, c))).map((x) => itemDto(x, canManage, reportsOf.get(sid(x._id)) ?? 0, boughtIds.has(sid(x._id)), ratings.get(sid(x._id)) ?? null)),
     // the old decorations were removed (Dec 2026): always none, still sent for older apps
     decor: null,
     pageDecor: null,
@@ -219,7 +295,7 @@ async function storageOf(c: ICommunity, rows: Pick<IShopItem, "files">[]): Promi
 }
 
 /** The Shop's settings: on/off (the owner only), its name, tagline and number (owner and admins). */
-export async function updateShop(viewer: IUser, slug: string, patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; agreeTerms?: boolean }): Promise<ShopDTO> {
+export async function updateShop(viewer: IUser, slug: string, patch: { sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null; delivery?: { areas: string; fee: number | null; pickup: string } | null; on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; agreeTerms?: boolean }): Promise<ShopDTO> {
   const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
   if (!canManage) throw forbidden("Only this community's owner and admins can change its shop.");
   if (patch.on !== undefined && !canToggle) throw forbidden("Only the community's owner can open or close its shop.");
@@ -233,6 +309,9 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   }
   if (patch.on !== undefined) {
     if (patch.on) {
+      // closed by Klique: it stays shut until that's lifted (Dec 2026)
+      const { shopClosedNow } = await import("./shop-moderation.service");
+      if (shopClosedNow(c)) throw forbidden("Klique closed this shop. You can appeal in Shop settings.");
       // a new shop opens only once its owner has agreed to the Seller Terms (one open before them is fine)
       if (!c.shop?.on && !c.shop?.termsAt && !patch.agreeTerms) throw new ApiError(400, "Agree to the Seller Terms to open the shop.", { code: "terms_needed" });
       const gate = await access(c);
@@ -246,6 +325,31 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
   // sign is its own setting (empty: "Shop")
   if (patch.signName !== undefined) set["shop.signName"] = (patch.signName ?? "").trim().replace(/\s+/g, " ").slice(0, SHOP_SIGN_MAX) || null;
   if (patch.tagline !== undefined) set["shop.tagline"] = patch.tagline.trim().slice(0, 80);
+  // a sale on everything (Dec 2026): % off each product without its own sale, until its end; members hear once
+  let startedSale = false;
+  if (patch.sale !== undefined) {
+    if (patch.sale) {
+      const ends = new Date(patch.sale.endsAt);
+      const starts = patch.sale.startsAt ? new Date(patch.sale.startsAt) : new Date();
+      if (Number.isNaN(+ends) || +ends <= Date.now()) throw badRequest("Pick an end date in the future.");
+      if (Number.isNaN(+starts) || +starts >= +ends) throw badRequest("The sale has to start before it ends.");
+      const scope = patch.sale.scope ?? "all";
+      const itemIds = scope === "items" ? (patch.sale.itemIds ?? []).filter((id) => Types.ObjectId.isValid(id)).map((id) => new Types.ObjectId(id)) : undefined;
+      if (scope === "items" && !itemIds?.length) throw badRequest("Pick the products on sale.");
+      if (scope === "category" && !(patch.sale.category ?? "").trim()) throw badRequest("Pick the category on sale.");
+      const startsNow = +starts <= Date.now();
+      set["shop.sale"] = { percent: Math.round(patch.sale.percent), startsAt: starts, endsAt: ends, name: (patch.sale.name ?? "").trim().slice(0, 40), scope, category: scope === "category" ? patch.sale.category!.trim().slice(0, 24) : "", ...(itemIds ? { itemIds } : {}), told: startsNow };
+      // members hear when it starts: now, or (a later start) from the reminder run
+      startedSale = startsNow;
+    } else set["shop.sale"] = null;
+  }
+  // delivery and pickup (Dec 2026): all empty clears it
+  if (patch.delivery !== undefined) {
+    const d = patch.delivery;
+    const areas = (d?.areas ?? "").trim().replace(/\s+/g, " ").slice(0, 160);
+    const pickup = (d?.pickup ?? "").trim().replace(/\s+/g, " ").slice(0, 160);
+    set["shop.delivery"] = d && (areas || pickup || d.fee != null) ? { areas, fee: d.fee ?? null, pickup } : null;
+  }
   if (patch.phone !== undefined) {
     const phone = (patch.phone ?? "").replace(/[^\d+]/g, "");
     if (phone && (phone.length < 7 || phone.length > 16)) throw badRequest("That phone number doesn't look right.");
@@ -256,6 +360,7 @@ export async function updateShop(viewer: IUser, slug: string, patch: { on?: bool
     await Community.updateOne({ _id: c._id }, { $set: { shop: { on: false, name: "Shop", tagline: "", phone: null, openedAt: null, notifiedAt: null, termsAt: null, termsBy: null } } });
   }
   if (Object.keys(set).length) await Community.updateOne({ _id: c._id }, { $set: set });
+  if (startedSale) void tellSale(c, viewer);
   return getShop(viewer, slug);
 }
 
@@ -315,6 +420,14 @@ function cleanItem(input: Partial<ShopItemInput>, opts: { kind: "physical" | "di
     out.imageUrl = images[0] ?? null;
   }
   if (input.soldOut !== undefined) out.soldOut = !!input.soldOut;
+  // a stock count (Dec 2026): none left marks it sold out by itself; some back in stock lifts that. "Back in stock" by
+  // hand with none counted stops counting (the owner's call wins)
+  if (input.stock !== undefined) {
+    out.stock = input.stock;
+    if (input.stock === 0) out.soldOut = true;
+    else if (input.stock !== null && input.soldOut === undefined) out.soldOut = false;
+  }
+
   if (input.hidden !== undefined) out.hidden = !!input.hidden;
   if (input.kind !== undefined) out.kind = input.kind === "digital" ? "digital" : "physical";
   if (input.links !== undefined) out.links = cleanShopLinks(input.links);
@@ -431,6 +544,8 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
   if (clean.images !== undefined && !(clean.images as string[]).length) throw badRequest(NEED_PHOTO);
   if ((clean.kind ?? row.kind) === "digital") clean.links = [];
   if (clean.category !== undefined) clean.category = await fitCategory(c, clean.category as string);
+  // "Back in stock" by hand while the count is 0: the owner's call wins, and the count stops (Dec 2026)
+  if (clean.soldOut === false && clean.stock === undefined && row.stock === 0) clean.stock = null;
   const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $set: clean }, { returnDocument: "after" }).lean<IShopItem>();
   // a sale just started on an item people can see: tell the members
   if (next && !next.hidden && !next.soldOut && saleOf(next) && !saleOf(row)) void tellMembers(c, viewer, "sale", next);
@@ -518,8 +633,9 @@ export async function productPreview(viewer: IUser | null, slug: string, id: str
   if (c.privacy !== "public" || !a.canView) throw new ApiError(403, "This product is for members.", { code: "members_only" });
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This community doesn't have a shop.");
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true } }).lean<IShopItem>() : null;
-  if (!row) throw notFound("We couldn't find that product.");
+  const found = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true }, takedown: null }).lean<IShopItem>() : null;
+  if (!found) throw notFound("We couldn't find that product.");
+  const row = withShopSale(found, c);
   const images = row.images?.length ? row.images : row.imageUrl ? [row.imageUrl] : [];
   return {
     community: { slug: c.slug, name: c.name, coverImage: c.coverImage ?? null, privacy: c.privacy },
@@ -546,7 +662,7 @@ export async function shopPreview(viewer: IUser | null, slug: string): Promise<S
   if (c.privacy !== "public" || c.adult || !a.canView) throw new ApiError(403, "This shop is for members.", { code: "members_only" });
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This community doesn't have a shop.");
-  const base = { communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true } };
+  const base = { communityId: c._id, removedAt: null, hidden: false, storageHidden: { $ne: true }, takedown: null };
   const fields = "name kind images imageUrl price salePrice saleEndsAt soldOut currency createdAt";
   const pinIds = (c.shop?.pins ?? []).map(sid).filter((x) => Types.ObjectId.isValid(x));
   const [total, pinnedRows] = await Promise.all([
@@ -568,7 +684,7 @@ export async function shopPreview(viewer: IUser | null, slug: string): Promise<S
     signName: c.shop?.signName?.trim() || null,
     look: lookOf(c),
     total,
-    items: rows.map((row) => ({
+    items: rows.map((r0) => withShopSale(r0, c)).map((row) => ({
       id: sid(row._id),
       kind: row.kind,
       name: row.name,
@@ -861,6 +977,24 @@ export async function dismissReport(viewer: IUser, slug: string, reportId: strin
 const prefixOf = (communityId: Types.ObjectId) => `klique/shop-digital/${sid(communityId)}/`;
 
 /** Delete one of this shop's private files: its exact key, and only under this community's own folder. */
+/**
+ * A community deleted (Dec 2026): its shop goes. Things nobody bought are deleted with their files; things people
+ * bought stay theirs (kept, marked removed, files and all, so My purchases still downloads them); its reports, daily
+ * numbers and reviews go. Its payments stay as the money record.
+ */
+export async function purgeShop(communityId: Types.ObjectId) {
+  const items = await ShopItem.find({ communityId }).select("_id files").lean<Pick<IShopItem, "_id" | "files">[]>();
+  const bought = new Set((await ShopPurchase.find({ communityId }).select("itemId").lean<{ itemId: Types.ObjectId }[]>()).map((p) => sid(p.itemId)));
+  for (const x of items) {
+    if (bought.has(sid(x._id))) continue;
+    for (const f of x.files ?? []) await deleteShopFile(communityId, f.key).catch(() => {});
+  }
+  await ShopItem.deleteMany({ communityId, _id: { $nin: [...bought].map((id) => new Types.ObjectId(id)) } });
+  await ShopItem.updateMany({ communityId, removedAt: null }, { $set: { removedAt: new Date() } });
+  const { ShopReview } = await import("../models/ShopItem");
+  await Promise.all([ShopReport.deleteMany({ communityId }), ShopStat.deleteMany({ communityId }), ShopReview.deleteMany({ communityId }).catch(() => undefined)]);
+}
+
 async function deleteShopFile(communityId: Types.ObjectId, key: string) {
   if (!key.startsWith(prefixOf(communityId))) return;
   const { deleteObject } = await import("./r2");
@@ -929,9 +1063,15 @@ export async function removeShopFile(viewer: IUser, slug: string, id: string, ke
 
 /** A 5-minute link to download one file: for people who unlocked the item, and its owner and admins. */
 export async function downloadShopFile(viewer: IUser, slug: string, id: string, key: string): Promise<{ url: string; name: string }> {
-  // someone who bought it keeps their files after leaving the community (the purchase is checked below)
-  const { community: c, canManage } = await loadShop(viewer, slug, { buyer: true });
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id }).lean<IShopItem>() : null;
+  // someone who bought it keeps their files after leaving the community (the purchase is checked below), and after
+  // the community itself was deleted (Dec 2026: then only the purchase decides)
+  const shop = await loadShop(viewer, slug, { buyer: true }).catch((e: unknown) => {
+    if ((e as { status?: number })?.status === 404) return null;
+    throw e;
+  });
+  const canManage = !!shop?.canManage;
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, ...(shop ? { communityId: shop.community._id } : {}) }).lean<IShopItem>() : null;
+  if (!shop && row && (await Community.exists({ _id: row.communityId }))) throw notFound("We couldn't find that file.");
   const file = row?.files?.find((f) => f.key === key);
   if (!row || !file) throw notFound("We couldn't find that file.");
   if (!canManage && !(await ShopPurchase.exists({ itemId: row._id, userId: viewer._id }))) throw forbidden("Unlock this item to download it.");
@@ -952,13 +1092,15 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   const gate = await access(c);
   if (!c.shop?.on || !gate.allowed) throw notFound("This shop is closed.");
   // not hidden by the seller, nor by the shop being over its file storage (those who unlocked it before keep it)
-  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, storageHidden: { $ne: true }, removedAt: null }).lean<IShopItem>() : null;
+  const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, hidden: false, storageHidden: { $ne: true }, takedown: null, removedAt: null }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
   if (row.kind !== "digital" || (!(row.files ?? []).length && !row.unlockUrl)) throw badRequest("This item isn't unlocked in Klique: contact the seller.");
   if (canManage) throw badRequest("It's your shop's item: you can already download it.");
   if (await ShopPurchase.exists({ itemId: row._id, userId: viewer._id })) return itemDto(row, false, 0, true);
   if (row.soldOut) throw badRequest("This item is sold out.");
-  const hype = hypeFor({ price: row.price, salePrice: row.salePrice, saleEndsAt: iso(row.saleEndsAt) });
+  // a sale on everything counts here too (Dec 2026)
+  const priced = withShopSale(row, c);
+  const hype = hypeFor({ price: priced.price, salePrice: priced.salePrice, saleEndsAt: iso(priced.saleEndsAt) });
   if (hype > 0 && !HYPE_ENABLED) throw badRequest("Unlocking with Hype is coming soon.");
   await rateLimitShared(`shop-unlock:${sid(viewer._id)}`, 30, 60 * 60 * 1000);
   let paymentId: Types.ObjectId | null = null;
@@ -1041,8 +1183,9 @@ export async function myPurchases(viewer: IUser, page: { before?: string; limit?
   const communityOf = new Map(communities.map((x) => [sid(x._id), x]));
   return rows.flatMap((r) => {
     const x = itemOf.get(sid(r.itemId));
-    const c = communityOf.get(sid(r.communityId));
-    if (!x || !c) return [];
+    // its community was deleted: still theirs, under a plain name ("-" stands in for its address)
+    const c = communityOf.get(sid(r.communityId)) ?? { slug: "-", name: "A community that was deleted" };
+    if (!x) return [];
     return [{
       id: sid(r._id),
       item: { id: sid(x._id), name: x.name, imageUrl: x.images?.[0] ?? x.imageUrl ?? null, kind: x.kind },
@@ -1069,3 +1212,4 @@ export async function askSeller(viewer: IUser, slug: string, id: string) {
   const { askAboutItem } = await import("./messaging.service");
   return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${"the shop"}.`);
 }
+

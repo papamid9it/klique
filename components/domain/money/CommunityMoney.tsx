@@ -100,6 +100,14 @@ export function PayoutsSettings({ slug }: { slug: string }) {
   const waiting = data.payouts.some((p) => p.status === "requested");
   return (
     <div className="space-y-5">
+      {/* Klique holding it while a complaint is settled, and refunds coming off the next payout (Dec 2026) */}
+      {data.held ? (
+        <div className="rounded-[18px] border border-danger/30 bg-danger/5 p-3.5">
+          <p className="text-[14px] font-bold">Klique is holding your money for now</p>
+          <p className="mt-0.5 text-[13px] text-ink-muted">{data.held.reason} No payout until it&apos;s lifted. You can appeal from Shop settings.</p>
+        </div>
+      ) : null}
+      {data.owedBack ? <p className="rounded-[14px] bg-raised px-3.5 py-2.5 text-[13px] text-ink-muted">{naira(data.owedBack)} of refunds Klique made after your last payout comes off your next one.</p> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Ready to pay out" value={naira(data.available)} hint="After Klique's 10%" icon="coin" />
         <StatCard label="Requested" value={naira(data.requested)} hint="Waiting to be sent" icon="clock" />
@@ -163,6 +171,8 @@ export function PayoutsSettings({ slug }: { slug: string }) {
                   </span>
                   {p.status === "rejected" && p.note && <span className="block text-[12px] text-danger">{p.note}</span>}
                 </span>
+                {/* a paid one's receipt, to keep or save as a PDF (Dec 2026) */}
+                {p.status === "paid" ? <a href={`/receipt/payout/${p.id}`} className="text-[13px] font-semibold underline">Receipt</a> : null}
                 <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
               </li>
             ))}

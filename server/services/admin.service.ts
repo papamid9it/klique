@@ -102,6 +102,15 @@ async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Pr
       const author = (await loadBriefs([e.hostId])).get(sid(e.hostId)) ?? null;
       return { title: `Event: ${e.title}`, body: e.description, images: e.coverImage ? [e.coverImage] : [], author, href: `/events/${sid(e._id)}`, gone: false, removable: true };
     }
+    case "shopPurchase": {
+      // a buyer's "problem with this purchase" (Dec 2026): what they bought, for how much, from which shop
+      const { ShopPurchase, ShopItem } = await import("../models/ShopItem");
+      const p = await ShopPurchase.findById(r.targetId).lean<{ itemId: Types.ObjectId; communityId: Types.ObjectId; hype: number; paymentId: Types.ObjectId | null; createdAt: Date }>();
+      if (!p) return { ...none, title: "This purchase was refunded or is gone" };
+      const [x, c] = await Promise.all([ShopItem.findById(p.itemId).select("name images imageUrl").lean<{ name: string; images?: string[]; imageUrl?: string | null }>(), Community.findById(p.communityId).select("slug name ownerId").lean<Pick<ICommunity, "slug" | "name" | "ownerId">>()]);
+      const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
+      return { title: `Purchase complaint: ${x?.name ?? "a product"} from ${c?.name ?? "a shop"}`, body: `${p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · bought ${p.createdAt.toISOString().slice(0, 10)}${r.details ? ` · “${r.details}”` : ""}`, images: x?.images?.length ? x.images.slice(0, 1) : x?.imageUrl ? [x.imageUrl] : [], author, href: c ? `/communities/${c.slug}/shop` : null, gone: false, removable: false, refundable: !!p.hype && !!p.paymentId };
+    }
     case "community": {
       const c = await Community.findById(r.targetId).lean<ICommunity>();
       if (!c) return none;
@@ -281,6 +290,12 @@ async function removeTarget(r: IReport, admin: IUser) {
 
 async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
   switch (r.targetType) {
+    case "shopPurchase": {
+      const { ShopPurchase } = await import("../models/ShopItem");
+      const p = await ShopPurchase.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      const c = p ? await Community.findById(p.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>() : null;
+      return c?.ownerId ?? null;
+    }
     case "user":
       return r.targetId;
     case "post":
@@ -324,19 +339,43 @@ export async function actOnReport(admin: IUser, id: string, action: ReportAction
   if (!r) throw notFound("That report is gone.");
   const target = await describeTarget(r, new Map());
   const label = target.title.slice(0, 200);
+  const mod = await import("./shop-moderation.service");
   if (action === "reviewing") {
     await Report.updateOne({ _id: r._id }, { status: "reviewing" });
+    // a buyer's purchase complaint: they hear Klique is looking at it (Dec 2026)
+    if (r.targetType === "shopPurchase") await mod.tellComplainers(r.targetId, "Klique is looking at your complaint", "We'll tell you how it ends.");
     return { status: "reviewing" as const };
   }
   if (action === "dismiss") {
     await closeAll(r, "dismissed");
     await unhideAfterReview(r.targetType, r.targetId);
-    await logAction(admin, "report.dismiss", r.targetType, r.targetId, label, note || r.reason, target.gone ? null : target.href);
+    await logAction(admin, "report.dismiss", r.targetType, r.targetId, label, note || r.reason, target.gone ? null : target.href, r.communityId);
+    if (r.targetType === "shopPurchase") await mod.tellComplainers(r.targetId, "Your complaint was looked at", note ? `No refund: ${note}` : "Klique looked into it and decided there's nothing to refund.");
     return { status: "dismissed" as const };
+  }
+  // a purchase complaint upheld (Dec 2026): its Hype goes back to the buyer (they're told in refundPurchase)
+  if (action === "refund") {
+    if (r.targetType !== "shopPurchase") throw badRequest("Only a purchase can be refunded.");
+    await mod.refundPurchase(admin, sid(r.targetId), note);
+    await closeAll(r, "actioned");
+    return { status: "actioned" as const };
+  }
+  // ask the shop's owner to take a product down: hidden from buyers until they act or appeal
+  if (action === "takedown") {
+    let itemId: Types.ObjectId | null = r.targetType === "shopItem" ? r.targetId : null;
+    if (r.targetType === "shopPurchase") {
+      const { ShopPurchase } = await import("../models/ShopItem");
+      itemId = (await ShopPurchase.findById(r.targetId).select("itemId").lean<{ itemId: Types.ObjectId }>())?.itemId ?? null;
+    }
+    if (!itemId) throw badRequest("There's no product to take down.");
+    await mod.askTakedown(admin, sid(itemId), note || `Reported for ${r.reason}`);
+    if (r.targetType === "shopPurchase") await mod.tellComplainers(r.targetId, "The product was taken down", "Klique asked the shop to take it down after your complaint.");
+    await closeAll(r, "actioned");
+    return { status: "actioned" as const };
   }
   if (action === "remove" || action === "remove-and-suspend") {
     await removeTarget(r, admin);
-    await logAction(admin, "content.delete", r.targetType, r.targetId, label, note || `Reported for ${r.reason}`, null);
+    await logAction(admin, "content.delete", r.targetType, r.targetId, label, note || `Reported for ${r.reason}`, null, r.communityId);
   }
   if (action === "suspend" || action === "remove-and-suspend") {
     const who = await authorOf(r);
@@ -357,8 +396,11 @@ export async function logAction(
   targetLabel: string,
   note = "",
   href: string | null = null,
+  communityId: Types.ObjectId | string | null = null,
 ) {
-  await AdminAction.create({ adminId: admin._id, action, targetType, targetId, targetLabel: targetLabel.slice(0, 200), note: note.slice(0, 300), href });
+  // the community it concerns (Dec 2026): its moderation history in Admin; a community's own actions are its own
+  const community = communityId ?? (targetType === "community" ? targetId : null);
+  await AdminAction.create({ adminId: admin._id, action, targetType, targetId, targetLabel: targetLabel.slice(0, 200), note: note.slice(0, 300), href, communityId: community });
 }
 
 async function toAudit(rows: IAdminAction[]): Promise<AuditEntryDTO[]> {

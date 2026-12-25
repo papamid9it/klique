@@ -12,7 +12,6 @@ import { errorMessage, isApiError } from "@/app/ApiCore";
 import { FeedService } from "@/app/services/FeedService";
 import { SpaceService } from "@/app/services/SpaceService";
 import { OverflowMenu } from "@/components/domain/OverflowMenu";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 import { ShareButton, absoluteUrl } from "@/components/domain/ShareButton";
 import { FeedMedia } from "./FeedMedia";
 import { LongPost, TextCard } from "./TextPost";
@@ -280,7 +279,6 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
           {p.commentCount > 0 && <span className="tabular-nums">{compactCount(p.commentCount)}</span>}
         </button>
         <ShareButton path={postHref(p)} text={p.title || p.caption ? `${(p.title || p.caption).slice(0, 80)} · ${p.community.name}` : `A post in ${p.community.name}`} variant="pill" size="sm" iconOnly />
-        <GiftButton target={{ type: "post", id: p.id }} authorId={p.author.id} off={!!p.community.explicit} variant="pill" />
         <SaveButton post={p} onChange={onChange} />
       </div>
 

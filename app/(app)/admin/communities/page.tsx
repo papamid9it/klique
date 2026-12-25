@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { AdminHeader, Badge, ConfirmDialog, LoadMore, Panel, SearchBox, Segmented, TableHead, Toolbar } from "@/components/domain/admin/AdminParts";
@@ -35,6 +35,8 @@ function AdminCommunitiesPageContent() {
   const query = useDebounced(q.trim(), 300);
   const [pending, setPending] = useState<AdminCommunityRow | null>(null);
   const [acting, setActing] = useState<AdminCommunityRow | null>(null);
+  // its moderation history (Dec 2026)
+  const [history, setHistory] = useState<AdminCommunityRow | null>(null);
   const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<AdminCommunityRow>((page) => AdminService.communities({ sort, q: query, page, ...(which === "adult" ? { adult: "1" as const } : which === "verification" ? { verification: "1" as const } : {}) }), [sort, query, which], { keepPrevious: true });
 
   return (
@@ -162,6 +164,9 @@ function AdminCommunitiesPageContent() {
                       <Icon name="shield" size={14} /> Act
                     </Button>
                   )}
+                  <Button size="sm" variant="ghost" onClick={() => setHistory(c)}>
+                    History
+                  </Button>
                   <Button size="sm" variant="danger" onClick={() => setPending(c)} aria-label={`Delete ${c.name}`}>
                     <Icon name="trash" size={14} />
                   </Button>
@@ -172,6 +177,7 @@ function AdminCommunitiesPageContent() {
         )}
         <LoadMore hasMore={hasMore} loading={loadingMore} onClick={() => void loadMore()} />
       </Panel>
+      {history && <HistoryModal c={history} onClose={() => setHistory(null)} />}
       {acting && (
         <ActModal
           c={acting}
@@ -229,7 +235,7 @@ function AdminCommunitiesPageContent() {
  */
 function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () => void; onDone: (standing: AdminCommunityRow["standing"] | "banned") => void }) {
   const toast = useToast();
-  const [action, setAction] = useState<"warn" | "restrict" | "suspend" | "lift" | "ban">(c.standing ? "lift" : "warn");
+  const [action, setAction] = useState<"warn" | "restrict" | "suspend" | "lift" | "ban" | "hold" | "release" | "closeShop" | "openShop">(c.standing ? "lift" : "warn");
   const [days, setDays] = useState("7");
   const [reason, setReason] = useState("");
   const [banOwner, setBanOwner] = useState(false);
@@ -239,10 +245,15 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
     { id: "restrict", label: "Restrict", hint: "Out of Discover and search; causes paused" },
     { id: "suspend", label: "Suspend", hint: "Also read only, and nobody can join" },
     ...(c.standing ? [{ id: "lift" as const, label: "Lift", hint: "Back to normal" }] : []),
+    // its money and its shop (Dec 2026)
+    { id: "hold", label: "Hold its money", hint: "No payout can be asked for or paid while a complaint is open" },
+    { id: "release", label: "Let its money go", hint: "Payouts work again" },
+    { id: "closeShop", label: "Close its shop", hint: "Dark for buyers; what they bought stays theirs; the owner can appeal" },
+    { id: "openShop", label: "Reopen its shop", hint: "Back for buyers" },
     { id: "ban", label: "Ban", hint: "Deleted for good, with everything in it" },
   ];
   async function go() {
-    if (action !== "lift" && !reason.trim()) return toast("Say why: the owner sees it.", "error");
+    if (action !== "lift" && action !== "release" && action !== "openShop" && !reason.trim()) return toast("Say why: the owner sees it.", "error");
     if (action === "ban" && !window.confirm(`Ban ${c.name}? It's deleted with everything in it. This can't be undone.`)) return;
     setBusy(true);
     try {
@@ -250,6 +261,17 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
         await AdminService.deleteCommunity(c.id, reason.trim(), banOwner);
         toast(`${c.name} was banned`, "success");
         return onDone("banned");
+      }
+      if (action === "hold" || action === "release") {
+        await AdminService.moneyHold(c.id, action === "hold", reason.trim());
+        toast(action === "hold" ? `${c.name}'s money is on hold` : `${c.name}'s money is free again`, "success");
+        return onDone(c.standing ?? null);
+      }
+      if (action === "closeShop" || action === "openShop") {
+        const n = Number(days) || 0;
+        await AdminService.shopClose(c.id, action === "closeShop", reason.trim(), action === "closeShop" && n ? new Date(Date.now() + n * 86_400_000).toISOString() : null);
+        toast(action === "closeShop" ? `${c.name}'s shop is closed` : `${c.name}'s shop is open again`, "success");
+        return onDone(c.standing ?? null);
       }
       const res = await AdminService.communityStanding(c.id, { action, days: action === "restrict" || action === "suspend" ? (Number(days) || null) : null, reason: reason.trim() });
       toast(action === "warn" ? "Warning sent" : action === "lift" ? `${c.name} is back to normal` : `${c.name} is ${action === "restrict" ? "restricted" : "suspended"}`, "success");
@@ -273,7 +295,7 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
             </label>
           ))}
         </div>
-        {(action === "restrict" || action === "suspend") && (
+        {(action === "restrict" || action === "suspend" || action === "closeShop") && (
           <SelectField label="For how long" value={days} onChange={(e) => setDays(e.target.value)}>
             <option value="1">1 day</option>
             <option value="3">3 days</option>
@@ -282,7 +304,7 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
             <option value="0">Until lifted</option>
           </SelectField>
         )}
-        {action !== "lift" && <TextField label="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Repeated ticket scams reported in #general" />}
+        {action !== "lift" && action !== "release" && action !== "openShop" && <TextField label="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="e.g. Repeated ticket scams reported in #general" />}
         {action === "ban" && (
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={banOwner} onChange={(e) => setBanOwner(e.target.checked)} className="size-4" />
@@ -296,6 +318,44 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
           </Button>
         </div>
       </div>
+    </Modal>
+  );
+}
+
+/** A community's moderation history (Dec 2026): everything Klique did, newest first, with how many of each. */
+export function HistoryModal({ c, onClose }: { c: AdminCommunityRow; onClose: () => void }) {
+  const [rows, setRows] = useState<{ id: string; action: string; note: string; by: { handle: string } | null; at: string }[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(true);
+  const load = async (before?: string | null) => {
+    setBusy(true);
+    const r = await AdminService.history(c.id, before).catch(() => null);
+    if (r) {
+      setRows((x) => (before ? [...x, ...r.data.items] : r.data.items));
+      setNext(r.data.next);
+      if (!before) setCounts({ reports: r.data.reports, complaints: r.data.complaints, ...r.data.counts, appeals: r.data.appeals });
+    }
+    setBusy(false);
+  };
+  useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const word = (a: string) => ({ "community.warn": "Warned", "community.restrict": "Restricted", "community.suspend": "Suspended", "community.lift": "Lifted", "community.standing": "Standing changed", "money.hold": "Money held", "money.release": "Money let go", "shop.close": "Shop closed", "shop.reopen": "Shop reopened", "shop.takedown": "Take-down asked", "shop.refund": "Refund", "appeal.lift": "Appeal: lifted", "appeal.keep": "Appeal: kept", "report.dismiss": "Report dismissed", "content.delete": "Content removed" })[a] ?? a;
+  return (
+    <Modal open onClose={onClose} title={`${c.name}: history`} description="Everything Klique did here, newest first." size="lg">
+      <div className="mb-3 flex flex-wrap gap-1.5">
+        {Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} className="rounded-full bg-raised px-2.5 py-1 text-[12px] font-semibold">{k === "appeals" ? "Appeals" : k === "reports" ? "Reports received" : k === "complaints" ? "Purchase complaints" : word(k)} × {n}</span>)}
+      </div>
+      {!rows.length && !busy ? <p className="text-sm text-ink-muted">Nothing yet.</p> : null}
+      <ul className="divide-y divide-line">
+        {rows.map((r) => (
+          <li key={r.id} className="py-2.5">
+            <p className="text-sm font-semibold">{word(r.action)}</p>
+            <p className="text-[13px] text-ink-muted">{r.note || "No reason given"}</p>
+            <p className="text-[12px] text-ink-muted">{new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}{r.by ? ` · @${r.by.handle}` : ""}</p>
+          </li>
+        ))}
+      </ul>
+      {next ? <Button size="sm" className="mt-3" loading={busy} onClick={() => void load(next)}>See more</Button> : null}
     </Modal>
   );
 }

@@ -2,7 +2,7 @@
 
 import { setAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 import { EVENT_FINDER_ON, PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
-import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED, HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/gifts";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -28,6 +28,8 @@ const MENU: { title: string | null; items: Item[] }[] = [
     items: [
       { href: "/admin/reports", label: "Reports", icon: "flag", count: (s) => s.reports.open },
       { href: "/admin/feedback", label: "Feedback", icon: "message" },
+      // owners asking Klique to think again (Dec 2026)
+      { href: "/admin/appeals", label: "Appeals", icon: "flag" },
       // the event finder is switched off (lib/constants EVENT_FINDER_ON)
       ...(EVENT_FINDER_ON ? [{ href: "/admin/inbox", label: "Event finder", icon: "ticket" as const, count: (s: AdminSummaryDTO) => s.pendingDrafts }] : []),
     ],
@@ -50,8 +52,8 @@ const MENU: { title: string | null; items: Item[] }[] = [
       { href: "/admin/points", label: "Points", icon: "coin" },
       // profile designs are off for now (lib/constants PROFILE_DESIGNS_ENABLED)
       ...(PROFILE_DESIGNS_ENABLED ? [{ href: "/admin/effects", label: "Profile effects", icon: "asterisk" as const }] : []),
-      // gifting is off for now (lib/gifts): the page still opens by its address, showing it's off
-      ...(GIFTS_ANY_ENABLED || HYPE_ENABLED || GIFT_EARNINGS_ENABLED ? [{ href: "/admin/gifts", label: "Awards", icon: "gift" as const }] : []),
+      // awards were removed (Dec 2026); this page is Hype only
+      ...(HYPE_ENABLED ? [{ href: "/admin/gifts", label: "Hype", icon: "coin" as const }] : []),
       { href: "/admin/payouts", label: "Payouts", icon: "ticket", count: (s) => s.pendingPayouts },
     ],
   },

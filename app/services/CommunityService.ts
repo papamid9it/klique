@@ -105,7 +105,11 @@ export const CommunityService = {
   giveToCause: (slug: string, id: string, input: { hype: number; clientKey: string; anonymous?: boolean; agree: true }) => api.post<Envelope<{ balance: number; cause: CauseDTO }>>(`/api/communities/${slug}/causes/${id}/give`, input),
   /** the Shop (Dec 2026): what buyers see; its owner and admins manage it (items, name, number); the owner opens it */
   shop: (slug: string) => api.get<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`),
-  updateShop: (slug: string, patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; /** the setup's ticked box: the Seller Terms */ agreeTerms?: boolean }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
+  /** "Problem with this purchase" (Dec 2026): to Klique, which tells the buyer how it goes */
+  complainPurchase: (purchaseId: string, input: { reason: string; details?: string }) => api.post<Envelope<{ received: boolean }>>(`/api/me/shop-purchases/${purchaseId}/complaint`, input),
+  /** the owner appeals Klique's decision (Dec 2026): the shop closed, a take-down, or money held */
+  appeal: (slug: string, input: { kind: "shop_closed" | "takedown" | "money_hold"; itemId?: string | null; message: string }) => api.post<Envelope<{ sent: boolean }>>(`/api/communities/${slug}/appeals`, input),
+  updateShop: (slug: string, patch: { sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null; delivery?: { areas: string; fee: number | null; pickup: string } | null; on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; /** the setup's ticked box: the Seller Terms */ agreeTerms?: boolean }) => api.patch<Envelope<ShopDTO>>(`/api/communities/${slug}/shop`, patch),
   /** an item's reviews, a page at a time (`stars`: only those), and writing, removing and answering them */
   shopReviews: (slug: string, id: string, q: { before?: string; stars?: number } = {}) => api.get<Envelope<ShopReviewsDTO>>(`/api/communities/${slug}/shop/items/${id}/reviews`, q),
   reviewShopItem: (slug: string, id: string, input: { stars: number; body?: string }) => api.post<Envelope<ShopReviewDTO>>(`/api/communities/${slug}/shop/items/${id}/reviews`, input),

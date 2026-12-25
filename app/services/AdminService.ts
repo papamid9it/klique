@@ -1,6 +1,6 @@
 import ApiClient from "@/app/ApiCore";
 import type { LookDesign } from "@/lib/look-design";
-import type { AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
+import type { UserBrief, AdminAppealDTO, AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -52,6 +52,12 @@ export const AdminService = {
   removeHype: (userId: string, amount: number | "all", reason: string) => api.post<Envelope<{ removed: number; balance: number }>>(`/api/admin/users/${userId}/hype`, { amount, reason }),
   setExtra: (userId: string, kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin", n: number) => api.post<Envelope<{ kind: string; n: number; until: string | null }>>(`/api/admin/users/${userId}/extras`, { kind, n }),
   /** warn its owner, restrict, suspend (days, or none: until lifted) or lift; the owner sees the reason */
+  /** Dec 2026: hold a community's money, close its shop, its moderation history, and owners' appeals */
+  moneyHold: (id: string, hold: boolean, reason: string) => api.put<Envelope<{ held: boolean }>>(`/api/admin/communities/${id}/money-hold`, { hold, reason }),
+  shopClose: (id: string, close: boolean, reason: string, until: string | null) => api.put<Envelope<{ closed: boolean }>>(`/api/admin/communities/${id}/shop`, { close, reason, until }),
+  history: (id: string, before?: string | null) => api.get<Envelope<{ items: { id: string; action: string; note: string; label: string; by: UserBrief | null; at: string }[]; next: string | null; counts: Record<string, number>; appeals: number; reports: number; complaints: number }>>(`/api/admin/communities/${id}/history`, before ? { before } : undefined),
+  appeals: (status: "open" | "all", before?: string | null) => api.get<Envelope<{ items: AdminAppealDTO[]; next: string | null }>>("/api/admin/appeals", { status, ...(before ? { before } : {}) }),
+  decideAppeal: (id: string, lift: boolean, reply: string) => api.post<Envelope<{ status: string }>>(`/api/admin/appeals/${id}`, { lift, reply }),
   communityStanding: (id: string, input: { action: "warn" | "restrict" | "suspend" | "lift"; days?: number | null; reason: string }) => api.post<Envelope<{ standing: AdminCommunityRow["standing"] }>>(`/api/admin/communities/${id}/standing`, input),
 
   drafts: (status: DraftStatus) => api.get<Envelope<DraftDTO[]>>("/api/admin/drafts", { status }),

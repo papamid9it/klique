@@ -9,7 +9,6 @@ import { ReportDialog } from "@/components/domain/ReportDialog";
 import { LiveRoomChat } from "./LiveRoomChat";
 import { LivePlayer, warmLivePlayer } from "./LivePlayer";
 import { LiveLove } from "./LiveLove";
-import { GiftButton } from "@/components/domain/gifts/Gifts";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -164,7 +163,6 @@ function WatchModal({ c, live, onClose, onEnded }: { c: Pick<CommunityDTO, "slug
             {/* gifting, like chatting, waits until the stream is playing here */}
             {/* loves: anyone signed in, once the stream plays here (like the app) */}
             {live.status === "live" && <LiveLove slug={c.slug} liveId={live.id} initial={live.loves ?? 0} canLove={!!user && started} member={!!chat.data?.isMember} />}
-            {user && user.id !== live.host.id && live.status === "live" && started && <GiftButton target={{ type: "live", id: live.id }} authorId={live.host.id} variant="pill" />}
             {/* anyone watching can report it (Klique's admins can end it from the reports queue) */}
             {user && user.id !== live.host.id && (
               <button type="button" onClick={() => setReporting(true)} className="inline-flex items-center gap-1 text-[13px] font-semibold text-ink-muted hover:text-ink">

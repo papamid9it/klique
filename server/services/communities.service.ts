@@ -471,6 +471,17 @@ export async function deleteCommunity(viewer: IUser, slug: string) {
   const access = await spaceAccess(space, viewer);
   if (access.role !== "owner") throw forbidden("Only the owner can delete a community.");
   if (space.community.official) throw forbidden("Official Klique communities can't be deleted: Klique's own events live there.");
+  // money it's still owed is paid out first (Dec 2026: deleting stranded the balance with no way to ask for it)
+  const { communityOwed } = await import("./money.service");
+  // its money held by Klique (an open complaint): not until that's settled
+  if (space.community.moneyHold) throw new ApiError(409, "Klique is holding this community's money while a complaint is settled, so it can't be deleted yet.", { code: "money_held" });
+  const owed = await communityOwed(space.community._id);
+  if (owed.available > 0 || owed.requested > 0) {
+    const n = (v: number) => `₦${Math.round(v).toLocaleString("en-NG")}`;
+    throw new ApiError(409, owed.requested > 0 && owed.available <= 0
+      ? `A payout of ${n(owed.requested)} is on its way to you. You can delete the community once it's paid.`
+      : `${space.community.name} is still owed ${n(owed.available + owed.requested)}${owed.requested > 0 ? ` (${n(owed.requested)} of it already asked for)` : ""}. Ask for a payout in Money and wait until it's paid, then you can delete it.`, { code: "money_owed" });
+  }
   await purgeCommunity(space.community);
   return { deleted: true };
 }
@@ -481,6 +492,9 @@ export async function purgeCommunity(community: Pick<ICommunity, "_id" | "coverI
   await purgeSpaceData(community._id, null);
   for (const s of subs) await purgeSpaceData(community._id, s._id);
   await Subcommunity.deleteMany({ communityId: community._id });
+  // its shop (Dec 2026): things nobody bought go, with their files; things people bought stay theirs (kept as removed,
+  // files and all, still in My purchases); its reports, numbers and reviews go
+  await (await import("./shop.service")).purgeShop(community._id);
   // who paid for its paid groups: nothing left to come back to
   await (await import("../models/Subcommunity")).GroupPass.deleteMany({ communityId: community._id });
   await Community.deleteOne({ _id: community._id });

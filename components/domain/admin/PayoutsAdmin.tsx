@@ -117,6 +117,7 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
           <Badge tone={p.status === "paid" ? "good" : "bad"}>{p.status === "paid" ? "Paid" : "Turned down"}</Badge>
           {p.decidedAt && day(p.decidedAt)}
           {p.reference && <span className="font-mono">ref {p.reference}</span>}
+          {p.status === "paid" && p.kind !== "gifts" ? <a href={`/receipt/payout/${p.id}`} className="font-semibold underline">Receipt</a> : null}
           {p.note && <span>· {p.note}</span>}
         </p>
       )}

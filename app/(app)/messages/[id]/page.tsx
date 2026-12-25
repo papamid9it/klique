@@ -102,6 +102,14 @@ export default function ConversationPage() {
   const [notFound, setNotFound] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [draft, setDraft] = useState("");
+  // the shop chat's paying warning, once per chat (remembered on this device)
+  const [shopWarned, setShopWarned] = useState(() => {
+    try {
+      return typeof window !== "undefined" && localStorage.getItem(`kq:shop-warned:${id}`) === "1";
+    } catch {
+      return false;
+    }
+  });
   const draftArea = useRef<HTMLTextAreaElement>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [reportMsg, setReportMsg] = useState<string | null>(null);
@@ -585,6 +593,14 @@ export default function ConversationPage() {
         )}
         {/* nothing yet: the small card with a 👋 (it goes in the box, ready to send) */}
         {messages.length === 0 && <EmptyChatCard text={`Say hi to ${other.displayName.split(" ")[0]} to start the conversation.`} onWave={detail.canSend ? () => (setDraft("👋"), requestAnimationFrame(() => draftArea.current?.focus())) : undefined} />}
+        {/* a chat about a shop product (Dec 2026): one plain line about paying, once per chat */}
+        {messages.some((m) => m.fromShop) && !shopWarned ? (
+          <div className="mx-auto mb-3 flex max-w-md items-start gap-2 rounded-[16px] bg-raised px-3.5 py-2.5 text-[13px] text-ink-muted">
+            <Icon name="info" size={15} className="mt-0.5 shrink-0" />
+            <span className="flex-1">Never pay before you&apos;ve agreed on delivery. Klique doesn&apos;t hold your money.</span>
+            <button type="button" aria-label="Got it" onClick={() => { try { localStorage.setItem(`kq:shop-warned:${id}`, "1"); } catch {} setShopWarned(true); }} className="font-semibold text-ink">Got it</button>
+          </div>
+        ) : null}
         {messages.map((m, i) => {
           const day = formatDayLocal(m.createdAt);
           const showDay = day !== lastDay;
