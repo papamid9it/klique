@@ -107,17 +107,21 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
   const paid = useMemo(() => d?.paid ?? {}, [d]);
   // an older saved copy (from before shop looks) has no list: nothing to show yet, never a crash
   const offer = (k: string) => d?.looks?.find((o) => o.key === k);
+  // the admin's name for a look (Admin → Shop), else its own
+  const lookName = (k: string) => offer(k)?.name || shopLook(k)?.name || "";
   const ownsAll = (k: string) => LOOK_PARTS.every((p) => owned.has(ownedKey(k, p)));
   const ownsAny = (k: string) => LOOK_PARTS.some((p) => owned.has(ownedKey(k, p)));
   const usesAll = (k: string) => LOOK_PARTS.every((p) => on[p] === k);
   const usesSome = (k: string) => LOOK_PARTS.some((p) => on[p] === k);
   const nameOf = (parts: ShopLookParts) => {
     const keys = [...new Set(LOOK_PARTS.map((p) => parts[p] ?? null))];
-    return keys.length === 1 ? (keys[0] ? (shopLook(keys[0])?.name ?? "") : "Plain") : "Your own mix";
+    return keys.length === 1 ? (keys[0] ? (lookName(keys[0])) : "Plain") : "Your own mix";
   };
   const shown = SHOP_LOOKS.filter((l) => offer(l.key)?.on || ownsAny(l.key));
   const list = tab === "free" ? shown.filter((l) => !offer(l.key)?.price) : tab === "mine" ? shown.filter((l) => ownsAny(l.key)) : shown;
-  const status = (k: string) => (usesAll(k) ? "On your shop" : usesSome(k) ? "Partly on" : ownsAll(k) && offer(k)?.price ? "Yours" : offer(k)?.price ? (lookLeft(k, prices, paid) ? hype(lookLeft(k, prices, paid)) : "Yours") : "Free");
+  const status0 = (k: string) => (usesAll(k) ? "On your shop" : usesSome(k) ? "Partly on" : ownsAll(k) && offer(k)?.price ? "Yours" : offer(k)?.price ? (lookLeft(k, prices, paid) ? hype(lookLeft(k, prices, paid)) : "Yours") : "Free");
+  // a look the store doesn't sell any more stays the shop's own (Dec 2026, Jonah): said so on it
+  const status = (k: string) => (offer(k) && !offer(k)?.on && ownsAny(k) ? `${status0(k)} · No longer sold` : status0(k));
   // the preview and what it costs: per look, the cheaper of its full price and the parts picked that the shop doesn't
   // own, less what it already paid towards that look; every look in a mix in one charge (the server checks again)
   const want: ShopLookParts = draft ?? on;
@@ -191,9 +195,9 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                 const st = status(l.key);
                 return (
                   <div key={l.key} className={cx("flex flex-col overflow-hidden rounded-[18px] bg-surface", lit ? "ring-2 ring-accent" : "ring-1 ring-line")}>
-                    <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} aria-label={`Preview ${l.name}`} className="relative block h-[76px] w-full shrink-0 overflow-hidden"><LookFront k={l.key} name={shop.signName || shop.name} height={76} still /></button>
+                    <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} aria-label={`Preview ${lookName(l.key)}`} className="relative block h-[76px] w-full shrink-0 overflow-hidden"><LookFront k={l.key} name={shop.signName || shop.name} height={76} still /></button>
                     <div className="grid gap-2.5 p-2.5">
-                      <div className="leading-tight"><b className="block truncate text-[15px]">{l.name}</b><small className={cx("text-[14px]", lit || st === "Free" ? "font-bold text-accent-text" : "text-ink-muted")}>{st}</small></div>
+                      <div className="leading-tight"><b className="block truncate text-[15px]">{lookName(l.key)}</b><small className={cx("text-[14px]", lit || st === "Free" ? "font-bold text-accent-text" : "text-ink-muted")}>{st}</small></div>
                       <button type="button" onClick={() => setDraft(Object.fromEntries(LOOK_PARTS.map((p) => [p, l.key])) as ShopLookParts)} className={cx(outline, "w-full")}>Preview</button>
                     </div>
                   </div>
@@ -237,7 +241,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       return (
                         <button key={k ?? "plain"} type="button" aria-pressed={chosen} onClick={() => setDraft({ ...want, [part]: k })} className={cx("w-32 shrink-0 overflow-hidden rounded-[14px] bg-canvas text-left", chosen ? "ring-[2.5px] ring-accent" : "ring-1 ring-line")}>
                           <span className="relative block h-[60px] overflow-hidden"><PartPicture part={part} k={k} name={shop.signName || shop.name} h={60} /></span>
-                          <span className="block p-2 leading-tight"><b className="block truncate text-[13px]">{k ? shopLook(k)?.name : "Plain"}</b><small className="text-[12px] text-ink-muted">{partPrice(k, part)}</small></span>
+                          <span className="block p-2 leading-tight"><b className="block truncate text-[13px]">{k ? lookName(k) : "Plain"}</b><small className="text-[12px] text-ink-muted">{partPrice(k, part)}</small></span>
                         </button>
                       );
                     })}
@@ -249,7 +253,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       return (
                         <button key={p} type="button" onClick={() => setPart(p)} className="flex min-h-[60px] w-full items-center gap-3 border-t border-line px-4 text-left hover:bg-raised">
                           <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-raised"><PartPicture part={p} k={k} name={shop.signName || shop.name} h={40} /></span>
-                          <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">{LOOK_PART_NAMES[p]}</b><small className="block truncate text-[13px] text-ink-muted">{`${k ? shopLook(k)?.name : "Plain"} · ${partPrice(k, p)}`}</small></span>
+                          <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">{LOOK_PART_NAMES[p]}</b><small className="block truncate text-[13px] text-ink-muted">{`${k ? lookName(k) : "Plain"} · ${partPrice(k, p)}`}</small></span>
                           <Icon name="chevron-right" size={16} className="text-ink-muted" />
                         </button>
                       );

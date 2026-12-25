@@ -46,7 +46,7 @@ import { goBack } from "@/lib/nav";
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
  * dashboard in community settings (Overview with views and leads, Products, Shop settings, its look), the buyers'
- * page (search, price range, sort, items with photos and discounts), and Admin → Plans → Shop. Buyers message or call
+ * page (search, price range, sort, items with photos and discounts), and Admin → Shop. Buyers message or call
  * the seller; nothing is paid on Klique.
  */
 
@@ -144,7 +144,7 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 
 /** "₦8,000 ₦10,000 −20%": the price now, the old price struck through, and a lime badge while on sale. */
 /** a card's sale badge (Dec 2026): the photo's bottom-left corner, or its top-left where the look's tag sits low */
-const SALE_TOP = new Set(["kente", "picnic", "boutique"]);
+const SALE_TOP = new Set(["kente", "picnic", "boutique", "clockwork", "bubblegum"]);
 function SaleBadge({ x, tags }: { x: ShopItemDTO; tags: string | null | undefined }) {
   if (!onSale(x) || x.soldOut) return null;
   const digital = x.kind === "digital";
@@ -1924,7 +1924,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
 
 /* ------------------------------- admin ------------------------------- */
 
-/** Admin → Plans → Shop: "Shop needs Pro", the free days, the shop looks' prices and each plan's room for files. */
+/** Admin → Shop: the price of a single look part and each plan's room for digital files (each look is in LooksAdmin). */
 export function ShopNeedsPro() {
   const toast = useToast();
   const { data, setData } = useApi(() => AdminService.shop(), [], { key: "admin:shop" });
@@ -1942,7 +1942,7 @@ export function ShopNeedsPro() {
     setBusy(false);
   };
   return (
-    <Panel title="Shop">
+    <Panel title="Shop settings">
       <div className="space-y-4 p-4">
         {/* the Shop is free for every community (Dec 2026): plans only change its room for digital files */}
         <div>
@@ -1970,34 +1970,9 @@ export function ShopNeedsPro() {
         </div>
         {/* shop looks (Dec 2026): bought once with Hype, the shop's forever; off: not sold, shops that own it keep it */}
         <div>
-          <p className="text-sm font-medium">Shop looks</p>
-          <p className="mb-2 text-[13px] text-ink-muted">Owners buy a whole look, or single parts, once with Hype: it stays with their shop forever. A price of 0 makes it free. Off: not sold any more (shops that bought it keep it).</p>
-          <ul className="divide-y divide-line rounded-control border border-line">
-            {(data?.looks ?? []).map((o) => (
-              <li key={o.key} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
-                <span className="relative h-[46px] w-[114px] shrink-0 overflow-hidden rounded-[10px]"><LookFront k={o.key} name={o.name} height={46} still className="!absolute inset-0" /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-semibold">{o.name}</p>
-                  <p className="truncate text-[12px] text-ink-muted">{o.desc}</p>
-                </div>
-                <input
-                  aria-label={`${o.name} price in Hype`}
-                  value={prices[`look:${o.key}`] ?? String(o.price)}
-                  inputMode="numeric"
-                  onChange={(e) => setPrices((p) => ({ ...p, [`look:${o.key}`]: e.target.value.replace(/[^\d]/g, "").slice(0, 7) }))}
-                  onBlur={() => {
-                    const raw = prices[`look:${o.key}`];
-                    const v = Number(raw);
-                    if (raw !== undefined && raw !== "" && v >= 0 && v !== o.price) void set({ looks: { [o.key]: { price: v } } });
-                  }}
-                  className="h-9 w-24 rounded-full bg-raised px-3 text-right text-[14px] outline-none"
-                />
-                <span className="text-[12px] text-ink-muted">{o.price ? "Hype" : "Hype (free)"}</span>
-                <Switch checked={o.on} disabled={busy} onChange={(v) => void set({ looks: { [o.key]: { on: v } } })} label={o.on ? "On sale" : "Off"} />
-              </li>
-            ))}
-          </ul>
-          <p className="mt-3 mb-2 text-[13px] text-ink-muted">A single part of a paid look (buying all of a look&apos;s parts never costs more than the whole look):</p>
+          <p className="text-sm font-medium">A single part of a look</p>
+          <p className="mb-2 text-[13px] text-ink-muted">Owners buy a whole look, or single parts, once with Hype: it stays with their shop forever. Each look&apos;s own price is above.</p>
+          <p className="mt-3 mb-2 text-[13px] text-ink-muted">The price of each part (buying all of a look&apos;s parts never costs more than the whole look):</p>
           <div className="flex flex-wrap gap-3">
             {LOOK_PARTS.map((k) => (
               <label key={k} className="flex items-center gap-2 text-[13px]">

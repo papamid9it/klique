@@ -140,7 +140,7 @@ export const SHOP_STORAGE_BYTES = 2 * 1024 * 1024 * 1024;
 
 const MB = 1024 * 1024;
 /**
- * A shop's room for digital files by its community owner's plan (Dec 2026; Admin → Plans → Shop can change them):
+ * A shop's room for digital files by its community owner's plan (Dec 2026; Admin → Shop can change them):
  * 500 MB free, 2 GB on Lite, 10 GB on Pro. Over it (a plan that ended): no new uploads, 30 days' notice, then the
  * newest digital items over the limit are hidden from buyers (never deleted) until files are removed or the plan's back.
  */

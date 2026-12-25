@@ -2811,7 +2811,7 @@ export interface ShopDTO {
   trialEndsAt: ISODate | null;
   /** Admin → Plans: "Shop needs Pro" */
   needsPro: boolean;
-  /** each community's free days before the Shop needs Pro (Admin → Plans → Shop) */
+  /** each community's free days before the Shop needs Pro (Admin → Shop) */
   trialDays: number;
   /** Pro's monthly price in naira, for the upgrade sheet */
   proPrice: number;
@@ -2904,7 +2904,27 @@ export interface ShopOrderDTO {
   earned: number;
 }
 
-/** Admin → Plans → Shop */
+/** Admin → Shop looks: per look, shops wearing it now and shops that own some of it without wearing it */
+export type AdminLookUsageDTO = Record<string, { using: number; owns: number }>;
+/** Admin → Shop looks → a look: one community that has it */
+export interface AdminLookShopDTO {
+  id: string;
+  slug: string;
+  name: string;
+  picture: string | null;
+  /** owns all five parts */
+  whole: boolean;
+  /** the parts it owns */
+  parts: ("front" | "back" | "cards" | "tags" | "btn")[];
+  /** the parts it wears now */
+  wearing: ("front" | "back" | "cards" | "tags" | "btn")[];
+  /** Hype paid towards it (0: taken while free, or given) */
+  paid: number;
+  /** when it first got it, when known (a look taken while free before Dec 2026 has no date) */
+  since: string | null;
+}
+
+/** Admin → Shop */
 export interface AdminShopDTO {
   needsPro: boolean;
   trialDays: number;

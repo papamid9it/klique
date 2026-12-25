@@ -4,7 +4,7 @@ import "./shop-looks.css";
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { cx } from "@/components/ui/cx";
 import { LOOK_SCENES } from "@/lib/shop-looks-art";
-import { LOOK_BUTTON_FONT, buttonOutline, lookFontFits, lookPatternSvg, lookSign, shopLook, type LookPart } from "@/lib/shop-looks";
+import { LOOK_BUTTON_FONT, LOOK_SIGN_WIDTH, buttonOutline, lookFontFits, lookPatternSvg, lookSign, shopLook, type LookPart } from "@/lib/shop-looks";
 import { LOOK_FONT_VARS, lookFontStack, sceneFonts } from "./lookFonts";
 
 /*
@@ -56,7 +56,7 @@ export function LookFront({ k, name, height = 146, still, className }: { k: stri
   const scale = height / 146;
   // a long name shrinks to fit the sign itself (about half the front's width, as in the approved design), never past it
   const room = Math.max(60, Math.min(w * 0.52, sign.left !== undefined || sign.right !== undefined ? w - ((sign.left ?? 0) + (sign.right ?? 0)) * (w / 360) : w - 32));
-  const size = Math.max(11, Math.min(sign.size * scale, room / Math.max(1, name.length * (sign.upper ? 0.62 : 0.56))));
+  const size = Math.max(11, Math.min(sign.size * scale, room / Math.max(1, name.length * (LOOK_SIGN_WIDTH[sign.family] ?? (sign.upper ? 0.62 : 0.56)))));
   return (
     <div ref={box} className={cx("lk-scene relative overflow-hidden", LOOK_FONT_VARS, still && "lk-still", className)} style={{ height }}>
       <div
@@ -106,7 +106,7 @@ export function LookButton({ k, children, className, still, paper }: { k: string
 }
 
 /** "Sold out" in each look's own label (some shout it) */
-const SOLD_WORD: Record<string, string> = { drop: "SOLD OUT", receipt: "SOLD OUT", danfo: "SOLD OUT", court: "SOLD OUT", comic: "SOLD\nOUT!" };
+const SOLD_WORD: Record<string, string> = { drop: "SOLD OUT", receipt: "SOLD OUT", danfo: "SOLD OUT", court: "SOLD OUT", comic: "SOLD\nOUT!", neon: "SOLD OUT", matchday: "SOLD OUT", boardroom: "SOLD OUT", terminal: "ACCESS DENIED", vinyl: "SOLD OUT" };
 /**
  * Sold out (Dec 2026, the approved "Sold out and join cards"): the price tags part's own label (the plain one
  * without), centred over the photo, which the card greys and fades (lk-out-ph). Read out once as "Sold out".
@@ -125,8 +125,8 @@ export function SoldOutMark({ k, big }: { k: string | null | undefined; big?: bo
 
 /** the word on each look's "New" tag (the approved design): some looks shout it */
 /** the "New" tags drawn with a thin edge in their own ink (the rest have their own border) */
-const EDGED = new Set(["plain", "market", "adire", "drop", "boutique", "sunset", "tape", "picnic", "note", "kente", "cinema", "green", "comic", "moon"]);
-const NEW_WORD: Record<string, string> = { drop: "NEW", receipt: "NEW", danfo: "NEW", comic: "NEW!", court: "NEW", tape: "NEW" };
+const EDGED = new Set(["plain", "market", "adire", "drop", "boutique", "sunset", "tape", "picnic", "note", "kente", "cinema", "green", "comic", "moon", "cobweb", "clockwork", "matchday", "love", "bubblegum", "boardroom", "terminal", "vinyl", "papercut"]);
+const NEW_WORD: Record<string, string> = { drop: "NEW", receipt: "NEW", danfo: "NEW", comic: "NEW!", court: "NEW", tape: "NEW", cobweb: "NEW", clockwork: "NEW", neon: "NEW", matchday: "NEW", boardroom: "NEW", terminal: "NEW", darkroom: "NEW", vinyl: "NEW" };
 /**
  * "New" on the Shop button (Dec 2026): something added since you last opened the shop. Each look's own tag (the Shop
  * BUTTON part's look, when parts are mixed), the plain shop's a small white one. On the button's top-right corner,

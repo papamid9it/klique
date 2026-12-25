@@ -13,7 +13,7 @@
 export type LookPart = "front" | "back" | "cards" | "tags" | "btn";
 export const LOOK_PARTS: LookPart[] = ["front", "back", "cards", "tags", "btn"];
 export const LOOK_PART_NAMES: Record<LookPart, string> = { front: "Front", back: "Backdrop", cards: "Product cards", tags: "Price tags", btn: "Shop button" };
-/** a single part's default price in Hype, paid once (Admin → Plans → Shop can change each) */
+/** a single part's default price in Hype, paid once (Admin → Shop can change each) */
 export const LOOK_PART_PRICES: Record<LookPart, number> = { front: 400, cards: 300, back: 250, btn: 250, tags: 200 };
 
 export interface ShopLook {
@@ -445,6 +445,270 @@ export const SHOP_LOOKS: ShopLook[] = [
    "bg": "#fff",
    "ink": "#16326f"
   }
+ },
+ {
+  "key": "cobweb",
+  "name": "Cobweb",
+  "desc": "Cobwebs, a dangling spider and a dark crypt",
+  "price": 1200,
+  "sign": "top:50px;font:400 34px Creepster,cursive;color:#ece3d6;text-shadow:2px 2px 0 #7a1220",
+  "back": {
+   "bg": "#110d13",
+   "ink": "#ece3d6",
+   "fld": "#221a26",
+   "mut": "#a99cab",
+   "pat": {
+    "w": 64,
+    "h": 64,
+    "svg": "<path d=\"M0 0l20 20M0 0l22 8M0 0l8 22M0 9q7-1 9-9M0 17q14-3 17-17\" fill=\"none\" stroke=\"#1f1823\" stroke-width=\"1\"/>",
+    "size": "64px"
+   }
+  },
+  "card": {
+   "bg": "#1d1620",
+   "ink": "#ece3d6"
+  }
+ },
+ {
+  "key": "clockwork",
+  "name": "Clockwork",
+  "desc": "Brass gears, rivets and copper pipes",
+  "price": 1200,
+  "sign": "top:59px;font:700 20px 'Cinzel Decorative',serif;color:#3a2412",
+  "back": {
+   "bg": "#24180f",
+   "ink": "#f1e3c4",
+   "fld": "#3a291b",
+   "mut": "#c9b28c",
+   "pat": {
+    "w": 40,
+    "h": 40,
+    "svg": "<circle cx=\"20\" cy=\"20\" r=\"1.8\" fill=\"#352517\"/><circle cx=\"0\" cy=\"0\" r=\"1.8\" fill=\"#352517\"/><circle cx=\"40\" cy=\"0\" r=\"1.8\" fill=\"#352517\"/><circle cx=\"0\" cy=\"40\" r=\"1.8\" fill=\"#352517\"/><circle cx=\"40\" cy=\"40\" r=\"1.8\" fill=\"#352517\"/>",
+    "size": "40px"
+   }
+  },
+  "card": {
+   "bg": "#efe2c4",
+   "ink": "#3a2412"
+  }
+ },
+ {
+  "key": "neon",
+  "name": "Neon City",
+  "desc": "A night skyline, flickering lights and cut corners",
+  "price": 1200,
+  "sign": "top:28px;left:20px;right:150px;text-align:left;padding:0;font:800 22px Orbitron,sans-serif;color:#e8f7ff;text-transform:uppercase;text-shadow:2px 0px 0 #ff2e88",
+  "back": {
+   "bg": "#0b0a1c",
+   "ink": "#e8f7ff",
+   "fld": "#191735",
+   "mut": "#a3a7cf",
+   "pat": {
+    "w": 40,
+    "h": 40,
+    "svg": "<path d=\"M0 .5h40M.5 0v40\" stroke=\"#141230\" stroke-width=\"1\"/>",
+    "size": "40px"
+   }
+  },
+  "card": {
+   "bg": "#151330",
+   "ink": "#e8f7ff"
+  }
+ },
+ {
+  "key": "matchday",
+  "name": "Matchday",
+  "desc": "A football pitch, a scoreboard and red and yellow cards",
+  "price": 1000,
+  "sign": "top:24px;left:22px;right:150px;text-align:left;padding:0;font:400 40px 'Bebas Neue',sans-serif;color:#ffffff;text-transform:uppercase",
+  "back": {
+   "bg": "#0f3d24",
+   "ink": "#ffffff",
+   "fld": "#1a5233",
+   "mut": "#c3e3cd",
+   "pat": {
+    "w": 60,
+    "h": 60,
+    "svg": "<rect width=\"30\" height=\"60\" fill=\"#11432a\"/>",
+    "size": "60px"
+   }
+  },
+  "card": {
+   "bg": "#ffffff",
+   "ink": "#111111"
+  }
+ },
+ {
+  "key": "love",
+  "name": "Love Letter",
+  "desc": "Floating hearts, a wax seal and a ribbon",
+  "price": 1000,
+  "sign": "top:38px;font:400 40px 'Great Vibes',cursive;color:#8c1335",
+  "back": {
+   "bg": "#f8e3e6",
+   "ink": "#5c1028",
+   "fld": "#f0cfd5",
+   "mut": "#8a4c5f",
+   "pat": {
+    "w": 44,
+    "h": 44,
+    "svg": "<path d=\"M22 27c-4-3-7-5-7-8 0-2 2-4 4-4 1 0 2 1 3 2 1-1 2-2 3-2 2 0 4 2 4 4 0 3-3 5-7 8z\" fill=\"#f3d3d9\"/>",
+    "size": "44px"
+   }
+  },
+  "card": {
+   "bg": "#fffaf6",
+   "ink": "#5c1028"
+  }
+ },
+ {
+  "key": "bubblegum",
+  "name": "Bubblegum",
+  "desc": "Pink polka dots, bows and sparkles",
+  "price": 1000,
+  "sign": "top:46px;font:800 30px Sniglet,sans-serif;color:#ffffff;text-shadow:0px 3px 0 #e03d8a",
+  "back": {
+   "bg": "#ffe1ef",
+   "ink": "#7a1d55",
+   "fld": "#ffcde5",
+   "mut": "#9c4675",
+   "pat": {
+    "w": 24,
+    "h": 24,
+    "svg": "<circle cx=\"6\" cy=\"6\" r=\"2.6\" fill=\"#ffd1e6\"/><circle cx=\"18\" cy=\"18\" r=\"2.6\" fill=\"#ffd1e6\"/>",
+    "size": "24px"
+   }
+  },
+  "card": {
+   "bg": "#ffffff",
+   "ink": "#7a1d55"
+  }
+ },
+ {
+  "key": "boardroom",
+  "name": "Boardroom",
+  "desc": "Navy, white and a thin gold line",
+  "price": 800,
+  "sign": "top:58px;left:22px;right:22px;text-align:left;padding:0;font:400 32px 'DM Serif Display',serif;color:#ffffff",
+  "back": {
+   "bg": "#f4f5f2",
+   "ink": "#14213a",
+   "fld": "#e3e6e0",
+   "mut": "#5a6476"
+  },
+  "card": {
+   "bg": "#ffffff",
+   "ink": "#14213a"
+  }
+ },
+ {
+  "key": "terminal",
+  "name": "Terminal",
+  "desc": "A green code screen with a blinking cursor",
+  "price": 1000,
+  "sign": "top:60px;left:22px;right:22px;text-align:left;padding:0;font:400 38px VT323,monospace;color:#c9f7d4",
+  "back": {
+   "bg": "#070b08",
+   "ink": "#c9f7d4",
+   "fld": "#111a13",
+   "mut": "#86b592",
+   "pat": {
+    "w": 4,
+    "h": 4,
+    "svg": "<rect width=\"4\" height=\"1\" fill=\"#0b110c\"/>",
+    "size": "4px"
+   }
+  },
+  "card": {
+   "bg": "#0d140f",
+   "ink": "#c9f7d4"
+  }
+ },
+ {
+  "key": "darkroom",
+  "name": "Darkroom",
+  "desc": "A film strip, polaroids and an exposure sticker",
+  "price": 1000,
+  "sign": "top:98px;left:22px;right:60px;text-align:left;padding:0;font:400 24px 'Permanent Marker',cursive;color:#f3ece4",
+  "back": {
+   "bg": "#1a1416",
+   "ink": "#f3ece4",
+   "fld": "#2a2124",
+   "mut": "#b7a6aa",
+   "pat": {
+    "w": 6,
+    "h": 6,
+    "svg": "<circle cx=\"2\" cy=\"3\" r=\".7\" fill=\"#211a1c\"/>",
+    "size": "6px"
+   }
+  },
+  "card": {
+   "bg": "#fbf8f2",
+   "ink": "#2a2124"
+  }
+ },
+ {
+  "key": "paint",
+  "name": "Paint Splash",
+  "desc": "Bright paint blobs, splatters and bold outlines",
+  "price": 1000,
+  "sign": "top:50px;left:22px;right:150px;text-align:left;padding:0;font:700 32px Fredoka,sans-serif;color:#1d1a2e",
+  "back": {
+   "bg": "#fffdf8",
+   "ink": "#1d1a2e",
+   "fld": "#f1ede4",
+   "mut": "#5c5770",
+   "pat": {
+    "w": 90,
+    "h": 90,
+    "svg": "<circle cx=\"14\" cy=\"20\" r=\"2.4\" fill=\"#ffd9d5\"/><circle cx=\"62\" cy=\"38\" r=\"1.8\" fill=\"#d6e6ff\"/><circle cx=\"36\" cy=\"72\" r=\"2.2\" fill=\"#fff0c2\"/><circle cx=\"80\" cy=\"80\" r=\"1.6\" fill=\"#d4f1e0\"/>",
+    "size": "90px"
+   }
+  },
+  "card": {
+   "bg": "#ffffff",
+   "ink": "#1d1a2e"
+  }
+ },
+ {
+  "key": "vinyl",
+  "name": "Vinyl",
+  "desc": "A spinning record and bold retro stripes",
+  "price": 1000,
+  "sign": "top:58px;left:18px;right:140px;text-align:left;padding:0;font:400 20px Bungee,sans-serif;color:#191526",
+  "back": {
+   "bg": "#191526",
+   "ink": "#fff2e0",
+   "fld": "#262036",
+   "mut": "#b6aecf",
+   "pat": {
+    "w": 40,
+    "h": 40,
+    "svg": "<path d=\"M0 40L40 0\" stroke=\"#1e1a2e\" stroke-width=\"6\"/>",
+    "size": "40px"
+   }
+  },
+  "card": {
+   "bg": "#231d33",
+   "ink": "#fff2e0"
+  }
+ },
+ {
+  "key": "papercut",
+  "name": "Paper Cut",
+  "desc": "Soft paper hills, a quiet sun and gentle shadows",
+  "price": 800,
+  "sign": "top:24px;left:22px;right:80px;text-align:left;padding:0;font:400 30px 'Young Serif',serif;color:#2f3a33",
+  "back": {
+   "bg": "#eef1ea",
+   "ink": "#2f3a33",
+   "fld": "#e0e5dc",
+   "mut": "#5f6b63"
+  },
+  "card": {
+   "bg": "#fbfaf6",
+   "ink": "#2f3a33"
+  }
  }
 ];
 
@@ -555,6 +819,7 @@ export const escapeXml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&a
 /** the looks' fonts by their design name → the file (public/fonts/looks/<file>.ttf, the app loads them from there) */
 export const LOOK_FONT_FILE: Record<string, string> = {
   Rye: "rye", Fraunces: "fraunces", Anton: "anton", "Space Mono": "spacemono", Pacifico: "pacifico", "Mountains of Christmas": "christmas", Righteous: "righteous", Caprasimo: "caprasimo", "Cabin Sketch": "cabinsketch", Lobster: "lobster", Caveat: "caveat", "Bowlby One": "bowlby", "Alfa Slab One": "alfaslab", Limelight: "limelight", "Yeseva One": "yeseva", Bangers: "bangers", Audiowide: "audiowide", Graduate: "graduate",
+  "Bebas Neue": "bebas", Bungee: "bungee", "Cinzel Decorative": "cinzeldeco", Creepster: "creepster", "DM Serif Display": "dmserif", Fredoka: "fredoka", "Great Vibes": "greatvibes", Orbitron: "orbitron", "Permanent Marker": "marker", "Playfair Display": "playfair", Sniglet: "sniglet", VT323: "vt323", "Young Serif": "youngserif",
 };
 /** the letters each font file has (hex code point ranges, made from the files themselves when they were cut down) */
 const LOOK_FONT_COVER: Record<string, string> = {
@@ -575,7 +840,20 @@ const LOOK_FONT_COVER: Record<string, string> = {
  "righteous": "21-7e,a0-17e,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
  "rye": "21-7e,a0-ff,127-129,131-135,137-138,13f-144,152-154,156-159,2013-2014,2018-201a,201c-201e,2022,2026,20ac",
  "spacemono": "21-7e,a0-ac,ae-13e,141-17f,300-301,303-304,323,1e62-1e63,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20a6,20ac,2122",
- "yeseva": "21-7e,a0-125,127-131,133-148,14c-161,164-165,168-17e,300-301,303-304,323,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122"
+ "yeseva": "21-7e,a0-125,127-131,133-148,14c-161,164-165,168-17e,300-301,303-304,323,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "bebas": "21-7e,a0-17e,300-301,303-304,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "bungee": "21-7e,a0-ac,ae-17e,300-301,303-304,323,1e62-1e63,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20a6,20ac,2122",
+ "cinzeldeco": "21-7e,a1-b4,b6-107,10a-113,116-11b,11e-123,126-127,12a-12b,12e-133,136-137,139-148,14a-14d,150-15b,15e-167,16a-16b,16e-17e,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "creepster": "21-7e,a0-b0,b2-ff,131,141-142,152-153,160-161,178,17d-17e,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "dmserif": "21-7e,a0-107,10c-113,116-11b,11e-11f,122-123,12a-12b,12e-131,136-137,139-148,14c-14d,150-15b,15e-165,16a-16b,16e-173,178-17e,300-301,303-304,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "fredoka": "21-7e,a0-ac,ae-ff,131,141-142,152-153,160-161,178,17d-17e,300-301,303-304,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "greatvibes": "21-7e,a0-ac,ae-148,14a-17e,300-301,303-304,323,1e62-1e63,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20a6,20ac,2122",
+ "orbitron": "21-5d,5f-7e,a0-a3,a8,af-b0,b4,b6,b8,bf-cf,d1-d7,d9-dd,df-ef,f1-f7,f9-fd,ff,131,152-153,160-161,178,17d-17e,300-301,303,2013-2014,2018-2019,201c-201d,2022,2026,20ac",
+ "marker": "21-7e,a0-ff,131,141-142,152-153,160-161,178,17d-17e,2013-2014,2018-201a,201c-201e,2022,2026,20ac",
+ "playfair": "21-7e,a0-b4,b6-17f,300-301,303-304,323,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "sniglet": "21-7e,a0-ff,131,141-142,152-153,160-161,178,17d-17e,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122",
+ "vt323": "21-7e,a0-17e,300-301,303-304,323,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20a6,20ac,2122",
+ "youngserif": "21-7e,a0-ac,ae-17e,300-301,303-304,323,1e62-1e63,1eb8-1eb9,1ecc-1ecd,2013-2014,2018-201a,201c-201e,2022,2026,20ac,2122"
 };
 const coverOf = new Map<string, [number, number][]>();
 /**
@@ -598,17 +876,23 @@ export function lookFontFits(family: string | null | undefined, text: string): b
   return true;
 }
 
+/** how wide a sign font's letters run (share of its size), for the ones wider than most: a long name shrinks enough to fit */
+export const LOOK_SIGN_WIDTH: Record<string, number> = { Bungee: 0.86, Orbitron: 0.84, "Cinzel Decorative": 0.72, Creepster: 0.6 };
+
 /** each look's Shop button font (as shop-looks.css draws it): a name it can't draw wholly uses the normal font */
 export const LOOK_BUTTON_FONT: Record<string, string> = {
   market: "Rye", drop: "Anton", boutique: "Fraunces", receipt: "Space Mono", sunset: "Pacifico", snow: "Mountains of Christmas", tape: "Righteous", chalk: "Cabin Sketch", picnic: "Lobster", note: "Caveat", danfo: "Bowlby One", kente: "Alfa Slab One", cinema: "Limelight", green: "Yeseva One", comic: "Bangers", moon: "Audiowide", court: "Graduate",
+  cobweb: "Creepster", clockwork: "Cinzel Decorative", neon: "Orbitron", matchday: "Bebas Neue", love: "Playfair Display", bubblegum: "Sniglet", boardroom: "DM Serif Display", terminal: "VT323", darkroom: "Permanent Marker", paint: "Fredoka", vinyl: "Bungee", papercut: "Young Serif",
 };
 
 /** each look's price tag colours (paper, words) and card edge, for drawings outside the page (the share picture) */
 export const LOOK_TAG_COLORS: Record<string, [string, string]> = {
   market: ["#f6dfae", "#46250f"], adire: ["#f3ead2", "#1c2a63"], drop: ["#c8f560", "#000000"], boutique: ["#1f4a3a", "#fdf6e6"], receipt: ["#fffdf5", "#d42a1e"], sunset: ["#ffcf5a", "#6b1f3a"], snow: ["#c22f35", "#ffffff"], tape: ["#fff6df", "#20304a"], chalk: ["#26352f", "#ffffff"], picnic: ["#cf3a3a", "#ffffff"], note: ["#ffe066", "#26324d"], danfo: ["#ffffff", "#17181a"], kente: ["#d9a21b", "#17120c"], cinema: ["#f1c45c", "#3b0d16"], green: ["#fffef6", "#23472c"], comic: ["#e5322d", "#ffffff"], moon: ["#ff8a4c", "#14162b"], court: ["#141518", "#ffb52e"],
+  cobweb: ["#ece3d6", "#7a1220"], clockwork: ["#d9a855", "#3a2412"], neon: ["#ff2e88", "#0b0a1c"], matchday: ["#111111", "#ffd23c"], love: ["#a3173f", "#ffe7b3"], bubblegum: ["#d6337f", "#ffffff"], boardroom: ["#14213a", "#ffffff"], terminal: ["#070b08", "#38e06a"], darkroom: ["#ff8a1f", "#1a1416"], paint: ["#fffaf0", "#1d1a2e"], vinyl: ["#ff7a1a", "#191526"], papercut: ["#fbfaf6", "#2f3a33"],
 };
 export const LOOK_CARD_EDGE: Record<string, string | null> = {
   market: "#8a5a34", adire: "#f3ead2", drop: null, boutique: "#1f4a3a", receipt: null, sunset: null, snow: "#ffffff", tape: "#20304a", chalk: "#eef2ea", picnic: "#cf3a3a", note: null, danfo: "#17181a", kente: "#d9a21b", cinema: "#c79a4b", green: null, comic: "#111111", moon: "#aab2e6", court: "#ffffff",
+  cobweb: "#4a3a52", clockwork: "#b5853a", neon: "#2d2a5c", matchday: "#ffd23c", love: null, bubblegum: "#ffb3d6", boardroom: "#d9ddd6", terminal: "#1f3a27", darkroom: null, paint: "#1d1a2e", vinyl: null, papercut: null,
 };
 
 /* ------------------------------ the shop's top bar (Dec 2026) ------------------------------ */
@@ -647,6 +931,7 @@ export function lookTop(backKey: string | null | undefined): { bg: string; ink: 
 export const LOOK_BUTTON_EDGE: Record<string, string> = {
   plain: "#c8f560", market: "#5a3620", adire: "#1c2a63", drop: "#0b0c0a", boutique: "#1f4a3a", receipt: "#fffdf5", sunset: "#c9416b", snow: "#c22f35", tape: "#20304a", chalk: "#9a6b3f",
   picnic: "#e79a9a", note: "#f6c445", danfo: "#f7bd1f", kente: "#17120c", cinema: "#8e1b2c", green: "#3d8049", comic: "#111111", moon: "#eceefb", court: "#40200f",
+  cobweb: "#b31b2a", clockwork: "#4a2a12", neon: "#18e0ff", matchday: "#ffffff", love: "#8c1335", bubblegum: "#ff5fa8", boardroom: "#14213a", terminal: "#38e06a", darkroom: "#4a3c40", paint: "#1d1a2e", vinyl: "#ff7a1a", papercut: "#6f9a7c",
 };
 const wcagLum = (h: string) => {
   const c = h.replace("#", "");

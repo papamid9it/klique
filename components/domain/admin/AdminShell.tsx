@@ -45,6 +45,7 @@ const MENU: { title: string | null; items: Item[] }[] = [
     items: [
       { href: "/admin/ads", label: "Ads", icon: "megaphone", count: (s) => s.pendingAds },
       { href: "/admin/plans", label: "Plans", icon: "ticket" },
+      { href: "/admin/shop", label: "Shop", icon: "bag" },
       { href: "/admin/points", label: "Points", icon: "coin" },
       // profile designs are off for now (lib/constants PROFILE_DESIGNS_ENABLED)
       ...(PROFILE_DESIGNS_ENABLED ? [{ href: "/admin/effects", label: "Profile effects", icon: "asterisk" as const }] : []),

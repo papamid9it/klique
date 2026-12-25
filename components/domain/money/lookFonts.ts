@@ -1,4 +1,4 @@
-import { Alfa_Slab_One, Anton, Audiowide, Bangers, Bowlby_One, Cabin_Sketch, Caprasimo, Caveat, Fraunces, Graduate, Limelight, Lobster, Mountains_of_Christmas, Pacifico, Righteous, Rye, Space_Mono, Yeseva_One } from "next/font/google";
+import { Alfa_Slab_One, Anton, Audiowide, Bangers, Bebas_Neue, Bowlby_One, Bungee, Cabin_Sketch, Caprasimo, Caveat, Cinzel_Decorative, Creepster, DM_Serif_Display, Fraunces, Fredoka, Graduate, Great_Vibes, Limelight, Lobster, Mountains_of_Christmas, Orbitron, Pacifico, Permanent_Marker, Playfair_Display, Righteous, Rye, Sniglet, Space_Mono, VT323, Yeseva_One, Young_Serif } from "next/font/google";
 
 /*
  * The shop looks' sign fonts (Dec 2026), served from our own site by next/font (nothing loads from Google in the
@@ -26,12 +26,28 @@ const bangers = Bangers({ subsets: ["latin"], display: "block", preload: false, 
 const audiowide = Audiowide({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-audiowide" });
 const graduate = Graduate({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-graduate" });
 
+// the twelve looks added in Dec 2026
+const bebas = Bebas_Neue({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-bebas" });
+const bungee = Bungee({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-bungee" });
+const cinzeldeco = Cinzel_Decorative({ subsets: ["latin"], display: "block", preload: false, weight: "700", variable: "--lk-cinzeldeco" });
+const creepster = Creepster({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-creepster" });
+const dmserif = DM_Serif_Display({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-dmserif" });
+const fredoka = Fredoka({ subsets: ["latin"], display: "block", preload: false, weight: "700", variable: "--lk-fredoka" });
+const greatvibes = Great_Vibes({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-greatvibes" });
+const orbitron = Orbitron({ subsets: ["latin"], display: "block", preload: false, weight: "800", variable: "--lk-orbitron" });
+const marker = Permanent_Marker({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-marker" });
+const playfair = Playfair_Display({ subsets: ["latin"], display: "block", preload: false, weight: "700", style: "italic", variable: "--lk-playfair" });
+const sniglet = Sniglet({ subsets: ["latin"], display: "block", preload: false, weight: "800", variable: "--lk-sniglet" });
+const vt323 = VT323({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-vt323" });
+const youngserif = Young_Serif({ subsets: ["latin"], display: "block", preload: false, weight: "400", variable: "--lk-youngserif" });
+
 /** put on an element that shows a look: defines every --lk-* font variable */
-export const LOOK_FONT_VARS = [rye, fraunces, anton, spacemono, pacifico, christmas, righteous, caprasimo, cabinsketch, lobster, caveat, bowlby, alfaslab, limelight, yeseva, bangers, audiowide, graduate].map((f) => f.variable).join(" ");
+export const LOOK_FONT_VARS = [rye, fraunces, anton, spacemono, pacifico, christmas, righteous, caprasimo, cabinsketch, lobster, caveat, bowlby, alfaslab, limelight, yeseva, bangers, audiowide, graduate, bebas, bungee, cinzeldeco, creepster, dmserif, fredoka, greatvibes, orbitron, marker, playfair, sniglet, vt323, youngserif].map((f) => f.variable).join(" ");
 
 /** a design font's name → its variable, then the design's own family, then a fallback */
 const BY_NAME: Record<string, string> = {
   Rye: "rye", Fraunces: "fraunces", Anton: "anton", "Space Mono": "spacemono", Pacifico: "pacifico", "Mountains of Christmas": "christmas", Righteous: "righteous", Caprasimo: "caprasimo", "Cabin Sketch": "cabinsketch", Lobster: "lobster", Caveat: "caveat", "Bowlby One": "bowlby", "Alfa Slab One": "alfaslab", Limelight: "limelight", "Yeseva One": "yeseva", Bangers: "bangers", Audiowide: "audiowide", Graduate: "graduate",
+  "Bebas Neue": "bebas", Bungee: "bungee", "Cinzel Decorative": "cinzeldeco", Creepster: "creepster", "DM Serif Display": "dmserif", Fredoka: "fredoka", "Great Vibes": "greatvibes", Orbitron: "orbitron", "Permanent Marker": "marker", "Playfair Display": "playfair", Sniglet: "sniglet", VT323: "vt323", "Young Serif": "youngserif",
 };
 export function lookFontStack(name: string): string {
   const k = BY_NAME[name];

@@ -42,7 +42,7 @@ export interface PlanConfig {
   voiceMinutes: Record<PlanId, number>;
   /** read only, from Admin → Shop: a community's shop needs its owner on Pro (shown as a Pro perk) */
   shopNeedsPro?: boolean;
-  /** read only, from Admin → Plans → Shop (Dec 2026): each plan's room for a community shop's digital files, in bytes */
+  /** read only, from Admin → Shop (Dec 2026): each plan's room for a community shop's digital files, in bytes */
   shopStorage?: Record<PlanId, number>;
 }
 

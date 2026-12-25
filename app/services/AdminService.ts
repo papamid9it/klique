@@ -1,5 +1,5 @@
 import ApiClient from "@/app/ApiCore";
-import type { AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO } from "@/lib/types";
+import type { AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -17,7 +17,11 @@ export const AdminService = {
   setPayments: (patch: Partial<Record<PayProvider | "donations" | "earnings", boolean>>) => api.put<Envelope<PaymentsSettingDTO>>("/api/admin/payments", patch),
   /** Admin → Plans: "Shop needs Pro" (off: every community's shop is free; on: Pro, each community's first month free) */
   shop: () => api.get<Envelope<AdminShopDTO>>("/api/admin/shop"),
-  setShop: (patch: { needsPro?: boolean; trialDays?: number; looks?: Record<string, { price?: number; on?: boolean }>; parts?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", { price: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> }) => api.put<Envelope<AdminShopDTO>>("/api/admin/shop", patch),
+  setShop: (patch: { needsPro?: boolean; trialDays?: number; looks?: Record<string, { price?: number; on?: boolean; name?: string; desc?: string }>; parts?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", { price: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> }) => api.put<Envelope<AdminShopDTO>>("/api/admin/shop", patch),
+  /** Admin → Shop: shops using each look, and owning it without using it */
+  lookUsage: () => api.get<Envelope<AdminLookUsageDTO>>("/api/admin/shop/looks"),
+  /** the communities with one look, a page at a time */
+  lookShops: (key: string, tab: "using" | "owns", q = "", cursor?: string | null) => api.get<Envelope<{ items: AdminLookShopDTO[]; nextCursor: string | null }>>(`/api/admin/shop/looks/${encodeURIComponent(key)}?${new URLSearchParams({ tab, q, ...(cursor ? { cursor } : {}) })}`),
   reels: () => api.get<Envelope<{ on: boolean; recentVideos: number }>>("/api/admin/reels"),
   setReels: (on: boolean) => api.put<Envelope<{ on: boolean; recentVideos: number }>>("/api/admin/reels", { on }),
   audit: (params: { page?: number; q?: string; action?: string }) => api.get<Envelope<Paginated<AuditEntryDTO>>>("/api/admin/audit", params),

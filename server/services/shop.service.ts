@@ -767,6 +767,10 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
     // something changed it a moment ago (another tap, another device): nothing was charged; look again
     if (r === "already") throw new ApiError(409, "Your shop just changed. Have a look and try again.", { code: "price_changed" });
     if (r === "bought" && gifts) await gifts.spendFree(viewer._id, total);
+    // when the shop first got each look (Admin → Shop shows it): set once, never moved
+    if (r === "bought") {
+      for (const k of new Set(cost.grants.map((g) => g.split(":")[0]))) await Community.updateOne({ _id: c._id, [`shop.look.since.${k}`]: { $exists: false } }, { $set: { [`shop.look.since.${k}`]: new Date() } });
+    }
   } else {
     await Community.updateOne({ _id: c._id }, { $set: set });
   }

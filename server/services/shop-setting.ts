@@ -5,7 +5,7 @@ import { LOOK_PART_PRICES, LOOK_PARTS, SHOP_LOOKS, type LookPart, type LookPrice
 import { AppSetting } from "../models/AppSetting";
 
 /*
- * The Shop's switches in the admin console (Admin → Plans → Shop).
+ * The Shop's switches in the admin console (Admin → Shop; under Plans before Dec 2026).
  * - "Shop needs Pro". Off (the start): any community can open a shop for free. On: a community needs its owner on
  *   Pro, except each community's first month of shop (from when it was first opened, or from when the switch went on
  *   for a shop already open then) is free.
@@ -15,7 +15,7 @@ import { AppSetting } from "../models/AppSetting";
  */
 
 const KEY = "shop";
-/** the free trial, in days, unless Admin → Plans → Shop says otherwise */
+/** the free trial, in days, unless Admin → Shop says otherwise */
 export const SHOP_TRIAL_DAYS = 30;
 /**
  * `needsPro`: on from the start (Dec 2026: the Shop is a Pro feature; an admin can switch it off). `since`: when it
@@ -27,7 +27,7 @@ export const SHOP_TRIAL_DAYS = 30;
  * The Shop is free for every community since Dec 2026 (Jonah): `needsPro` is kept but never applied (see shop.service
  * access) and the admin switch for it is gone.
  */
-type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; /** shop looks (lib/shop-looks): each look's full price and whether it's sold */ looks?: Record<string, { price?: number; on?: boolean }>; /** each part's price */ parts?: Partial<Record<LookPart, { price?: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> };
+type Saved = { needsPro: boolean; since?: string | null; trialDays?: number; /** shop looks (lib/shop-looks): each look's full price and whether it's sold */ looks?: Record<string, { price?: number; on?: boolean; /** the admin's own name and line for it (Admin → Shop) */ name?: string; desc?: string }>; /** each part's price */ parts?: Partial<Record<LookPart, { price?: number }>>; storage?: Partial<Record<"free" | "lite" | "pro", number>> };
 const DEFAULT: Saved = { needsPro: false, since: null, trialDays: SHOP_TRIAL_DAYS };
 
 /** each plan's room for digital files (the admin's, else the default) */
@@ -54,7 +54,7 @@ export async function setShopSetting(patch: Partial<Saved>): Promise<Saved> {
 
 /** Every shop look with its price (the admin's, else the default) and whether it's sold (Dec 2026). */
 export function lookOffers(s: Saved): ShopLookOfferDTO[] {
-  return SHOP_LOOKS.map((l) => ({ key: l.key, name: l.name, desc: l.desc, price: Math.max(0, Math.round(s.looks?.[l.key]?.price ?? l.price)), on: s.looks?.[l.key]?.on ?? true }));
+  return SHOP_LOOKS.map((l) => ({ key: l.key, name: s.looks?.[l.key]?.name || l.name, desc: s.looks?.[l.key]?.desc ?? l.desc, price: Math.max(0, Math.round(s.looks?.[l.key]?.price ?? l.price)), on: s.looks?.[l.key]?.on ?? true }));
 }
 /** The price list the server charges from: each look's full price and each part's (a free look's parts are free). */
 export function lookPrices(s: Saved): LookPrices {
