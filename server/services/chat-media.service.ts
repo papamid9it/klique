@@ -44,9 +44,11 @@ const beforeFilter = (before?: string | null) => {
 };
 
 /** A community's (or one of its rooms') pictures or links, from the rooms the viewer can read. */
-export async function communityChatMedia(viewer: IUser, slug: string, opts: { kind: ChatMediaKind; channel?: string | null; before?: string | null }): Promise<ChatMediaPageDTO> {
-  const { space, access } = await resolveSpaceFor(viewer, slug);
-  assertCanView(access, "this community");
+export async function communityChatMedia(viewer: IUser, slug: string, opts: { kind: ChatMediaKind; channel?: string | null; before?: string | null; sub?: string | null }): Promise<ChatMediaPageDTO> {
+  // `sub`: one of its groups (Dec 2026): that group's own rooms only. A community's never include its groups' rooms
+  // (listChannels gives a space's own rooms), nor threads, board posts or feed posts
+  const { space, access } = await resolveSpaceFor(viewer, slug, opts.sub ?? undefined);
+  assertCanView(access, opts.sub ? "this group" : "this community");
   if (!access.isMember && !access.canModerate) throw forbidden("Join to see what's shared here.");
   const listed = await listChannels(viewer, space, access);
   const rooms = listed.channels.filter((c) => c.type !== "voice").map((c) => ({ id: c.id, name: c.name, slug: c.slug }));

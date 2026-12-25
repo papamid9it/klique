@@ -18,6 +18,7 @@ import { BoardFormModal } from "@/components/domain/topics/BoardFormModal";
 import { absoluteUrl } from "@/components/domain/ShareButton";
 import { GroupFormModal } from "@/components/domain/space/GroupFormModal";
 import { ConfirmModal } from "@/components/domain/space/parts";
+import { groupLeaveLines } from "@/lib/groupLeave";
 import { useToast } from "@/components/providers/ToastProvider";
 import { ContextMenu, Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
 import { emitAppEvent } from "@/lib/appEvents";
@@ -319,7 +320,7 @@ export function ChannelList({
         open={!!leavingGroup}
         onClose={() => setLeavingGroup(null)}
         title={`Leave ${leavingGroup?.name}?`}
-        description={(leavingGroup?.visibility === "private" ? "It's invite-only, so you'll need a new invite to get back in." : "You can rejoin any time.") + crewLeaveWarning(crews, leavingGroup?.slug ?? null)}
+        description={(leavingGroup ? groupLeaveLines(leavingGroup, c.name).join(" ") : "") + crewLeaveWarning(crews, leavingGroup?.slug ?? null)}
         confirmLabel="Leave group"
         onConfirm={async () => {
           if (!leavingGroup) return;
@@ -548,7 +549,8 @@ export function ChannelList({
     ];
     const gNav: { id: GroupView; label: string; icon: IconName; show: boolean }[] = [
       // a group is chat rooms and its members (Dec 2026): no Events or Kliques of its own
-      { id: "members", label: "Members", icon: "users", show: g.role !== null },
+      // members moved to the group's details (Dec 2026: tap its name), with its media, links and who left
+      { id: "members", label: "Members", icon: "users", show: false },
     ];
     return (
       <nav aria-label={`${g.name} channels`} className="flex h-full flex-col">

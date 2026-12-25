@@ -170,6 +170,8 @@ export const communityUpdateSchema = z.object({
   ...placeReachOptional,
   neighborhood: optText(60),
   privacy: z.enum(["public", "private"]).optional(),
+  /** people who leave need an invite (or an admin's OK) to come back (Dec 2026; public communities) */
+  leaversNeedInvite: z.boolean().optional(),
   groupPolicy: z.enum(["admins", "members", "off"]).optional(),
   feedPolicy: z.enum(["admins", "members", "off"]).optional(),
   /** the community's board and its kliques (policies/features): on or off */

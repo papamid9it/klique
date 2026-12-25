@@ -53,6 +53,8 @@ export interface IEvent {
   sourceUrl?: string | null;
   /** set once the "starts soon" notification has gone out */
   reminderSentAt?: Date | null;
+  /** the evening-before reminder (6pm the day before, in its zone) went out */
+  eveReminderSentAt?: Date | null;
   /**
    * A member's event waiting for the community's owner or an admin ("pending"), or turned down ("rejected", with
    * `reviewReason`). Until approved only its host and the space's owners and admins see it. null: published.
@@ -99,6 +101,7 @@ const EventSchema = new Schema<IEvent>(
     interestedCount: { type: Number, default: 0 },
     cancelled: { type: Boolean, default: false },
     reminderSentAt: { type: Date, default: null },
+    eveReminderSentAt: { type: Date, default: null },
     organizerName: { type: String, default: null, maxlength: 120 },
     sourceUrl: { type: String, default: null, maxlength: 1000 },
     pinnedAt: { type: Date, default: null },

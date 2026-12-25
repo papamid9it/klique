@@ -283,7 +283,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       return (
                         <button key={k ?? "plain"} type="button" aria-pressed={chosen} onClick={() => setDraft({ ...want, [part]: k })} className={cx("w-32 shrink-0 overflow-hidden rounded-[14px] bg-canvas text-left", chosen ? "ring-[2.5px] ring-accent" : "ring-1 ring-line")}>
                           <span className="relative block h-[60px] overflow-hidden"><PartPicture part={part} k={k} name={shop.signName || shop.name} h={60} /></span>
-                          <span className="block p-2 leading-tight"><b className="block truncate text-[13px]">{k ? lookName(k) : "Plain"}</b><small className="text-[12px] text-ink-muted">{partPrice(k, part)}</small></span>
+                          <span className="block p-2 leading-tight"><b className="block truncate text-[13px]">{k ? lookName(k) : "Plain"}</b><small className="block text-[13px] text-ink-muted">{partPrice(k, part)}</small></span>
                         </button>
                       );
                     })}
@@ -295,7 +295,7 @@ export function LookPicker({ slug, shop, onClose, onChanged, TopUp }: { slug: st
                       return (
                         <button key={p} type="button" onClick={() => setPart(p)} className="flex min-h-[60px] w-full items-center gap-3 border-t border-line px-4 text-left hover:bg-raised">
                           <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-raised"><PartPicture part={p} k={k} name={shop.signName || shop.name} h={40} /></span>
-                          <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">{LOOK_PART_NAMES[p]}</b><small className="block truncate text-[13px] text-ink-muted">{`${k ? lookName(k) : "Plain"} · ${partPrice(k, p)}`}</small></span>
+                          <span className="min-w-0 flex-1 leading-tight"><b className="block text-[15px]">{LOOK_PART_NAMES[p]}</b><small className="block text-[13px] text-ink-muted">{`${k ? lookName(k) : "Plain"} · ${partPrice(k, p)}`}</small></span>
                           <Icon name="chevron-right" size={16} className="text-ink-muted" />
                         </button>
                       );

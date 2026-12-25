@@ -9,6 +9,8 @@ export interface IMembershipRequest {
   /** their answers to the community's entry questions */
   answers?: { prompt: string; answer: string }[];
   status: "pending" | "approved" | "rejected";
+  /** asking to come back after leaving ("Leavers need an invite", Dec 2026): when they left */
+  leftAt?: Date | null;
   decidedBy: Types.ObjectId | null;
   decidedAt: Date | null;
   createdAt: Date;
@@ -22,6 +24,7 @@ const MembershipRequestSchema = new Schema<IMembershipRequest>(
     message: { type: String, default: "", maxlength: 300 },
     answers: { type: [{ _id: false, prompt: { type: String, maxlength: 200 }, answer: { type: String, maxlength: 500 } }], default: [] },
     status: { type: String, enum: ["pending", "approved", "rejected"], default: "pending" },
+    leftAt: { type: Date, default: null },
     decidedBy: { type: Schema.Types.ObjectId, ref: "User", default: null },
     decidedAt: { type: Date, default: null },
   },

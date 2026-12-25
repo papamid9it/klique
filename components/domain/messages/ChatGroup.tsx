@@ -5,6 +5,7 @@ import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { FriendService } from "@/app/services/FriendService";
 import { MessageService } from "@/app/services/MessageService";
+import { ChatMedia } from "@/components/domain/chat/ChatMedia";
 import { ConfirmModal } from "@/components/domain/space/parts";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -239,6 +240,9 @@ export function ChatGroupInfo({ id, onChanged }: { id: string; onChanged: () => 
           </div>
         </div>
       )}
+
+      {/* what's been shared in it (Dec 2026, as a community's details show theirs) */}
+      {me && <ChatMedia load={(q) => MessageService.media(id, q)} cacheKey={`convo:${id}`} className="border-t border-line pt-4" />}
 
       {me && (
         <button type="button" onClick={() => setLeaving(true)} className={`${box} flex h-12 w-full items-center gap-2.5 px-3.5 text-sm font-semibold text-danger hover:bg-danger/10`}>

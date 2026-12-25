@@ -303,6 +303,10 @@ export type AdultGate = "sign_in" | "under_18" | "dob_required" | "confirm_adult
 export type GroupPolicy = "admins" | "members" | "off";
 
 export interface CommunityDTO extends CommunityCardDTO {
+  /** "Leavers need an invite" is on (sent to the people who run it) */
+  leaversNeedInvite?: boolean;
+  /** you left it since that went on: Join becomes "Ask to come back" */
+  leftBefore?: boolean;
   createdAt: ISODate;
   /** an 18+ community the viewer may not enter yet, and why (the page asks for it instead of showing anything) */
   ageGate: AdultGate | null;
@@ -412,6 +416,8 @@ export interface SubcommunityDTO {
   /** a monthly group you're paying for: paid up to `until`, renewing on that day while `autoRenew` is on; `short`:
    *  the last renewal failed for lack of Hype, and access ends on `graceUntil` unless they top up and pay */
   pass?: { until: ISODate; autoRenew: boolean; short: boolean; graceUntil: ISODate | null } | null;
+  /** you muted it (its details page): no notifications from its rooms */
+  muted?: boolean;
   /** for the community's owner: Hype taken for it so far, and how many paid */
   earnings?: { hype: number; sales: number };
   /** you're the community's owner: you can set its price */
@@ -625,6 +631,8 @@ export interface MembershipRequestDTO {
   answers?: EntryAnswer[];
   status: RequestStatus;
   createdAt: ISODate;
+  /** asking to come back after leaving ("Leavers need an invite"): when they left */
+  leftAt?: ISODate;
 }
 
 export interface InviteDTO {

@@ -15,7 +15,7 @@ import { compactCount } from "@/lib/format";
  * A paid group seen from outside (Dec 2026): what it is, how many are in, and Join for its price in Hype. Once paid,
  * it's yours for as long as the group exists (leaving and coming back is free).
  */
-export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: SubcommunityDTO; onJoined: () => void }) {
+export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: SubcommunityDTO; /** the group as it is now (after paying, or coming back) */ onJoined: (g?: SubcommunityDTO) => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [short, setShort] = useState(false);
@@ -23,9 +23,9 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
     setBusy(true);
     setShort(false);
     try {
-      await SubcommunityService.buy(slug, group.slug, group.price);
+      const r = await SubcommunityService.buy(slug, group.slug, group.price);
       toast(`You're in ${group.name}`, "success");
-      onJoined();
+      onJoined(r.data);
     } catch (e) {
       if ((e as { code?: string }).code === "not_enough_hype") setShort(true);
       else {

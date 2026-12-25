@@ -31,6 +31,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" data-theme={WEB_DEFAULT_MOOD} data-square="" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable} ${archivo.variable} select-none` }>
       <head>
         <script dangerouslySetInnerHTML={{ __html: MOOD_BOOT_SCRIPT }} />
+        {/* stickers come from GIPHY: the connection is made early, so the first one doesn't wait for it */}
+        <link rel="preconnect" href="https://media.giphy.com" />
+        <link rel="dns-prefetch" href="https://api.giphy.com" />
       </head>
       <body>
         <Providers>

@@ -28,8 +28,8 @@ export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclu
   return useAdSlot(slot, ctx, enabled, opts).ads;
 }
 
-/** how often a spot that holds one ad moves on to the next (Dec 2026) */
-export const AD_TURN_MS = 30_000;
+/** how often a spot that holds one ad moves on to the next (Dec 2026: every minute, Jonah) */
+export const AD_TURN_MS = 60_000;
 
 /**
  * The website's Home ad (Dec 2026): what's bought for "Homepage" (events), then "Communities lists", then the Feed,

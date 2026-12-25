@@ -16,6 +16,9 @@ export interface ICommunity {
   continent?: string;
   neighborhood: string;
   privacy: "public" | "private";
+  /** people who leave need an invite (or an admin's OK) to come back; `leaversSince`: when it was turned on */
+  leaversNeedInvite?: boolean;
+  leaversSince?: Date | null;
   coverImage: string | null;
   ownerId: Types.ObjectId;
   /** denormalised; always recomputed from memberships (see recountMembers) */
@@ -165,6 +168,8 @@ const CommunitySchema = new Schema<ICommunity>(
     continent: { type: String, default: "" },
     neighborhood: { type: String, default: "", maxlength: 60 },
     privacy: { type: String, enum: ["public", "private"], default: "public" },
+    leaversNeedInvite: { type: Boolean, default: false },
+    leaversSince: { type: Date, default: null },
     coverImage: { type: String, default: null },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     termsAt: { type: Date, default: null },

@@ -54,6 +54,9 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const liveIn = new Set(lives.map((l) => sid(l.communityId)));
   const readBy = new Map(reads.map((r) => [sid(r.channelId), r.lastReadMessageId ? sid(r.lastReadMessageId) : null]));
   const mutedChannels = new Set(reads.filter((r) => r.muted).map((r) => sid(r.channelId)));
+  // a muted group (Dec 2026): its rooms count as muted ones
+  const mutedGroups = new Set(memberships.filter((m) => m.muted && m.subcommunityId).map((m) => sid(m.subcommunityId!)));
+  for (const ch of channels) if (ch.subcommunityId && mutedGroups.has(sid(ch.subcommunityId))) mutedChannels.add(sid(ch._id));
   const mutedCommunities = new Set(memberships.filter((m) => m.muted && !m.subcommunityId).map((m) => sid(m.communityId)));
   const guestOf = new Set(guest.map((g) => sid(g.channelId)));
 

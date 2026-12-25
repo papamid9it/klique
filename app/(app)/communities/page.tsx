@@ -10,7 +10,6 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { EmptyState } from "@/components/ui/States";
 import { isInterestId } from "@/lib/constants";
-import { LimitsPill } from "@/components/domain/account/LimitsPill";
 import { softNavigate } from "@/lib/nav";
 
 type Section = "discover" | "joined" | "sponsored";
@@ -61,8 +60,6 @@ export default function CommunitiesPage() {
         title={section === "joined" ? "My communities" : section === "sponsored" ? "Sponsored communities" : "Find your klique"}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            {/* how much of your plan you've used: joined, and how many more you can make */}
-            <LimitsPill kind="communities" />
             <Button href="/communities/new" variant="ink">
               <Icon name="plus" size={16} /> Start a community
             </Button>

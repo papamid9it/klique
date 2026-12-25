@@ -1228,10 +1228,11 @@ export async function setChannelMuted(viewer: IUser, space: Space, access: Space
 }
 
 /** Takes out people who muted this channel or its community, so chat doesn't notify them. */
-async function notMuted(ids: Types.ObjectId[], channel: Pick<IChannel, "_id" | "communityId">): Promise<Types.ObjectId[]> {
+async function notMuted(ids: Types.ObjectId[], channel: Pick<IChannel, "_id" | "communityId"> & { subcommunityId?: Types.ObjectId | null }): Promise<Types.ObjectId[]> {
   if (!ids.length) return ids;
   const [byCommunity, byChannel] = await Promise.all([
-    Membership.find({ userId: { $in: ids }, communityId: channel.communityId, subcommunityId: null, muted: true }).select("userId").lean<{ userId: Types.ObjectId }[]>(),
+    // the community muted, or (a group's room) the group muted
+    Membership.find({ userId: { $in: ids }, communityId: channel.communityId, subcommunityId: { $in: [null, channel.subcommunityId ?? null] }, muted: true }).select("userId").lean<{ userId: Types.ObjectId }[]>(),
     ChannelRead.find({ userId: { $in: ids }, channelId: channel._id, muted: true }).select("userId").lean<{ userId: Types.ObjectId }[]>(),
   ]);
   const off = new Set([...byCommunity, ...byChannel].map((r) => sid(r.userId)));

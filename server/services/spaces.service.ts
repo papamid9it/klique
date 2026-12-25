@@ -55,6 +55,7 @@ import { ModAction } from "../models/ModAction";
 import { isSiteAdmin } from "../policies/hosting";
 import { isSuspended } from "../policies/standing";
 import { ADMIN_RANK, can } from "../policies/access";
+import { SpaceLeave } from "../models/SpaceLeave";
 
 /* ------------------------------------------------------------------ */
 /* Resolving a space from URL params                                   */
@@ -145,8 +146,16 @@ export async function joinSpace(
   access: SpaceAccess,
 ): Promise<JoinResult> {
   if (access.isMember) return { status: "already_member", message: `You're already in ${spaceLabel(space)}.` };
-  // groups are private: its owner or admins add people from the community, or send them its invite link
-  if (space.sub && !input.inviteCode) throw forbidden("Groups are private. Ask one of the group's admins to add you or send you a link.");
+  // the community's owner and admins (and Klique's) can step into any of its groups themselves (Dec 2026: Join), the
+  // group's size limit still counts; a paid one is for the community's owner and Klique only (admins pay like anyone)
+  if (space.sub && !input.inviteCode && !access.banned && (isSiteAdmin(viewer) || access.parentRole === "owner" || (access.parentRole === "admin" && !((space.sub.price ?? 0) > 0)))) {
+    const inGroup = await Membership.countDocuments({ ...spaceFilter(space), status: "active" });
+    if (inGroup >= LIMITS.groupMembers) throw conflict(`This group is full (${LIMITS.groupMembers} people).`);
+    await addMember(space, viewer._id);
+    return { status: "joined", message: `You joined ${spaceLabel(space)}.` };
+  }
+  // groups are private: its owner adds people from the community, or sends them its invite link
+  if (space.sub && !input.inviteCode) throw forbidden("Groups are private. Ask the group's owner to add you or send you a link.");
   if (access.banned) throw forbidden("You can't join this one.");
   // suspended by Klique: nobody joins until it's lifted
   if (isSuspended(space.community)) throw forbidden(`${space.community.name} is suspended for breaking Klique's rules, so nobody can join right now.`);
@@ -189,8 +198,12 @@ export async function joinSpace(
   const lock = space.sub ? null : raidLock(space.community);
   if (lock === "pause" && access.canJoinDirectly) throw forbidden(`Joining ${space.community.name} is paused for a little while. Try again later.`);
 
+  // "Leavers need an invite" (Dec 2026): someone who left since it was turned on asks to come back (an admin says yes in
+  // Join requests); an invite link (above) still lets them straight in
+  const left = !space.sub && space.community.leaversNeedInvite && space.community.leaversSince ? await SpaceLeave.findOne({ communityId: space.community._id, subcommunityId: null, userId: viewer._id, leftAt: { $gte: space.community.leaversSince } }).select("leftAt").lean<{ leftAt: Date }>() : null;
+
   // 2) Open to this person (public community, or a group open to its parent's members).
-  if (access.canJoinDirectly && !lock) {
+  if (access.canJoinDirectly && !lock && !left) {
     await addMember(space, viewer._id);
     await keepAnswers();
     void noteJoin(space.community).catch((e) => console.warn("[automod] raid check:", (e as Error).message));
@@ -198,7 +211,7 @@ export async function joinSpace(
   }
 
   // 3) Private community (or a public one whose joins need approval during a raid): ask an admin.
-  if (!space.sub && (space.community.privacy === "private" || lock === "approval")) {
+  if (!space.sub && (space.community.privacy === "private" || lock === "approval" || left)) {
     if (access.pendingRequest) {
       return { status: "already_requested", message: "Your request is waiting for an admin." };
     }
@@ -208,12 +221,13 @@ export async function joinSpace(
       ...spaceFilter(space),
       message: input.message ?? "",
       answers,
+      ...(left ? { leftAt: left.leftAt } : {}),
     });
     // the people who decide hear about it, bundled: one line per community however many ask
     const staff = await Membership.find({ communityId: space.community._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
     notify(
       staff.map((m) => m.userId),
-      { title: `${viewer.displayName} wants to join ${space.community.name}`, body: input.message ? `"${input.message}"` : "Tap to review the request.", data: { href: `/communities/${space.community.slug}?settings=requests` } },
+      { title: left ? `${viewer.displayName} wants to come back to ${space.community.name}` : `${viewer.displayName} wants to join ${space.community.name}`, body: input.message ? `"${input.message}"` : "Tap to review the request.", data: { href: `/communities/${space.community.slug}?settings=requests` } },
       { actorId: viewer._id, action: { kind: "communityRequest", slug: space.community.slug, requestId: sid(request._id) }, category: "admin", pushOnce: true, groupKey: `join-req:${sid(space.community._id)}`, many: (n) => `${n} people want to join ${space.community.name}`, ref: `requests:${sid(space.community._id)}` },
     );
     return { status: "requested", message: "Request sent. An admin will take a look." };
@@ -250,6 +264,14 @@ export async function leaveSpace(viewer: IUser, space: Space, access: SpaceAcces
   }
   if (!space.sub && isKlique(space.community)) throw conflict("Everyone's in Klique: it's where announcements and Klique's own events are, so it can't be left.");
 
+  // remembered (Dec 2026): a group's owner sees who left, and "Leavers need an invite" knows who's coming back. Leaving
+  // the community takes them out of its groups too, so those count as left (their way)
+  const groupsToo = space.sub ? [] : await Membership.find({ userId: viewer._id, communityId: space.community._id, subcommunityId: { $ne: null }, status: "active" }).select("subcommunityId").lean<{ subcommunityId: Types.ObjectId }[]>();
+  const leftAt = new Date();
+  await SpaceLeave.bulkWrite([
+    { updateOne: { filter: { userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub?._id ?? null }, update: { $set: { leftAt, how: "left" } }, upsert: true } },
+    ...groupsToo.map((g) => ({ updateOne: { filter: { userId: viewer._id, communityId: space.community._id, subcommunityId: g.subcommunityId }, update: { $set: { leftAt, how: "left_community" as const } }, upsert: true } })),
+  ]).catch((e) => console.warn("[leave] couldn't note it:", (e as Error).message));
   await Membership.deleteOne({ userId: viewer._id, ...spaceFilter(space) });
   await ChannelMember.deleteMany({ userId: viewer._id, ...spaceFilter(space) });
   await stopGroupRenewals([viewer._id], space.community._id, space.sub?._id ?? null);
@@ -392,7 +414,8 @@ export async function changeRole(viewer: IUser, space: Space, access: SpaceAcces
   assertCanManage(access);
   const target = await targetMembership(space, userId);
   if (sid(target.userId) === sid(viewer._id)) throw forbidden("You can't change your own role.");
-  if (!canSetRole(access.role, target.role, role)) throw forbidden("Only the owner can change roles.");
+  // in a group: its owner, and the community's owner and Klique's admins (canModerate there)
+  if (!canSetRole(space.sub && access.canModerate ? "owner" : access.role, target.role, role)) throw forbidden("Only the owner can change roles.");
   await Membership.updateOne({ _id: target._id }, { role });
   // the community's Admin role (custom roles) follows "admin"
   if (!space.sub) await (await import("./roles.service")).syncAdminRole(space.community._id, target.userId, role === "admin");
@@ -638,7 +661,7 @@ export async function listRequests(space: Space, access: SpaceAccess, page: { af
   const briefs = await loadBriefs(rows.map((r) => r.userId));
   return rows.flatMap((r) => {
     const user = briefs.get(sid(r.userId));
-    return user ? [{ id: sid(r._id), user, message: r.message, answers: r.answers ?? [], status: r.status, createdAt: r.createdAt.toISOString() }] : [];
+    return user ? [{ id: sid(r._id), user, message: r.message, answers: r.answers ?? [], status: r.status, createdAt: r.createdAt.toISOString(), ...(r.leftAt ? { leftAt: r.leftAt.toISOString() } : {}) }] : [];
   });
 }
 
@@ -695,8 +718,14 @@ const toInvite = (i: IInvitation): InviteDTO => ({
   active: inviteActive(i).active,
 });
 
-export async function listInvites(space: Space, access: SpaceAccess): Promise<InviteDTO[]> {
+/** a group's invite links are its owner's (Dec 2026, Jonah), and the community's owner and Klique's admins */
+function assertInviter(space: Space, access: SpaceAccess) {
   assertCanManage(access);
+  if (space.sub && access.role !== "owner" && !access.canModerate) throw forbidden("Only the group's owner can make invite links.");
+}
+
+export async function listInvites(space: Space, access: SpaceAccess): Promise<InviteDTO[]> {
+  assertInviter(space, access);
   const rows = await Invitation.find({ ...spaceFilter(space) }).sort({ createdAt: -1 }).limit(50).lean<IInvitation[]>();
   return rows.map(toInvite);
 }
@@ -707,7 +736,7 @@ export async function createInvite(
   access: SpaceAccess,
   input: { expiresInDays?: number; maxUses?: number },
 ): Promise<InviteDTO> {
-  assertCanManage(access);
+  assertInviter(space, access);
   if (!isInviteOnly(space)) {
     throw badRequest("Invite links are for private spaces. Open ones can just share their normal link.");
   }
@@ -724,7 +753,7 @@ export async function createInvite(
 }
 
 export async function revokeInvite(space: Space, access: SpaceAccess, inviteId: string) {
-  assertCanManage(access);
+  assertInviter(space, access);
   const res = await Invitation.updateOne({ _id: inviteId, ...spaceFilter(space), revokedAt: null }, { revokedAt: new Date() });
   if (!res.matchedCount) throw notFound("That invite link doesn't exist or was already revoked.");
   return { inviteId, revoked: true };

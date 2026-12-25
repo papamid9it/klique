@@ -53,7 +53,6 @@ import { compactCount } from "@/lib/format";
  * the seller; nothing is paid on Klique.
  */
 
-const waLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/[^\d]/g, "")}?text=${encodeURIComponent(text)}`;
 const img = (u: string | null | undefined, w = 400) => (u ? cdn(u.split("#")[0], { w }) : "");
 /** Put one file on a signed link, with progress (0 → 1). */
 function putFile(url: string, headers: Record<string, string>, file: File, onProgress: (f: number) => void) {
@@ -1333,7 +1332,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
     }
   };
   const menu: MenuEntry[] = [
-    ...(shop.canManage ? [{ label: "Shop name", icon: "edit" as const, onSelect: () => setNaming(shop.signName ?? "") }, { label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }] : []),
+    ...(shop.canManage ? [{ label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }] : []),
     { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
   ];
   const saveName = async () => {
@@ -1915,7 +1914,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         {canMessage && !look?.btn ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
         {shop.phone ? (
           <>
-            <a href={waLink(shop.phone, `Hi, I'm interested in “${x.name}” from ${shop.signName || shop.community.name} on Klique.`)} target="_blank" rel="noreferrer" onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>{dressed ? <Icon name="message" size={16} /> : null}WhatsApp</a>
+            {/* WhatsApp taken out (Dec 2026, Jonah): call, the buy link, or message on Klique */}
             <a href={`tel:${shop.phone}`} onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>Call</a>
           </>
         ) : null}

@@ -151,13 +151,15 @@ export function JoinButton({
     );
   }
 
-  const isPrivate = community.privacy === "private";
+  // left since "Leavers need an invite" went on (Dec 2026): they ask to come back, like a private community
+  const returning = !!(community as { leftBefore?: boolean }).leftBefore;
+  const isPrivate = community.privacy === "private" || returning;
   const click = () => (!requireAuth() ? undefined : community.screening ? setScreening(true) : isPrivate ? setAsking(true) : join());
 
   return (
     <>
       {custom && !iconOnly ? (
-        custom({ label: isPrivate ? "Ask to join" : `Join ${community.name}`, onClick: click, busy })
+        custom({ label: returning ? "Ask to come back" : isPrivate ? "Ask to join" : `Join ${community.name}`, onClick: click, busy })
       ) : iconOnly ? (
         <button type="button" onClick={click} disabled={busy} aria-label={isPrivate ? `Request to join ${community.name}` : `Join ${community.name}`} className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink transition hover:bg-raised active:scale-95 disabled:opacity-50">
           <Icon name={isPrivate ? "lock" : "plus"} size={16} />
@@ -166,7 +168,7 @@ export function JoinButton({
         <Button size={size} variant="primary" onClick={click} loading={busy}>
           {isPrivate ? (
             <>
-              <Icon name="lock" size={14} /> Request to join
+              <Icon name="lock" size={14} /> {returning ? "Ask to come back" : "Request to join"}
             </>
           ) : (
             <>

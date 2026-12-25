@@ -1,5 +1,5 @@
 import ApiClient from "@/app/ApiCore";
-import type { Envelope, SubcommunityDTO, UserBrief } from "@/lib/types";
+import type { ChatMediaKind, ChatMediaPageDTO, Envelope, SubcommunityDTO, UserBrief } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -28,6 +28,14 @@ export const SubcommunityService = {
   autoRenew: (slug: string, subSlug: string, on: boolean) => api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/renew`, { autoRenew: on }),
   /** join a paid group by paying its price in Hype (once: leaving and coming back is free) */
   buy: (slug: string, subSlug: string, price: number) => api.post<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/buy`, { price }),
+  /** your own mute for the group */
+  mute: (slug: string, subSlug: string, muted: boolean) => api.put<Envelope<{ muted: boolean }>>(`/api/communities/${slug}/groups/${subSlug}/mute`, { muted }),
+  /** who left (its owner): newest first, `before` for more */
+  left: (slug: string, subSlug: string, before?: string | null) =>
+    api.get<Envelope<{ items: { user: UserBrief; leftAt: string; how: "left" | "left_community" }[]; next: string | null }>>(`/api/communities/${slug}/groups/${subSlug}/left`, before ? { before } : undefined),
+  /** the pictures or links shared in the group's own rooms */
+  media: (slug: string, subSlug: string, q: { kind?: ChatMediaKind; before?: string | null } = {}) =>
+    api.get<Envelope<ChatMediaPageDTO>>(`/api/communities/${slug}/groups/${subSlug}/media`, { ...(q.kind ? { kind: q.kind } : {}), ...(q.before ? { before: q.before } : {}) }),
   remove: (slug: string, subSlug: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/communities/${slug}/groups/${subSlug}`),
   /** community members not in the group yet (group owners and admins only) */
   addable: (slug: string, subSlug: string, q = "") => api.get<Envelope<UserBrief[]>>(`/api/communities/${slug}/groups/${subSlug}/members/add`, { q }),

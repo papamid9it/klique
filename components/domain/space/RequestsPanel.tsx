@@ -88,6 +88,8 @@ export function RequestsPanel({ slug, onDecided }: { slug: string; onDecided?: (
               </div>
             }
           />
+          {/* coming back after leaving ("Leavers need an invite") */}
+          {r.leftAt ? <p className="text-[13px] font-semibold text-ink-muted">Left on {new Date(r.leftAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} · asking to come back</p> : null}
           {r.message && <p className="rounded-control bg-raised px-3.5 py-2 text-[13px] text-ink-muted">&ldquo;{r.message}&rdquo;</p>}
           <EntryAnswers answers={r.answers} />
         </li>

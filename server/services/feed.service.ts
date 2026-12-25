@@ -303,6 +303,8 @@ export async function getPost(viewer: IUser | null, space: Space, access: SpaceA
 }
 
 export async function editCaption(viewer: IUser, space: Space, access: SpaceAccess, postId: string, caption: string): Promise<FeedPostDTO> {
+  // timed out: no saying something new by editing what's already there (Dec 2026)
+  assertNotTimedOut(access);
   assertNotPostBanned(access);
   assertFeed(space);
   const p = await loadPost(space, postId);
@@ -500,6 +502,7 @@ async function loadComment(postId: string, commentId: string) {
 
 /** Change your own comment's text (a sticker stays; with no sticker, some text has to stay too). */
 export async function editComment(viewer: IUser, space: Space, access: SpaceAccess, postId: string, commentId: string, body: string): Promise<FeedCommentDTO> {
+  assertNotTimedOut(access);
   assertNotPostBanned(access);
   assertFeed(space);
   const p = await loadPost(space, postId);

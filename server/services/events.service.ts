@@ -585,7 +585,11 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
   if (patch.venue !== undefined) set.venue = patch.venue;
   if (patch.startsAt !== undefined) set.startsAt = patch.startsAt;
   // moved later (or given a time after the morning's "Today"): its reminder goes again before the new start
-  if ((patch.startsAt !== undefined && +patch.startsAt !== +event.startsAt && +patch.startsAt > Date.now()) || (patch.timeSet === true && event.timeSet === false)) set.reminderSentAt = null;
+  if ((patch.startsAt !== undefined && +patch.startsAt !== +event.startsAt && +patch.startsAt > Date.now()) || (patch.timeSet === true && event.timeSet === false)) {
+    set.reminderSentAt = null;
+    // and the evening-before one, for the new day
+    set.eveReminderSentAt = null;
+  }
   // new times come with the zone they were typed in (none: an older app, Lagos)
   if (patch.startsAt !== undefined || patch.endsAt !== undefined || patch.timeZone !== undefined) set.timeZone = sentZone(patch.timeZone);
   if (patch.endsAt !== undefined) set.endsAt = patch.endsAt;

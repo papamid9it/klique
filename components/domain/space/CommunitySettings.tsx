@@ -61,6 +61,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   // webhooks (bots) are the owner's to manage (and site admins')
   const runsApps = isOwner || !!user?.isAdmin;
   const isPrivate = c.privacy === "private";
+  // a public community with "Leavers need an invite": people coming back ask, so its requests list and links matter too
+  const asks = isPrivate || !!c.leaversNeedInvite;
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formKey, setFormKey] = useState(0);
@@ -87,6 +89,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const countSave = useAutoSave<boolean>();
   const boardsSave = useAutoSave<boolean>();
   const privacySave = useAutoSave<boolean>();
+  const leaversSave = useAutoSave<boolean>();
   const saveTo = async (patch: Parameters<typeof CommunityService.update>[1], done: string) => {
     try {
       await CommunityService.update(c.slug, patch);
@@ -104,6 +107,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   const setCount = (next: boolean) => countSave.run(() => saveTo({ showMemberCount: next }, next ? "Member count shown" : "Member count hidden"), next);
   const setOnline = (next: boolean) => onlineSave.run(() => saveTo({ showOnline: next }, next ? "The member list shows who's online" : "Who's online is hidden"), next);
   const setMass = (next: boolean) => massSave.run(() => saveTo({ membersMassMention: next }, next ? "Members can mention everyone" : "Only owners and admins can mention everyone"), next);
+  const setLeavers = (next: boolean) => leaversSave.run(() => saveTo({ leaversNeedInvite: next }, next ? "People who leave now need an invite to come back" : "Anyone can join again after leaving"), next);
   const setPrivacy = (next: boolean) => privacySave.run(() => saveTo({ privacy: next ? "private" : "public" }, next ? "Community is now private" : "Community is now public"), next);
 
   // Who can join: which of its pages is open (null: the list of them)
@@ -119,11 +123,11 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
   // people waiting to be let in: shown first, with a count, like the app
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
-    if (!admin || !isPrivate) return void setWaiting(0);
+    if (!admin || !asks) return void setWaiting(0);
     let on = true;
     SpaceService.requests(c.slug).then((r) => on && setWaiting(r.data.length), () => {});
     return () => void (on = false);
-  }, [admin, isPrivate, c.slug, active]);
+  }, [admin, asks, c.slug, active]);
   // the same groups, names and explanations as the app's settings (components/settings/groups.ts there)
   const groups: SettingsGroup[] = [
     { title: "Needs your attention", items: [{ id: "requests", label: "Join requests", icon: "userplus", hint: "People waiting to be let in", count: waiting, hidden: !admin || !waiting }] },
@@ -342,8 +346,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "joining" && !joinPage && (
         <Rows>
           {isOwner && <Row icon="lock" title="Public or private" sub={isPrivate ? "Private: people ask or use an invite" : "Public: anyone can join"} onClick={() => setJoinPage("privacy")} />}
-          {isPrivate && <Row icon="userplus" title="Waiting to join" sub={waiting ? `${waiting} waiting` : "Nobody waiting"} onClick={() => setJoinPage("waiting")} />}
-          {isPrivate && <Row icon="link" title="Invite links" sub="Anyone with a link joins straight away" onClick={() => setJoinPage("invites")} />}
+          {asks && <Row icon="userplus" title="Waiting to join" sub={waiting ? `${waiting} waiting` : "Nobody waiting"} onClick={() => setJoinPage("waiting")} />}
+          {asks && <Row icon="link" title="Invite links" sub="Anyone with a link joins straight away" onClick={() => setJoinPage("invites")} />}
           {!c.official && <Row icon="info" title="Questions for new members" sub={screening?.questions.length ? `${screening.questions.length} ${screening.questions.length === 1 ? "question" : "questions"}${screening.enabled ? "" : " · off"}` : "Optional, answered before joining"} onClick={() => setJoinPage("questions")} />}
           {!c.official && <Row icon="users" title="Answers" sub="See what new members said" tag={newAnswers ? <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[12px] font-bold text-accent-ink">{newAnswers > 98 ? "99+" : newAnswers} new</span> : null} onClick={() => setJoinPage("answers")} />}
           {!c.official && <Row icon="coin" title="Points to join" sub={c.minPointsJoin ? `${c.minPointsJoin.toLocaleString("en-NG")} points` : "Anyone"} onClick={() => setJoinPage("points")} />}
@@ -361,14 +365,26 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
               hint={audienceLabel(c.audience) ? `A ${audienceLabel(c.audience)!.toLowerCase()} community stays private.` : "Only members see what's inside; new people need your OK or an invite."}
             />
           </SettingsBlock>
+          {/* public only (a private one already asks): coming back after leaving */}
+          {!isPrivate ? (
+            <SettingsBlock>
+              <Switch
+                checked={leaversSave.pending ?? !!c.leaversNeedInvite}
+                onChange={(v) => void setLeavers(v)}
+                status={leaversSave.status}
+                label="Leavers need an invite"
+                hint="People who leave can't just tap Join again: they come back with an invite link, or by asking, and you or an admin say yes in Waiting to join. Only people who leave after you turn this on."
+              />
+            </SettingsBlock>
+          ) : null}
         </SubPage>
       )}
-      {active === "joining" && joinPage === "waiting" && isPrivate && (
+      {active === "joining" && joinPage === "waiting" && asks && (
         <SubPage title="Waiting to join" onBack={() => setJoinPage(null)}>
           <RequestsPanel slug={c.slug} onDecided={async () => { setWaiting((n) => Math.max(0, n - 1)); await onChanged(); }} />
         </SubPage>
       )}
-      {active === "joining" && joinPage === "invites" && isPrivate && (
+      {active === "joining" && joinPage === "invites" && asks && (
         <SubPage title="Invite links" onBack={() => setJoinPage(null)}>
           <InvitesPanel slug={c.slug} spaceName={c.name} />
         </SubPage>

@@ -11,7 +11,7 @@ import { Membership, type IMembership } from "../models/Membership";
 import { Board, Topic, TopicComment, TopicFollow, TopicLike, type ITopic, type ITopicComment } from "../models/Topic";
 import { deleteTopicThread, ensureTopicThread, listMessages, syncTopicThread } from "./channels.service";
 import { stripFormat } from "@/lib/textFormat";
-import { assertCanPost, assertCanView, assertNotPostBanned, outranks, postBanOf, type Space, type SpaceAccess } from "../policies/access";
+import { assertCanPost, assertCanView, assertNotPostBanned, assertNotTimedOut, outranks, postBanOf, type Space, type SpaceAccess } from "../policies/access";
 import { loadBriefs } from "../serializers";
 import type { commentCreateSchema, commentUpdateSchema, topicCreateSchema, topicListQuery, topicUpdateSchema } from "../validators/schemas";
 import { ensureBoards, resolveBoard, canPostIn } from "./boards.service";
@@ -316,6 +316,8 @@ export async function updateTopic(viewer: IUser, space: Space, access: SpaceAcce
   assertCanView(access, "this topic");
   const t = await loadTopic(space, topicId);
   const mine = sid(t.authorId) === sid(viewer._id);
+  // timed out: their own post's words can't change until it ends (Dec 2026); a moderator tidying it still can
+  if (mine && !access.canModerate) assertNotTimedOut(access);
   if (mine) assertNotPostBanned(access);
   const set: Record<string, unknown> = {};
 
@@ -437,6 +439,7 @@ async function ownComment(viewer: IUser, topic: ITopic, commentId: string) {
 export async function updateComment(viewer: IUser, space: Space, access: SpaceAccess, topicId: string, commentId: string, input: z.infer<typeof commentUpdateSchema>): Promise<TopicCommentDTO> {
   const t = await topicForComment(space, access, topicId);
   const { c, mine } = await ownComment(viewer, t, commentId);
+  if (mine && !access.canModerate) assertNotTimedOut(access);
   if (mine) assertNotPostBanned(access);
   if (!(mine && access.isMember)) {
     const authorM = mine ? null : await Membership.findOne({ communityId: t.communityId, subcommunityId: null, userId: c.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();

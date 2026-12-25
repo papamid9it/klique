@@ -91,7 +91,7 @@ export const CommunityService = {
   startSeen: (slug: string, sheet: "invited" | "ready") => api.post<Envelope<{ seen: string }>>(`/api/communities/${slug}/start-seen`, { sheet }),
   /** a shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat) */
   askSeller: (slug: string, id: string) => api.post<Envelope<{ conversationId: string; sent: boolean }>>(`/api/communities/${slug}/shop/items/${id}/ask`),
-  update: (slug: string, patch: Partial<CommunityInput> & { moveBoards?: Move; mainChannel?: string | null }) => api.patch<Envelope<CommunityDTO>>(`/api/communities/${slug}`, patch),
+  update: (slug: string, patch: Partial<CommunityInput> & { moveBoards?: Move; mainChannel?: string | null; leaversNeedInvite?: boolean }) => api.patch<Envelope<CommunityDTO>>(`/api/communities/${slug}`, patch),
   /** the owner's dashboard: members and growth, what's waiting for approval, this week (owners and admins) */
   dashboard: (slug: string) => api.get<Envelope<CommunityDashboardDTO>>(`/api/communities/${slug}/dashboard`),
   /** "To review": members' events waiting for approval, and how many join requests (people who approve things) */

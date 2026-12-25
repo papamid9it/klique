@@ -1,6 +1,6 @@
 "use client";
 
-import { giphyOn, giphyStickers, type GiphySticker } from "@/lib/giphy";
+import { giphyOn, giphyStickers, warmGiphy, type GiphySticker } from "@/lib/giphy";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -143,8 +143,10 @@ export function AttachedSticker({ choice, onRemove }: { choice: StickerChoice | 
     <div className="mb-2 flex">
       <span className="relative inline-flex size-16 items-center justify-center rounded-control border border-line bg-raised">
         {choice.stickerUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img loading="lazy" src={stickerThumb(choice.stickerUrl)} alt="Attached sticker" className="max-h-full max-w-full object-contain p-1" />
+          // with its loading ring until the picture arrives
+          <span role="img" aria-label="Attached sticker" className="size-full p-1">
+            <TrayImg src={stickerThumb(choice.stickerUrl)} />
+          </span>
         ) : (
           <span role="img" aria-label={`${s?.label ?? "Attached"} sticker`} className="text-[34px] leading-none">
             {s?.emoji}
@@ -184,9 +186,10 @@ export function StickerView({ id, url, size = 72 }: { id?: string | null; url?: 
         <button type="button" onClick={() => view([url])} aria-label="Sticker. Open it to save it" className="relative block cursor-zoom-in rounded-control transition active:scale-95">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={thumb} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(true)} onLoad={() => setLoaded(true)} ref={(el) => { if (el?.complete && el.naturalWidth && !loaded) setLoaded(true); }} style={{ width: box, height: box }} className={cx("block object-contain drop-shadow-sm transition-opacity select-none [-webkit-touch-callout:none]", loaded ? "opacity-100" : "opacity-0")} />
+          {/* loading: a soft square the sticker's size with a turning ring (seen on any background), then it fades in */}
           {!loaded && (
-            <span role="status" aria-label="Loading sticker" className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <span className="size-8 animate-spin rounded-full border-[3px] border-line border-t-ink-muted" />
+            <span role="status" aria-label="Loading sticker" className="pointer-events-none absolute inset-0 flex items-center justify-center rounded-[18px] bg-raised/80">
+              <span className="size-8 animate-spin rounded-full border-[3px] border-ink-muted/25 border-t-ink-muted" />
             </span>
           )}
         </button>
@@ -256,10 +259,13 @@ function useQuickSave(url: string) {
 /** A sticker in the picker: a small turning ring in its square until its picture has loaded. */
 function TrayImg({ src }: { src: string }) {
   const [loaded, setLoaded] = useState(false);
+  // couldn't load (GIPHY took it down, or no connection): a quiet sticker mark instead of a ring turning for ever
+  const [broken, setBroken] = useState(false);
+  if (broken) return <span aria-label="Sticker unavailable" className="flex size-full items-center justify-center text-ink-muted/50"><Icon name="sticker" size={18} /></span>;
   return (
     <span className="relative flex size-full items-center justify-center">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={src} alt="" loading="lazy" decoding="async" onLoad={() => setLoaded(true)} ref={(el) => { if (el?.complete && el.naturalWidth && !loaded) setLoaded(true); }} className={cx("max-h-full max-w-full object-contain transition-opacity", loaded ? "opacity-100" : "opacity-0")} />
+      <img src={src} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} onLoad={() => setLoaded(true)} ref={(el) => { if (el?.complete && el.naturalWidth && !loaded) setLoaded(true); }} className={cx("max-h-full max-w-full object-contain transition-opacity", loaded ? "opacity-100" : "opacity-0")} />
       {!loaded && <span aria-hidden="true" className="absolute size-5 animate-spin rounded-full border-2 border-line border-t-ink-muted" />}
     </span>
   );
@@ -308,7 +314,7 @@ function GiphyTab({ onPick }: { onPick: (url: string) => void }) {
             {items.map((g) => (
               <li key={g.id}>
                 <button type="button" onClick={() => onPick(g.url)} title={g.title} aria-label={g.title || "GIPHY sticker"} className="flex aspect-square w-full items-center justify-center rounded-control p-1 transition hover:bg-raised">
-                  <TrayImg src={g.url} />
+                  <TrayImg src={g.thumb} />
                 </button>
               </li>
             ))}
@@ -333,6 +339,8 @@ export function StickerPicker({ onPick, onClose, className }: { onPick: (s: Stic
 
   // the tray may be stale on this device (counts change as you send): refresh when it opens
   useEffect(() => void saved.refresh(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // GIPHY's trending, ready before its tab is picked
+  useEffect(() => warmGiphy(), []);
   const top = editing ? [] : saved.mostUsed;
   function attach(url: string) {
     saved.bump(url);

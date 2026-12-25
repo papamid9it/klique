@@ -306,3 +306,17 @@
 .lkp-blink{animation:lkp-blink var(--dur) ease-in-out infinite}@keyframes lkp-blink{50%{opacity:.3}}
 .lk-still .lkp,.lk-real .lk-tag.lkp{animation:none!important}
 @media (prefers-reduced-motion:reduce){.lkp{animation:none!important}}
+
+/* A price is never cut off (Dec 2026, Jonah). The tag grows with the price: a round badge stays round for a short one
+   and turns into a pill for a longer one; a burst stretches sideways. Only when it's too long for the card does it
+   wrap onto a second line. The words keep their size, and none is ever under 13px. */
+.lk-tag{box-sizing:border-box;max-width:calc(100% - 24px);white-space:normal;text-align:center;text-wrap:balance;word-break:keep-all}
+.lkt-sunset .lk-tag,.lkt-love .lk-tag{width:auto;min-width:58px;border-radius:29px;padding:0 12px}
+.lkts-circle .lk-tag{width:auto;min-width:60px;border-radius:30px;padding:0 12px;font-size:13px}
+.lkt-comic .lk-tag{width:auto;min-width:78px;padding:0 16px}
+.lkts-burst .lk-tag{width:auto;min-width:76px;padding:0 16px}
+.lkt-neon .lk-tag,.lkt-love .lk-tag,.lkt-vinyl .lk-tag{font-size:13px}
+/* centred tags: centred by margins, so a long one has the whole card's width to grow into (not half of it) */
+.lkt-boutique .lk-tag,.lkt-picnic .lk-tag,.lkt-bubblegum .lk-tag,.lkta-bc .lk-tag{left:6px;right:6px;margin-inline:auto;width:fit-content;translate:none;max-width:none}
+/* tilted tags lean further out: a little more room so their corners stay inside the card */
+.lkt-receipt .lk-tag,.lkt-note .lk-tag,.lkt-darkroom .lk-tag,.lkt-paint .lk-tag,.lkts-torn .lk-tag{max-width:calc(100% - 40px)}

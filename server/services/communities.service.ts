@@ -196,6 +196,12 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
   if (onlineCount !== undefined) dto.onlineCount = onlineCount;
   // in trouble with Klique: a suspension shows to everyone, a restriction only to the people who run it
   const standing = standingOf(space.community);
+  // "Leavers need an invite" (Dec 2026): its setting for the people who run it; someone who left since it went on asks
+  if (space.community.leaversNeedInvite && access.canView) dto.leaversNeedInvite = true;
+  if (viewer && !access.isMember && space.community.leaversNeedInvite && space.community.leaversSince) {
+    const { SpaceLeave } = await import("../models/SpaceLeave");
+    if (await SpaceLeave.exists({ communityId: space.community._id, subcommunityId: null, userId: viewer._id, leftAt: { $gte: space.community.leaversSince } })) dto.leftBefore = true;
+  }
   if (standing && (standing.state === "suspended" || access.canManage)) dto.standing = { state: standing.state, until: standing.until ? new Date(standing.until).toISOString() : null, reason: standing.reason };
   return dto;
 }
@@ -240,6 +246,15 @@ export async function setLiveNotify(viewer: IUser, slug: string, on: boolean) {
 }
 
 /** Your own mute for a whole community: its chat stops notifying you, and its unread dot goes. */
+/** Your own mute for one of its groups (Dec 2026): no notifications from its rooms, and they don't count as new. */
+export async function setGroupMuted(viewer: IUser, slug: string, subSlug: string, muted: boolean) {
+  const space = await resolveSpace(slug, subSlug);
+  if (!space.sub) throw notFound("We couldn't find that group.");
+  const r = await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub._id, status: "active" }, { $set: { muted } });
+  if (!r.matchedCount) throw notFound("Join the group first.");
+  return { muted };
+}
+
 export async function setCommunityMuted(viewer: IUser, slug: string, muted: boolean) {
   const space = await resolveSpace(slug);
   const r = await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null, status: "active" }, { $set: { muted } });
@@ -333,6 +348,11 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
   // a cover can be replaced, not taken away (older communities that never had one can still save)
   else if (patch.coverImage !== undefined && space.community.coverImage) throw new ApiError(422, "A community needs a cover image. Upload a new one to replace it.", { errors: { coverImage: "Upload a new one to replace it" } });
   if (patch.privacy !== undefined) set.privacy = patch.privacy;
+  // "Leavers need an invite" (Dec 2026): only people who leave after it's turned on (nobody who left before is locked out)
+  if (patch.leaversNeedInvite !== undefined && patch.leaversNeedInvite !== !!space.community.leaversNeedInvite) {
+    set.leaversNeedInvite = patch.leaversNeedInvite;
+    set.leaversSince = patch.leaversNeedInvite ? new Date() : null;
+  }
   if (patch.groupPolicy !== undefined) set.groupPolicy = patch.groupPolicy;
   if (patch.feedPolicy !== undefined) set.feedPolicy = patch.feedPolicy;
   if (patch.boardsOn !== undefined) set.boardsOff = !patch.boardsOn;

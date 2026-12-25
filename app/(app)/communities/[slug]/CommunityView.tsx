@@ -35,6 +35,7 @@ import { FeedPanel } from "@/components/domain/feed/FeedPanel";
 import { PostsSidebar } from "@/components/domain/feed/PostsSidebar";
 import { CommunityRail } from "@/components/layout/CommunityRail";
 import { shopHref } from "@/components/domain/money/Shop";
+import { renewQuestion } from "@/lib/groupLeave";
 import { noteCommunityOpened } from "@/components/layout/prefetchCommunity";
 import { JoinButton } from "@/components/domain/JoinButton";
 import { PaidGroupJoin } from "@/components/domain/space/PaidGroupJoin";
@@ -60,10 +61,10 @@ import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimePr
 import { communityAheadWeb } from "@/lib/instantWeb";
 import { mutateApi, useApi, warmApi } from "@/lib/hooks/useApi";
 import { fetchWelcome } from "@/components/domain/space/Welcome";
-import ApiClient from "@/app/ApiCore";
+import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { softNavigate } from "@/lib/nav";
-import type { ChannelDTO, ChannelGroupDTO, ChannelsDTO, CommunityDTO, MyCommunityDTO } from "@/lib/types";
+import type { ChannelDTO, ChannelGroupDTO, ChannelsDTO, CommunityDTO, MyCommunityDTO, SubcommunityDTO } from "@/lib/types";
 import { CommunitySearchBox, CommunitySearchResults } from "@/components/domain/space/CommunitySearch";
 import { WelcomeModal } from "@/components/domain/space/Welcome";
 import { InviteCard } from "@/components/domain/space/InviteCard";
@@ -177,6 +178,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const [leftOpen, setLeftOpen] = useState(false);
   const [rightOpen, setRightOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // back in a monthly group while it's still paid up: auto-pay stays off until they say (Dec 2026, Jonah)
+  const [askRenew, setAskRenew] = useState<SubcommunityDTO | null>(null);
   // a chat room's right panel on wide screens (Dec 2026, the desktop polish): open unless they hid it (remembered)
   const [roomPanel, setRoomPanel] = useState(true);
   const [pinsOpen, setPinsOpen] = useState(false);
@@ -506,11 +509,23 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const headerTitle = crewOpen ? "Klique" : view === "topics" && !g && activeBoard ? activeBoard.name : view ? viewTable[view].label : (activeChannel?.name ?? "Channels");
   const headerPrefix = g ? `${g.name} · ` : `${c.name} · `;
   // the community's owner (or a site admin) can look into any group; to chat they add themselves first
-  const groupGate = !g || g.viewer.isMember ? null : g.viewer.canManage ? (
-    <Button variant="primary" size="sm" href={`/communities/${slug}?g=${g.slug}&view=members`}>
-      <Icon name="userplus" size={14} /> Add yourself to chat
+  // the community's owner and admins (and Klique's) step in themselves (Dec 2026: "Add yourself to chat" led to the
+  // group's Members page, which only opens for people already in it, so nothing happened); a paid group: owner, Klique
+  const canStepIn = !!g && !g.viewer.isMember && (!!user?.isAdmin || c?.viewer.role === "owner" || (c?.viewer.role === "admin" && !((g.price ?? 0) > 0)));
+  const groupGate = !g || !canStepIn ? null : (
+    <Button
+      variant="primary"
+      size="sm"
+      onClick={() =>
+        void SpaceService.join(slug, g.slug).then(
+          () => void Promise.all([group.reload(), reloadChannels(), groupChannels.reload()]),
+          (e) => toast(errorMessage(e), "error"),
+        )
+      }
+    >
+      <Icon name="userplus" size={14} /> Join
     </Button>
-  ) : null;
+  );
 
   // The middle pane for a group, before it can show anything.
   const groupPane = (): ReactNode | null => {
@@ -531,7 +546,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
     if (g.preview) {
       return (
         <Scroll inner>
-          <PaidGroupJoin slug={slug} group={g} onJoined={() => { void group.reload(); void channels.reload(); }} />
+          <PaidGroupJoin slug={slug} group={g} onJoined={(next) => { if (next && renewQuestion(next)) setAskRenew(next); void group.reload(); void channels.reload(); }} />
         </Scroll>
       );
     }
@@ -717,7 +732,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             <MembersPanel
               slug={slug}
               subSlug={gSlug ?? undefined}
-              group={g ? { name: g.name, communityName: c.name, memberCount: g.memberCount ?? 0, canAdd: g.viewer.canManage, onChanged: () => void Promise.all([group.reload(), reloadChannels(), groupChannels.reload()]) } : undefined}
+              group={g ? { name: g.name, communityName: c.name, memberCount: g.memberCount ?? 0, canAdd: g.viewer.role === "owner" || !!g.viewer.canModerate, onChanged: () => void Promise.all([group.reload(), reloadChannels(), groupChannels.reload()]) } : undefined}
             />
           </Scroll>
         ) : channels.loading || (!channels.data && !channels.error) || (gSlug && (groupChannels.loading || (!groupChannels.data && !groupChannels.error))) ? (
@@ -852,7 +867,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
       <Modal open={aboutOpen} onClose={closeAbout} title={g ? "About this group" : "About this community"} size="lg">
         {aboutOpen &&
           (g ? (
-            <GroupInfo group={g} onNavigate={closeAbout} />
+            <GroupInfo group={g} community={c} onNavigate={closeAbout} onChanged={() => void Promise.all([group.reload(), reloadChannels(), groupChannels.reload()])} onLeft={() => (closeAbout(), void reloadChannels(), softNavigate(`/communities/${slug}`))} />
           ) : (
             <>
               <CommunityInfo community={c} onJoined={joined} onNavigate={closeAbout} />
@@ -862,11 +877,36 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           ))}
       </Modal>
 
+      <Modal open={!!askRenew} onClose={() => setAskRenew(null)} title={askRenew ? `Welcome back to ${askRenew.name}` : ""} size="sm">
+        {askRenew ? (
+          <div className="space-y-4">
+            <p className="text-[15px]">{renewQuestion(askRenew)}</p>
+            <p className="text-[13px] text-ink-muted">{(askRenew.price ?? 0).toLocaleString("en-NG")} Hype a month from your Hype. You can change this any time in the group&apos;s details.</p>
+            <div className="flex flex-col gap-2">
+              <Button
+                variant="primary"
+                onClick={() =>
+                  void SubcommunityService.autoRenew(slug, askRenew.slug, true).then(
+                    () => (setAskRenew(null), toast("It renews every month", "success"), void group.reload()),
+                    (e) => toast(errorMessage(e), "error"),
+                  )
+                }
+              >
+                Yes, keep it going
+              </Button>
+              <Button variant="ghost" onClick={() => setAskRenew(null)}>
+                No, just this month
+              </Button>
+            </div>
+          </div>
+        ) : null}
+      </Modal>
+
       <ConfirmModal
         open={leaving}
         onClose={() => setLeaving(false)}
         title={`Leave ${c.name}?`}
-        description={(c.privacy === "private" ? "This is a private community. You'll need an invite or approval to get back in." : "You can rejoin any time.") + crewWarning(null)}
+        description={(c.privacy === "private" ? "This is a private community. You'll need an invite or approval to get back in." : c.leaversNeedInvite ? "To come back you'll need an invite or an admin's OK." : "You can rejoin any time.") + crewWarning(null)}
         confirmLabel="Leave community"
         onConfirm={leave}
       />

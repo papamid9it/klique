@@ -17,7 +17,7 @@ import { User, type IUser } from "../models/User";
 import { canCreateGroup, spaceAccess, subAccessFrom } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
 import { ensureDefaultGroupChannels } from "./channels.service";
-import { toBrief, toSubcommunity } from "../serializers";
+import { loadBriefs, toBrief, toSubcommunity } from "../serializers";
 import { hiddenUserIds } from "./blocks";
 import { notify } from "./push.service";
 import type { subCreateSchema, subUpdateSchema } from "../validators/schemas";
@@ -91,7 +91,9 @@ export async function getSubcommunity(viewer: IUser | null, slug: string, subSlu
     if (parent?.status === "active" && own?.status !== "banned") return toSubcommunity(space.sub!, space.community, access, { preview: true, paid, owner });
   }
   const checked = await resolveSpaceFor(viewer, slug, subSlug);
-  return toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner, pass });
+  // your own mute for it (Dec 2026, its details page)
+  const muted = viewer && checked.access.isMember ? !!(await Membership.exists({ userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub!._id, muted: true })) : false;
+  return { ...toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner, pass }), ...(muted ? { muted: true } : {}) };
 }
 
 /** Only the community's owner (or a site admin) sets a group's price: it's the community's money. */
@@ -181,7 +183,8 @@ export async function deleteSubcommunity(viewer: IUser, slug: string, subSlug: s
 
 async function managedGroup(viewer: IUser, slug: string, subSlug: string) {
   const { space, access } = await resolveSpaceFor(viewer, slug, subSlug);
-  if (!access.canManage) throw forbidden("Only the group's owners and admins can add people.");
+  // only the group's owner adds people (Dec 2026, Jonah), and the community's owner and Klique's admins (canModerate)
+  if (access.role !== "owner" && !access.canModerate) throw forbidden("Only the group's owner can add people.");
   return space;
 }
 
@@ -279,8 +282,8 @@ export async function joinPaidGroup(viewer: IUser, slug: string, subSlug: string
     const p = await GroupPass.findOne({ subcommunityId: sub._id, userId: viewer._id }).select("until").lean<{ until?: Date | null }>();
     // a pass from when it was a one-off price (no `until`) stays good for good
     if (!p || (p.until && +p.until <= Date.now())) await chargeForGroup(viewer, space.community, sub, price, periodKey(new Date()));
-    // back in while it's paid up (leaving turned auto-renew off): it renews again as when they first joined
-    else if (p.until) await GroupPass.updateOne({ subcommunityId: sub._id, userId: viewer._id }, { $set: { autoRenew: true } });
+    // back in while it's paid up: free, and auto-renew stays off until they say (Dec 2026, Jonah: the apps ask "Pay
+    // every month after that?" straight after; nothing is charged without that answer)
   } else if (!(await GroupPass.exists({ subcommunityId: sub._id, userId: viewer._id }))) {
     // paid before (they left, or were added and left): back in for free
     await chargeForGroup(viewer, space.community, sub, price);
@@ -382,3 +385,30 @@ export async function setGroupAutoRenew(viewer: IUser, slug: string, subSlug: st
   return getSubcommunity(viewer, slug, subSlug);
 }
 
+
+/* ----------------------------- who left ----------------------------- */
+
+/**
+ * Who left the group (Dec 2026): themselves, or by leaving the community; newest first, people who came back left
+ * out. Its owner (and the community's owner, Klique's admins) only. `before`: the last one's time, for the next page.
+ */
+export async function groupLeavers(viewer: IUser, slug: string, subSlug: string, before?: string | null): Promise<{ items: { user: UserBrief; leftAt: string; how: "left" | "left_community" }[]; next: string | null }> {
+  const { space, access } = await resolveSpaceFor(viewer, slug, subSlug);
+  if (!space.sub) throw notFound("We couldn't find that group.");
+  if (access.role !== "owner" && !access.canModerate) throw forbidden("Only the group's owner can see who left.");
+  const { SpaceLeave } = await import("../models/SpaceLeave");
+  const PAGE = 50;
+  const d = before ? new Date(before) : null;
+  const rows = await SpaceLeave.find({ communityId: space.community._id, subcommunityId: space.sub._id, ...(d && !Number.isNaN(+d) ? { leftAt: { $lt: d } } : {}) })
+    .sort({ leftAt: -1 })
+    .limit(PAGE + 1)
+    .lean<{ userId: Types.ObjectId; leftAt: Date; how?: "left" | "left_community" }[]>();
+  const page = rows.slice(0, PAGE);
+  const back = new Set((await Membership.find({ communityId: space.community._id, subcommunityId: space.sub._id, status: "active", userId: { $in: page.map((r) => r.userId) } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId)));
+  const briefs = await loadBriefs(page.filter((r) => !back.has(sid(r.userId))).map((r) => r.userId));
+  const items = page.flatMap((r) => {
+    const user = briefs.get(sid(r.userId));
+    return user && !back.has(sid(r.userId)) ? [{ user, leftAt: r.leftAt.toISOString(), how: r.how ?? "left" }] : [];
+  });
+  return { items, next: rows.length > PAGE ? page[page.length - 1].leftAt.toISOString() : null };
+}
