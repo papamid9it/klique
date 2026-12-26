@@ -4,7 +4,6 @@ import { SHOP_REPLY_MAX, SHOP_REVIEW_MAX, SHOP_REVIEWS_PAGE } from "@/lib/shop";
 import type { ShopReviewDTO, ShopReviewsDTO } from "@/lib/types";
 import { badRequest, forbidden, notFound } from "../http/errors";
 import { limitShared } from "../http/rate-limit";
-import { Message } from "../models/Message";
 import { ShopItem, ShopPurchase, ShopReview, type IShopItem, type IShopReview } from "../models/ShopItem";
 import type { IUser } from "../models/User";
 import { loadBriefs } from "../serializers";
@@ -48,17 +47,20 @@ async function findItem(communityId: Types.ObjectId, id: string, staff: boolean)
   return row;
 }
 
-/** How the viewer came to have it ("unlocked" or "asked"), or why they can't review it. */
-async function standing(viewer: IUser | null, item: IShopItem, staff: boolean): Promise<{ via: "unlocked" | "asked" | null; whyNot: string | null }> {
+/** How the viewer came to have it ("unlocked", or "ordered": the shop sent it), or why they can't review it. */
+async function standing(viewer: IUser | null, item: IShopItem, staff: boolean): Promise<{ via: "unlocked" | "asked" | "ordered" | null; whyNot: string | null }> {
   if (!viewer) return { via: null, whyNot: "Sign in to write a review." };
   if (staff) return { via: null, whyNot: "You can't review your own shop." };
   if (item.kind === "digital") {
     return (await ShopPurchase.exists({ itemId: item._id, userId: viewer._id })) ? { via: "unlocked", whyNot: null } : { via: null, whyNot: "Only people who unlocked this can review it." };
   }
-  return (await Message.exists({ shopItemId: item._id, senderId: viewer._id })) ? { via: "asked", whyNot: null } : { via: null, whyNot: "Message the seller about this to review it." };
+  // a physical product (Dec 2026): only someone the shop made an order for, once it's been sent (or is done), so a
+  // shop can't open an order to make up a review. Asking about it ("Message to buy") no longer counts
+  const { ShopOrder } = await import("../models/ShopOrder");
+  return (await ShopOrder.exists({ buyerId: viewer._id, communityId: item.communityId, "lines.itemId": item._id, stage: { $in: ["sent", "done"] } })) ? { via: "ordered", whyNot: null } : { via: null, whyNot: "Only people the shop has sent this to can review it." };
 }
 
-const toDto = (r: IShopReview, by: Map<string, import("@/lib/types").UserBrief>, viewer: IUser | null, via: "unlocked" | "asked"): ShopReviewDTO => ({
+const toDto = (r: IShopReview, by: Map<string, import("@/lib/types").UserBrief>, viewer: IUser | null, via: "unlocked" | "asked" | "ordered"): ShopReviewDTO => ({
   id: sid(r._id),
   stars: r.stars,
   body: r.body,

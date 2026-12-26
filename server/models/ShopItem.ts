@@ -1,4 +1,5 @@
 import { Schema, type Types } from "mongoose";
+import type { ShopOptions } from "@/lib/shop";
 import { defineModel } from "./define";
 
 /**
@@ -33,6 +34,8 @@ export interface IShopItem {
   soldOut: boolean;
   /** how many are left (physical); null: not counted. 0 marks it sold out by itself */
   stock?: number | null;
+  /** physical (Dec 2026): Size, Colour… with extra prices, a photo per choice and stock per combination (lib/shop) */
+  options?: ShopOptions | null;
   /** digital: its files, kept private (lib/shop: up to 5, 500 MB each, 2 GB a shop); bought ones download on signed links */
   files: { key: string; name: string; size: number; type: string }[];
   /** digital sales, and the Hype paid for them */
@@ -79,6 +82,7 @@ const ShopItemSchema = new Schema<IShopItem>(
     category: { type: String, default: "", maxlength: 24 },
     soldOut: { type: Boolean, default: false },
     stock: { type: Number, default: null },
+    options: { type: Schema.Types.Mixed, default: null },
     files: { type: [{ key: String, name: String, size: Number, type: { type: String }, _id: false }], default: [] },
     sales: { type: Number, default: 0 },
     hypeEarned: { type: Number, default: 0 },

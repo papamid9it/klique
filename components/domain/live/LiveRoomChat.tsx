@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { ChannelService } from "@/app/services/ChannelService";
@@ -310,18 +311,6 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
 
 /** A pinned message's words, with its links (only admins can post links in a live chat) opening in a new tab. */
 function Linked({ text }: { text: string }) {
-  const parts = text.split(/(https?:\/\/[^\s]+|www\.[^\s]+|\b[a-z0-9-]+\.[a-z]{2,}(?:\/[^\s]*)?)/gi);
-  return (
-    <>
-      {parts.map((p, i) =>
-        i % 2 ? (
-          <a key={i} href={/^https?:/i.test(p) ? p : `https://${p}`} target="_blank" rel="noopener noreferrer nofollow ugc" className="font-semibold text-accent-text underline">
-            {p}
-          </a>
-        ) : (
-          <span key={i}>{p}</span>
-        ),
-      )}
-    </>
-  );
+  // the one link rule (lib/automod linkMatches): "e.g.", "notes.txt" and "1.2.3" aren't links
+  return <Linkified text={text} />;
 }

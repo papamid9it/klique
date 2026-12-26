@@ -7,27 +7,8 @@ import { Icon } from "@/components/ui/Icon";
 import { cx } from "@/components/ui/cx";
 import { compactCount } from "@/lib/format";
 
-const URL_RX = /(https?:\/\/[^\s<]+)/g;
-
-/** Plain text with clickable links. Never injects HTML. */
-export function Linkified({ text }: { text: string }) {
-  const out: ReactNode[] = [];
-  let last = 0;
-  for (const m of text.matchAll(URL_RX)) {
-    const at = m.index ?? 0;
-    if (at > last) out.push(text.slice(last, at));
-    const url = m[1].replace(/[.,!?;:)\]]+$/, "");
-    out.push(
-      <a key={at} href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="break-all text-accent-text underline underline-offset-2 hover:opacity-80">
-        {url}
-      </a>,
-    );
-    out.push(m[1].slice(url.length));
-    last = at + m[1].length;
-  }
-  if (last < text.length) out.push(text.slice(last));
-  return <>{out.map((n, i) => (typeof n === "string" ? <Fragment key={`t${i}`}>{n}</Fragment> : n))}</>;
-}
+// links: the one rule (components/ui/Linkified, lib/automod linkMatches)
+export { Linkified } from "@/components/ui/Linkified";
 
 /**
  * Heart + count. Flips at once, then takes the server's count (rolled back if it fails).

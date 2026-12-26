@@ -66,6 +66,7 @@ import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { shiftHeld } from "@/lib/shiftKey";
 import { ChatSearchBar } from "@/components/domain/chat/ChatSearch";
 import { ShopInboxService } from "@/app/services/ShopInboxService";
+import { MakeOrder, OrderCard } from "@/components/domain/money/ShopOrders";
 
 type Local = MessageDTO & { pending?: boolean; failed?: boolean };
 type Snapshot = { detail: ConversationDetailDTO; messages: Local[]; hasMore: boolean };
@@ -257,6 +258,8 @@ export default function ConversationPage() {
   const [finding, setFinding] = useState(false);
   // the shop's quick replies: the buyer message they were used on (they come back when the buyer writes again)
   const [quickUsed, setQuickUsed] = useState<string | null>(null);
+  // the shop's side: making an order from this chat (Dec 2026)
+  const [makingOrder, setMakingOrder] = useState(false);
   const findMessage = async (mid: string) => {
     if (document.getElementById(`msg-${mid}`)) return jump(mid);
     let oldest = messages.find((m) => !m.pending && !m.failed)?.id;
@@ -662,7 +665,8 @@ export default function ConversationPage() {
         {/* nothing yet: the small card with a 👋 (it goes in the box, ready to send) */}
         {messages.length === 0 && <EmptyChatCard text={`Say hi to ${other.displayName.split(" ")[0]} to start the conversation.`} onWave={detail.canSend ? () => (setDraft("👋"), requestAnimationFrame(() => draftArea.current?.focus())) : undefined} />}
         {/* a chat about a shop product (Dec 2026): one plain line about paying, once per chat */}
-        {messages.some((m) => m.fromShop) && !shopWarned ? (
+        {/* the buyer only (Dec 2026): whoever asked about the product, never the shop */}
+        {messages.some((m) => m.fromShop && m.mine) && !shopSide && !shopWarned ? (
           <div className="mx-auto mb-3 flex max-w-md items-start gap-2 rounded-[16px] bg-raised px-3.5 py-2.5 text-[13px] text-ink-muted">
             <Icon name="info" size={15} className="mt-0.5 shrink-0" />
             <span className="flex-1">Never pay before you&apos;ve agreed on delivery. Klique doesn&apos;t hold your money.</span>
@@ -694,6 +698,8 @@ export default function ConversationPage() {
                   {chatGroup && !m.mine && m.sender && first && <ProfileTrigger handle={m.sender.handle} className="mb-1 px-1 text-left text-[13px] font-semibold text-ink-muted hover:underline">{m.sender.displayName}</ProfileTrigger>}
                   {/* a shop chat: "Auto-reply" on the shop's own messages; for the shop's people, which of them replied */}
                   {shopChat && !m.deleted && (m.auto || (shopSide && m.shopBy && (first || messages[i - 1]?.shopBy !== m.shopBy))) ? <span className="mb-1 px-1 text-[12px] font-semibold text-ink-muted">{m.auto ? (m.auto === "thanks" ? "Thank-you from the shop" : m.auto === "away" ? "Away message" : "Auto-reply") : `${m.shopBy === user?.displayName ? "You" : m.shopBy} replied`}</span> : null}
+                  {/* an order's card (Dec 2026), as the order is now: both sides see its stage */}
+                  {m.order && !m.deleted ? <div className="mb-1"><OrderCard order={m.order} onChanged={() => void load()} /></div> : null}
                   {m.deleted ? (
                     <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">{m.deletedByAdmin ? "Deleted by an admin" : m.mine ? "You deleted this message" : "This message was deleted"}</div>
                   ) : m.pollId ? (
@@ -734,7 +740,8 @@ export default function ConversationPage() {
                     )}
                     <div id={`msg-${m.id}`} className={cx("rounded-[20px] px-3.5 py-2 text-[15px] break-words whitespace-pre-wrap transition-colors", m.mine ? "bg-accent text-accent-ink" : m.mentions?.some((x) => x.id === user?.id) ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (m.mine ? "rounded-br-md" : "rounded-bl-md"))}>
                       {m.replyTo && <ReplyQuote boxed onAccent={m.mine} reply={m.replyTo} onJump={jump} />}
-                      {m.mentions?.length ? <ChatBody text={bodyWords(m.body)} mentions={m.mentions} meId={user?.id ?? null} onAccent={m.mine} /> : <Formatted text={bodyWords(m.body)} plain={(words) => <EmojiText text={words} />} />}
+                      {/* links (bare ones too) and @tags in every message, not only ones that tag someone (Dec 2026) */}
+                      <ChatBody text={bodyWords(m.body)} mentions={m.mentions ?? []} meId={user?.id ?? null} onAccent={m.mine} />
                       {!m.body && !m.images?.length && <span className="italic opacity-70">Sticker unavailable</span>}
                       <ChatImages images={m.images ?? []} mine={m.mine} onAccent={m.mine} nextVoice={messages[i + 1] && !messages[i + 1].deleted && messages[i + 1].images?.length === 1 && isChatVoice(messages[i + 1].images[0]) ? messages[i + 1].images[0] : null} className={m.body ? "mt-1.5" : ""} />
                       <span className={cx("mt-0.5 flex items-baseline justify-end gap-1.5 font-mono text-[12px]", m.mine ? "text-accent-ink/70" : "text-ink-muted")}>
@@ -798,6 +805,12 @@ export default function ConversationPage() {
             <span>The shop hasn&apos;t replied yet. {detail.shopNoReply.phone ? <>You can call them on <a href={`tel:${detail.shopNoReply.phone}`} className="font-semibold text-ink underline">{detail.shopNoReply.phone}</a>, or try again later.</> : "Try again later."}</span>
           </p>
         ) : null}
+        {detail.canSend && shopSide && shopChat ? (
+          <div className="mb-2 flex justify-end">
+            <button type="button" onClick={() => setMakingOrder(true)} className="inline-flex h-8 items-center gap-1 rounded-full bg-ink px-3 text-[13px] font-bold text-canvas hover:opacity-90"><Icon name="plus" size={13} /> Make an order</button>
+          </div>
+        ) : null}
+        {makingOrder && shopChat ? <MakeOrder slug={shopChat.slug} conversationId={id} onClose={() => setMakingOrder(false)} onMade={() => (setMakingOrder(false), void load())} /> : null}
         {detail.canSend && shopSide && detail.quickReplies?.length && quickFor && quickUsed !== quickFor ? (
           <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick replies">
             {detail.quickReplies.map((qr) => (

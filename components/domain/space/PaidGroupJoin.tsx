@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { Avatar } from "@/components/ui/Avatar";
 import Link from "next/link";
 import { useState } from "react";
@@ -47,7 +48,7 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
       )}
       <p className="eyebrow">Paid group · {group.parent.name}</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{group.name}</h1>
-      {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted">{group.description}</p>}
+      {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted"><Linkified text={group.description} /></p>}
       {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{compactCount(group.memberCount)} {group.memberCount === 1 ? "member" : "members"}</p>}
       <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void join()}>
         {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype${group.billing === "monthly" ? " a month" : ""}`}

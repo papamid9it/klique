@@ -276,3 +276,153 @@ export function shopAwayLine(text: string | null | undefined, until: string | Da
   const d = new Date(until);
   return `We're away until ${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}. We'll reply when we're back.`;
 }
+
+/* ------------------------------ orders (Dec 2026) ------------------------------ */
+
+export type ShopOrderStageName = "new" | "packed" | "sent" | "done" | "cancelled";
+export const SHOP_ORDER_STAGES: ShopOrderStageName[] = ["new", "packed", "sent", "done", "cancelled"];
+export const SHOP_ORDER_LINES_MAX = 20;
+export const shopOrderStageName = (s: ShopOrderStageName) => ({ new: "New", packed: "Packed", sent: "Sent", done: "Done", cancelled: "Cancelled" })[s];
+/** an order the shop sent closes as done this long after, if the buyer hasn't tapped Got it (Jonah: 3 days) */
+export const SHOP_ORDER_AUTO_DONE_MS = 3 * 24 * 3_600_000;
+/** the buyer is reminded once, this long before it closes by itself */
+export const SHOP_ORDER_REMIND_BEFORE_MS = 24 * 3_600_000;
+
+/* ------------------------------ product options (Dec 2026) ------------------------------ */
+
+/** a physical product's choices, such as Size and Colour: up to 2 groups the seller names, each with a few choices */
+export interface ShopOptionValue {
+  label: string;
+  /** added to the price for this choice (in the product's currency), 0 for none */
+  extra: number;
+  /** one of the product's photos, shown when it's picked (a colour's own photo), or null */
+  image?: string | null;
+}
+export interface ShopOptionGroup {
+  name: string;
+  values: ShopOptionValue[];
+}
+export interface ShopOptions {
+  groups: ShopOptionGroup[];
+  /** how many of each combination are left ("M / Black": 3), when the shop counts them; null: not counted */
+  stock?: Record<string, number> | null;
+}
+export const SHOP_OPTION_GROUPS_MAX = 2;
+export const SHOP_OPTION_VALUES_MAX = 12;
+export const SHOP_OPTION_NAME_MAX = 20;
+export const SHOP_OPTION_LABEL_MAX = 24;
+
+/** one combination's key in `stock`: its choices in group order, "M / Black" */
+export const comboKey = (choice: string[]) => choice.join(" / ");
+
+/** every combination of the groups' choices, in order (["S","Black"], ["S","White"], ["M","Black"]…) */
+export function optionCombos(groups: ShopOptionGroup[]): string[][] {
+  return groups.reduce<string[][]>((all, g) => all.flatMap((pre) => g.values.map((v) => [...pre, v.label])), [[]]).filter((c) => c.length > 0);
+}
+
+/** a choice fits the product's groups: one choice from each, in order */
+export function validChoice(groups: ShopOptionGroup[] | null | undefined, choice: string[] | null | undefined): boolean {
+  if (!groups?.length || !choice) return false;
+  return choice.length === groups.length && groups.every((g, i) => g.values.some((v) => v.label === choice[i]));
+}
+
+/** what a choice adds to the price */
+export function choiceExtra(groups: ShopOptionGroup[] | null | undefined, choice: (string | null)[] | null | undefined): number {
+  if (!groups?.length || !choice) return 0;
+  return groups.reduce((n, g, i) => n + (g.values.find((v) => v.label === choice[i])?.extra ?? 0), 0);
+}
+
+/** how many of a combination are left, or null when not counted */
+export function comboLeft(options: ShopOptions | null | undefined, choice: string[]): number | null {
+  if (!options?.stock) return null;
+  return options.stock[comboKey(choice)] ?? 0;
+}
+
+/** "Jersey (M, Black)": a product's name with the buyer's choice */
+export const withChoice = (name: string, choice: string[] | null | undefined) => (choice?.length ? `${name} (${choice.join(", ")})` : name);
+
+/** the price of one with this choice now: the sale price (when on) or the price, plus the choice's extra; never both prices */
+export function choicePrice(x: { price: number; salePrice?: number | null; saleEndsAt?: string | null; options?: ShopOptions | null }, choice: (string | null)[] | null | undefined, now = Date.now()): number {
+  return priceNow(x, now) + choiceExtra(x.options?.groups, choice);
+}
+
+/** the photo to show for a choice: the last picked choice that has its own photo, else null */
+export function choiceImage(groups: ShopOptionGroup[] | null | undefined, choice: (string | null)[]): string | null {
+  if (!groups?.length) return null;
+  let img: string | null = null;
+  groups.forEach((g, i) => {
+    const v = g.values.find((x) => x.label === choice[i]);
+    if (v?.image) img = v.image;
+  });
+  return img;
+}
+
+/**
+ * The seller's options, cleaned (the server and the forms): names and choices trimmed, empty and repeated choices
+ * dropped, extras 0 or more, photos only from the product's own, and per-combination stock kept only for real
+ * combinations (a missing one is 0). Null when there's nothing left.
+ */
+export function cleanShopOptions(raw: ShopOptions | null | undefined, images: string[], decimals = false): ShopOptions | null {
+  if (!raw?.groups?.length) return null;
+  const groups: ShopOptionGroup[] = [];
+  for (const g of raw.groups.slice(0, SHOP_OPTION_GROUPS_MAX)) {
+    const name = String(g?.name ?? "").trim().slice(0, SHOP_OPTION_NAME_MAX);
+    const seen = new Set<string>();
+    const values: ShopOptionValue[] = [];
+    for (const v of g?.values ?? []) {
+      const label = String(v?.label ?? "").trim().replace(/\s*\/\s*/g, "-").slice(0, SHOP_OPTION_LABEL_MAX);
+      if (!label || seen.has(label.toLowerCase())) continue;
+      seen.add(label.toLowerCase());
+      const n = Number(v?.extra);
+      const extra = Number.isFinite(n) && n > 0 ? (decimals ? Math.round(n * 100) / 100 : Math.round(n)) : 0;
+      values.push({ label, extra: Math.min(extra, 100_000_000), image: v?.image && images.includes(v.image) ? v.image : null });
+      if (values.length >= SHOP_OPTION_VALUES_MAX) break;
+    }
+    if (name && values.length) groups.push({ name, values });
+  }
+  if (!groups.length) return null;
+  let stock: Record<string, number> | null = null;
+  if (raw.stock) {
+    stock = {};
+    for (const c of optionCombos(groups)) {
+      const n = Number(raw.stock[comboKey(c)]);
+      stock[comboKey(c)] = Number.isFinite(n) && n > 0 ? Math.min(100_000, Math.floor(n)) : 0;
+    }
+  }
+  return { groups, stock };
+}
+
+/** all of a product's combinations counted together */
+export const optionsStock = (o: ShopOptions | null | undefined) => (o?.stock ? Object.values(o.stock).reduce((n, x) => n + x, 0) : null);
+
+/**
+ * A choice reads sold out (struck through, can't be picked) when every combination it could make with what's picked
+ * already has none left. Not counted: never.
+ */
+export function choiceOut(options: ShopOptions | null | undefined, picked: (string | null)[], group: number, label: string): boolean {
+  if (!options?.stock) return false;
+  const stock = options.stock;
+  return optionCombos(options.groups)
+    .filter((c) => c[group] === label && picked.every((x, j) => j === group || x == null || c[j] === x))
+    .every((c) => (stock[comboKey(c)] ?? 0) === 0);
+}
+
+/** "Pick a size and colour": the groups still to pick, in words */
+export const toPick = (groups: ShopOptionGroup[], picked: (string | null)[]) => {
+  const left = groups.filter((_, i) => !picked[i]).map((g) => g.name.toLowerCase());
+  return left.length ? `Pick a ${left.join(" and ")}` : null;
+};
+
+/** the stock list kept to the combinations there are now (a new one starts at 0) */
+export function fillStock(groups: ShopOptionGroup[], stock: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  const named = groups.map((g) => ({ ...g, values: g.values.map((v) => ({ ...v, label: v.label.trim() })).filter((v) => v.label) }));
+  for (const c of optionCombos(named)) out[comboKey(c)] = stock[comboKey(c)] ?? 0;
+  return out;
+}
+
+/** the options' real choices only (named, with a label): what the forms save and make the stock list from */
+export function filledOptions(o: ShopOptions | null | undefined): ShopOptions | null {
+  const groups = (o?.groups ?? []).map((g) => ({ ...g, name: g.name.trim(), values: g.values.map((v) => ({ ...v, label: v.label.trim() })).filter((v) => v.label) })).filter((g) => g.name && g.values.length);
+  return groups.length ? { groups, stock: o?.stock ? fillStock(groups, o.stock) : null } : null;
+}

@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { pendingFor, previewsLater, relinked } from "./link-previews.service";
 import { boardsOn } from "../policies/features";
 import { withoutAdult } from "../policies/adult";
 import { deleteUploads } from "./media.service";
@@ -89,6 +90,8 @@ async function toTopics(rows: ITopic[], viewer: IUser | null): Promise<TopicDTO[
         })(),
         title: t.title,
         body: t.body,
+        ...(t.embeds ? { embeds: t.embeds } : {}),
+        ...(t.embedsPending ? { embedsPending: true } : {}),
         media: t.media?.length ? t.media.map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })) : t.imageUrl ? [{ kind: "image" as const, url: t.imageUrl, poster: null }] : [],
         pinned: t.pinned,
         locked: t.locked,
@@ -139,6 +142,8 @@ async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: To
         topicId: sid(c.topicId),
         parentId: c.parentId ? sid(c.parentId) : null,
         body: gone ? "" : c.body,
+        ...(c.embeds && !gone ? { embeds: c.embeds } : {}),
+        ...(c.embedsPending && !gone ? { embedsPending: true } : {}),
         likeCount: gone ? 0 : c.likeCount,
         liked: !gone && likedSet.has(sid(c._id)),
         deleted: gone,
@@ -306,8 +311,11 @@ export async function createTopic(viewer: IUser, space: Space, access: SpaceAcce
   await checkAutoMod(space, viewer, access, { text: `${input.title} ${input.body ?? ""}`.trim(), where: `the ${board.name} board` });
   if (!canPostIn(board, access)) throw forbidden(`Only owners and admins can post in ${board.name}.`);
   await rateLimitShared(`topic:${sid(viewer._id)}`, 10, 10 * 60_000);
-  const doc = await Topic.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), communityId: space.community._id, boardId: board._id, authorId: viewer._id, title: input.title, body: input.body ?? "", media: (input.media ?? []).map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })), tags: cleanTags(input.tags), tagId: tagIdIn(space, input.tagId) });
+  const doc = await Topic.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), communityId: space.community._id, boardId: board._id, authorId: viewer._id, title: input.title, body: input.body ?? "", media: (input.media ?? []).map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })), tags: cleanTags(input.tags), tagId: tagIdIn(space, input.tagId), ...pendingFor(input.body ?? "") });
   await TopicFollow.create({ topicId: doc._id, userId: viewer._id }); // you hear about replies to your own post
+  // its link previews, after it's saved (Dec 2026)
+  const said = input.body ?? "";
+  previewsLater(said, async (embeds) => (await Topic.updateOne({ _id: doc._id, body: said }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => emitTopic(space.community._id, doc._id));
   return (await toTopics([doc.toObject() as ITopic], viewer))[0];
 }
 
@@ -323,6 +331,8 @@ export async function updateTopic(viewer: IUser, space: Space, access: SpaceAcce
 
   const touchesContent = patch.title !== undefined || patch.body !== undefined || patch.media !== undefined || patch.tags !== undefined || patch.tagId !== undefined;
   if (touchesContent) {
+    // the community's auto filters on the author's own edit too (Dec 2026): nothing blocked can be edited in afterwards
+    if (mine && (patch.title !== undefined || patch.body !== undefined) && (`${patch.title ?? t.title} ${patch.body ?? t.body ?? ""}`.trim() !== `${t.title} ${t.body ?? ""}`.trim())) await checkAutoMod(space, viewer, access, { text: `${patch.title ?? t.title} ${patch.body ?? t.body ?? ""}`.trim(), where: `the board (an edit)` });
     if (!(mine && access.isMember)) {
       const authorM = mine ? null : await Membership.findOne({ communityId: t.communityId, subcommunityId: null, userId: t.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();
       if (!access.canManage || !(authorM === null || outranks(access.role, authorM.role))) throw forbidden("You can only edit your own topics.");
@@ -355,6 +365,12 @@ export async function updateTopic(viewer: IUser, space: Space, access: SpaceAcce
       const kept = new Set(topicFileUrls({ imageUrl: null, media: set.media as ITopic["media"] }));
       deleteUploads(topicFileUrls(t).filter((u) => u && !kept.has(u)));
     }
+  }
+  // new links in an edit: their previews are fetched again
+  if (set.body !== undefined && relinked(t.body ?? "", set.body as string)) {
+    const next = set.body as string;
+    await Topic.updateOne({ _id: t._id }, pendingFor(next).embedsPending ? { $set: { embedsPending: true } } : { $set: { embeds: [] }, $unset: { embedsPending: 1 } });
+    previewsLater(next, async (embeds) => (await Topic.updateOne({ _id: t._id, body: next }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => emitTopic(t.communityId, t._id));
   }
   const fresh = await Topic.findById(t._id).lean<ITopic>();
   if (set.locked !== undefined || set.title !== undefined) await syncTopicThread(fresh as ITopic);
@@ -412,7 +428,10 @@ export async function createComment(viewer: IUser, space: Space, access: SpaceAc
     parentId = parent._id;
     parentAuthor = parent.deletedAt ? null : parent.authorId;
   }
-  const doc = await TopicComment.create({ topicId: t._id, communityId: t.communityId, authorId: viewer._id, parentId, body: input.body, ...(input.clientKey ? { clientKey: input.clientKey } : {}) });
+  const doc = await TopicComment.create({ topicId: t._id, communityId: t.communityId, authorId: viewer._id, parentId, body: input.body, ...(input.clientKey ? { clientKey: input.clientKey } : {}), ...pendingFor(input.body ?? "") });
+  // its link previews, after it's saved (Dec 2026)
+  const said = input.body ?? "";
+  previewsLater(said, async (embeds) => (await TopicComment.updateOne({ _id: doc._id, body: said, deletedAt: null }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => emitTopic(t.communityId, t._id));
   emitTopic(t.communityId, t._id);
   await Topic.updateOne({ _id: t._id }, { $inc: { commentCount: 1 }, $set: { lastActivityAt: doc.createdAt } });
   // the topic's author and the person answered hear about it (never yourself), bundled per topic
@@ -449,7 +468,12 @@ export async function updateComment(viewer: IUser, space: Space, access: SpaceAc
   rateLimit(`comment-edit:${sid(viewer._id)}`, 30, 60_000);
   if (mine && input.body !== c.body) await checkAutoMod(space, viewer, access, { text: input.body ?? "", where: `"${t.title}" (an edit)` });
   const editedAt = input.body === c.body ? c.editedAt : new Date();
-  await TopicComment.updateOne({ _id: c._id }, { $set: { body: input.body, editedAt } });
+  const relink = relinked(c.body ?? "", input.body ?? "");
+  await TopicComment.updateOne({ _id: c._id }, relink ? (pendingFor(input.body ?? "").embedsPending ? { $set: { body: input.body, editedAt, embedsPending: true } } : { $set: { body: input.body, editedAt, embeds: [] }, $unset: { embedsPending: 1 } }) : { $set: { body: input.body, editedAt } });
+  if (relink) {
+    const said = input.body ?? "";
+    previewsLater(said, async (embeds) => (await TopicComment.updateOne({ _id: c._id, body: said, deletedAt: null }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => emitTopic(t.communityId, t._id));
+  }
   emitTopic(t.communityId, t._id);
   const [topic] = await toTopics([t], viewer);
   return (await toComments([{ ...c, body: input.body, editedAt }], viewer, topic))[0];

@@ -6,6 +6,7 @@ import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { MoneyService } from "@/app/services/MoneyService";
 import { Panel, StatCard } from "@/components/domain/admin/AdminParts";
+import { EarningsPanel } from "./Earnings";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/domain/admin/AdminParts";
@@ -108,6 +109,8 @@ export function PayoutsSettings({ slug }: { slug: string }) {
         </div>
       ) : null}
       {data.owedBack ? <p className="rounded-[14px] bg-raised px-3.5 py-2.5 text-[13px] text-ink-muted">{naira(data.owedBack)} of refunds Klique made after your last payout comes off your next one.</p> : null}
+      {/* where it came from (Dec 2026): the owner's own figures */}
+      {data.canRequestPayout ? <EarningsPanel slug={slug} /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard label="Ready to pay out" value={naira(data.available)} hint="After Klique's 10%" icon="coin" />
         <StatCard label="Requested" value={naira(data.requested)} hint="Waiting to be sent" icon="clock" />

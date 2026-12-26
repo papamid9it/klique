@@ -3,7 +3,7 @@ import { claimThenCharge } from "./look-claim";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/gifts";
-import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, cleanShopLinks, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories } from "@/lib/shop";
+import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories, cleanShopOptions, comboLeft, optionsStock, type ShopOptions, validChoice } from "@/lib/shop";
 import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
@@ -65,6 +65,8 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rati
     ...(staff && x.takedown ? { takedown: { reason: x.takedown.reason } } : {}),
     // how many are left, when counted (physical)
     ...(x.kind !== "digital" && typeof x.stock === "number" ? { stock: x.stock } : {}),
+    // Size, Colour… (physical, Dec 2026)
+    options: x.kind !== "digital" && x.options?.groups?.length ? x.options : null,
     hidden: x.hidden,
     createdAt: x.createdAt.toISOString(),
     views: staff ? x.views : null,
@@ -80,7 +82,9 @@ const itemDto = (x: IShopItem, staff: boolean, reports = 0, bought = false, rati
     ...(staff && x.storageHidden ? { storageHidden: true } : {}),
     unlockUrl: staff || bought ? (x.unlockUrl ?? null) : null,
     // a digital item is unlocked in Klique only (Dec 2026): no buttons out to other sites
-    links: x.kind === "digital" ? [] : (x.links ?? []).map((l) => ({ label: l.label, url: l.url })),
+    // no buy links (Dec 2026): a physical product is bought by messaging or calling the shop, a digital one is unlocked
+    // here. A link saved before is kept, never shown
+    links: [],
     rating,
     hype: digital ? hypeFor({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) }) : null,
     bought,
@@ -131,11 +135,11 @@ const paidOf = (c: ICommunity): Record<string, number> => Object.fromEntries(Obj
 const lookOf = (c: ICommunity) => lookOnOf(c) as NonNullable<ShopDTO["look"]>;
 
 /** For the community page's Shop button: its name and look while it's on and allowed, else null (`decor`: always null, for older apps). */
-export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: null; lookBtn: string | null; look: NonNullable<ShopDTO["look"]> } | null> {
+export async function shopBadge(c: ICommunity): Promise<{ name: string; decor: null; lookBtn: string | null; look: NonNullable<ShopDTO["look"]>; lookRev: number } | null> {
   if (!c.shop?.on) return null;
   if (!(await access(c)).allowed) return null;
   // the whole look too: the apps know it before the shop opens (no plain shop first)
-  return { name: "Shop", decor: null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c) };
+  return { name: "Shop", decor: null, lookBtn: lookOnOf(c).btn ?? null, look: lookOf(c), lookRev: c.shop?.lookRev ?? 0 };
 }
 
 /**
@@ -264,6 +268,8 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     decor: null,
     pageDecor: null,
     look: lookOf(c),
+    // the look's version (setLook): the newer copy wins on every device
+    lookRev: c.shop?.lookRev ?? 0,
     canManage,
     canToggle,
     allowed: gate.allowed,
@@ -430,9 +436,10 @@ function cleanItem(input: Partial<ShopItemInput>, opts: { kind: "physical" | "di
     else if (input.stock !== null && input.soldOut === undefined) out.soldOut = false;
   }
 
+  if (input.options !== undefined) out.options = input.options;
   if (input.hidden !== undefined) out.hidden = !!input.hidden;
   if (input.kind !== undefined) out.kind = input.kind === "digital" ? "digital" : "physical";
-  if (input.links !== undefined) out.links = cleanShopLinks(input.links);
+  // buy links aren't taken any more (Dec 2026); one saved before stays as it is
   return out;
 }
 
@@ -513,6 +520,7 @@ export async function addItem(viewer: IUser, slug: string, input: ShopItemInput)
   if (!(clean.images as string[] | undefined)?.length) throw badRequest(NEED_PHOTO);
   // a digital item has no buttons to other sites (it's unlocked in Klique)
   if (clean.kind === "digital") clean.links = [];
+  fitOptions(clean, { kind: clean.kind === "digital" ? "digital" : "physical", images: clean.images as string[], currency });
   if (clean.category !== undefined) clean.category = await fitCategory(c, clean.category as string);
   const row = await ShopItem.create({ ...clean, communityId: c._id, createdBy: viewer._id, position: -Date.now() });
   const item = row.toObject() as IShopItem;
@@ -526,6 +534,22 @@ async function ownItem(viewer: IUser, slug: string, id: string) {
   const row = Types.ObjectId.isValid(id) ? await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null }).lean<IShopItem>() : null;
   if (!row) throw notFound("We couldn't find that item.");
   return { row, community: c };
+}
+
+/**
+ * A product's options (Dec 2026), cleaned against its photos: physical only. With stock per combination, the product's
+ * stock is their sum, so it reads Sold out only when every combination is (and it's back once one is).
+ */
+function fitOptions(clean: Record<string, unknown>, at: { kind: "physical" | "digital"; images: string[]; currency: string }) {
+  if (clean.options === undefined) return;
+  const opts = at.kind === "digital" ? null : cleanShopOptions(clean.options as ShopOptions | null, at.images ?? [], at.currency !== "NGN");
+  clean.options = opts;
+  const total = optionsStock(opts);
+  if (total !== null) {
+    clean.stock = total;
+    if (total === 0) clean.soldOut = true;
+    else if (clean.soldOut === undefined) clean.soldOut = false;
+  }
 }
 
 const saleOf = (x: Pick<IShopItem, "price" | "salePrice" | "saleEndsAt">) => onSale({ price: x.price, salePrice: x.salePrice, saleEndsAt: iso(x.saleEndsAt) });
@@ -545,9 +569,16 @@ export async function updateItem(viewer: IUser, slug: string, id: string, input:
   // the photos can change but not all go (an older item with none is asked for one when its photos are saved)
   if (clean.images !== undefined && !(clean.images as string[]).length) throw badRequest(NEED_PHOTO);
   if ((clean.kind ?? row.kind) === "digital") clean.links = [];
+  // the options again with the photos as they'll be (a photo taken off leaves its colour without one)
+  if (clean.options === undefined && clean.images !== undefined && row.options) clean.options = row.options;
+  if (clean.options === undefined && (clean.kind ?? row.kind) === "digital" && row.options) clean.options = null;
+  fitOptions(clean, { kind: (clean.kind as "physical" | "digital" | undefined) ?? row.kind, images: (clean.images as string[] | undefined) ?? row.images ?? [], currency });
   if (clean.category !== undefined) clean.category = await fitCategory(c, clean.category as string);
   // "Back in stock" by hand while the count is 0: the owner's call wins, and the count stops (Dec 2026)
-  if (clean.soldOut === false && clean.stock === undefined && row.stock === 0) clean.stock = null;
+  if (clean.soldOut === false && clean.stock === undefined && row.stock === 0) {
+    clean.stock = null;
+    if (row.options?.stock) clean.options = { ...row.options, stock: null };
+  }
   const next = await ShopItem.findOneAndUpdate({ _id: row._id }, { $set: clean }, { returnDocument: "after" }).lean<IShopItem>();
   // a sale just started on an item people can see: tell the members
   if (next && !next.hidden && !next.soldOut && saleOf(next) && !saleOf(row)) void tellMembers(c, viewer, "sale", next);
@@ -909,6 +940,11 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
   } else {
     await Community.updateOne({ _id: c._id }, { $set: set });
   }
+  // a new look version (Dec 2026): every copy of the look (the community's Shop button, the shop page, on every
+  // member's phone and browser) carries it, so an older copy never wins over a newer one; members' open pages reload
+  await Community.updateOne({ _id: c._id }, { $set: { "shop.lookRev": Date.now() } });
+  const { emitCommunity } = await import("./realtime");
+  emitCommunity(c._id, c.slug);
   return getDecorShop(viewer, slug);
 }
 
@@ -1210,15 +1246,18 @@ export async function myPurchases(viewer: IUser, page: { before?: string; limit?
 }
 
 /** A shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat). */
-export async function askSeller(viewer: IUser, slug: string, id: string) {
+export async function askSeller(viewer: IUser, slug: string, id: string, choice?: string[] | null) {
   const { community: c } = await loadShop(viewer, slug);
   if (!Types.ObjectId.isValid(id)) throw notFound("That item is gone.");
-  const item = await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null }).select("name kind").lean<{ _id: Types.ObjectId; name: string; kind: string }>();
+  const item = await ShopItem.findOne({ _id: id, communityId: c._id, removedAt: null }).select("name kind options").lean<{ _id: Types.ObjectId; name: string; kind: string; options?: ShopOptions | null }>();
   if (!item) throw notFound("That item is gone.");
+  // the size and colour they picked (Dec 2026) goes in the message; an older app sends none
+  const picked = choice?.length && validChoice(item.options?.groups, choice) ? choice : null;
+  if (picked && comboLeft(item.options, picked) === 0) throw badRequest(`${picked.join(", ")} is sold out.`);
   // digital items are unlocked in Klique, not bought from the seller (Dec 2026)
   if (item.kind === "digital") throw badRequest("Digital items are unlocked right here: tap Unlock.");
   // the shop's own inbox (Dec 2026), not the owner's DMs
   const { openShopChat } = await import("./shop-inbox.service");
-  return openShopChat(viewer, c, { body: `Hi, I'm interested in “${item.name}”.`, itemId: item._id });
+  return openShopChat(viewer, c, { body: `Hi, I'm interested in “${item.name}”${picked ? ` (${picked.join(", ")})` : ""}.`, itemId: item._id });
 }
 

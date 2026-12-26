@@ -348,7 +348,7 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** members: something new since they last looked (a dot, no number): a shop item, an event, a klique */
   news?: { shop?: boolean; events?: boolean; kliques?: boolean; posts?: boolean };
   /** its Shop, when it's on (its name, and its look), or null; `decor` is always null (the old decorations were removed, Dec 2026) */
-  shop?: { name: string; decor?: null; /** a shop look's Shop button (lib/shop-looks) */ lookBtn?: string | null; /** its whole shop look, part by part: known before the shop opens */ look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>> } | null;
+  shop?: { name: string; decor?: null; /** a shop look's Shop button (lib/shop-looks) */ lookBtn?: string | null; /** its whole shop look, part by part: known before the shop opens */ look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>; /** the look's version: the newer copy wins (Dec 2026) */ lookRev?: number } | null;
   /** the viewer may post there */
   canPostToFeed: boolean;
   owner: UserBrief | null;
@@ -388,6 +388,8 @@ export interface CommunityReviewDTO {
 }
 
 export interface SubcommunityDTO {
+  /** its owner offered it to someone (Dec 2026): `forYou`, you're the one asked; else who (the owner and community owner see it) */
+  handover?: { to: UserBrief; forYou: boolean } | null;
   id: Id;
   slug: string;
   name: string;
@@ -1041,6 +1043,8 @@ export interface MessageDTO {
   fromShop?: boolean;
   /** a shop chat: sent by the shop on its own (shown as "Auto-reply") */
   auto?: "reply" | "away" | "thanks";
+  /** a shop chat: an order this line is about, as it is now (its card) */
+  order?: ShopOrderInfoDTO;
   /** a shop chat, the shop's side: which of you sent it ("Amara replied"); buyers only ever see the shop */
   shopBy?: string;
   /** a shop chat, the shop's side: on your side but not yours (another of you, or the auto-reply): no edit or delete */
@@ -1162,9 +1166,11 @@ export interface ShopInboxSettingsDTO {
   away: { on: boolean; text: string; until: ISODate | null };
   thanks: { on: boolean; text: string };
   quick: string[];
-  /** who runs the shop: products and messages, never money (only the owner changes it) */
-  runBy: "owner" | "admins" | "role";
-  runRoleId: Id | null;
+  /** who runs the shop: products and messages, never money (only the owner changes it). "roles": the owner and the
+   *  roles chosen in `runRoles` (role ids, and "admin" for the admins), so a role can run it without the admins */
+  runBy: "owner" | "admins" | "roles";
+  runRoles: string[];
+  /** the community's own roles to choose from (the admins are offered as "admin") */
   roles: { id: Id; name: string }[];
   canSetRunBy: boolean;
   blocked: UserBrief[];
@@ -1212,7 +1218,7 @@ export interface ConversationDetailDTO {
 
 /* ------------------------------ safety ------------------------------ */
 
-export type ReportTargetType = "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase";
+export type ReportTargetType = "shopOrder" | "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase";
 
 export interface ReportInput {
   targetType: ReportTargetType;
@@ -1663,6 +1669,76 @@ export interface PayoutDTO {
 }
 
 /** A community's money, for its owner and admins. */
+/** An order a shop made from a buyer's chat (Dec 2026): what was agreed, and its stage. Paid outside Klique. */
+export type ShopOrderStageDTO = "new" | "packed" | "sent" | "done" | "cancelled";
+export interface ShopOrderInfoDTO {
+  id: Id;
+  number: number;
+  shop: { slug: string; name: string; avatarUrl: string | null } | null;
+  buyerName: string;
+  conversationId: Id;
+  /** `choice`: the buyer's pick of the product's options (Dec 2026), "M", "Black" (lib/shop withChoice) */
+  lines: { itemId: Id | null; name: string; qty: number; price: number; choice?: string[] }[];
+  total: number;
+  note: string;
+  stage: ShopOrderStageDTO;
+  history: { stage: ShopOrderStageDTO; at: ISODate }[];
+  cancelledBy: "shop" | "buyer" | null;
+  createdAt: ISODate;
+  updatedAt: ISODate;
+  /** who's looking: the shop (moves it on) or its buyer */
+  side: "shop" | "buyer";
+  canCancel: boolean;
+  /** the stages the shop can move it to now */
+  next: ShopOrderStageDTO[];
+  /** the buyer can tap Got it (it was sent) */
+  canConfirm: boolean;
+  /** how it became Done: the buyer confirmed, it closed by itself 3 days after Sent, or the shop marked it */
+  doneBy: "buyer" | "auto" | "shop" | null;
+  /** sent and waiting for Got it: when it closes by itself */
+  closesAt: ISODate | null;
+}
+export interface ShopOrderListDTO {
+  items: ShopOrderInfoDTO[];
+  hasMore: boolean;
+  counts: Record<ShopOrderStageDTO, number>;
+}
+
+/** Where a community's money came from (Dec 2026, its owner only): read from its payments, nothing new recorded. */
+export type EarningsPeriod = "month" | "last" | "3m" | "all";
+export interface EarningsSourceDTO {
+  kind: "shop" | "group" | "cause" | "other";
+  /** the product, group or cause (null: one that was removed or renamed, or gifts not to a cause) */
+  id: Id | null;
+  name: string;
+  /** payments in the period */
+  count: number;
+  /** what people paid, Klique's cut, and the community's share */
+  gross: number;
+  fee: number;
+  net: number;
+  /** the community's share this month and last month, for a quick trend */
+  thisMonth: number;
+  lastMonth: number;
+}
+export interface CommunityEarningsDTO {
+  period: EarningsPeriod;
+  /** the period's totals */
+  totals: { gross: number; fee: number; net: number; refunded: number; count: number };
+  /** each source's share in the period */
+  bySource: { shop: number; group: number; cause: number; other: number };
+  /** the last 6 months, oldest first: the community's share each month, and by source */
+  months: { month: string; net: number; shop: number; group: number; cause: number; other: number }[];
+  /** every product, group and cause that earned in the period, best first */
+  sources: EarningsSourceDTO[];
+  /** all time: paid out to the owner, asked for and waiting, and still to come (what's available now) */
+  money: { paidOut: number; requested: number; available: number };
+  /** older payments a source can't be told for (a product or group removed before it was linked) */
+  unlinked: number;
+  /** the shop's orders in the period (paid outside Klique, so apart from the money above): done, still open, cancelled */
+  orders: { done: { count: number; value: number }; open: { count: number; value: number }; cancelled: { count: number; value: number } };
+}
+
 export interface CommunityMoneyDTO {
   /** Klique is holding the money while a complaint is settled: no payout meanwhile (Dec 2026) */
   held?: { reason: string };
@@ -1747,6 +1823,9 @@ export interface TopicDTO {
   board: { id: Id; slug: string; name: string };
   title: string;
   body: string;
+  /** link previews, as in chat (Dec 2026); pending: still being fetched */
+  embeds?: LinkPreviewDTO[];
+  embedsPending?: boolean;
   /** its picture (new posts have at most one; older ones may have several, or a video) */
   media: TopicMediaDTO[];
   pinned: boolean;
@@ -1787,6 +1866,9 @@ export interface TopicCommentDTO {
   parentId: Id | null;
   /** empty when `deleted` */
   body: string;
+  /** link previews, as in chat (Dec 2026); pending: still being fetched */
+  embeds?: LinkPreviewDTO[];
+  embedsPending?: boolean;
   likeCount: number;
   liked: boolean;
   deleted: boolean;
@@ -2752,8 +2834,10 @@ export interface ShopItemDTO {
   /** Klique asked for it to come down (its people only): hidden from buyers until it's removed, changed or appealed */
   takedown?: { reason: string };
   soldOut: boolean;
-  /** how many are left, when the shop counts them (physical) */
+  /** how many are left, when the shop counts them (physical; with options, every combination together) */
   stock?: number;
+  /** a physical product's choices (Dec 2026): Size, Colour…, extra prices, a photo per choice, stock per combination */
+  options?: import("./shop").ShopOptions | null;
   /** hidden from buyers (only the seller's dashboard shows it) */
   hidden: boolean;
   createdAt: ISODate;
@@ -2796,8 +2880,9 @@ export interface ShopReviewDTO {
   stars: number;
   body: string;
   by: UserBrief | null;
-  /** how they got it: "unlocked" (a digital item) or "asked" (messaged the seller about a physical one) */
-  via: "unlocked" | "asked";
+  /** how they got it: "unlocked" (a digital item), "ordered" (the shop sent them a physical one, Dec 2026), or "asked"
+   *  (older reviews of a physical one, from when messaging the seller was enough) */
+  via: "unlocked" | "asked" | "ordered";
   reply: string | null;
   repliedAt: ISODate | null;
   createdAt: ISODate;
@@ -2891,6 +2976,8 @@ export interface ShopDTO {
   pageDecor?: null;
   /** its shop look, part by part (lib/shop-looks keys), while each lasts */
   look?: Partial<Record<"front" | "back" | "cards" | "tags" | "btn", string>>;
+  /** the look's version (when it last changed): the newer copy wins on every device (Dec 2026) */
+  lookRev?: number;
   /** owner and admins: add, edit and hide items, rename it */
   canManage: boolean;
   /** the owner: turn it on or off, change its look */
@@ -3045,8 +3132,10 @@ export interface ShopItemInput {
   imageUrl?: string | null;
   images?: string[];
   soldOut?: boolean;
-  /** how many are left (physical); null: not counted */
+  /** how many are left (physical); null: not counted. With per-combination stock in `options`, it's their sum */
   stock?: number | null;
+  /** physical: Size, Colour… (lib/shop cleanShopOptions); null takes them off */
+  options?: import("./shop").ShopOptions | null;
   hidden?: boolean;
   /** up to 3 links, each a button with its own label (lib/shop cleanShopLinks) */
   links?: { label: string; url: string }[];

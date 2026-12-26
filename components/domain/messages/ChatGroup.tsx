@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -197,7 +198,7 @@ export function ChatGroupInfo({ id, onChanged }: { id: string; onChanged: () => 
           {g.description ? (
             <div className={`${box} p-3.5`}>
               <p className="eyebrow mb-1">About</p>
-              <p className={cx("text-sm whitespace-pre-wrap break-words", !longText && "line-clamp-4")}>{g.description}</p>
+              <p className={cx("text-sm whitespace-pre-wrap break-words", !longText && "line-clamp-4")}><Linkified text={g.description} /></p>
               {!longText && g.description.length > 180 && <button type="button" onClick={() => setLongText(true)} className="mt-1 text-sm font-semibold">More</button>}
             </div>
           ) : g.canEdit ? (

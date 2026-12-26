@@ -221,6 +221,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "channel" && e.communityId === communityId, throttleMs: 8_000 });
   // someone went live here (or stopped): LIVE shows or goes without a refresh
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "live" && e.communityId === communityId, debounceMs: 500 });
+  // its settings or its shop's look changed: the page (and its Shop button) loads it again
+  useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "community" && e.communityId === communityId, debounceMs: 300 });
   // you were let in (or added to a group): the community opens up without a refresh
   useRealtimeEvent(
     () => {

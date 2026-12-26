@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 import type { z } from "zod";
 import { DEFAULT_MONEY_CONFIG, moneyConfigOf, type MoneyConfig } from "@/lib/money";
 import { cryptoNetwork, payoutDayFor } from "@/lib/gifts";
-import type { CommunityMoneyDTO, DonationButtonDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
+import type { CommunityEarningsDTO, CommunityMoneyDTO, DonationButtonDTO, EarningsPeriod, EarningsSourceDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimitShared } from "../http/rate-limit";
@@ -210,6 +210,125 @@ async function balanceOf(communityId: Types.ObjectId) {
   // refunds Klique made after an earlier payout (Dec 2026) come off what's available
   const owedBack = Math.max(0, (await Community.findById(communityId).select("moneyOwedBack").lean<{ moneyOwedBack?: number }>())?.moneyOwedBack ?? 0);
   return { available: sum("none") + sum("rejected") - owedBack, requested: sum("requested"), paidOut: sum("paid"), availableBy, owedBack };
+}
+
+/* ------------------------------ earnings, by where they came from ------------------------------ */
+
+const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const monthStart = (back: number) => {
+  const n = new Date();
+  return new Date(Date.UTC(n.getUTCFullYear(), n.getUTCMonth() - back, 1));
+};
+
+/**
+ * What a community has earned, by where it came from (Dec 2026), for its owner only: the shop (each product), each paid
+ * group, each cause, and the rest, over a period, with Klique's cut, by month for the last 6, and what's been paid out.
+ * Read from its payments (nothing new is recorded): a shop sale's product comes from its purchase, a group's from its
+ * pass (an older monthly renewal by the group's name), a cause from its button.
+ */
+export async function communityEarnings(viewer: IUser, slug: string, period: EarningsPeriod = "month"): Promise<CommunityEarningsDTO> {
+  const { community, access } = await managedCommunity(viewer, slug);
+  if (access.role !== "owner" && !isSiteAdmin(viewer)) throw forbidden("Only the community's owner sees its earnings.");
+  const from = period === "month" ? monthStart(0) : period === "last" ? monthStart(1) : period === "3m" ? monthStart(2) : null;
+  const to = period === "last" ? monthStart(0) : null;
+  const sixAgo = monthStart(5);
+  const earliest = from && from < sixAgo ? from : sixAgo;
+  const when = (p: Pick<IPayment, "paidAt" | "createdAt">) => p.paidAt ?? p.createdAt;
+  // the payments that matter: the period's and the last 6 months' (a busy community's whole history isn't needed)
+  const rows = await Payment.find({ communityId: community._id, status: { $in: ["paid", "refunded"] }, ...(period === "all" ? {} : { createdAt: { $gte: earliest } }) })
+    .select("_id kind buttonId eventId amount fee net message status refundAmount paidAt createdAt")
+    .limit(50_000)
+    .lean<IPayment[]>();
+  // what each payment was for
+  const ids = rows.map((r) => r._id);
+  const { ShopPurchase, ShopItem } = await import("../models/ShopItem");
+  const { GroupPass, Subcommunity } = await import("../models/Subcommunity");
+  const [purchases, passes, buttons, groups] = await Promise.all([
+    ShopPurchase.find({ paymentId: { $in: ids } }).select("paymentId itemId").lean<{ paymentId: Types.ObjectId; itemId: Types.ObjectId }[]>(),
+    GroupPass.find({ paymentId: { $in: ids } }).select("paymentId subcommunityId").lean<{ paymentId: Types.ObjectId; subcommunityId: Types.ObjectId }[]>(),
+    DonationButton.find({ communityId: community._id }).select("_id title").lean<{ _id: Types.ObjectId; title: string }[]>(),
+    Subcommunity.find({ communityId: community._id }).select("_id name").lean<{ _id: Types.ObjectId; name: string }[]>(),
+  ]);
+  const items = await ShopItem.find({ _id: { $in: purchases.map((p) => p.itemId) } }).select("_id name").lean<{ _id: Types.ObjectId; name: string }[]>();
+  const itemOf = new Map(purchases.map((p) => [sid(p.paymentId), sid(p.itemId)]));
+  const itemName = new Map(items.map((i) => [sid(i._id), i.name]));
+  const groupOf = new Map(passes.map((p) => [sid(p.paymentId), sid(p.subcommunityId)]));
+  const groupName = new Map(groups.map((g) => [sid(g._id), g.name]));
+  const groupByName = new Map(groups.map((g) => [g.name.toLowerCase(), sid(g._id)]));
+  const causeName = new Map(buttons.map((b) => [sid(b._id), b.title]));
+
+  let unlinked = 0;
+  const sourceOf = (p: IPayment): { kind: EarningsSourceDTO["kind"]; id: string | null; name: string } => {
+    if (p.kind === "shop") {
+      const it = itemOf.get(sid(p._id));
+      return { kind: "shop", id: it ?? null, name: (it && itemName.get(it)) || p.message || "A product" };
+    }
+    if (p.kind === "group") {
+      const g = groupOf.get(sid(p._id)) ?? groupByName.get(p.message.replace(/ \(monthly\)$/, "").toLowerCase());
+      if (!g) unlinked++;
+      return { kind: "group", id: g ?? null, name: (g && groupName.get(g)) || p.message.replace(/ \(monthly\)$/, "") || "A group" };
+    }
+    if (p.buttonId) return { kind: "cause", id: sid(p.buttonId), name: causeName.get(sid(p.buttonId)) ?? "A cause" };
+    return { kind: "other", id: null, name: p.eventId ? "Gifts at events" : "Other gifts" };
+  };
+
+  const thisStart = monthStart(0);
+  const lastStart = monthStart(1);
+  const inPeriod = (d: Date) => (!from || d >= from) && (!to || d < to);
+  const totals = { gross: 0, fee: 0, net: 0, refunded: 0, count: 0 };
+  const bySource = { shop: 0, group: 0, cause: 0, other: 0 };
+  const monthsMap = new Map<string, { net: number; shop: number; group: number; cause: number; other: number }>();
+  for (let i = 5; i >= 0; i--) monthsMap.set(monthKey(monthStart(i)), { net: 0, shop: 0, group: 0, cause: 0, other: 0 });
+  const sources = new Map<string, EarningsSourceDTO>();
+  for (const p of rows) {
+    const d = when(p);
+    const src = sourceOf(p);
+    if (p.status === "refunded") {
+      if (inPeriod(d)) totals.refunded += p.net;
+      continue;
+    }
+    const m = monthsMap.get(monthKey(d));
+    if (m) {
+      m.net += p.net;
+      m[src.kind] += p.net;
+    }
+    if (!inPeriod(d)) continue;
+    totals.gross += p.amount;
+    totals.fee += p.fee;
+    totals.net += p.net;
+    totals.count += 1;
+    bySource[src.kind] += p.net;
+    const key = `${src.kind}:${src.id ?? src.name}`;
+    const s = sources.get(key) ?? { kind: src.kind, id: src.id, name: src.name, count: 0, gross: 0, fee: 0, net: 0, thisMonth: 0, lastMonth: 0 };
+    s.count += 1;
+    s.gross += p.amount;
+    s.fee += p.fee;
+    s.net += p.net;
+    sources.set(key, s);
+  }
+  // each source's this month and last month (whatever the period), for its trend
+  for (const p of rows) {
+    if (p.status !== "paid") continue;
+    const d = when(p);
+    const src = sourceOf(p);
+    const s = sources.get(`${src.kind}:${src.id ?? src.name}`);
+    if (!s) continue;
+    if (d >= thisStart) s.thisMonth += p.net;
+    else if (d >= lastStart) s.lastMonth += p.net;
+  }
+  const balance = await balanceOf(community._id);
+  const { orderTotals } = await import("./shop-orders.service");
+  const orders = await orderTotals(community._id, from, to);
+  return {
+    orders,
+    period,
+    totals,
+    bySource,
+    months: [...monthsMap.entries()].map(([month, v]) => ({ month, ...v })),
+    sources: [...sources.values()].sort((a, b) => b.net - a.net),
+    money: { paidOut: balance.paidOut, requested: balance.requested, available: Math.max(0, balance.available) },
+    unlinked,
+  };
 }
 
 /** The community's money, for its owner and admins: balance, buttons, recent payments, payouts. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -91,7 +92,7 @@ export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: str
             {lk.tags ? null : <p className="text-[22px] font-extrabold">{nowText}</p>}
             {onSale(x) ? <p className="text-[14px] opacity-75"><s>{x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}</s></p> : null}
             <h1 className="line-clamp-3 pt-1 text-[20px] font-bold" style={titleFont}>{x.name}</h1>
-            {x.description ? <p className="text-[15px] whitespace-pre-line opacity-85">{x.description}</p> : null}
+            {x.description ? <p className="text-[15px] whitespace-pre-line opacity-85"><Linkified text={x.description} /></p> : null}
           </div>
           <div className="overflow-hidden rounded-[18px] border text-center" style={{ background: dressed ? "var(--cb)" : "var(--surface)", color: dressed ? "var(--ci)" : "var(--ink)", borderColor: dressed ? "color-mix(in srgb, var(--ci) 26%, transparent)" : "var(--line)" }}>
             {lk.front ? <LookFront k={lk.front} name={sign} height={112} still /> : null}

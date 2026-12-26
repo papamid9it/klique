@@ -2,7 +2,7 @@ import "server-only";
 import { Types } from "mongoose";
 import { SHOP_AUTO_REPLY, SHOP_INBOX_TEXT_MAX, SHOP_NEW_CHATS_HOUR, SHOP_QUICK_DEFAULT, SHOP_QUICK_LEN, SHOP_QUICK_MAX, SHOP_THANKS, shopAwayLine } from "@/lib/shop";
 import type { ConversationDTO, MyShopInboxDTO, ShopInboxDTO, ShopInboxSettingsDTO } from "@/lib/types";
-import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
+import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { limitShared } from "../http/rate-limit";
 import { Community, type ICommunity, type ShopInboxConfig } from "../models/Community";
 import { CommunityRole } from "../models/CommunityRole";
@@ -41,13 +41,34 @@ export function shopChatName(c: Pick<ICommunity, "name" | "shop">): string {
 /** closed by its owner (turned off) or by Klique: chats stay readable, nobody sends */
 export const shopChatClosed = (c: Pick<ICommunity, "shop" | "shopClosed">) => !c.shop?.on || !!shopClosedNow(c);
 
-/** who runs the shop (Dec 2026): its owner; the owner and admins (unset); or those plus the members with a role */
-export async function shopRunners(c: Pick<ICommunity, "_id" | "ownerId" | "shop">): Promise<Types.ObjectId[]> {
+/** "the admins" among the chosen roles (they're a membership level, not a custom role) */
+export const RUN_ADMINS = "admin";
+
+/**
+ * Who runs the shop (Dec 2026): only its owner; the owner and admins (unset: the default); or the owner and the roles
+ * they choose ("roles"), one or more, the admins being one of the choices (RUN_ADMINS), so a role can run it without
+ * the admins. The older "role" (admins plus one role) reads as "roles" with the admins and that role picked.
+ * Products and shop messages only: money is always the owner's alone (money.service checks the owner itself).
+ */
+export function runConfigOf(c: Pick<ICommunity, "shop">): { by: "owner" | "admins" | "roles"; admins: boolean; roleIds: string[] } {
   const by = c.shop?.runBy ?? "admins";
+  if (by === "owner") return { by, admins: false, roleIds: [] };
+  if (by === "admins") return { by, admins: true, roleIds: [] };
+  if (by === "role") return { by: "roles", admins: true, roleIds: c.shop?.runRoleId ? [sid(c.shop.runRoleId)] : [] };
+  const picks = c.shop?.runRoles ?? [];
+  return { by: "roles", admins: picks.includes(RUN_ADMINS), roleIds: picks.filter((x) => x !== RUN_ADMINS) };
+}
+
+/** everyone who runs the shop: its owner, then the admins and members with a chosen role, as set */
+export async function shopRunners(c: Pick<ICommunity, "_id" | "ownerId" | "shop">): Promise<Types.ObjectId[]> {
+  const cfg = runConfigOf(c);
   const ids: Types.ObjectId[] = [c.ownerId];
-  if (by !== "owner") {
-    const roleId = by === "role" && c.shop?.runRoleId ? c.shop.runRoleId : null;
-    const rows = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", $or: [{ role: { $in: ["owner", "admin"] } }, ...(roleId ? [{ roleIds: roleId }] : [])] }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+  const or: Record<string, unknown>[] = [];
+  if (cfg.admins) or.push({ role: { $in: ["owner", "admin"] } });
+  const roles = cfg.roleIds.filter((r) => Types.ObjectId.isValid(r)).map((r) => new Types.ObjectId(r));
+  if (roles.length) or.push({ roleIds: { $in: roles } });
+  if (or.length) {
+    const rows = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", $or: or }).select("userId").lean<{ userId: Types.ObjectId }[]>();
     ids.push(...rows.map((r) => r.userId));
   }
   return [...new Map(ids.map((id) => [sid(id), id])).values()];
@@ -56,21 +77,22 @@ export async function shopRunners(c: Pick<ICommunity, "_id" | "ownerId" | "shop"
 /** Does this person run this shop (its products and messages)? Klique's own admins don't read shop chats. */
 export async function runsShop(viewer: Pick<IUser, "_id">, c: Pick<ICommunity, "_id" | "ownerId" | "shop">): Promise<boolean> {
   if (sid(c.ownerId) === sid(viewer._id)) return true;
-  const by = c.shop?.runBy ?? "admins";
-  if (by === "owner") return false;
+  const cfg = runConfigOf(c);
+  if (cfg.by === "owner") return false;
   const m = await Membership.findOne({ communityId: c._id, userId: viewer._id, subcommunityId: null, status: "active" }).select("role roleIds").lean<{ role: string; roleIds?: Types.ObjectId[] }>();
   if (!m) return false;
-  if (m.role === "owner" || m.role === "admin") return true;
-  return by === "role" && !!c.shop?.runRoleId && (m.roleIds ?? []).some((r) => sid(r) === sid(c.shop!.runRoleId!));
+  if (m.role === "owner") return true;
+  if (cfg.admins && m.role === "admin") return true;
+  return (m.roleIds ?? []).some((r) => cfg.roleIds.includes(sid(r)));
 }
 
 /** The same rule from what resolveSpaceFor already knows (no extra look-up): for loadShop. */
 export function runsShopFrom(c: Pick<ICommunity, "shop">, a: { role?: string | null; canManage?: boolean; roleIds?: string[] }): boolean {
   if (a.role === "owner") return true;
-  const by = c.shop?.runBy ?? "admins";
-  if (by === "owner") return false;
-  if (a.canManage) return true;
-  return by === "role" && !!c.shop?.runRoleId && (a.roleIds ?? []).includes(sid(c.shop.runRoleId));
+  const cfg = runConfigOf(c);
+  if (cfg.by === "owner") return false;
+  if (cfg.admins && a.canManage) return true;
+  return (a.roleIds ?? []).some((r) => cfg.roleIds.includes(String(r)));
 }
 
 const inboxOf = (c: Pick<ICommunity, "shop">): ShopInboxConfig => c.shop?.inbox ?? {};
@@ -150,6 +172,12 @@ async function loadShopChat(viewer: IUser, slug: string, id: string) {
 /** Mark a chat as done (or not): it shows as done in the shop's list until the buyer writes again. */
 export async function setShopChatDone(viewer: IUser, slug: string, id: string, done: boolean) {
   const { c, convo } = await loadShopChat(viewer, slug, id);
+  // an order still open in it: not done yet (Dec 2026), so nothing in progress gets lost from the list
+  if (done) {
+    const { ShopOrder } = await import("../models/ShopOrder");
+    const open = await ShopOrder.findOne({ conversationId: convo._id, stage: { $in: ["new", "packed", "sent"] } }).select("number").lean<{ number: number }>();
+    if (open) throw conflict(`Order #${open.number} is still open. Mark it done or cancel it first.`);
+  }
   await Conversation.updateOne({ _id: convo._id }, { $set: { "shop.doneAt": done ? new Date() : null, ...(done ? { "unread.shop": 0 } : {}) } });
   emitDm(await shopRunners(c), convo._id);
   return { done };
@@ -178,8 +206,8 @@ function settingsDto(c: ShopCommunity, viewer: IUser, roles: { id: string; name:
     away: { on: !!inbox.away?.on, text: inbox.away?.text ?? "", until: inbox.away?.until ? new Date(inbox.away.until).toISOString() : null },
     thanks: { on: !!inbox.thanks?.on, text: inbox.thanks?.text || SHOP_THANKS },
     quick: inbox.quick ?? SHOP_QUICK_DEFAULT,
-    runBy: c.shop?.runBy ?? "admins",
-    runRoleId: c.shop?.runRoleId ? sid(c.shop.runRoleId) : null,
+    runBy: runConfigOf(c).by,
+    runRoles: [...(runConfigOf(c).by === "roles" && runConfigOf(c).admins ? [RUN_ADMINS] : []), ...runConfigOf(c).roleIds],
     roles,
     canSetRunBy: sid(c.ownerId) === sid(viewer._id),
     blocked,
@@ -203,8 +231,9 @@ export interface ShopInboxPatch {
   away?: { on: boolean; text: string; until: string | null };
   thanks?: { on: boolean; text: string };
   quick?: string[];
-  runBy?: "owner" | "admins" | "role";
-  runRoleId?: string | null;
+  runBy?: "owner" | "admins" | "roles";
+  /** with "roles": the chosen roles' ids, and RUN_ADMINS for the admins */
+  runRoles?: string[];
 }
 
 export async function updateShopInboxSettings(viewer: IUser, slug: string, patch: ShopInboxPatch): Promise<ShopInboxSettingsDTO> {
@@ -218,20 +247,21 @@ export async function updateShopInboxSettings(viewer: IUser, slug: string, patch
     set["shop.inbox.away"] = { on: patch.away.on, text: clip(patch.away.text), until };
   }
   if (patch.quick) set["shop.inbox.quick"] = [...new Set(patch.quick.map((q) => q.trim().slice(0, SHOP_QUICK_LEN)).filter(Boolean))].slice(0, SHOP_QUICK_MAX);
-  if (patch.runBy !== undefined || patch.runRoleId !== undefined) {
+  if (patch.runBy !== undefined || patch.runRoles !== undefined) {
     // who runs the shop is the owner's alone
     if (sid(c.ownerId) !== sid(viewer._id)) throw forbidden("Only the community's owner can choose who runs the shop.");
-    const by = patch.runBy ?? c.shop?.runBy ?? "admins";
-    let roleId: Types.ObjectId | null = null;
-    if (by === "role") {
-      const want = patch.runRoleId ?? (c.shop?.runRoleId ? sid(c.shop.runRoleId) : null);
-      if (!want || !Types.ObjectId.isValid(want)) throw badRequest("Pick a role.");
-      const role = await CommunityRole.findOne({ _id: want, communityId: c._id, botAppId: null }).select("_id").lean<{ _id: Types.ObjectId }>();
-      if (!role) throw badRequest("That role isn't in this community.");
-      roleId = role._id;
+    const by = patch.runBy ?? runConfigOf(c).by;
+    let picks: string[] = [];
+    if (by === "roles") {
+      const want = [...new Set(patch.runRoles ?? [])];
+      const ids = want.filter((x) => x !== RUN_ADMINS && Types.ObjectId.isValid(x));
+      const found = ids.length ? await CommunityRole.find({ _id: { $in: ids }, communityId: c._id, botAppId: null, builtin: { $ne: "admin" } }).select("_id").lean<{ _id: Types.ObjectId }[]>() : [];
+      picks = [...(want.includes(RUN_ADMINS) ? [RUN_ADMINS] : []), ...found.map((r) => sid(r._id))];
+      if (!picks.length) throw badRequest("Pick at least one role.");
     }
     set["shop.runBy"] = by;
-    set["shop.runRoleId"] = roleId;
+    set["shop.runRoles"] = picks;
+    set["shop.runRoleId"] = null;
   }
   // shop.inbox was null (or unset): fill it whole, since a path inside null can't be set
   if (!c.shop?.inbox && Object.keys(set).some((k) => k.startsWith("shop.inbox."))) {
@@ -276,7 +306,7 @@ export async function openShopChat(viewer: IUser, c: ShopCommunity, first?: { bo
   if (shopChatClosed(c)) return { conversationId, sent: false };
   // asked about this product already: just the chat (and at most 5 products asked about a day)
   if (first.itemId) {
-    if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: first.itemId })) return { conversationId, sent: false };
+    if (await Message.exists({ conversationId: convo._id, senderId: viewer._id, shopItemId: first.itemId, body: first.body })) return { conversationId, sent: false };
     const today = await Message.countDocuments({ conversationId: convo._id, senderId: viewer._id, shopItemId: { $ne: null }, createdAt: { $gte: new Date(Date.now() - DAY_MS) } });
     if (today >= 5) return { conversationId, sent: false };
   }

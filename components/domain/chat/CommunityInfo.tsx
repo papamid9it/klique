@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { placeLabel } from "@/lib/places";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { ChannelService } from "@/app/services/ChannelService";
@@ -60,7 +61,7 @@ export function CommunityInfo({ community: c, onJoined, onNavigate }: { communit
           </span>
         </p>
         {c.description ? (
-          <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-ink">{c.description}</p>
+          <p className="mt-3 text-sm leading-relaxed whitespace-pre-wrap text-ink"><Linkified text={c.description} /></p>
         ) : (
           <p className="mt-3 text-sm text-ink-muted">No description yet.</p>
         )}

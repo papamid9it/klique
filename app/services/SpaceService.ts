@@ -51,6 +51,8 @@ export const SpaceService = {
   setGroupMod: (slug: string, subSlug: string, userId: string, input: { title: string; powers: GroupPower[] }) =>
     api.put<Envelope<{ userId: string; title: string | null; powers: GroupPower[] }>>(`${base(slug, subSlug)}/members/${userId}/mod`, input),
   /** Owner only: make this member the owner (you become an admin). */
+  /** a group: the person asked accepts (true) or says no; its owner can take the offer back (false) (Dec 2026) */
+  answerHandover: (slug: string, subSlug: string, accept: boolean) => api.post<Envelope<{ accepted: boolean }>>(`/api/communities/${slug}/groups/${subSlug}/handover`, { accept }),
   transferOwnership: (slug: string, userId: string, subSlug?: string) =>
     api.post<Envelope<{ ownerId: string }>>(`${base(slug, subSlug)}/members/${userId}/owner`),
   removeMember: (slug: string, userId: string, opts: { ban?: boolean; subSlug?: string } = {}) =>

@@ -85,7 +85,9 @@ export async function checkAutoMod(space: Space, viewer: IUser, access: SpaceAcc
   if (!community.automod) return;
   const cfg = automodOf(community.automod);
   if (!cfg.enabled || !input.text.trim()) return;
-  if (access.canManage || isSiteAdmin(viewer)) return;
+  // who skips it: the community's owner and admins (in its groups too); a group's own owner and admins don't (Dec 2026)
+  const runsCommunity = space.sub ? access.parentRole === "owner" || access.parentRole === "admin" : access.canManage;
+  if (runsCommunity || isSiteAdmin(viewer)) return;
   if (access.roleIds?.some((id) => cfg.exemptRoleIds.includes(id))) return;
   // a room in "Skip these" (an edit there too, Dec 2026)
   const room = input.channelId ?? input.roomId ?? null;
@@ -142,6 +144,23 @@ const label = (s: number) => (s < 120 ? `${s} seconds` : s < 3600 ? `${Math.roun
 /* ------------------------------ raids ------------------------------ */
 
 /** Is joining locked by raid protection right now? "pause": nobody joins; "approval": joins become requests. */
+/**
+ * The community's filters on something written outside its rooms but in its name (Dec 2026): its kliques' chats, and
+ * what a buyer writes in its shop's chats. Looks the community up and checks as checkAutoMod does (its owner, admins and
+ * exempt roles skip it). Nothing to check without a community.
+ */
+export async function checkCommunityAutoMod(communityId: Types.ObjectId | null | undefined, viewer: IUser, text: string, where: string): Promise<void> {
+  if (!communityId || !text.trim()) return;
+  const c = await Community.findById(communityId).select("slug automod").lean<{ slug: string; automod?: unknown }>();
+  if (!c?.automod) return;
+  // the buyer of a shop needn't be a member: the space and their standing in it, without the gates for entering
+  const { resolveSpace } = await import("./spaces.service");
+  const { spaceAccess } = await import("../policies/access");
+  const space = await resolveSpace(c.slug);
+  const access = await spaceAccess(space, viewer);
+  await checkAutoMod(space, viewer, access, { text, where });
+}
+
 export function raidLock(community: Pick<ICommunity, "raidUntil" | "raidMode">): "pause" | "approval" | null {
   return community.raidUntil && +new Date(community.raidUntil) > Date.now() ? (community.raidMode ?? "approval") : null;
 }

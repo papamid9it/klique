@@ -90,7 +90,8 @@ export const CommunityService = {
   /** the owner saw a start card "well done" sheet: it shows once, on any device (Dec 2026) */
   startSeen: (slug: string, sheet: "invited" | "ready") => api.post<Envelope<{ seen: string }>>(`/api/communities/${slug}/start-seen`, { sheet }),
   /** a shop's Message button: "Hi, I'm interested in …" to the seller, once per buyer and item (then just the chat) */
-  askSeller: (slug: string, id: string) => api.post<Envelope<{ conversationId: string; sent: boolean }>>(`/api/communities/${slug}/shop/items/${id}/ask`),
+  /** with the size and colour picked (Dec 2026), when it has options */
+  askSeller: (slug: string, id: string, choice?: string[] | null) => api.post<Envelope<{ conversationId: string; sent: boolean }>>(`/api/communities/${slug}/shop/items/${id}/ask`, choice?.length ? { choice } : undefined),
   update: (slug: string, patch: Partial<CommunityInput> & { moveBoards?: Move; mainChannel?: string | null; leaversNeedInvite?: boolean }) => api.patch<Envelope<CommunityDTO>>(`/api/communities/${slug}`, patch),
   /** the owner's dashboard: members and growth, what's waiting for approval, this week (owners and admins) */
   dashboard: (slug: string) => api.get<Envelope<CommunityDashboardDTO>>(`/api/communities/${slug}/dashboard`),

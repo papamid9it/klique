@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import Link from "next/link";
 import { useState } from "react";
@@ -126,6 +127,32 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
         ) : null}
         {/* a monthly group you pay for: paid up to, auto-renew, Top up */}
         <GroupRenewal g={g} className="mt-3" />
+        {/* handing it over (Dec 2026): asked to own it, or waiting for the person asked */}
+        {g.handover ? (
+          <div className="mt-3 rounded-[16px] border border-line bg-surface p-3.5 text-[14px]">
+            {g.handover.forYou ? (
+              <>
+                <p className="font-semibold">You&apos;ve been asked to own {g.name}.</p>
+                <p className="mt-0.5 text-ink-muted">You&apos;d run it: its members, rooms and settings. Its money stays the community&apos;s.</p>
+                <div className="mt-3 flex gap-2">
+                  <Button size="sm" variant="primary" onClick={() => void SpaceService.answerHandover(g.parent.slug, g.slug, true).then(() => (toast(`You own ${g.name} now`, "success"), onChanged?.()), (e) => toast(errorMessage(e), "error"))}>Accept</Button>
+                  <Button size="sm" onClick={() => void SpaceService.answerHandover(g.parent.slug, g.slug, false).then(() => onChanged?.(), (e) => toast(errorMessage(e), "error"))}>No thanks</Button>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-3">
+                <p className="min-w-0 flex-1">Waiting for <span className="font-semibold">{g.handover.to.displayName}</span> to accept owning it.</p>
+                <Button size="sm" onClick={() => void SpaceService.answerHandover(g.parent.slug, g.slug, false).then(() => onChanged?.(), (e) => toast(errorMessage(e), "error"))}>Cancel</Button>
+              </div>
+            )}
+          </div>
+        ) : null}
+        {/* the community's owner: take the group back, whoever runs it (even when its owner has left) */}
+        {c?.viewer.role === "owner" && v.role !== "owner" ? (
+          <button type="button" onClick={() => user && void SpaceService.transferOwnership(g.parent.slug, user.id, g.slug).then(() => (toast(`You own ${g.name} now`, "success"), onChanged?.()), (e) => toast(errorMessage(e), "error"))} className="mt-3 text-[13px] font-bold text-ink-muted hover:text-ink hover:underline">
+            Take this group back
+          </button>
+        ) : null}
       </section>
 
       {/* About: the whole description, its own line breaks kept, folded after 6 lines */}
@@ -133,7 +160,7 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
         <h3 className="mb-1.5 text-[11px] font-extrabold tracking-[0.08em] text-ink-muted uppercase">About</h3>
         {g.description.trim() ? (
           <>
-            <p className={cx("text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink", long && !open && "line-clamp-6")}>{g.description.trim()}</p>
+            <p className={cx("text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink", long && !open && "line-clamp-6")}><Linkified text={g.description.trim()} /></p>
             {long ? <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1.5 text-[14px] font-extrabold">{open ? "Show less" : "Read more"}</button> : null}
           </>
         ) : (

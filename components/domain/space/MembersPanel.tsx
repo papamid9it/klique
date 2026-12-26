@@ -1,5 +1,6 @@
 "use client";
 
+import { CommunityService } from "@/app/services/CommunityService";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { SpaceService } from "@/app/services/SpaceService";
@@ -46,6 +47,9 @@ export interface GroupAdding {
 
 export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?: string; group?: GroupAdding }) {
   const { user } = useAuth();
+  // a group: the community's owner (or Klique) can hand it over too, at once (Dec 2026)
+  const community = useApi(subSlug ? () => CommunityService.get(slug) : null, [slug, subSlug], { key: `community:${slug}` });
+  const boss = !!subSlug && !!user && (community.data?.viewer.role === "owner" || !!user.isAdmin);
   const toast = useToast();
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim());
@@ -273,7 +277,7 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
                 opened.canRemove && option("Remove", "logout", () => swap(() => setRemoving({ m: opened, ban: false })), false, false, "They can join again"),
                 opened.canRemove && option("Ban", "ban", () => swap(() => setRemoving({ m: opened, ban: true })), false, true, "Removed for good"),
               ])}
-              {section("Owner only", [iOwn && opened.user.id !== user?.id && option("Make owner", "shield", () => swap(() => setHandingOver(opened)), false, false, "Hand the community over. You stay an admin")])}
+              {section("Owner only", [(iOwn || boss) && opened.user.id !== user?.id && opened.role !== "owner" && option(subSlug ? "Hand the group over" : "Make owner", "shield", () => swap(() => setHandingOver(opened)), false, false, subSlug ? (iOwn ? "They accept first. You become a member" : "They own it at once") : "Hand the community over. You stay an admin")])}
             </div>
           </div>
         </SubPage>
@@ -357,14 +361,17 @@ export function MembersPanel({ slug, subSlug, group }: { slug: string; subSlug?:
       <ConfirmModal
         open={!!handingOver}
         onClose={() => setHandingOver(null)}
-        title={`Make ${handingOver?.user.displayName ?? ""} the owner?`}
-        description="They get full control, including deleting it. You stay on as an admin and can't undo this yourself."
-        confirmLabel="Hand over ownership"
+        title={subSlug ? `Hand the group to ${handingOver?.user.displayName ?? ""}?` : `Make ${handingOver?.user.displayName ?? ""} the owner?`}
+        description={subSlug ? (iOwn ? "They're asked first, and nothing changes until they accept. Then they own it and you're an ordinary member." : "They own it at once, and everyone in it is told.") : "They get full control, including deleting it. You stay on as an admin and can't undo this yourself."}
+        confirmLabel={subSlug ? (iOwn ? "Ask them" : "Hand it over") : "Hand over ownership"}
         onConfirm={async () => {
           if (!handingOver) return;
-          await SpaceService.transferOwnership(slug, handingOver.user.id, subSlug);
-          setItems((prev) => prev.map((x) => (x.user.id === handingOver.user.id ? { ...x, role: "owner" } : x.user.id === user?.id ? { ...x, role: "admin" } : x)));
-          toast(`${handingOver.user.displayName} is now the owner`, "success");
+          const res = (await SpaceService.transferOwnership(slug, handingOver.user.id, subSlug)) as { data?: { offered?: boolean } };
+          if (res?.data?.offered) toast(`Asked ${handingOver.user.displayName}. Nothing changes until they accept.`, "success");
+          else {
+            setItems((prev) => prev.map((x) => (x.user.id === handingOver.user.id ? { ...x, role: "owner" } : x.role === "owner" ? { ...x, role: subSlug ? "member" : "admin" } : x)));
+            toast(`${handingOver.user.displayName} is now the owner`, "success");
+          }
           setHandingOver(null);
         }}
       />

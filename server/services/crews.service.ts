@@ -1,4 +1,5 @@
 import "server-only";
+import { pendingFor, previewsLater, relinked } from "./link-previews.service";
 import { EVENT_FALLBACK_MS, eventEndMs, eventEnded } from "@/lib/event-time";
 import { Types } from "mongoose";
 import type { z } from "zod";
@@ -1249,6 +1250,8 @@ async function toMessages(rows: ICrewMessage[], viewer: IUser, crew: Pick<ICrew,
       editedAt: gone || !r.editedAt ? null : r.editedAt.toISOString(),
       mentions,
       mentionsMe: mentions.some((m) => m.id === me),
+      ...(r.embeds && !gone ? { embeds: r.embeds } : {}),
+      ...(r.embedsPending && !gone ? { embedsPending: true } : {}),
     };
   });
 }
@@ -1323,13 +1326,18 @@ export async function postCrewMessage(viewer: IUser, crewId: string, input: { bo
   const body = await normalizeEmoji(viewer, crew.communityId ?? null, input.body);
   const images = input.images ?? [];
   await rateLimitShared(`crew-msg:${sid(viewer._id)}`, 30, 60_000);
+  // a community's klique: the community's auto filters hold in its chat too (Dec 2026)
+  {
+    const { checkCommunityAutoMod } = await import("./automod.service");
+    await checkCommunityAutoMod(crew.communityId, viewer, input.poll ? `${input.poll.question} ${input.poll.answers.map((a) => a.text).join(" ")}` : body, `the klique "${crew.title ?? "chat"}"`);
+  }
   // a poll rides on its own message (anything else sent with it is dropped)
   const poll = input.poll ? await createPoll(viewer, { scope: "crew", targetId: crew._id }, input.poll) : null;
   const said = poll ? pollPreview(poll.question) : previewOf({ body, sticker, stickerUrl, images });
   const parent = replyToId ? await CrewMessage.findOne({ _id: oid(replyToId, "message"), crewId: crew._id }).select("userId").lean<Pick<ICrewMessage, "_id" | "userId">>() : null;
   if (replyToId && !parent) throw notFound("That message is gone.");
   const mentions = await crewMentions(viewer, crew._id, body);
-  const row = (await CrewMessage.create(poll ? { crewId: crew._id, userId: viewer._id, body: "", pollId: poll._id, mentions: [], replyToId: parent?._id ?? null, expiresAt: crew.expiresAt } : { crewId: crew._id, userId: viewer._id, body, sticker, stickerUrl, images, mentions, replyToId: parent?._id ?? null, expiresAt: crew.expiresAt, ...(input.clientKey ? { clientKey: input.clientKey } : {}) })).toObject() as ICrewMessage;
+  const row = (await CrewMessage.create(poll ? { crewId: crew._id, userId: viewer._id, body: "", pollId: poll._id, mentions: [], replyToId: parent?._id ?? null, expiresAt: crew.expiresAt } : { crewId: crew._id, userId: viewer._id, body, sticker, stickerUrl, images, mentions, replyToId: parent?._id ?? null, expiresAt: crew.expiresAt, ...(input.clientKey ? { clientKey: input.clientKey } : {}), ...pendingFor(body) })).toObject() as ICrewMessage;
   noteStickerUse(viewer._id, stickerUrl);
   await markCrewRead(viewer._id, crew, row._id, false);
   void pingCrew(crew._id, { chat: true });
@@ -1354,6 +1362,8 @@ export async function postCrewMessage(viewer: IUser, crewId: string, input: { bo
   if (rest.length) {
     notify(rest, { title: `${viewer.displayName} in your ${where}`, body: snippet(said, 140), data }, { actorId: viewer._id, category: "crews", groupKey: `crew-chat:${sid(crew._id)}`, many: (n) => `${n} new messages in your ${where}`, ref: `crew:${sid(crew._id)}`, pushOnce: true, noInbox: true });
   }
+  // its link previews, after it's saved (Dec 2026)
+  if (!poll) previewsLater(body, async (embeds) => (await CrewMessage.updateOne({ _id: row._id, body, deletedAt: null }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => void pingCrew(crew._id, { chat: true }));
   return (await toMessages([row], viewer, crew))[0];
 }
 
@@ -1372,9 +1382,16 @@ export async function editCrewMessage(viewer: IUser, crewId: string, messageId: 
   if (msg.sticker || msg.stickerUrl) throw forbidden("Stickers can't be edited. Delete it and send another.");
   if (msg.pollId) throw forbidden("Polls can't be edited. Delete it and start another.");
   const next = (await normalizeEmoji(viewer, crew.communityId ?? null, body)).trim();
+  if (next !== msg.body) {
+    const { checkCommunityAutoMod } = await import("./automod.service");
+    await checkCommunityAutoMod(crew.communityId, viewer, next, `the klique "${crew.title ?? "chat"}" (an edit)`);
+  }
   const mentions = await crewMentions(viewer, crew._id, next);
   const editedAt = next === msg.body ? (msg.editedAt ?? null) : new Date();
-  await CrewMessage.updateOne({ _id: msg._id }, { $set: { body: next, mentions, editedAt } });
+  // new links: their previews are fetched again
+  const relink = relinked(msg.body, next);
+  await CrewMessage.updateOne({ _id: msg._id }, { $set: { body: next, mentions, editedAt, ...(relink ? { ...pendingFor(next), ...(pendingFor(next).embedsPending ? {} : { embeds: [] }) } : {}) } });
+  if (relink) previewsLater(next, async (embeds) => (await CrewMessage.updateOne({ _id: msg._id, body: next, deletedAt: null }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => void pingCrew(crew._id, { chat: true }));
   void pingCrew(crew._id, { chat: true });
   return (await toMessages([{ ...msg, body: next, mentions, editedAt }], viewer, crew))[0];
 }

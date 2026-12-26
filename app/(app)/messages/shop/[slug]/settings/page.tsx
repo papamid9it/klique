@@ -17,7 +17,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { SHOP_INBOX_TEXT_MAX, SHOP_QUICK_LEN, SHOP_QUICK_MAX, shopAwayLine } from "@/lib/shop";
 import type { ShopInboxSettingsDTO } from "@/lib/types";
 
-type Draft = Pick<ShopInboxSettingsDTO, "autoReply" | "away" | "thanks" | "quick" | "runBy" | "runRoleId">;
+type Draft = Pick<ShopInboxSettingsDTO, "autoReply" | "away" | "thanks" | "quick" | "runBy" | "runRoles">;
 
 /**
  * The shop inbox's settings (⚙ on the shop's page, Dec 2026): the auto-reply (once per chat a day), away mode, the
@@ -32,7 +32,7 @@ export default function ShopInboxSettingsPage() {
   const [newQuick, setNewQuick] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (s.data) setD({ autoReply: s.data.autoReply, away: s.data.away, thanks: s.data.thanks, quick: s.data.quick, runBy: s.data.runBy, runRoleId: s.data.runRoleId });
+    if (s.data) setD({ autoReply: s.data.autoReply, away: s.data.away, thanks: s.data.thanks, quick: s.data.quick, runBy: s.data.runBy, runRoles: s.data.runRoles });
   }, [s.data]);
   if (s.loading && !s.data) return <div className="space-y-3 p-5"><Skeleton className="h-32" /><Skeleton className="h-32" /></div>;
   if (s.error || !s.data || !d) return <ErrorState message={s.error} onRetry={s.reload} />;
@@ -40,7 +40,7 @@ export default function ShopInboxSettingsPage() {
   const save = async () => {
     setBusy(true);
     try {
-      const res = await ShopInboxService.saveSettings(slug, { autoReply: d.autoReply, away: d.away, thanks: d.thanks, quick: d.quick, ...(data.canSetRunBy ? { runBy: d.runBy, runRoleId: d.runBy === "role" ? d.runRoleId : null } : {}) });
+      const res = await ShopInboxService.saveSettings(slug, { autoReply: d.autoReply, away: d.away, thanks: d.thanks, quick: d.quick, ...(data.canSetRunBy ? { runBy: d.runBy, runRoles: d.runBy === "roles" ? d.runRoles : [] } : {}) });
       s.setData(res.data);
       toast("Saved", "success");
     } catch (e) {
@@ -128,19 +128,27 @@ export default function ShopInboxSettingsPage() {
             <h2 className={h}>Who runs the shop</h2>
             <div className={card}>
               <div role="radiogroup" aria-label="Who runs the shop" className="space-y-1">
-                {([["owner", "Only me"], ["admins", "Me and the admins"], ["role", "Me, admins, and a role"]] as const).map(([k, label]) => (
+                {([["owner", "Only me"], ["admins", "Me and the admins"], ["roles", "Me and roles I choose"]] as const).map(([k, label]) => (
                   <label key={k} className={cx("flex items-center gap-3 rounded-[12px] px-2 py-2", data.canSetRunBy ? "cursor-pointer hover:bg-raised" : "opacity-70")}>
-                    <input type="radio" name="runBy" disabled={!data.canSetRunBy} checked={d.runBy === k} onChange={() => setD({ ...d, runBy: k, runRoleId: k === "role" ? (d.runRoleId ?? data.roles[0]?.id ?? null) : d.runRoleId })} className="size-4" />
+                    <input type="radio" name="runBy" disabled={!data.canSetRunBy} checked={d.runBy === k} onChange={() => setD({ ...d, runBy: k })} className="size-4" />
                     <span className="text-[15px] font-semibold">{label}</span>
                   </label>
                 ))}
               </div>
-              {d.runBy === "role" ? (
-                data.roles.length ? (
-                  <select disabled={!data.canSetRunBy} value={d.runRoleId ?? ""} onChange={(e) => setD({ ...d, runRoleId: e.target.value })} aria-label="Role" className="h-10 w-full rounded-control border border-line bg-surface px-3 text-[14px]">
-                    {data.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                ) : <p className="text-[13px] text-danger">This community has no roles yet. Make one in Roles first.</p>
+              {/* one or more: the admins are one of the choices, so a role can run it without them */}
+              {d.runBy === "roles" ? (
+                <div className="flex flex-wrap gap-2" aria-label="Roles that run the shop">
+                  {[{ id: "admin", name: "Admins" }, ...data.roles].map((r) => {
+                    const on = d.runRoles.includes(r.id);
+                    return (
+                      <button key={r.id} type="button" disabled={!data.canSetRunBy} aria-pressed={on} onClick={() => setD({ ...d, runRoles: on ? d.runRoles.filter((x) => x !== r.id) : [...d.runRoles, r.id] })} className={cx("h-8 rounded-full border px-3 text-[13px] font-semibold transition", on ? "border-ink bg-ink text-canvas" : "border-line hover:bg-raised")}>
+                        {on ? "✓ " : ""}{r.name}
+                      </button>
+                    );
+                  })}
+                  {!d.runRoles.length ? <p className="w-full text-[13px] text-danger">Pick at least one.</p> : null}
+                  {!data.roles.length ? <p className="w-full text-[13px] text-ink-muted">Make more roles in Roles to choose them here.</p> : null}
+                </div>
               ) : null}
               <p className="text-[13px] text-ink-muted">They add and edit products and answer shop messages. Money is always yours alone: only you ask for a payout.{data.canSetRunBy ? "" : " Only the community's owner can change this."}</p>
             </div>

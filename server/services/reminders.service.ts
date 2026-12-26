@@ -49,6 +49,8 @@ export async function runReminders(): Promise<{ events: number; notified: number
   }
   // shop sales set to start later: members hear when they start (Dec 2026)
   await (await import("./shop.service")).startDueSales(now).catch((e) => console.warn("[shop sales]", (e as Error).message));
+  // sent orders: a reminder a day before, then closed as done 3 days after Sent (Dec 2026)
+  await (await import("./shop-orders.service")).runOrderClosing(now).catch((e) => console.warn("[shop orders]", (e as Error).message));
   // the evening before (Dec 2026, Jonah): 6pm where the event is, "Tomorrow at 7pm" / "Tomorrow"
   notified += await runEveReminders(now).catch((e) => (console.warn("[eve reminders]", (e as Error).message), 0));
   // Event reminders bots: the week's events, Monday mornings

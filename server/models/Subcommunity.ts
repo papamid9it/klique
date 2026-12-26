@@ -14,6 +14,8 @@ export interface ISubcommunity {
   description: string;
   visibility: "parent" | "private";
   ownerId: Types.ObjectId;
+  /** its owner offered it to someone in it (Dec 2026): nothing changes until they accept */
+  handover?: { toId: Types.ObjectId; byId: Types.ObjectId; at: Date } | null;
   memberCount: number;
   /** its own picture (Dec 2026), uploaded to Klique; none: its letter icon */
   imageUrl?: string | null;
@@ -39,6 +41,7 @@ const SubcommunitySchema = new Schema<ISubcommunity>(
     description: { type: String, default: "", maxlength: 1200 },
     visibility: { type: String, enum: ["parent", "private"], default: "parent" },
     ownerId: { type: Schema.Types.ObjectId, ref: "User", required: true },
+    handover: { type: new Schema({ toId: { type: Schema.Types.ObjectId, required: true }, byId: { type: Schema.Types.ObjectId, required: true }, at: { type: Date, required: true } }, { _id: false }), default: null },
     memberCount: { type: Number, default: 0 },
     imageUrl: { type: String, default: null },
     price: { type: Number, default: 0, min: 0 },

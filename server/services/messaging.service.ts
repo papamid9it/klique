@@ -245,6 +245,33 @@ export async function loadMyConversation(viewer: IUser, id: string): Promise<ICo
   throw notFound("We couldn't find that conversation.");
 }
 
+/** when this person deleted the chat for themselves (null: never): they see nothing from before it */
+export const clearedFor = (c: Pick<IConversation, "cleared">, viewerId: Types.ObjectId | string): Date | null => {
+  const at = c.cleared?.[sid(viewerId)];
+  return at ? new Date(at) : null;
+};
+/** out of their list: deleted for themselves, and nothing new since */
+const clearedOut = (c: Pick<IConversation, "cleared" | "lastMessageAt">, viewerId: Types.ObjectId | string) => {
+  const at = clearedFor(c, viewerId);
+  return !!at && +c.lastMessageAt <= +at;
+};
+
+/**
+ * Delete a chat for yourself (Dec 2026, as WhatsApp does): it leaves your list, opening it again starts empty, and
+ * your unread count for it goes. The other person keeps their copy, and their next message starts it again for you
+ * with only what's new. Nothing is removed for anyone else: no messages and no pictures (others still see them). A
+ * group chat: you stay in it (leaving is its own thing); a shop chat: the same, for the buyer.
+ */
+export async function deleteChatForMe(viewer: IUser, id: string) {
+  const convo = await loadMyConversation(viewer, id);
+  if (shopSide(convo, viewer._id)) throw badRequest("This is the shop's chat: mark it done instead.");
+  await Conversation.updateOne({ _id: convo._id }, { $set: { [`cleared.${sid(viewer._id)}`]: new Date(), [`unread.${sid(viewer._id)}`]: 0 } });
+  // off your pinned chats too
+  await User.updateOne({ _id: viewer._id }, { $pull: { "pins.chats": convo._id } }).catch(() => {});
+  emitDm([viewer._id], convo._id);
+  return { deleted: true };
+}
+
 /* shop chats (Dec 2026; shop-inbox.service): the buyer is the only participant, the shop's people answer as the shop */
 
 const shopOf = (communityId: Types.ObjectId) => Community.findById(communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
@@ -280,7 +307,7 @@ export async function listConversations(viewer: IUser): Promise<ConversationDTO[
     .sort({ lastMessageAt: -1 })
     .limit(60)
     .lean<IConversation[]>();
-  const list = await toConversations(rows, viewer);
+  const list = await toConversations(rows.filter((r) => !clearedOut(r, viewer._id)), viewer);
   // the ones you pinned come first (a pinned chat older than the 60 newest too)
   const pinned = viewer.pins?.chats ?? [];
   const missing = pinned.filter((id) => !rows.some((r) => sid(r._id) === sid(id)));
@@ -366,8 +393,13 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
       staffNames = await loadBriefs(messages.filter((m) => m.asShop && !m.auto).map((m) => m.senderId));
     } else if (sh && !shopCannot) shopNoReplyNote = await shopNoReply(convo, sh);
   }
+  // a line about an order: its card, as the order is now (Dec 2026)
+  const orderIds = convo.shop ? messages.flatMap((m) => (m.orderId && !m.deletedAt ? [m.orderId] : [])) : [];
+  const orders = orderIds.length ? await (await import("./shop-orders.service")).ordersFor(orderIds, ourSide ? "shop" : "buyer") : new Map<string, NonNullable<MessageDTO["order"]>>();
   // the shop's people see which of them answered; the buyer only ever sees the shop
-  const shopView = (dto: MessageDTO, m: IMessage): MessageDTO => {
+  const shopView = (raw: MessageDTO, m: IMessage): MessageDTO => {
+    const o = m.orderId ? orders.get(sid(m.orderId)) : undefined;
+    const dto = o ? { ...raw, order: o } : raw;
     if (!convo.shop) return dto;
     if (ourSide) return m.asShop ? { ...dto, mine: true, shopBy: m.auto ? "Auto-reply" : (staffNames?.get(sid(m.senderId))?.displayName ?? "Someone"), ...(sid(m.senderId) !== sid(viewer._id) || m.auto ? { byOther: true } : {}) } : dto;
     return m.asShop ? { ...dto, senderId: sid(convo.shop.communityId), mine: false } : dto;
@@ -401,7 +433,8 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
 
 export async function getConversation(viewer: IUser, id: string, before?: string, peek = false): Promise<ConversationDetailDTO> {
   const convo = await loadMyConversation(viewer, id);
-  const rows = await Message.find({ conversationId: convo._id, ...(before ? { _id: { $lt: before } } : {}) })
+  const cleared = clearedFor(convo, viewer._id);
+  const rows = await Message.find({ conversationId: convo._id, ...(before ? { _id: { $lt: before } } : {}), ...(cleared ? { createdAt: { $gt: cleared } } : {}) })
     .sort({ _id: -1 })
     .limit(PAGE + 1)
     .lean<IMessage[]>();
@@ -488,6 +521,11 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   if (convo.shop) {
     if (!sh || shopChatClosed(sh)) throw forbidden("The shop is closed, so this chat can only be read.");
     if (shopBlocks(sh, convo.shop.buyerId)) throw forbidden(asShop ? "You blocked them from the shop. Unblock them to reply." : "You can't message this shop.");
+  }
+  // what a buyer writes in a shop chat: the shop's community's auto filters (Dec 2026)
+  if (convo.shop && sh && !asShop) {
+    const { checkCommunityAutoMod } = await import("./automod.service");
+    await checkCommunityAutoMod(sh._id, viewer, body, `${shopChatName(sh)}'s chat`);
   }
   // everyone else who gets it (a buyer's message counts on the shop's own unread)
   const others = convo.shop ? (asShop ? [convo.shop.buyerId] : []) : convo.group ? convo.participants.filter((p) => sid(p) !== sid(viewer._id)) : [otherId];
@@ -657,6 +695,11 @@ export async function editMessage(viewer: IUser, id: string, messageId: string, 
   if (msg.pollId) throw forbidden("Polls can't be edited. Delete it and start another.");
   if (!convo.group && !convo.shop && (await blockedEitherWay(viewer._id, otherParticipant(convo, viewer._id)))) throw forbidden("You can't change messages in this conversation.");
   const next = (await normalizeEmoji(viewer, null, body)).trim();
+  // a buyer's edit in a shop chat: the shop's community's auto filters too
+  if (convo.shop && !shopSide(convo, viewer._id) && next !== msg.body) {
+    const { checkCommunityAutoMod } = await import("./automod.service");
+    await checkCommunityAutoMod(convo.shop.communityId, viewer, next, "a shop chat (an edit)");
+  }
   const replies = await replyRefs([msg]);
   const reply = msg.replyToId ? (replies.get(sid(msg.replyToId)) ?? null) : null;
   if (next === msg.body) return toMessage(msg, viewer._id, (await summarizeReactions("dm", [msg._id], viewer._id)).get(sid(msg._id)) ?? [], reply);
@@ -716,7 +759,7 @@ export async function deleteMessages(viewer: IUser, id: string, ids: string[]): 
 export async function listRequests(viewer: IUser): Promise<ConversationDTO[]> {
   const rows = await Conversation.find({ participants: viewer._id, "request.fromId": { $ne: viewer._id, $exists: true }, lastMessage: { $ne: null } }).sort({ lastMessageAt: -1 }).limit(60).lean<IConversation[]>();
   const hidden = new Set((await hiddenUserIds(viewer._id)).map(sid));
-  return toConversations(rows.filter((c) => !hidden.has(sid(otherParticipant(c, viewer._id)))), viewer);
+  return toConversations(rows.filter((c) => !hidden.has(sid(otherParticipant(c, viewer._id))) && !clearedOut(c, viewer._id)), viewer);
 }
 
 /** How many message requests are waiting for you (a small count on Requests, not the unread badge). */

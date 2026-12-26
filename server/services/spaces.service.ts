@@ -447,8 +447,11 @@ export async function setGroupMod(viewer: IUser, space: Space, access: SpaceAcce
   return { userId, title, powers };
 }
 
-/** The owner hands the space to another member; they stay on as an admin. */
+/** The owner hands the space to another member; they stay on as an admin. A group goes by handOverGroup instead. */
 export async function transferOwnership(viewer: IUser, space: Space, access: SpaceAccess, userId: string) {
+  // (a separate name, so the rest below still reads space.sub as it was)
+  const isGroup = !!space.sub;
+  if (isGroup) return handOverGroup(viewer, space, access, userId);
   if (access.role !== "owner") throw forbidden("Only the owner can hand this over.");
   const target = await targetMembership(space, userId);
   if (sid(target.userId) === sid(viewer._id)) throw conflict("You already own this.");
@@ -475,6 +478,80 @@ export async function transferOwnership(viewer: IUser, space: Space, access: Spa
   notify([target.userId], { title: `You now own ${name}`, body: `${viewer.displayName} handed ${space.sub ? "this group" : "this community"} over to you. They stay on as an admin.${money ? " Its money (shop sales, paid groups, causes) and payouts are yours now: add your payout method in Settings." : ""}`, data: { href } }, { actorId: viewer._id, category: "community", ref: `community:${sid(space.community._id)}` });
   if (money) notify([viewer._id], { title: `${name} has a new owner`, body: "Its money and payouts go to the new owner from now on. A payout you already asked for is still paid to you.", data: { href } }, { category: "community", ref: `community-handover:${sid(space.community._id)}` });
   return { ownerId: userId };
+}
+
+/* ------------------------------ handing a group over ------------------------------ */
+
+const groupHref = (space: Space) => `/communities/${space.community.slug}?g=${space.sub!.slug}`;
+const runsCommunity = (viewer: IUser, space: Space) => sid(space.community.ownerId) === sid(viewer._id) || isSiteAdmin(viewer);
+
+/**
+ * Hand a group over (Dec 2026). Its owner offers it to someone already in it, who has to accept before anything
+ * changes. The community's owner (or Klique) hands it over at once instead, to anyone in it, or takes it back
+ * themselves (`userId` their own), whoever runs it now and even when its owner has left. A paid group's money is the
+ * community's, so nothing about money moves.
+ */
+export async function handOverGroup(viewer: IUser, space: Space, access: SpaceAccess, userId: string) {
+  const sub = space.sub!;
+  const boss = runsCommunity(viewer, space);
+  if (!boss && access.role !== "owner") throw forbidden("Only the group's owner or the community's owner can hand it over.");
+  if (sid(sub.ownerId) === userId) throw conflict("They already own it.");
+  // the community's owner taking it back: they needn't be in it yet
+  if (boss && userId === sid(viewer._id)) {
+    await finishGroupHandover(space, viewer._id, viewer);
+    return { ownerId: userId, done: true };
+  }
+  const target = await targetMembership(space, userId);
+  if (target.status !== "active") throw badRequest("They have to be in the group.");
+  if (boss) {
+    await finishGroupHandover(space, target.userId, viewer);
+    return { ownerId: userId, done: true };
+  }
+  await Subcommunity.updateOne({ _id: sub._id }, { $set: { handover: { toId: target.userId, byId: viewer._id, at: new Date() } } });
+  notify([target.userId], { title: `${viewer.displayName} wants to hand ${sub.name} to you`, body: "Open the group's details to accept or say no. Nothing changes until you accept.", data: { href: groupHref(space) } }, { actorId: viewer._id, category: "community", ref: `group-handover:${sid(sub._id)}` });
+  return { offered: true, toId: userId };
+}
+
+/** The person offered a group accepts or says no; its owner (or the community's owner) can take the offer back. */
+export async function answerGroupHandover(viewer: IUser, space: Space, access: SpaceAccess, accept: boolean) {
+  const sub = space.sub!;
+  const offer = sub.handover;
+  if (!offer) throw conflict("There's no handover waiting.");
+  const forMe = sid(offer.toId) === sid(viewer._id);
+  if (!forMe && access.role !== "owner" && !runsCommunity(viewer, space)) throw forbidden("That handover isn't yours to answer.");
+  if (forMe && accept) {
+    // still the same owner who offered it, and still in it
+    if (sid(sub.ownerId) !== sid(offer.byId)) {
+      await Subcommunity.updateOne({ _id: sub._id }, { $set: { handover: null } });
+      throw conflict("The group changed hands since, so that offer has ended.");
+    }
+    await finishGroupHandover(space, viewer._id, null);
+    return { accepted: true };
+  }
+  await Subcommunity.updateOne({ _id: sub._id }, { $set: { handover: null } });
+  if (forMe) notify([offer.byId], { title: `${viewer.displayName} said no to owning ${sub.name}`, body: "It's still yours.", data: { href: groupHref(space) } }, { actorId: viewer._id, category: "community", ref: `group-handover:${sid(sub._id)}` });
+  return { accepted: false };
+}
+
+/**
+ * The group changes hands: the new owner is its owner (added to it if the community's owner took it back), the old
+ * owner keeps no more than an ordinary member (whatever else they had in the community stays), and everyone in it hears.
+ */
+async function finishGroupHandover(space: Space, toId: Types.ObjectId, by: IUser | null) {
+  const sub = space.sub!;
+  const filter = { communityId: space.community._id, subcommunityId: sub._id };
+  await Membership.updateMany({ ...filter, role: "owner", userId: { $ne: toId } }, { $set: { role: "member" } });
+  const had = await Membership.findOne({ ...filter, userId: toId }).select("_id").lean<{ _id: Types.ObjectId }>();
+  if (had) await Membership.updateOne({ _id: had._id }, { $set: { role: "owner", status: "active" } });
+  else {
+    await Membership.create({ ...filter, userId: toId, role: "owner", status: "active" });
+    await recountMembers(space.community._id, sub._id).catch(() => {});
+  }
+  await Subcommunity.updateOne({ _id: sub._id }, { $set: { ownerId: toId, handover: null } });
+  const who = await User.findById(toId).select("displayName").lean<{ displayName: string }>();
+  const members = (await Membership.find({ ...filter, status: "active", userId: { $ne: toId } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => m.userId);
+  notify([toId], { title: `You now own ${sub.name}`, body: by ? `${by.displayName} handed this group to you.` : "The group is yours now.", data: { href: groupHref(space) } }, { ...(by ? { actorId: by._id } : {}), category: "community", ref: `group-handover:${sid(sub._id)}` });
+  if (members.length) notify(members, { title: `${sub.name} has a new owner`, body: `${who?.displayName ?? "Someone"} owns this group now.`, data: { href: groupHref(space) } }, { category: "community", ref: `group-owner:${sid(sub._id)}` });
 }
 
 /** how long a timeout can be: 60 seconds, 5 or 10 minutes, an hour, a day, a week */

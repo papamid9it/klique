@@ -35,6 +35,8 @@ export interface IMessage {
   asShop?: boolean;
   /** sent by the shop on its own: the auto-reply, away mode, or the thank-you after a digital purchase */
   auto?: "reply" | "away" | "thanks";
+  /** a shop chat: the order this line is about (its card shows the order as it is now) */
+  orderId?: Types.ObjectId | null;
   /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
   clientKey?: string;
   createdAt: Date;
@@ -62,6 +64,7 @@ const MessageSchema = new Schema<IMessage>(
     clientKey: { type: String, default: undefined, maxlength: 64 },
     asShop: { type: Boolean, default: undefined },
     auto: { type: String, enum: ["reply", "away", "thanks"], default: undefined },
+    orderId: { type: Schema.Types.ObjectId, default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

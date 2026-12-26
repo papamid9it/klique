@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
@@ -166,7 +167,7 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
           // eslint-disable-next-line @next/next/no-img-element
           <img src={cause.imageUrl} alt="" className="h-40 w-full rounded-card object-cover" />
         )}
-        {cause.description && <p className="text-[14px] leading-relaxed whitespace-pre-line text-ink-muted">{cause.description}</p>}
+        {cause.description && <p className="text-[14px] leading-relaxed whitespace-pre-line text-ink-muted"><Linkified text={cause.description} /></p>}
         <CauseBar cause={cause} />
         <div>
           <label htmlFor="cause-amount" className="mb-1.5 block text-[13px] font-medium">Hype to give</label>

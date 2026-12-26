@@ -1,4 +1,5 @@
 import "server-only";
+import { withChoice } from "@/lib/shop";
 import { emojiPlain } from "@/lib/emoji-tokens";
 import { activePlan } from "@/lib/plans";
 import { Subscription, type ISubscription } from "../models/Subscription";
@@ -101,6 +102,16 @@ async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Pr
       if (!e) return none;
       const author = (await loadBriefs([e.hostId])).get(sid(e.hostId)) ?? null;
       return { title: `Event: ${e.title}`, body: e.description, images: e.coverImage ? [e.coverImage] : [], author, href: `/events/${sid(e._id)}`, gone: false, removable: true };
+    }
+    case "shopOrder": {
+      // a buyer's "problem with this order" (Dec 2026): the order itself, its stage, and the shop
+      const { ShopOrder } = await import("../models/ShopOrder");
+      const o = await ShopOrder.findById(r.targetId).lean<{ number: number; communityId: Types.ObjectId; lines: { name: string; qty: number; price: number; choice?: string[] }[]; total: number; stage: string; doneBy?: string | null; createdAt: Date; conversationId: Types.ObjectId }>();
+      if (!o) return { ...none, title: "This order is gone" };
+      const c = await Community.findById(o.communityId).select("slug name ownerId").lean<Pick<ICommunity, "slug" | "name" | "ownerId">>();
+      const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
+      const what = o.lines.map((l) => `${withChoice(l.name, l.choice)} × ${l.qty} (₦${(l.qty * l.price).toLocaleString("en-NG")})`).join(", ");
+      return { title: `Order complaint: #${o.number} from ${c?.name ?? "a shop"}`, body: `${what} · ₦${o.total.toLocaleString("en-NG")} · ${o.stage}${o.doneBy ? ` (${o.doneBy === "auto" ? "closed after 3 days" : o.doneBy === "buyer" ? "buyer confirmed" : "shop marked done"})` : ""} · made ${o.createdAt.toISOString().slice(0, 10)}. Paid outside Klique.${r.details ? ` “${r.details}”` : ""}`, images: [], author, href: c ? `/communities/${c.slug}/shop` : null, gone: false, removable: false };
     }
     case "shopPurchase": {
       // a buyer's "problem with this purchase" (Dec 2026): what they bought, for how much, from which shop
@@ -290,6 +301,12 @@ async function removeTarget(r: IReport, admin: IUser) {
 
 async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
   switch (r.targetType) {
+    case "shopOrder": {
+      const { ShopOrder } = await import("../models/ShopOrder");
+      const o = await ShopOrder.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      const c = o ? await Community.findById(o.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>() : null;
+      return c?.ownerId ?? null;
+    }
     case "shopPurchase": {
       const { ShopPurchase } = await import("../models/ShopItem");
       const p = await ShopPurchase.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();

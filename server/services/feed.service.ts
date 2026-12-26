@@ -312,6 +312,8 @@ export async function editCaption(viewer: IUser, space: Space, access: SpaceAcce
   // a text post keeps some text, and long text keeps a title (lib/feedText)
   if (!p.media.length && !caption) throw badRequest("A post without pictures or a video needs some text.");
   if (!p.media.length && caption.length > TEXT_CARD_MAX && !p.title) throw badRequest(`Keep it under ${TEXT_CARD_MAX} characters: longer posts need a title.`);
+  // the community's auto filters on an edit too (Dec 2026): nothing blocked can be edited in afterwards
+  if (caption.trim() !== (p.caption ?? "").trim()) await checkAutoMod(space, viewer, access, { text: `${p.title ?? ""} ${caption}`.trim(), where: "Posts (an edit)" });
   const refs = await resolveText(viewer, `${p.title ?? ""} ${caption}`);
   await FeedPost.updateOne({ _id: p._id }, { $set: { caption, tags: refs.tags, mentionIds: refs.userIds, communityRefIds: refs.communityIds, editedAt: new Date() } });
   // only people newly tagged hear about it
@@ -509,6 +511,8 @@ export async function editComment(viewer: IUser, space: Space, access: SpaceAcce
   const c = await loadComment(sid(p._id), commentId);
   if (sid(c.authorId) !== sid(viewer._id) || !access.isMember) throw forbidden("You can only edit your own comments.");
   if (!body && !c.sticker && !c.stickerUrl) throw badRequest("Write something, or delete the comment.");
+  // the community's auto filters on an edit too (Dec 2026)
+  if (body.trim() !== (c.body ?? "").trim()) await checkAutoMod(space, viewer, access, { text: body, where: "a post's comments (an edit)" });
   const refs = await resolveText(viewer, body);
   await FeedComment.updateOne({ _id: c._id }, { $set: { body, mentionIds: refs.userIds, communityRefIds: refs.communityIds, tags: refs.tags, editedAt: new Date() } });
   const before = new Set((c.mentionIds ?? []).map((id) => sid(id)));

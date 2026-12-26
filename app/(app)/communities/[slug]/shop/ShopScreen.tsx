@@ -71,7 +71,7 @@ function Screen({ slug }: { slug: string }) {
         // members only: a private shop, an 18+ one, or a shared product, before joining
         <ShopJoin c={c} itemId={sp.get("item")} onJoined={joined} />
       ) : (
-        <ShopPage slug={slug} full knownLook={c.shop?.look} knownName={c.shop?.name ?? c.name} outsider={outsider ? c : null} onJoined={joined} />
+        <ShopPage slug={slug} full knownLook={c.shop?.look} knownRev={c.shop?.lookRev} knownName={c.shop?.name ?? c.name} outsider={outsider ? c : null} onJoined={joined} />
       )}
     </main>
   );

@@ -287,14 +287,14 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
   const q = parseQuery(raw);
   const { Conversation } = await import("../models/Conversation");
   const { Message } = await import("../models/Message");
-  type Conv = { _id: Types.ObjectId; participants: Types.ObjectId[]; group?: { name: string } | null; shop?: { buyerId: Types.ObjectId } | null };
+  type Conv = { _id: Types.ObjectId; participants: Types.ObjectId[]; group?: { name: string } | null; shop?: { buyerId: Types.ObjectId } | null; cleared?: Record<string, Date> };
   let convs: Conv[];
   if (conversationId) {
     // one chat (search inside it, Dec 2026): any you can open, a shop chat you run included
     const { loadMyConversation } = await import("./messaging.service");
     const one = await loadMyConversation(viewer, conversationId).catch(() => null);
     convs = one ? [one] : [];
-  } else convs = await Conversation.find({ participants: viewer._id }).select("_id participants group shop").lean<Conv[]>();
+  } else convs = await Conversation.find({ participants: viewer._id }).select("_id participants group shop cleared").lean<Conv[]>();
   if (!convs.length) return { query: q.text, filters: describe(q), hits: [] };
   const fromUsers = q.from.length ? await User.find({ handle: { $in: q.from } }).select("_id").lean<{ _id: Types.ObjectId }[]>() : [];
   if (q.from.length && !fromUsers.length) return { query: q.text, filters: describe(q), hits: [] };
@@ -317,6 +317,9 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
   };
   if (!words.length && !has.length && !q.from.length && !q.before && !q.after) return { query: q.text, filters: describe(q), hits: [] };
   const rows = await Message.find(filter).sort({ createdAt: -1 }).limit(conversationId ? 200 : 50).lean<{ _id: Types.ObjectId; conversationId: Types.ObjectId; senderId: Types.ObjectId; body: string; images?: string[]; sticker?: string | null; stickerUrl?: string | null; createdAt: Date; asShop?: boolean }[]>();
+  // nothing from before you deleted a chat for yourself (Dec 2026)
+  const clearedAt = new Map(convs.flatMap((c) => (c.cleared?.[sid(viewer._id)] ? [[sid(c._id), +new Date(c.cleared[sid(viewer._id)])] as const] : [])));
+  rows.splice(0, rows.length, ...rows.filter((m) => !clearedAt.has(sid(m.conversationId)) || +m.createdAt > clearedAt.get(sid(m.conversationId))!));
   // a shop chat's buyer never sees who in the shop wrote
   const buyerOf = new Map(convs.flatMap((c) => (c.shop && sid(c.shop.buyerId) === sid(viewer._id) ? [[sid(c._id), true] as const] : [])));
   const other = new Map(convs.map((c) => [sid(c._id), c.participants.find((p) => sid(p) !== sid(viewer._id)) ?? c.participants[0]]));

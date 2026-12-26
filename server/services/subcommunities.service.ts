@@ -17,7 +17,7 @@ import { User, type IUser } from "../models/User";
 import { canCreateGroup, spaceAccess, subAccessFrom } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
 import { ensureDefaultGroupChannels } from "./channels.service";
-import { loadBriefs, toBrief, toSubcommunity } from "../serializers";
+import { GHOST, loadBriefs, toBrief, toSubcommunity } from "../serializers";
 import { hiddenUserIds } from "./blocks";
 import { notify } from "./push.service";
 import type { subCreateSchema, subUpdateSchema } from "../validators/schemas";
@@ -93,7 +93,11 @@ export async function getSubcommunity(viewer: IUser | null, slug: string, subSlu
   const checked = await resolveSpaceFor(viewer, slug, subSlug);
   // your own mute for it (Dec 2026, its details page)
   const muted = viewer && checked.access.isMember ? !!(await Membership.exists({ userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub!._id, muted: true })) : false;
-  return { ...toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner, pass }), ...(muted ? { muted: true } : {}) };
+  // a handover waiting: shown to the person asked, its owner and the community's owner
+  const offer = checked.space.sub!.handover;
+  const seesOffer = !!offer && !!viewer && (sid(offer.toId) === sid(viewer._id) || checked.access.role === "owner" || owner);
+  const handover = seesOffer ? { to: (await loadBriefs([offer!.toId])).get(sid(offer!.toId)) ?? GHOST, forYou: sid(offer!.toId) === sid(viewer!._id) } : null;
+  return { ...toSubcommunity(checked.space.sub!, checked.space.community, checked.access, { owner, pass }), ...(muted ? { muted: true } : {}), ...(handover ? { handover } : {}) };
 }
 
 /** Only the community's owner (or a site admin) sets a group's price: it's the community's money. */

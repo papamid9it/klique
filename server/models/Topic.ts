@@ -1,3 +1,4 @@
+import type { LinkPreviewDTO } from "@/lib/types";
 import { Schema, model, models, type Model, type Types } from "mongoose";
 import { defineModel } from "./define";
 
@@ -52,6 +53,9 @@ export interface ITopic {
   authorId: Types.ObjectId;
   title: string;
   body: string;
+  /** link previews, fetched when it was written (Dec 2026, as in chat); pending: still being fetched */
+  embeds?: LinkPreviewDTO[];
+  embedsPending?: boolean;
   imageUrl: string | null;
   media: { kind: "image" | "video"; url: string; poster: string | null }[];
   /** managers pin a topic to the top of the board */
@@ -73,6 +77,8 @@ export interface ITopic {
 
 const TopicSchema = new Schema<ITopic>(
   {
+    embeds: { type: [Schema.Types.Mixed], default: undefined },
+    embedsPending: { type: Boolean, default: undefined },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
     boardId: { type: Schema.Types.ObjectId, ref: "Board", default: null },
     authorId: { type: Schema.Types.ObjectId, ref: "User", required: true },
@@ -138,6 +144,9 @@ export interface ITopicComment {
   /** null for a top-level comment; otherwise the comment being replied to */
   parentId: Types.ObjectId | null;
   body: string;
+  /** link previews, fetched when it was written (Dec 2026, as in chat); pending: still being fetched */
+  embeds?: LinkPreviewDTO[];
+  embedsPending?: boolean;
   likeCount: number;
   editedAt: Date | null;
   /** soft delete: the row stays so replies keep their place in the thread */
@@ -147,6 +156,8 @@ export interface ITopicComment {
 
 const CommentSchema = new Schema<ITopicComment>(
   {
+    embeds: { type: [Schema.Types.Mixed], default: undefined },
+    embedsPending: { type: Boolean, default: undefined },
     topicId: { type: Schema.Types.ObjectId, ref: "Topic", required: true },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
     authorId: { type: Schema.Types.ObjectId, ref: "User", required: true },

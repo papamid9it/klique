@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { ShopInboxService } from "@/app/services/ShopInboxService";
+import { ShopOrdersTab } from "@/components/domain/money/ShopOrders";
 import { HeaderIcons } from "@/components/layout/HeaderIcons";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
@@ -28,6 +29,8 @@ export default function ShopInboxPage() {
   const toast = useToast();
   const now = useNow();
   const [q, setQ] = useState("");
+  // Chats, or the shop's Orders (Dec 2026)
+  const [tab, setTab] = useState<"chats" | "orders">("chats");
   const dq = useDebounced(q.trim());
   const inbox = useApi(() => ShopInboxService.chats(slug, { q: dq || undefined }), [slug, dq], { key: `shop-inbox:${slug}:${dq}`, keepPrevious: true });
   useRealtimeEvent(() => void inbox.reload(), { filter: (e) => e.type === "dm", debounceMs: 500 });
@@ -86,10 +89,13 @@ export default function ShopInboxPage() {
         <HeaderIcons className="ml-1" />
       </header>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2 sm:px-5">
-        {/* Chats only for now: Orders come next */}
-        <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[13px] font-bold text-canvas">
+        <button type="button" onClick={() => setTab("chats")} aria-pressed={tab === "chats"} className={cx("inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-bold", tab === "chats" ? "bg-ink text-canvas" : "bg-raised text-ink")}>
           Chats {data?.shop.unread ? <span className="rounded-full bg-accent px-1.5 text-[11px] text-accent-ink">{data.shop.unread}</span> : null}
-        </span>
+        </button>
+        <button type="button" onClick={() => setTab("orders")} aria-pressed={tab === "orders"} className={cx("inline-flex h-8 shrink-0 items-center rounded-full px-3.5 text-[13px] font-bold", tab === "orders" ? "bg-ink text-canvas" : "bg-raised text-ink")}>
+          Orders
+        </button>
+        {tab === "chats" ? <>
         <div className="ml-2 flex h-9 min-w-0 flex-1 items-center gap-2 rounded-control bg-raised px-3 focus-within:ring-1 focus-within:ring-accent-text">
           <Icon name="search" size={14} className="shrink-0 text-ink-muted" />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search buyers or messages" aria-label="Search shop chats" className="min-w-0 flex-1 bg-transparent text-[15px] text-ink placeholder:text-ink-muted/80 focus:outline-none" />
@@ -97,7 +103,9 @@ export default function ShopInboxPage() {
         <Button size="sm" disabled={!data?.shop.unread} onClick={() => void readAll()}>
           <Icon name="check" size={14} /> Mark all as read
         </Button>
+        </> : null}
       </div>
+      {tab === "orders" ? <ShopOrdersTab slug={slug} /> : (
       <div className="min-h-0 flex-1 overflow-y-auto">
         {inbox.loading && !data ? (
           <RowSkeleton rows={6} />
@@ -139,6 +147,7 @@ export default function ShopInboxPage() {
           </div>
         ) : null}
       </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { LinkPreviewDTO } from "@/lib/types";
 import { Schema, model, models, type Model, type Types } from "mongoose";
 import { defineModel } from "./define";
 
@@ -167,12 +168,17 @@ export interface ICrewMessage {
   pollId?: Types.ObjectId | null;
   /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
   clientKey?: string;
+  /** link previews, fetched when it was sent (Dec 2026, as in chat); pending: still being fetched */
+  embeds?: LinkPreviewDTO[];
+  embedsPending?: boolean;
   expiresAt: Date;
   createdAt: Date;
 }
 
 const CrewMessageSchema = new Schema<ICrewMessage>(
   {
+    embeds: { type: [Schema.Types.Mixed], default: undefined },
+    embedsPending: { type: Boolean, default: undefined },
     crewId: { type: Schema.Types.ObjectId, ref: "Crew", required: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     body: { type: String, default: "", trim: true, maxlength: 1000 },

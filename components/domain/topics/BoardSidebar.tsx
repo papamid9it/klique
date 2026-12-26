@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -48,7 +49,7 @@ export function BoardSidebar({ slug, communityId, board, onBoardChanged }: { slu
       <section aria-label={`About ${board.name}`} className="rounded-card border border-line bg-surface p-4">
         <p className="eyebrow">Board</p>
         <h2 className="mt-1 text-lg font-semibold tracking-[-0.02em]">{board.name}</h2>
-        {board.description && <p className="mt-1 text-sm text-ink-muted">{board.description}</p>}
+        {board.description && <p className="mt-1 text-sm text-ink-muted"><Linkified text={board.description} /></p>}
         <dl className="mt-3 grid grid-cols-2 gap-2 text-[13px]">
           <div className="rounded-control bg-raised px-3 py-2">
             <dt className="text-[12px] text-ink-muted">Topics</dt>

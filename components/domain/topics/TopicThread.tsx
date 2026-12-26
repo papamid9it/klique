@@ -1,5 +1,6 @@
 "use client";
 
+import { Embeds } from "@/components/domain/chat/Embeds";
 import { PostLinkCards } from "@/components/domain/chat/SharedPost";
 import { WhoReacted } from "@/components/domain/feed/WhoReacted";
 import { PostTag } from "@/components/domain/feed/PostTag";
@@ -334,6 +335,8 @@ function PostIntro({ t, empty, count, full }: { t: TopicDTO; empty: boolean; /**
       )}
       {/* a Klique post linked in it: that post's card */}
       <PostLinkCards text={t.body} className="mt-3" />
+      {/* its links' previews, as in chat (Dec 2026) */}
+      {t.body ? <div className="mt-3 max-w-xl"><Embeds body={t.body} embeds={t.embeds} pending={t.embedsPending} /></div> : null}
       <div className="mt-5 flex items-center gap-3 text-[12px] font-semibold tracking-wide text-ink-muted uppercase">
         <span className="h-px flex-1 bg-line" />
         {empty ? "No replies yet" : `${replies} ${replies === 1 ? "reply" : "replies"}`}

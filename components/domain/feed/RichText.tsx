@@ -6,9 +6,7 @@ import { Fragment, type ReactNode } from "react";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { VerifiedCheck } from "@/components/ui/VerifiedCheck";
 import type { TextRefsDTO } from "@/lib/types";
-
-/** links, @people / @communities, and #tags, in one pass */
-const TOKEN_RX = /(https?:\/\/[^\s<]+)|(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,39})(?![\w-])|(?<![\w#&/])#([a-zA-Z][a-zA-Z0-9_]{1,29})(?![\w])/g;
+import { richTokens } from "@/lib/automod";
 
 /**
  * A post's or comment's text: links open in a new tab, @people open their card, @communities are a chip (with the
@@ -25,19 +23,19 @@ function PlainRichText({ text, refs }: { text: string; refs?: TextRefsDTO | null
   const communities = new Map((refs?.communities ?? []).map((c) => [c.slug.toLowerCase(), c]));
   const out: ReactNode[] = [];
   let last = 0;
-  for (const m of text.matchAll(TOKEN_RX)) {
-    const at = m.index ?? 0;
+  // links (bare ones like google.com too), @names and #words: the one rule in lib/automod (Dec 2026)
+  for (const tk of richTokens(text)) {
+    const at = tk.start;
     if (at > last) out.push(text.slice(last, at));
-    if (m[1]) {
-      const url = m[1].replace(/[.,!?;:)\]]+$/, "");
+    const raw = text.slice(tk.start, tk.end);
+    if (tk.link) {
       out.push(
-        <a key={at} href={url} target="_blank" rel="noopener noreferrer nofollow ugc" className="break-all text-accent-text underline underline-offset-2 hover:opacity-80">
-          {url}
+        <a key={at} href={tk.link.url} target="_blank" rel="noopener noreferrer nofollow ugc" className="break-all text-accent-text underline underline-offset-2 hover:opacity-80">
+          {raw}
         </a>,
       );
-      out.push(m[1].slice(url.length));
-    } else if (m[2]) {
-      const key = m[2].toLowerCase();
+    } else if (tk.mention) {
+      const key = tk.mention.toLowerCase();
       const person = people.get(key);
       const community = communities.get(key);
       if (person) {
@@ -53,12 +51,12 @@ function PlainRichText({ text, refs }: { text: string; refs?: TextRefsDTO | null
             <VerifiedCheck on={community.verified} size={12} />
           </Link>,
         );
-      } else out.push(m[0]);
-    } else if (m[3]) {
+      } else out.push(raw);
+    } else {
       // no #tags any more (posts carry their community's tag): a #word is just text
-      out.push(m[0]);
+      out.push(raw);
     }
-    last = at + m[0].length;
+    last = tk.end;
   }
   if (last < text.length) out.push(text.slice(last));
   return <>{out.map((n, i) => (typeof n === "string" ? <Fragment key={`t${i}`}>{n}</Fragment> : n))}</>;

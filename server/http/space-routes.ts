@@ -29,9 +29,11 @@ import {
   resolveSpaceFor,
   revokeInvite,
   transferOwnership,
+  answerGroupHandover,
   setTimeout_,
 } from "../services/spaces.service";
 import { created, readJson, readQuery, withApi } from "./api";
+import { badRequest } from "./errors";
 
 /**
  * Handlers shared by communities (`/api/communities/[slug]/…`) and their groups
@@ -111,6 +113,14 @@ export const memberEventBan = withApi<WithUser, "required">({ auth: "required" }
 export const memberTransfer = withApi<WithUser, "required">({ auth: "required" }, async ({ params, viewer }) => {
   const { space, access } = await resolveSpaceFor(viewer, params.slug, params.subSlug);
   return transferOwnership(viewer, space, access, params.userId);
+});
+
+/** The person a group was offered to accepts or says no (Dec 2026); its owner can take the offer back. */
+export const groupHandover = withApi<Base, "required">({ auth: "required" }, async ({ req, params, viewer }) => {
+  const { accept } = await readJson(req, z.object({ accept: z.boolean() }));
+  const { space, access } = await resolveSpaceFor(viewer, params.slug, params.subSlug);
+  if (!space.sub) throw badRequest("Only a group can be handed over this way.");
+  return answerGroupHandover(viewer, space, access, accept);
 });
 
 export const requests = withApi<Base, "required">({ auth: "required" }, async ({ req, params, viewer }) => {

@@ -135,6 +135,24 @@ export function chatTokens(text: string): ChatToken[] {
   return out.sort((a, b) => a.start - b.start);
 }
 
+/**
+ * Posts', comments' and board posts' tappable bits, in order (Dec 2026): links as linkMatches finds them (so "google.com"
+ * and "www.x.com" count too, as https://), then @names and #words in what's left. The one rule for links everywhere:
+ * chat (chatTokens), posts and comments, boards and descriptions, on the website and the app.
+ */
+export type RichToken = { start: number; end: number; link?: LinkMatch; mention?: string; hashtag?: string };
+export function richTokens(text: string): RichToken[] {
+  const links = linkMatches(text);
+  const out: RichToken[] = links.map((link) => ({ start: link.start, end: link.end, link }));
+  const inLink = (i: number) => links.some((l) => i >= l.start && i < l.end);
+  for (const m of text.matchAll(/(?<![\w@])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,39})(?![\w-])|(?<![\w#&/])#([a-zA-Z][a-zA-Z0-9_]{1,29})(?![\w])/g)) {
+    const start = m.index ?? 0;
+    if (inLink(start)) continue;
+    out.push({ start, end: start + m[0].length, ...(m[1] ? { mention: m[1] } : { hashtag: m[2] }) });
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
 /** The links in a text, as hostnames ("example.com"). */
 export function linksIn(text: string): string[] {
   const hosts = (text.match(FULL_LINK) ?? []).map((u) => u.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase());

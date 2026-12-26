@@ -169,14 +169,21 @@ export interface ICommunity {
     storageNoticeAt?: Date | null;
     /** the owner's categories, in their order (Dec 2026; lib/shop SHOP_MAX_CATEGORIES). Unset: made from what items say */
     categories?: string[];
-    /** who runs the shop (Dec 2026): products and shop messages, never money. Unset: the owner and admins */
-    runBy?: "owner" | "admins" | "role";
-    /** "role": the members with this role, besides the owner and admins */
+    /** who runs the shop (Dec 2026): products and shop messages, never money. Unset: the owner and admins. "role" is
+     *  the older admins-plus-one-role (read as "roles": shop-inbox.service runConfigOf) */
+    runBy?: "owner" | "admins" | "roles" | "role";
+    /** older "role": that role, besides the owner and admins */
     runRoleId?: Types.ObjectId | null;
+    /** "roles": the chosen roles' ids, and "admin" for the admins */
+    runRoles?: string[];
     /** the shop's inbox (shop-inbox.service, Dec 2026) */
     inbox?: ShopInboxConfig | null;
     /** buyers blocked from messaging the shop (not from the community) */
     blocked?: Types.ObjectId[];
+    /** when its look last changed (ms): the version every copy of the look carries, so a newer one always wins */
+    lookRev?: number;
+    /** its orders' last number (#1, #2…) */
+    orderSeq?: number;
   } | null;
   createdAt: Date;
   updatedAt: Date;
@@ -202,7 +209,7 @@ const CommunitySchema = new Schema<ICommunity>(
     termsBy: { type: Schema.Types.ObjectId, default: null },
     qrCode: { type: String, default: null },
     goalsSeen: { type: [String], default: undefined },
-    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, delivery: { type: { areas: { type: String, default: "", maxlength: 160 }, fee: { type: Number, default: null }, pickup: { type: String, default: "", maxlength: 160 } }, default: null, _id: false }, sale: { type: { percent: Number, startsAt: Date, endsAt: Date, name: { type: String, default: "" }, scope: { type: String, default: "all" }, category: { type: String, default: "" }, itemIds: { type: [Schema.Types.ObjectId], default: undefined }, told: { type: Boolean, default: false } }, default: null, _id: false }, signName: { type: String, default: null, maxlength: 30 }, pins: { type: [Schema.Types.ObjectId], default: undefined }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, runBy: { type: String, enum: ["owner", "admins", "role"], default: undefined }, runRoleId: { type: Schema.Types.ObjectId, default: undefined }, inbox: { type: Schema.Types.Mixed, default: undefined }, blocked: { type: [Schema.Types.ObjectId], default: undefined }, _id: false }, default: undefined },
+    shop: { type: { on: { type: Boolean, default: false }, name: { type: String, default: "Shop", maxlength: 30 }, phone: { type: String, default: null }, openedAt: { type: Date, default: null }, tagline: { type: String, default: "", maxlength: 80 }, delivery: { type: { areas: { type: String, default: "", maxlength: 160 }, fee: { type: Number, default: null }, pickup: { type: String, default: "", maxlength: 160 } }, default: null, _id: false }, sale: { type: { percent: Number, startsAt: Date, endsAt: Date, name: { type: String, default: "" }, scope: { type: String, default: "all" }, category: { type: String, default: "" }, itemIds: { type: [Schema.Types.ObjectId], default: undefined }, told: { type: Boolean, default: false } }, default: null, _id: false }, signName: { type: String, default: null, maxlength: 30 }, pins: { type: [Schema.Types.ObjectId], default: undefined }, look: { type: Schema.Types.Mixed, default: null }, notifiedAt: { type: Date, default: null }, termsAt: { type: Date, default: null }, termsBy: { type: Schema.Types.ObjectId, default: null }, storageOverSince: { type: Date, default: null }, storageNoticeAt: { type: Date, default: null }, categories: { type: [String], default: undefined }, runBy: { type: String, enum: ["owner", "admins", "roles", "role"], default: undefined }, runRoleId: { type: Schema.Types.ObjectId, default: undefined }, runRoles: { type: [String], default: undefined }, inbox: { type: Schema.Types.Mixed, default: undefined }, blocked: { type: [Schema.Types.ObjectId], default: undefined }, lookRev: { type: Number, default: undefined }, orderSeq: { type: Number, default: undefined }, _id: false }, default: undefined },
     memberCount: { type: Number, default: 0 },
     channelsReady: { type: Boolean, default: false },
     groupPolicy: { type: String, enum: ["admins", "members", "off"], default: "admins" },

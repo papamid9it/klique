@@ -1,5 +1,6 @@
 "use client";
 
+import { Linkified } from "@/components/ui/Linkified";
 import { postTagColor } from "@/lib/postTags";
 import { useState } from "react";
 import { TopicService } from "@/app/services/TopicService";
@@ -75,7 +76,7 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-bold text-ink">{board.name}</h2>
-        {board.description && <p className="text-sm text-ink-muted">{board.description}</p>}
+        {board.description && <p className="text-sm text-ink-muted"><Linkified text={board.description} /></p>}
         {board.postPolicy === "admins" && <p className="eyebrow mt-1">Only owners and admins post here</p>}
       </div>
       {isMember && (

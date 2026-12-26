@@ -1,5 +1,8 @@
 "use client";
 
+import { MyOrders } from "./ShopOrders";
+import { ComboStock, filledOptions, OptionPicker, OptionsEditor, PhotoViewer } from "./ShopOptions";
+import { Linkified } from "@/components/ui/Linkified";
 import { useMoney } from "@/lib/hooks/useMoney";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -23,13 +26,14 @@ import { ShopSetup } from "@/components/domain/money/ShopSetup";
 import { Button } from "@/components/ui/Button";
 import { SelectField, Switch, TextArea, TextField } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
-import { Modal } from "@/components/ui/Modal";
+import { Modal, ModalActions } from "@/components/ui/Modal";
 import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { ShopDeliveryPage, ShopSalePage } from "./ShopPromo";
 import { ShopInboxService } from "@/app/services/ShopInboxService";
+import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_BUTTON_FONT, LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
@@ -39,7 +43,7 @@ import { hasLook, lookClasses, lookStyle, LookFront, LookButton, LookShopSkeleto
 import { FilterButton, ShopBar, roundTop, topVars, type ShopBarApi } from "./ShopTop";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { useApi, useNow } from "@/lib/hooks/useApi";
-import { deliveryLines, lowStock, SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_LABEL_MAX, SHOP_LINK_URL_MAX, SHOP_LINKS_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX } from "@/lib/shop";
+import { deliveryLines, lowStock, SHOP_MAX_PINS, SHOP_SIGN_MAX, isNewItem, pinLive, withPins, SHOP_CURRENCIES, isShopCurrency, SHOP_STORAGE_GRACE_DAYS, money, hypeFromLocal, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, fileSize, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, SHOP_SORTS, SHOP_STATUSES, shopReportLabel, discountPct, onSale, priceNow, searchShop, statusMatch, type ShopSort, type ShopStatus, SHOP_LINK_URL_MAX, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, choiceExtra, choiceImage, comboLeft, toPick, type ShopOptions } from "@/lib/shop";
 import { checkFile } from "@/lib/uploads";
 import { AddButton, ListTop, Row, RowMenu, Rows } from "@/components/domain/space/SettingsList";
 import type { MenuEntry } from "@/components/ui/Dropdown";
@@ -970,8 +974,10 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   const [soldOut, setSoldOut] = useState(item?.soldOut ?? false);
   // how many are left (physical, Dec 2026): empty means not counted
   const [stock, setStock] = useState(item?.stock != null ? String(item.stock) : "");
+  // Size, Colour… (physical, Dec 2026): optional, with extra prices, a photo per choice and stock per combination
+  const [options, setOptions] = useState<ShopOptions | null>(item?.options ?? null);
+  const filled = kind === "physical" ? filledOptions(options) : null;
   // where to get it, more about it: up to 3 buttons, each with the seller's own words on it
-  const [links, setLinks] = useState<{ label: string; url: string }[]>(item?.links ?? []);
   // the private link buyers get once they unlock it
   const [unlockLink, setUnlockLink] = useState(item?.unlockUrl ?? "");
   const [busy, setBusy] = useState(false);
@@ -1004,8 +1010,9 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
       images,
       hidden,
       soldOut,
-      ...(kind === "physical" ? { stock: stock.trim() === "" ? null : Math.max(0, Math.min(100_000, Math.round(Number(stock) || 0))) } : {}),
-      links: links.filter((l) => l.url.trim()),
+      ...(kind === "physical" && !filled?.stock ? { stock: stock.trim() === "" ? null : Math.max(0, Math.min(100_000, Math.round(Number(stock) || 0))) } : {}),
+      // counted per combination: the server adds them up into the product's count
+      ...(kind === "physical" ? { options: filled } : {}),
       ...(kind === "digital" ? { unlockUrl: unlockLink.trim() || null } : {}),
     };
     setBusy(true);
@@ -1029,7 +1036,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
   };
   // leaving with something filled in asks first
   const dirty = item
-    ? name !== item.name || description !== (item.description ?? "") || images.join() !== item.images.join() || price !== String(item.localPrice ?? item.price) || kind !== item.kind
+    ? name !== item.name || description !== (item.description ?? "") || images.join() !== item.images.join() || price !== String(item.localPrice ?? item.price) || kind !== item.kind || JSON.stringify(filled) !== JSON.stringify(item.options ?? null)
     : !!(name.trim() || description.trim() || images.length || price || pending.length || unlockLink.trim());
   const leave = () => {
     if (dirty && !busy && !window.confirm(item ? "Discard your changes?" : "Discard this product? What you've filled in will be lost.")) return;
@@ -1088,7 +1095,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
               </SelectField>
             )}
             <TextArea label="Description (optional)" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={600} counter={600} placeholder={kind === "digital" ? "What's inside, who it's for…" : "Sizes, colours, how you deliver…"} />
-            {kind === "digital" ? <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} /> : <LinksEditor links={links} onChange={setLinks} />}
+            {kind === "digital" ? <DigitalFiles slug={slug} itemId={item?.id ?? null} files={files} setFiles={setFiles} pending={pending} setPending={setPending} link={unlockLink} setLink={setUnlockLink} /> : null}
           </div>
         ) : null}
         {step === 2 ? (
@@ -1114,6 +1121,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
                 {salePrice != null && p > 0 && salePrice < p ? <p className="text-[13px]">Buyers see <Price x={preview} /></p> : null}
               </div>
             ) : null}
+            {kind === "physical" ? <div className="border-t border-line pt-4"><OptionsEditor value={options} onChange={setOptions} images={images} symbol={cur.symbol} cents={cents} /></div> : null}
           </div>
         ) : null}
         {step === LAST ? (
@@ -1123,12 +1131,13 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
               <div className="min-w-0">
                 <p className="truncate text-[15px] font-bold">{name || "No name yet"}</p>
                 <Price x={preview} />
-                <p className="text-[12px] text-ink-muted">{kind === "digital" ? "Digital" : "Physical"}{category ? ` · ${category}` : ""} · {images.length} {images.length === 1 ? "photo" : "photos"}</p>
+                <p className="text-[12px] text-ink-muted">{kind === "digital" ? "Digital" : "Physical"}{category ? ` · ${category}` : ""} · {images.length} {images.length === 1 ? "photo" : "photos"}{filled ? ` · ${filled.groups.map((g) => `${g.values.length} ${g.name.toLowerCase()}`).join(", ")}` : ""}</p>
               </div>
             </div>
             {progress ? <p className="text-[13px] text-ink-muted">{progress}</p> : null}
             <Switch checked={!hidden} onChange={(v) => setHidden(!v)} label="Show in the shop" hint={item ? "Off hides it from buyers." : "Members hear about new products (at most once a day)."} />
-            {kind === "physical" ? (
+            {filled && options ? <ComboStock value={options} onChange={setOptions} /> : null}
+            {kind === "physical" && !filled?.stock ? (
               <TextField label="How many you have (optional)" hint="Shows “3 left” when it's running low, and Sold out by itself at 0. Leave empty not to count." value={stock} inputMode="numeric" maxLength={6} onChange={(e) => setStock(e.target.value.replace(/[^\d]/g, ""))} placeholder="Not counted" />
             ) : null}
             <Switch checked={soldOut} onChange={setSoldOut} label="Sold out" hint="Buyers still see it, marked Sold out." />
@@ -1223,7 +1232,7 @@ function NameMarks({ x, pins, staff }: { x: ShopItemDTO; pins: string[]; staff: 
   );
 }
 
-export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider, onJoined }: { slug: string; /** its own full-screen page (Dec 2026): the look across the whole window, the back button in the stuck bar (the page's top bar has its own) */ full?: boolean; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
+export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName, outsider, onJoined }: { slug: string; /** the community's copy of the look's version: a newer one than the saved shop's wins (Dec 2026) */ knownRev?: number; /** its own full-screen page (Dec 2026): the look across the whole window, the back button in the stuck bar (the page's top bar has its own) */ full?: boolean; /** inside the community's workspace: its panel (and the ☰ on phones) does the going back, so no back button */ embedded?: boolean; /** the shop's look and name, known from the community page (its loading skeleton) */ knownLook?: LookOn | null; knownName?: string; /** the shop before joining: someone who isn't a member of this public community sees the first four, then Join */ outsider?: CommunityDTO | null; onJoined?: (next: CommunityDTO) => void }) {
   useLookDesigns();
   const { user } = useAuth();
   const toast = useToast();
@@ -1239,6 +1248,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
   if (pv.data) lastPreview.current = pv.data;
   const preview = outsider ? pv.data : !fullShop.data && !fullShop.error ? lastPreview.current : null;
   const data = preview ? previewShop(preview) : fullShop.data;
+  // a shop look changed (Dec 2026): members' open shops load it again at once
+  useRealtimeEvent(() => void fullShop.reload(), { filter: (e) => e.type === "community" && e.slug === slug, debounceMs: 300 });
   const { loading, error, reload } = outsider ? pv : fullShop;
   const [adding, setAdding] = useState(false);
   const [editingItem, setEditingItem] = useState<ShopItemDTO | null>(null);
@@ -1284,16 +1295,17 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
   // a shop with a look (known from the community page): its own skeleton, never the plain shop first
   if (loading && !data) return knownLook && hasLook(knownLook) ? <LookShopSkeleton look={knownLook} name={knownName ?? ""} /> : <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
-  const shop: ShopDTO = data;
+  // never a moment of an older look: while the saved shop is behind the community's copy, it wears the newer look
+  const shop: ShopDTO = knownRev && knownRev > (data.lookRev ?? 0) && knownLook ? { ...data, look: knownLook as ShopDTO["look"], lookRev: knownRev } : data;
   const open = shop.items.find((x) => x.id === openId) ?? null;
   const hasDigital = shop.items.some((x) => x.kind === "digital");
   // the categories with something buyers can see in them
   const cats = shop.categories.filter((name) => shop.items.some((x) => !x.hidden && (x.category ?? "").trim().toLowerCase() === name.toLowerCase()));
-  const messageSeller = async (id: string) => {
+  const messageSeller = async (id: string, choice?: string[] | null) => {
     void CommunityService.countShopItem(slug, id, "tap").catch(() => {});
     try {
       // the "interested in" message goes once per item; after that it just opens the chat
-      const res = await CommunityService.askSeller(slug, id);
+      const res = await CommunityService.askSeller(slug, id, choice);
       router.push(`/messages/${res.data.conversationId}`);
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -1731,8 +1743,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
         </Modal>
       ) : null}
       {open ? (
-        <Modal open onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="xl">
-          <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={() => void messageSeller(open.id)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+        <Modal open stickyHead onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="xl">
+          <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={(choice) => void messageSeller(open.id, choice)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
       {/* owner and admins: a round lime + to add a product, right here */}
@@ -1830,7 +1842,7 @@ function Unlock({ shop, x, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO
 }
 
 /** One item: its photos (arrows and thumbnails), price, words, and Message / WhatsApp / Call. */
-function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen, onChanged, onRemoved }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; onMessage: () => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void; onChanged?: () => void; onRemoved?: () => void }) {
+function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onOpen, onChanged, onRemoved }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canReport: boolean; canMessage: boolean; /** with the size and colour picked, if it has options */ onMessage: (choice: string[] | null) => void; onLead: () => void; /** another product (More from this shop) */ onOpen?: (id: string) => void; onChanged?: () => void; onRemoved?: () => void }) {
   useLookDesigns();
   const toast = useToast();
   const [i, setI] = useState(0);
@@ -1839,8 +1851,25 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
   const [menu, setMenu] = useState(false);
   const [toKlique, setToKlique] = useState(false);
   const [editing, setEditing] = useState(false);
-  // a photo whole, full screen (the page shows them square)
+  // a photo whole, full screen (the page shows them square): swipe and pinch there
   const [zoom, setZoom] = useState(false);
+  // the size and colour picked (Dec 2026): one from each option before messaging or calling
+  const groups = x.kind !== "digital" ? (x.options?.groups ?? []) : [];
+  const [picked, setPicked] = useState<(string | null)[]>(() => groups.map(() => null));
+  const need = groups.length ? toPick(groups, picked) : null;
+  const [askPick, setAskPick] = useState(false);
+  const pick = (next: (string | null)[]) => {
+    setPicked(next);
+    setAskPick(false);
+    // a colour with its own photo shows it
+    const photoOf = choiceImage(groups, next);
+    const at = photoOf ? x.images.indexOf(photoOf) : -1;
+    if (at >= 0) setI(at);
+  };
+  const extra = choiceExtra(groups, picked);
+  const priced = extra ? { ...x, price: x.price + extra, salePrice: x.salePrice != null ? x.salePrice + extra : null } : x;
+  const left = !need && groups.length ? comboLeft(x.options, picked as string[]) : null;
+  const message = () => (need ? setAskPick(true) : onMessage(groups.length ? (picked as string[]) : null));
   const change = async (patch: Partial<ShopItemInput>, done: string) => {
     setMenu(false);
     try {
@@ -1899,7 +1928,9 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
   const panelStyle = dressed ? CARD_VARS : undefined;
   return (
     <div className={cx("space-y-4", dressed && cx(lookClasses(look), "-m-1 rounded-[24px] p-3"))} style={dressed ? lookStyle(look) : undefined}>
+      {/* ⋯ in the page's top bar, beside ✕ (it stays put while the product scrolls, Dec 2026) */}
       {items.length ? (
+        <ModalActions>
         <div className="relative flex justify-end">
           <button type="button" aria-label="Product options" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="grid size-9 place-items-center rounded-full bg-raised hover:bg-line">
             <Icon name="more" size={17} />
@@ -1917,11 +1948,12 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
             </>
           ) : null}
         </div>
+        </ModalActions>
       ) : null}
       {/* wider screens (the full-screen design): the photos on the left, staying put, and everything else beside them */}
       <div className={cx(photo && "md:grid md:grid-cols-2 md:items-start md:gap-5")}>
       {photo ? (
-        <div className="space-y-2 md:sticky md:top-0">
+        <div className="space-y-2 md:sticky md:top-[76px]">
           <div className={cx("relative bg-raised", look?.cards ? "lk-card" : "overflow-hidden rounded-[22px]")}>
             {look?.tags ? <span className="lk-tagbox"><span className={cx("lk-tag origin-top-right scale-125", x.soldOut && "lk-out-tag")}>{x.kind === "digital" && x.hype != null ? (x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free") : money(priceNow(x), x.currency)}</span></span> : null}
             <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
@@ -1950,14 +1982,21 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       <div className={cx("space-y-4", photo && "mt-4 md:mt-0")}>
       <div className={cx("space-y-1", panel)} style={panelStyle}>
         <p className={cx("text-[12px] font-extrabold uppercase tracking-wide", dressed ? "opacity-70" : "text-ink-muted")}>{x.kind === "digital" ? "Digital" : "Physical"}{x.category ? ` · ${x.category}` : ""}</p>
-        {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={x} big />}
+        {x.kind === "digital" && x.hype != null ? <p className="text-[26px] font-extrabold">{x.hype ? `${x.hype.toLocaleString("en-NG")} Hype` : "Free"}</p> : <Price x={priced} big />}
         {/* the name in the look's own font (as on the app and the before-joining page); the words under it in the site's */}
         <h2 className="line-clamp-3 pt-1 text-[20px] font-bold leading-snug" style={look?.btn || look?.cards ? { fontFamily: lookFontStack(LOOK_BUTTON_FONT[(look.btn || look.cards)!] ?? "Figtree"), fontWeight: 400 } : undefined}>{x.name}</h2>
         {onSale(x) && x.saleEndsAt ? <p className="text-[12px] text-ink-muted">Sale ends {shortDate(x.saleEndsAt)}</p> : null}
         <RatingLine r={x.rating} className="text-[13px]" />
-        {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : lowStock(x) ? <p className="text-[13px] font-bold">Only {lowStock(x)}</p> : null}
+        {x.soldOut ? <p className="text-[13px] font-bold">Sold out: ask the seller when it&apos;s back.</p> : left != null && left > 0 && left <= 10 ? <p className="text-[13px] font-bold">Only {left} left in {picked.join(", ")}</p> : !groups.length && lowStock(x) ? <p className="text-[13px] font-bold">Only {lowStock(x)}</p> : null}
       </div>
-      {x.description ? <p className={cx("whitespace-pre-line text-[14px] leading-relaxed", panel)} style={panelStyle}>{x.description}</p> : null}
+      {/* its options (Dec 2026): picked here, they go with the message to the seller */}
+      {groups.length && !x.soldOut ? (
+        <div className={cx("space-y-2", panel)} style={panelStyle}>
+          <OptionPicker options={x.options!} picked={picked} onPick={pick} currency={x.currency} dressed={dressed} />
+          {askPick && need ? <p role="alert" className="text-[13px] font-bold text-danger">{need} first.</p> : null}
+        </div>
+      ) : null}
+      {x.description ? <p className={cx("whitespace-pre-line text-[14px] leading-relaxed", panel)} style={panelStyle}><Linkified text={x.description} /></p> : null}
       {/* in a look: the ways to buy, the note and the seller on the card's paper, every button with a clear shape (the
           first way to buy is the look's own button; the rest outlined in the card's ink) */}
       <div className={cx("space-y-3", dressed && panel)} style={panelStyle}>
@@ -1991,12 +2030,12 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
       {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} btn={look?.btn} dressed={dressed} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
       {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
-        {canMessage && look?.btn ? (x.links?.length ? <button type="button" onClick={onMessage} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-ink text-[15px] font-bold hover:bg-raised"><Icon name="message" size={16} /> Message to buy</button> : <button type="button" onClick={onMessage} className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>Message to buy</span></button>) : null}
-        {canMessage && !look?.btn ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
+        {canMessage && look?.btn ? (x.links?.length ? <button type="button" onClick={message} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-ink text-[15px] font-bold hover:bg-raised"><Icon name="message" size={16} /> Message to buy</button> : <button type="button" onClick={message} className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>Message to buy</span></button>) : null}
+        {canMessage && !look?.btn ? <button type="button" onClick={message} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
         {shop.phone ? (
           <>
             {/* WhatsApp taken out (Dec 2026, Jonah): call, the buy link, or message on Klique */}
-            <a href={`tel:${shop.phone}`} onClick={onLead} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>Call</a>
+            <a href={`tel:${shop.phone}`} onClick={(e) => (need ? (e.preventDefault(), setAskPick(true)) : onLead())} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>Call</a>
           </>
         ) : null}
       </div> : null}
@@ -2026,12 +2065,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
       {dressed ? <div className={panel} style={panelStyle}><ProductReviews slug={slug} item={x} /></div> : <ProductReviews slug={slug} item={x} />}
       </div>
       </div>
-      {zoom && photo ? (
-        <div role="dialog" aria-label="Photo" className="fixed inset-0 z-[60] grid place-items-center bg-black/95 p-4" onClick={() => setZoom(false)}>
-          <span className="relative grid max-h-full max-w-full place-items-center"><ShopImg src={img(photo, 1800)} className="max-h-[92dvh] max-w-full object-contain" /></span>
-          <button type="button" aria-label="Close" onClick={() => setZoom(false)} className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"><Icon name="x" size={18} /></button>
-        </div>
-      ) : null}
+      {zoom && photo ? <PhotoViewer images={x.images.length ? x.images : [photo]} start={Math.min(i, Math.max(0, x.images.length - 1))} alt={x.name} onIndex={setI} onClose={() => setZoom(false)} /> : null}
       <ReportDialog open={toKlique} onClose={() => setToKlique(false)} targetType="shopItem" targetId={x.id} subject="this product" />
       {editing ? <ProductForm slug={slug} item={x} onClose={() => setEditing(false)} onSaved={() => (setEditing(false), onChanged?.())} /> : null}
       {/* more from this shop (as every store does): the rest, live ones first */}
@@ -2200,6 +2234,8 @@ export function MyPurchases() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-[24px] font-extrabold">My purchases</h1>
+      {/* orders shops made for you (Dec 2026): every shop, with their stage */}
+      <MyOrders />
       {loading && !data ? (
         <RowSkeleton rows={3} />
       ) : error || !data ? (
@@ -2261,31 +2297,3 @@ export function MyPurchases() {
   );
 }
 
-/** The item's links in the editor: up to 3, each a button name and its link (lib/shop cleans them on the server). */
-function LinksEditor({ links, onChange }: { links: { label: string; url: string }[]; onChange: (l: { label: string; url: string }[]) => void }) {
-  const set = (i: number, patch: Partial<{ label: string; url: string }>) => onChange(links.map((l, j) => (j === i ? { ...l, ...patch } : l)));
-  return (
-    <div className="space-y-2.5">
-      <div>
-        <p className="text-[13.5px] font-extrabold">Links (optional)</p>
-        <p className="text-xs text-ink-muted">Where to get it, more about it. Each one is a button with your words on it.</p>
-      </div>
-      {links.map((l, i) => (
-        <div key={i} className="flex items-start gap-2">
-          <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)]">
-            <input value={l.label} onChange={(e) => set(i, { label: e.target.value })} maxLength={SHOP_LINK_LABEL_MAX} placeholder="Button, e.g. Buy on Jumia" aria-label={`Link ${i + 1} button name`} className="h-11 w-full rounded-full border-[1.5px] border-transparent bg-raised px-4 text-[14px] focus:border-accent-text focus:outline-none" />
-            <input value={l.url} onChange={(e) => set(i, { url: e.target.value })} maxLength={SHOP_LINK_URL_MAX} inputMode="url" placeholder="https://…" aria-label={`Link ${i + 1} address`} className="h-11 w-full rounded-full border-[1.5px] border-transparent bg-raised px-4 text-[14px] focus:border-accent-text focus:outline-none" />
-          </div>
-          <button type="button" onClick={() => onChange(links.filter((_, j) => j !== i))} aria-label={`Remove link ${i + 1}`} className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-      ))}
-      {links.length < SHOP_LINKS_MAX && (
-        <button type="button" onClick={() => onChange([...links, { label: "", url: "" }])} className="inline-flex h-9 items-center gap-1.5 rounded-full bg-raised px-4 text-[13px] font-bold hover:bg-line">
-          <Icon name="plus" size={14} /> Add a link
-        </button>
-      )}
-    </div>
-  );
-}

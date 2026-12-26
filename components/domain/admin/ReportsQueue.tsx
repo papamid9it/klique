@@ -28,7 +28,7 @@ const STATUSES: { id: ReportStatus; label: string }[] = [
   { id: "dismissed", label: "Dismissed" },
 ];
 const KIND: Record<ReportDTO["targetType"], string> = {
-  shopPurchase: "Purchase complaint", shopItem: "Shop product",
+  shopPurchase: "Purchase complaint", shopOrder: "Order complaint", shopItem: "Shop product",
   shopReview: "Shop review",
   live: "Live stream",
   user: "Person",

@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { cx } from "./cx";
+import { Linkified } from "./Linkified";
 
 /**
  * Long text, shortened first (like the app's): the first `lines` lines, then "Show more" to see it all and "Show less"
@@ -24,7 +25,7 @@ export function MoreText({ text, lines = 6, className }: { text: string; lines?:
   return (
     <div>
       <p ref={box} className={cx("whitespace-pre-line", className)} style={open ? undefined : { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden" }}>
-        {text}
+        <Linkified text={text} />
       </p>
       {(long || open) && (
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1.5 text-[14px] font-extrabold text-ink hover:opacity-80">

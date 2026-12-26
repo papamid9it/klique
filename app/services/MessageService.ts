@@ -25,6 +25,8 @@ export const MessageService = {
   start: (handle: string, message?: string) => api.post<Envelope<ConversationDetailDTO>>("/api/conversations", { handle, message }),
   /** wave at someone (a message request with a 👋, one per request); `chat`: you can already chat, open `conversationId` */
   wave: (handle: string) => api.post<Envelope<{ conversationId: string; chat?: boolean; wavedAt?: string }>>("/api/conversations/wave", { handle }),
+  /** delete the chat for yourself: the other person keeps theirs (Dec 2026) */
+  deleteChat: (id: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/conversations/${id}`),
   open: (id: string, before?: string) => api.get<Envelope<ConversationDetailDTO>>(`/api/conversations/${id}`, { before }),
   send: (id: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: PollInput }) => api.post<Envelope<MessageDTO>>(`/api/conversations/${id}/messages`, input),
   edit: (id: string, messageId: string, body: string) => api.patch<Envelope<MessageDTO>>(`/api/conversations/${id}/messages/${messageId}`, { body }),
