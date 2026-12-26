@@ -1,5 +1,6 @@
 "use client";
 
+import { useShopNew } from "@/components/domain/messages/ShopInboxButton";
 import Link from "next/link";
 import { usePagePath } from "@/lib/nav";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -35,6 +36,8 @@ const SCROLL = "min-h-0 flex-1 overflow-y-auto px-5 py-3 [mask-image:linear-grad
 export function HomePanel() {
   const pathname = usePagePath();
   const { user, status } = useAuth();
+  // a new message in a shop you run: a red dot on Messages, not added to your count (Dec 2026)
+  const shopNew = useShopNew(status === "authed");
   const card = useProfileCard();
   const own = hasPagePanel(pathname);
 
@@ -53,11 +56,13 @@ export function HomePanel() {
                 .map((n) => {
                   const on = n.match(pathname);
                   const unread = n.href === "/messages" ? user?.unreadMessages : n.href === "/notifications" ? user?.unreadNotifications : undefined;
+                  const shopDot = n.href === "/messages" && !unread && shopNew;
                   return (
                     <li key={n.href} className="flex-1">
                       <Link href={n.href} aria-current={on ? "page" : undefined} aria-label={unread ? `${n.label}, ${unread} unread` : n.label} title={n.label} className={cx("relative flex h-10 items-center justify-center rounded-control transition", on ? "bg-raised text-ink" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}>
                         <Icon name={n.icon} size={18} />
                         {!!unread && <span aria-hidden="true" className="absolute top-1 right-1.5 min-w-4 rounded-full bg-accent px-1 text-center text-[12px] leading-4 font-bold text-accent-ink">{unread > 9 ? "9+" : unread}</span>}
+                        {shopDot && <span aria-label="New shop messages" className="absolute top-1.5 right-2 size-2.5 rounded-full bg-danger ring-2 ring-surface" />}
                       </Link>
                     </li>
                   );
@@ -84,11 +89,13 @@ export function HomePanel() {
               {HOME_NAV.filter((n) => !n.authed || status === "authed").map((n) => {
                 const on = n.match(pathname);
                 const unread = n.href === "/messages" ? user?.unreadMessages : n.href === "/notifications" ? user?.unreadNotifications : undefined;
+                const shopDot = n.href === "/messages" && !unread && shopNew;
                 return (
                   <li key={n.href}>
                     <Link href={n.href} aria-current={on ? "page" : undefined} className={cx(row, on ? "bg-raised text-ink shadow-[inset_2px_0_0_var(--ink)]" : "text-ink-muted hover:bg-raised/60 hover:text-ink")}>
                       <Icon name={n.icon} size={18} />
                       {n.label}
+                      {shopDot && <span aria-label="New shop messages" className="ml-auto size-2.5 rounded-full bg-danger" />}
                       {!!unread && (
                         <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-full bg-accent px-1.5 py-0.5 text-[12px] font-bold text-accent-ink" aria-label={`${unread} unread`}>
                           {unread > 9 ? "9+" : unread}

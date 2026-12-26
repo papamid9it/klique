@@ -55,3 +55,13 @@ function ShopInboxButton({ s, onNavigate }: { s: MyShopInboxDTO; onNavigate?: ()
     </Link>
   );
 }
+
+/**
+ * A new message in a shop you run (Dec 2026): a red dot on the Messages icon, never added to your own unread count
+ * (the number is on the Shop button). The same list as the Shop button, so reading the shop's chats clears both.
+ */
+export function useShopNew(authed: boolean): boolean {
+  const shops = useApi(authed ? () => ShopInboxService.mine() : null, [authed], { key: "shop-inboxes" });
+  useRealtimeEvent(() => void shops.reload(), { filter: (e) => e.type === "dm", debounceMs: 600 });
+  return authed && !!shops.data?.some((s) => s.unread > 0);
+}

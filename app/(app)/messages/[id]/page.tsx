@@ -255,6 +255,8 @@ export default function ConversationPage() {
 
   // search inside this chat (Dec 2026): a match further back loads the older pages first, then it's shown
   const [finding, setFinding] = useState(false);
+  // the shop's quick replies: the buyer message they were used on (they come back when the buyer writes again)
+  const [quickUsed, setQuickUsed] = useState<string | null>(null);
   const findMessage = async (mid: string) => {
     if (document.getElementById(`msg-${mid}`)) return jump(mid);
     let oldest = messages.find((m) => !m.pending && !m.failed)?.id;
@@ -521,6 +523,9 @@ export default function ConversationPage() {
   const shopChat = detail.conversation.shop ?? null;
   const shopSide = shopChat?.side === "shop";
   const shopBuyer = shopChat?.side === "buyer";
+  // quick replies answer the buyer's last message: shown while the newest message is theirs
+  const lastShown = shopSide ? [...messages].reverse().find((m) => !m.deleted && !m.failed) : undefined;
+  const quickFor = lastShown && !lastShown.mine ? lastShown.id : null;
   const shopAct = async (what: "done" | "block") => {
     if (!shopChat) return;
     try {
@@ -793,10 +798,10 @@ export default function ConversationPage() {
             <span>The shop hasn&apos;t replied yet. {detail.shopNoReply.phone ? <>You can call them on <a href={`tel:${detail.shopNoReply.phone}`} className="font-semibold text-ink underline">{detail.shopNoReply.phone}</a>, or try again later.</> : "Try again later."}</span>
           </p>
         ) : null}
-        {detail.canSend && shopSide && detail.quickReplies?.length ? (
+        {detail.canSend && shopSide && detail.quickReplies?.length && quickFor && quickUsed !== quickFor ? (
           <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick replies">
             {detail.quickReplies.map((qr) => (
-              <button key={qr} type="button" onClick={() => (setDraft(qr), requestAnimationFrame(() => draftArea.current?.focus()))} className="h-8 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">
+              <button key={qr} type="button" onClick={() => (setDraft(qr), setQuickUsed(quickFor), requestAnimationFrame(() => draftArea.current?.focus()))} className="h-8 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">
                 {qr}
               </button>
             ))}
@@ -892,7 +897,7 @@ export default function ConversationPage() {
               }}
               rows={1}
               maxLength={LIMITS.messageBody}
-              placeholder={shopSide && shopChat ? `Reply as ${shopChat.name}` : shopBuyer ? "Message the shop" : "Message"}
+              placeholder="Message"
               aria-label="Message"
               className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
               style={{ fieldSizing: "content" } as React.CSSProperties}

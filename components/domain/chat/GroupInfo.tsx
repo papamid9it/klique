@@ -96,14 +96,14 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
     <div className="flex flex-col gap-4">
       <section>
         {/* the cover (the group's picture blurred, or the community's), the picture on its edge */}
-        <div className="relative -mx-1 h-24 overflow-hidden rounded-[18px] bg-raised">
+        <div className="relative isolate h-24 w-full overflow-hidden rounded-[18px] bg-raised [transform:translateZ(0)]">
           {cover ? <img src={cover} alt="" className={cx("absolute inset-0 size-full object-cover", g.imageUrl && "scale-110 blur-xl")} /> : null}
           <div className="absolute inset-0 bg-black/20" />
         </div>
-        <div className="-mt-9 ml-3 grid size-[76px] place-items-center overflow-hidden rounded-[24px] border-4 border-canvas bg-raised">
+        <div className="relative z-10 -mt-10 ml-4 grid size-[80px] place-items-center overflow-hidden rounded-[24px] border-4 border-canvas bg-raised">
           {g.imageUrl ? <img src={g.imageUrl} alt="" className="size-full object-cover" /> : <Icon name="folder" size={28} className="text-ink-muted" />}
         </div>
-        <h2 className="mt-2 text-[22px] font-black tracking-[-0.02em] break-words">{g.name}</h2>
+        <h2 className="mt-3 text-[22px] font-black tracking-[-0.02em] break-words">{g.name}</h2>
         <Link href={parentHref} onClick={onNavigate} className="text-[13px] text-ink-muted hover:underline">Group in {g.parent.name}{v.role === "owner" ? " · you own it" : ""}</Link>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           {chip(`${g.memberCount ?? 0} / ${LIMITS.groupMembers} members`)}
