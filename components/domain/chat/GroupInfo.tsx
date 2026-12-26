@@ -191,7 +191,7 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
           ) : tab === "members" ? (
             <p className="text-sm text-ink-muted">
               {g.memberCount ?? 0} {g.memberCount === 1 ? "person" : "people"} in it.{" "}
-              <Link href={`${base}&view=members`} onClick={onNavigate} className="font-semibold text-ink underline">See everyone{owns ? " and add people" : ""}</Link>
+              <Link href={`${base}&view=members`} onClick={onNavigate} className="font-semibold text-ink underline">See everyone</Link>
             </p>
           ) : (
             <WhoLeft slug={g.parent.slug} sub={g.slug} />
