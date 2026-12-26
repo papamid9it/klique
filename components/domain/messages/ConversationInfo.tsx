@@ -41,14 +41,17 @@ export function ConversationInfo({
   onReport: () => void;
   onNavigate?: () => void;
 }) {
-  const profile = useApi(() => ProfileService.get(handle), [handle], { key: `profile:${handle}` });
+  // no handle (a shop, or a deleted account): nothing to look up ("/api/people/" is another route, and its answer has
+  // no profile in it, which crashed the page: Dec 2026)
+  const profile = useApi(handle ? () => ProfileService.get(handle) : null, [handle], { key: `profile:${handle}` });
   const card = useProfileCard();
   const toast = useToast();
   const confirm = useConfirm();
   const mine = useApi(() => CommunityService.mine(), [], { key: "my-communities" });
   const view = profile.data;
 
-  if (profile.loading || !view) {
+  if (!handle) return null;
+  if (profile.loading || !view?.profile) {
     // shaped like the panel below, so nothing moves when it arrives
     return (
       <div aria-busy="true">
