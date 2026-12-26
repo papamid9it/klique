@@ -426,3 +426,21 @@ export function filledOptions(o: ShopOptions | null | undefined): ShopOptions | 
   const groups = (o?.groups ?? []).map((g) => ({ ...g, name: g.name.trim(), values: g.values.map((v) => ({ ...v, label: v.label.trim() })).filter((v) => v.label) })).filter((g) => g.name && g.values.length);
   return groups.length ? { groups, stock: o?.stock ? fillStock(groups, o.stock) : null } : null;
 }
+
+/**
+ * A choice renamed in the form ("M" to "Medium"): its counts go with it, so a rename never resets them to 0. Kept under
+ * the new name even while it's being typed (empty for a moment).
+ */
+export function relabelChoice(o: ShopOptions, group: number, index: number, label: string): ShopOptions {
+  const old = o.groups[group]?.values[index]?.label.trim() ?? "";
+  const groups = o.groups.map((g, i) => (i !== group ? g : { ...g, values: g.values.map((v, j) => (j === index ? { ...v, label } : v)) }));
+  if (!o.stock) return { groups, stock: o.stock ?? null };
+  const next = label.trim();
+  const stock: Record<string, number> = {};
+  for (const [key, n] of Object.entries(o.stock)) {
+    const parts = key.split(" / ");
+    if (parts[group] === old) parts[group] = next;
+    stock[parts.join(" / ")] = n;
+  }
+  return { groups, stock };
+}

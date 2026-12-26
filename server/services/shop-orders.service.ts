@@ -199,6 +199,16 @@ export async function myOrders(viewer: IUser, before?: string): Promise<{ items:
 }
 
 /** The orders a chat's messages point at, as they are now (for their cards), seen from one side. */
+/** A chat's orders still going (new, packed or sent), newest first: the shop's Order button in that chat (Dec 2026). */
+export async function openOrdersIn(convo: Pick<IConversation, "_id" | "shop">): Promise<ShopOrderInfoDTO[]> {
+  if (!convo.shop) return [];
+  // the shop's stage index, narrowed to this chat
+  const rows = await ShopOrder.find({ communityId: convo.shop.communityId, stage: { $in: ["new", "packed", "sent"] }, conversationId: convo._id }).sort({ createdAt: -1 }).limit(10).lean<IShopOrder[]>();
+  if (!rows.length) return [];
+  const c = await Community.findById(convo.shop.communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
+  return rows.map((o) => orderDto(o, c, "shop"));
+}
+
 export async function ordersFor(ids: Types.ObjectId[], side: "shop" | "buyer"): Promise<Map<string, ShopOrderInfoDTO>> {
   if (!ids.length) return new Map();
   const rows = await ShopOrder.find({ _id: { $in: ids } }).lean<IShopOrder[]>();

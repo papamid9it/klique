@@ -5,7 +5,7 @@ import { Icon } from "@/components/ui/Icon";
 import { Switch } from "@/components/ui/Field";
 import { cx } from "@/components/ui/cx";
 import { cdn } from "@/lib/cdn";
-import { choiceOut, comboKey, fillStock, filledOptions, money, optionCombos, SHOP_OPTION_GROUPS_MAX, SHOP_OPTION_LABEL_MAX, SHOP_OPTION_NAME_MAX, SHOP_OPTION_VALUES_MAX, type ShopOptionGroup, type ShopOptions } from "@/lib/shop";
+import { choiceOut, comboKey, fillStock, filledOptions, money, optionCombos, relabelChoice, SHOP_OPTION_GROUPS_MAX, SHOP_OPTION_LABEL_MAX, SHOP_OPTION_NAME_MAX, SHOP_OPTION_VALUES_MAX, type ShopOptionGroup, type ShopOptions } from "@/lib/shop";
 
 const img = (u: string | null | undefined, w = 400) => (u ? cdn(u.split("#")[0], { w }) : "");
 const field = "h-10 min-w-0 rounded-control bg-raised px-3 text-[15px] focus:outline-none focus:ring-1 focus:ring-accent-text";
@@ -46,7 +46,7 @@ export function OptionsEditor({ value, onChange, images, symbol, cents }: { valu
                     <button type="button" aria-label={v.image ? `Change ${v.label || "this choice"}'s photo` : `Give ${v.label || "this choice"} a photo`} aria-expanded={photoFor === k} disabled={!images.length} onClick={() => setPhotoFor(photoFor === k ? null : k)} className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-[10px] border border-line bg-surface disabled:opacity-40">
                       {v.image ? <img src={img(v.image, 80)} alt="" className="size-full object-cover" /> : <Icon name="image" size={16} />}
                     </button>
-                    <input aria-label="Choice" value={v.label} maxLength={SHOP_OPTION_LABEL_MAX} placeholder={gi ? "Black" : "M"} onChange={(e) => setGroup(gi, { ...g, values: g.values.map((y, j) => (j === vi ? { ...y, label: e.target.value.replace(/\//g, "-") } : y)) })} className={cx(field, "flex-1 bg-surface")} />
+                    <input aria-label="Choice" value={v.label} maxLength={SHOP_OPTION_LABEL_MAX} placeholder={gi ? "Black" : "M"} onChange={(e) => value && onChange(relabelChoice(value, gi, vi, e.target.value.replace(/\//g, "-")))} className={cx(field, "flex-1 bg-surface")} />
                     <label className="flex items-center gap-1 text-[13px] text-ink-muted">
                       +{symbol}
                       <input aria-label={`Extra price for ${v.label || "this choice"}`} inputMode={cents ? "decimal" : "numeric"} value={v.extra ? String(v.extra) : ""} placeholder="0" onChange={(e) => setGroup(gi, { ...g, values: g.values.map((y, j) => (j === vi ? { ...y, extra: Number(e.target.value.replace(cents ? /[^\d.]/g : /\D/g, "").slice(0, 9)) || 0 } : y)) })} className={cx(field, "w-20 bg-surface")} />

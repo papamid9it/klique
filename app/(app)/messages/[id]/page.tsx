@@ -260,6 +260,8 @@ export default function ConversationPage() {
   const [quickUsed, setQuickUsed] = useState<string | null>(null);
   // the shop's side: making an order from this chat (Dec 2026)
   const [makingOrder, setMakingOrder] = useState(false);
+  // the shop's Order button with orders going: them first, then New order
+  const [ordersOpen, setOrdersOpen] = useState(false);
   const findMessage = async (mid: string) => {
     if (document.getElementById(`msg-${mid}`)) return jump(mid);
     let oldest = messages.find((m) => !m.pending && !m.failed)?.id;
@@ -591,6 +593,22 @@ export default function ConversationPage() {
           </span>
         </ProfileTrigger>
         )}
+        {/* the shop's side: orders up here, apart from the chat (Dec 2026, Jonah); with some going, it shows how many
+            and opens them first */}
+        {detail.canSend && shopSide && shopChat ? (
+          <button type="button" onClick={() => (detail.openOrders?.length ? setOrdersOpen(true) : setMakingOrder(true))} aria-label={detail.openOrders?.length ? `Orders, ${detail.openOrders.length} open` : "Make an order"} className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[13px] font-extrabold hover:bg-raised">
+            <Icon name="bag" size={15} /> Order
+            {detail.openOrders?.length ? <span className="absolute -top-1.5 -right-1.5 grid min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-canvas ring-2 ring-canvas">{detail.openOrders.length}</span> : null}
+          </button>
+        ) : null}
+        {ordersOpen && shopChat ? (
+          <Modal open onClose={() => setOrdersOpen(false)} title="Orders in this chat" description="Still going. Done and cancelled ones are in the shop's Orders.">
+            <div className="space-y-3">
+              {(detail.openOrders ?? []).map((o) => <OrderCard key={o.id} order={o} onChanged={() => void load()} />)}
+              <Button variant="primary" className="w-full" onClick={() => (setOrdersOpen(false), setMakingOrder(true))}>New order</Button>
+            </div>
+          </Modal>
+        ) : null}
         <button type="button" onClick={() => setFinding((f) => !f)} aria-pressed={finding} aria-label="Search this chat" title="Search this chat" className={cx("inline-flex size-9 items-center justify-center rounded-full hover:bg-raised", finding ? "bg-raised text-ink" : "text-ink-muted")}>
           <Icon name="search" size={17} />
         </button>
@@ -804,11 +822,6 @@ export default function ConversationPage() {
             <Icon name="clock" size={15} className="mt-0.5 shrink-0" />
             <span>The shop hasn&apos;t replied yet. {detail.shopNoReply.phone ? <>You can call them on <a href={`tel:${detail.shopNoReply.phone}`} className="font-semibold text-ink underline">{detail.shopNoReply.phone}</a>, or try again later.</> : "Try again later."}</span>
           </p>
-        ) : null}
-        {detail.canSend && shopSide && shopChat ? (
-          <div className="mb-2 flex justify-end">
-            <button type="button" onClick={() => setMakingOrder(true)} className="inline-flex h-8 items-center gap-1 rounded-full bg-ink px-3 text-[13px] font-bold text-canvas hover:opacity-90"><Icon name="plus" size={13} /> Make an order</button>
-          </div>
         ) : null}
         {makingOrder && shopChat ? <MakeOrder slug={shopChat.slug} conversationId={id} onClose={() => setMakingOrder(false)} onMade={() => (setMakingOrder(false), void load())} /> : null}
         {detail.canSend && shopSide && detail.quickReplies?.length && quickFor && quickUsed !== quickFor ? (
