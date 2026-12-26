@@ -828,7 +828,7 @@ function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p
   );
 }
 
-/** Photos: up to 8, the first is the cover. Add several at once, remove, or move one to the front. */
+/** Photos: up to 4 (Dec 2026; 8 before), the first is the cover. Add several at once, remove, or move one to the front. */
 function PhotosField({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(0);
@@ -866,7 +866,9 @@ function PhotosField({ value, onChange }: { value: string[]; onChange: (v: strin
   };
   return (
     <div>
-      <p className="mb-1.5 text-sm font-medium">Photos <span className="text-ink-muted">({value.length}/{SHOP_MAX_PHOTOS}, the first is the cover)</span></p>
+      <p className="mb-1.5 text-sm font-medium">Photos <span className="text-ink-muted">({Math.min(value.length, SHOP_MAX_PHOTOS)}/{SHOP_MAX_PHOTOS}, the first is the cover)</span></p>
+      {/* an older product with more: only the first 4 stay */}
+      {value.length > SHOP_MAX_PHOTOS ? <p className="mb-2 text-[13px] text-danger">Products have up to {SHOP_MAX_PHOTOS} photos now. Only the first {SHOP_MAX_PHOTOS} are kept when you save: remove the ones you don&apos;t need.</p> : null}
       <div className="grid grid-cols-4 gap-2">
         {value.map((u, i) => (
           <div key={u} className="group relative aspect-square overflow-hidden rounded-[16px] bg-raised">

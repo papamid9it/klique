@@ -1,6 +1,6 @@
 import "server-only";
 import { Types } from "mongoose";
-import { SHOP_ORDER_AUTO_DONE_MS, SHOP_ORDER_LINES_MAX, SHOP_ORDER_REMIND_BEFORE_MS, SHOP_ORDER_STAGES, shopOrderStageName, choiceExtra, comboKey, type ShopOptions, validChoice, withChoice } from "@/lib/shop";
+import { SHOP_ORDER_AUTO_DONE_MS, SHOP_ORDER_LINES_MAX, SHOP_ORDER_RECEIVED, SHOP_ORDER_REMIND_MS, SHOP_ORDER_SHOP_CONFIRM_MS, SHOP_ORDER_STAGES, shopOrderStageName, choiceExtra, comboKey, type ShopOptions, validChoice, withChoice } from "@/lib/shop";
 import type { ShopOrderInfoDTO, ShopOrderListDTO, ShopOrderStageDTO } from "@/lib/types";
 import { badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimitShared } from "../http/rate-limit";
@@ -24,7 +24,9 @@ import { SHOP_FIELDS, runsShop, shopChatClosed, shopChatName, shopRunners, type 
  */
 
 const PAGE = 30;
-const NEXT: Record<ShopOrderStage, ShopOrderStage[]> = { new: ["packed", "sent", "done"], packed: ["sent", "done"], sent: ["done"], done: [], cancelled: [] };
+// the shop moves it to Packed and Sent; Done is the buyer's (Product received), or the shop's once it's been sent 3 days
+const NEXT: Record<ShopOrderStage, ShopOrderStage[]> = { new: ["packed", "sent"], packed: ["sent"], sent: [], done: [], cancelled: [] };
+const shopMayConfirm = (o: Pick<IShopOrder, "stage" | "sentAt">, now = Date.now()) => o.stage === "sent" && !!o.sentAt && +o.sentAt + SHOP_ORDER_SHOP_CONFIRM_MS <= now;
 
 export function orderDto(o: IShopOrder, shop: Pick<ShopCommunity, "slug" | "name" | "shop" | "coverImage"> | null, side: "shop" | "buyer"): ShopOrderInfoDTO {
   return {
@@ -43,10 +45,11 @@ export function orderDto(o: IShopOrder, shop: Pick<ShopCommunity, "slug" | "name
     updatedAt: o.updatedAt.toISOString(),
     side,
     canCancel: o.stage !== "done" && o.stage !== "cancelled" && (side === "shop" || o.stage === "new"),
-    next: side === "shop" ? NEXT[o.stage] : [],
+    next: side === "shop" ? (shopMayConfirm(o) ? ["done"] : NEXT[o.stage]) : [],
     canConfirm: side === "buyer" && o.stage === "sent",
     doneBy: o.doneBy ?? null,
-    closesAt: o.stage === "sent" && o.sentAt ? new Date(+o.sentAt + SHOP_ORDER_AUTO_DONE_MS).toISOString() : null,
+    // sent: when the shop may confirm it itself (until then only the buyer finishes it)
+    closesAt: o.stage === "sent" && o.sentAt ? new Date(+o.sentAt + SHOP_ORDER_SHOP_CONFIRM_MS).toISOString() : null,
   };
 }
 
@@ -121,7 +124,7 @@ export async function createOrder(viewer: IUser, slug: string, input: { conversa
   const order = (await ShopOrder.create({ communityId: c._id, number: seq?.shop?.orderSeq ?? 1, buyerId: convo.shop.buyerId, buyerName: buyer?.displayName ?? "", conversationId: convo._id, lines, total, note: (input.note ?? "").trim().slice(0, 500), stage: "new", history: [{ stage: "new", at: new Date(), byId: viewer._id }], createdById: viewer._id })).toObject() as IShopOrder;
   // live work again: the chat isn't done any more
   await Conversation.updateOne({ _id: convo._id }, { $set: { "shop.doneAt": null } });
-  await postOrderLine(convo, c, order, viewer, true, `Order #${order.number} · ${money(total)} · New`);
+  await postOrderLine(convo, c, order, viewer, true, `Order #${order.number} made: ${lines.map((l) => `${withChoice(l.name, l.choice)} × ${l.qty}`).join(", ").slice(0, 120)} · ${money(total)}. It's in Orders at the top.`);
   return orderDto(order, c, "shop");
 }
 
@@ -142,19 +145,24 @@ export async function getOrder(viewer: IUser, id: string): Promise<ShopOrderInfo
   return orderDto(o, c, side);
 }
 
-/** The shop moves an order on (New → Packed → Sent → Done; skipping ahead is fine). The buyer hears each step. */
+/**
+ * The shop moves an order on (New → Packed → Sent; skipping Packed is fine). Done is the buyer's Product received;
+ * the shop may confirm it only once it's been sent 3 days with no answer. The buyer hears each step in the chat.
+ */
 export async function setOrderStage(viewer: IUser, id: string, stage: ShopOrderStageDTO): Promise<ShopOrderInfoDTO> {
   const { o, c, side } = await loadOrder(viewer, id);
   if (side !== "shop" || !c) throw forbidden("Only the shop moves an order along.");
-  if (!SHOP_ORDER_STAGES.includes(stage) || stage === "cancelled" || !NEXT[o.stage].includes(stage)) throw conflict(o.stage === "done" || o.stage === "cancelled" ? `Order #${o.number} is already ${shopOrderStageName(o.stage).toLowerCase()}.` : `Order #${o.number} can't go back to ${shopOrderStageName(stage)}.`);
+  if (stage === "done" && o.stage === "sent" && !shopMayConfirm(o)) throw forbidden(`The buyer confirms order #${o.number} when it arrives. If they don't answer, you can confirm it 3 days after you sent it.`);
+  if (!SHOP_ORDER_STAGES.includes(stage) || stage === "cancelled" || !(NEXT[o.stage].includes(stage) || (stage === "done" && shopMayConfirm(o)))) throw conflict(o.stage === "done" || o.stage === "cancelled" ? `Order #${o.number} is already ${shopOrderStageName(o.stage).toLowerCase()}.` : `Order #${o.number} can't go back to ${shopOrderStageName(stage)}.`);
   const takesStock = !o.stockTaken && (stage === "sent" || stage === "done");
   const fresh = await ShopOrder.findOneAndUpdate({ _id: o._id, stage: o.stage }, { $set: { stage, ...(stage === "sent" ? { sentAt: new Date() } : {}), ...(stage === "done" ? { doneBy: "shop" } : {}), ...(takesStock ? { stockTaken: true } : {}) }, $push: { history: { stage, at: new Date(), byId: viewer._id } } }, { returnDocument: "after" }).lean<IShopOrder>();
   if (!fresh) throw conflict("It just changed. Have a look and try again.");
   if (takesStock) await moveStock(fresh, -1);
   if (stage === "done") void askForReview(fresh);
   const convo = await Conversation.findById(o.conversationId).select("_id shop").lean<IConversation>();
-  // Sent: the buyer is asked to tap Got it when it arrives (it closes by itself after 3 days)
-  if (convo?.shop) await postOrderLine(convo, c, fresh, viewer, true, stage === "sent" ? `Order #${o.number} is on its way. Tap Got it when you have it.` : `Order #${o.number} is ${shopOrderStageName(stage)}`);
+  // short lines in the chat (Dec 2026, Jonah): ordinary messages, so the buyer's phone pops them up
+  const line = stage === "sent" ? `Order #${o.number} is on its way. Tap ${SHOP_ORDER_RECEIVED} when you have it.` : stage === "packed" ? `Order #${o.number} has been packed.` : `Order #${o.number} is done.`;
+  if (convo?.shop) await postOrderLine(convo, c, fresh, viewer, true, line);
   return orderDto(fresh, c, side);
 }
 
@@ -168,7 +176,7 @@ export async function cancelOrder(viewer: IUser, id: string): Promise<ShopOrderI
   // it was sent: its stock goes back
   if (o.stockTaken) await moveStock(fresh, 1);
   const convo = await Conversation.findById(o.conversationId).select("_id shop").lean<IConversation>();
-  if (convo?.shop && c) await postOrderLine(convo, c, fresh, viewer, side === "shop", side === "shop" ? `Order #${o.number} was cancelled by the shop` : `Order #${o.number} was cancelled by the buyer`);
+  if (convo?.shop && c) await postOrderLine(convo, c, fresh, viewer, side === "shop", side === "shop" ? `Order #${o.number} was cancelled by the shop.` : `Order #${o.number} was cancelled by the buyer.`);
   return orderDto(fresh, c, side);
 }
 
@@ -198,16 +206,20 @@ export async function myOrders(viewer: IUser, before?: string): Promise<{ items:
   return { items: rows.slice(0, PAGE).map((o) => orderDto(o, shops.get(sid(o.communityId)) ?? null, "buyer")), hasMore: rows.length > PAGE };
 }
 
-/** The orders a chat's messages point at, as they are now (for their cards), seen from one side. */
-/** A chat's orders still going (new, packed or sent), newest first: the shop's Order button in that chat (Dec 2026). */
-export async function openOrdersIn(convo: Pick<IConversation, "_id" | "shop">): Promise<ShopOrderInfoDTO[]> {
+/**
+ * A chat's orders (Dec 2026), newest first, seen from one side: they live behind the Orders button at the top of the
+ * chat (both sides), never as cards in it.
+ */
+export async function ordersIn(convo: Pick<IConversation, "_id" | "shop">, side: "shop" | "buyer"): Promise<ShopOrderInfoDTO[]> {
   if (!convo.shop) return [];
-  // the shop's stage index, narrowed to this chat
-  const rows = await ShopOrder.find({ communityId: convo.shop.communityId, stage: { $in: ["new", "packed", "sent"] }, conversationId: convo._id }).sort({ createdAt: -1 }).limit(10).lean<IShopOrder[]>();
+  // the shop's index, narrowed to this chat
+  const rows = await ShopOrder.find({ communityId: convo.shop.communityId, conversationId: convo._id }).sort({ createdAt: -1 }).limit(50).lean<IShopOrder[]>();
   if (!rows.length) return [];
   const c = await Community.findById(convo.shop.communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
-  return rows.map((o) => orderDto(o, c, "shop"));
+  return rows.map((o) => orderDto(o, c, side));
 }
+
+/** The orders a chat's messages point at, as they are now, seen from one side. */
 
 export async function ordersFor(ids: Types.ObjectId[], side: "shop" | "buyer"): Promise<Map<string, ShopOrderInfoDTO>> {
   if (!ids.length) return new Map();
@@ -235,7 +247,7 @@ export async function orderTotals(communityId: Types.ObjectId, from: Date | null
   return { done: by.done ?? zero, open, cancelled: by.cancelled ?? zero };
 }
 
-/** The buyer has it: Got it on a sent order makes it Done (Dec 2026). */
+/** The buyer has it: Product received on a sent order makes it Done (Dec 2026). */
 export async function confirmOrder(viewer: IUser, id: string): Promise<ShopOrderInfoDTO> {
   const { o, c, side } = await loadOrder(viewer, id);
   if (side !== "buyer") throw forbidden("Only the buyer says they got it.");
@@ -243,23 +255,25 @@ export async function confirmOrder(viewer: IUser, id: string): Promise<ShopOrder
   const fresh = await ShopOrder.findOneAndUpdate({ _id: o._id, stage: "sent" }, { $set: { stage: "done", doneBy: "buyer" }, $push: { history: { stage: "done", at: new Date(), byId: viewer._id } } }, { returnDocument: "after" }).lean<IShopOrder>();
   if (!fresh) throw conflict("It just changed. Have a look and try again.");
   const convo = await Conversation.findById(o.conversationId).select("_id shop").lean<IConversation>();
-  if (convo?.shop && c) await postOrderLine(convo, c, fresh, viewer, false, `Got order #${o.number}. Thanks!`);
+  if (convo?.shop && c) await postOrderLine(convo, c, fresh, viewer, false, `Order #${o.number} received. It's done.`);
   void askForReview(fresh);
   return orderDto(fresh, c, side);
 }
 
 /**
- * The job (with the other reminders): a sent order the buyer hasn't confirmed closes as done 3 days after Sent, so
- * the shop's records are never stuck; the buyer is reminded once, a day before.
+ * The job (with the other reminders): 2 days after Sent the buyer is reminded once in the chat to tap Product
+ * received (from day 3 the shop may confirm it itself); as a last resort, a sent order nobody finished closes as done
+ * 14 days after Sent, recorded as closed by itself, so no order sits open forever.
  */
 export async function runOrderClosing(now = new Date()): Promise<number> {
-  const remindBy = new Date(+now - (SHOP_ORDER_AUTO_DONE_MS - SHOP_ORDER_REMIND_BEFORE_MS));
-  const soon = await ShopOrder.find({ stage: "sent", sentAt: { $lte: remindBy }, remindedAt: null }).limit(200).lean<IShopOrder[]>();
+  const soon = await ShopOrder.find({ stage: "sent", sentAt: { $lte: new Date(+now - SHOP_ORDER_REMIND_MS) }, remindedAt: null }).limit(200).lean<IShopOrder[]>();
   for (const o of soon) {
     const claimed = await ShopOrder.updateOne({ _id: o._id, remindedAt: null }, { $set: { remindedAt: now } });
     if (!claimed.modifiedCount) continue;
-    const c = await Community.findById(o.communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
-    notify([o.buyerId], { title: c ? shopChatName(c) : "Your order", body: `Did order #${o.number} arrive? Tap Got it. It closes as done tomorrow.`, data: { type: "dm", conversationId: sid(o.conversationId) } }, { category: "messages", ref: `order:${sid(o._id)}` });
+    const [c, convo] = await Promise.all([Community.findById(o.communityId).select(SHOP_FIELDS).lean<ShopCommunity>(), Conversation.findById(o.conversationId).select("_id shop").lean<IConversation>()]);
+    const owner = c ? await User.findById(c.ownerId).lean<IUser>() : null;
+    // a line in the chat, like the others (its push is the reminder)
+    if (convo?.shop && c && owner) await postOrderLine(convo, c, o, owner, true, `Did order #${o.number} arrive? Tap ${SHOP_ORDER_RECEIVED} at the top of this chat.`);
   }
   const due = await ShopOrder.find({ stage: "sent", sentAt: { $lte: new Date(+now - SHOP_ORDER_AUTO_DONE_MS) } }).limit(200).lean<IShopOrder[]>();
   let closed = 0;
@@ -269,7 +283,7 @@ export async function runOrderClosing(now = new Date()): Promise<number> {
     closed++;
     const [c, convo] = await Promise.all([Community.findById(o.communityId).select(SHOP_FIELDS).lean<ShopCommunity>(), Conversation.findById(o.conversationId).select("_id shop").lean<IConversation>()]);
     const owner = c ? await User.findById(c.ownerId).lean<IUser>() : null;
-    if (convo?.shop && c && owner) await postOrderLine(convo, c, fresh, owner, true, `Order #${o.number} closed as done, 3 days after it was sent`);
+    if (convo?.shop && c && owner) await postOrderLine(convo, c, fresh, owner, true, `Order #${o.number} closed as done by itself, 2 weeks after it was sent.`);
     void askForReview(fresh);
   }
   return closed;

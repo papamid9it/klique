@@ -393,15 +393,12 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
       staffNames = await loadBriefs(messages.filter((m) => m.asShop && !m.auto).map((m) => m.senderId));
     } else if (sh && !shopCannot) shopNoReplyNote = await shopNoReply(convo, sh);
   }
-  // a line about an order: its card, as the order is now (Dec 2026)
-  const orderIds = convo.shop ? messages.flatMap((m) => (m.orderId && !m.deletedAt ? [m.orderId] : [])) : [];
-  const orders = orderIds.length ? await (await import("./shop-orders.service")).ordersFor(orderIds, ourSide ? "shop" : "buyer") : new Map<string, NonNullable<MessageDTO["order"]>>();
-  // the shop's side: the orders still going in this chat, for the Order button up top
-  const openOrders = ourSide ? await (await import("./shop-orders.service")).openOrdersIn(convo) : undefined;
+  // a shop chat's orders (Dec 2026, Jonah): behind the Orders button at the top for both sides, never cards in the chat
+  // (its lines about them are plain messages)
+  const chatOrders = convo.shop ? await (await import("./shop-orders.service")).ordersIn(convo, ourSide ? "shop" : "buyer") : undefined;
   // the shop's people see which of them answered; the buyer only ever sees the shop
   const shopView = (raw: MessageDTO, m: IMessage): MessageDTO => {
-    const o = m.orderId ? orders.get(sid(m.orderId)) : undefined;
-    const dto = o ? { ...raw, order: o } : raw;
+    const dto = raw;
     if (!convo.shop) return dto;
     if (ourSide) return m.asShop ? { ...dto, mine: true, shopBy: m.auto ? "Auto-reply" : (staffNames?.get(sid(m.senderId))?.displayName ?? "Someone"), ...(sid(m.senderId) !== sid(viewer._id) || m.auto ? { byOther: true } : {}) } : dto;
     return m.asShop ? { ...dto, senderId: sid(convo.shop.communityId), mine: false } : dto;
@@ -427,7 +424,7 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
     canSend: !blocked && !waiting && !shopCannot,
     ...(shopNoReplyNote ? { shopNoReply: shopNoReplyNote } : {}),
     ...(quickReplies ? { quickReplies } : {}),
-    ...(openOrders ? { openOrders } : {}),
+    ...(chatOrders ? { orders: chatOrders } : {}),
     ...(cannotSendReason ? { cannotSendReason } : {}),
     ...(waiting ? { waiting } : {}),
     ...(pins ? { pins } : {}),

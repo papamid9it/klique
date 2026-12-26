@@ -28,7 +28,7 @@ export interface IShopItem {
   saleEndsAt: Date | null;
   /** the cover (images[0]), kept for older apps */
   imageUrl: string | null;
-  /** up to 8 photos (lib/shop SHOP_MAX_PHOTOS), the first is the cover */
+  /** up to 4 photos (lib/shop SHOP_MAX_PHOTOS; 8 before Dec 2026), the first is the cover */
   images: string[];
   category: string;
   soldOut: boolean;

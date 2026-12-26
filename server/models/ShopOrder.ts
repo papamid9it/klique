@@ -25,10 +25,10 @@ export interface IShopOrder {
   history: { stage: ShopOrderStage; at: Date; byId: Types.ObjectId }[];
   cancelledBy: "shop" | "buyer" | null;
   cancelledAt: Date | null;
-  /** when the shop marked it Sent (it closes by itself SHOP_ORDER_AUTO_DONE_MS later), and the buyer's one reminder */
+  /** when the shop marked it Sent (the shop may confirm it SHOP_ORDER_SHOP_CONFIRM_MS later; it closes by itself SHOP_ORDER_AUTO_DONE_MS later), and the buyer's one reminder */
   sentAt?: Date | null;
   remindedAt?: Date | null;
-  /** how it became Done: the buyer tapped Got it, it closed by itself after Sent, or the shop marked it done */
+  /** how it became Done: the buyer tapped Product received, it closed by itself 14 days after Sent, or the shop confirmed it (3 days after Sent) */
   doneBy?: "buyer" | "auto" | "shop" | null;
   /** its products' stock was taken off (once sent, or done without being sent); a cancel after that puts it back */
   stockTaken?: boolean;

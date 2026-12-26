@@ -7,7 +7,9 @@
  * A shop's look is lib/shop-looks (the old 30-day Shop decorations were removed in Dec 2026).
  */
 
-export const SHOP_MAX_PHOTOS = 8;
+export const SHOP_MAX_PHOTOS = 4;
+/** older products were saved with up to 8 (before Dec 2026): still read, cut to 4 when edited */
+export const SHOP_OLD_MAX_PHOTOS = 8;
 /** pinned to the top of the shop (Dec 2026): at most this many, in the owner's order */
 export const SHOP_MAX_PINS = 4;
 /** a product's "New" chip shows for this many days after it's added */
@@ -283,10 +285,14 @@ export type ShopOrderStageName = "new" | "packed" | "sent" | "done" | "cancelled
 export const SHOP_ORDER_STAGES: ShopOrderStageName[] = ["new", "packed", "sent", "done", "cancelled"];
 export const SHOP_ORDER_LINES_MAX = 20;
 export const shopOrderStageName = (s: ShopOrderStageName) => ({ new: "New", packed: "Packed", sent: "Sent", done: "Done", cancelled: "Cancelled" })[s];
-/** an order the shop sent closes as done this long after, if the buyer hasn't tapped Got it (Jonah: 3 days) */
-export const SHOP_ORDER_AUTO_DONE_MS = 3 * 24 * 3_600_000;
-/** the buyer is reminded once, this long before it closes by itself */
-export const SHOP_ORDER_REMIND_BEFORE_MS = 24 * 3_600_000;
+/** only the buyer finishes a sent order (Product received); the shop may confirm it itself this long after Sent (Jonah: 3 days) */
+export const SHOP_ORDER_SHOP_CONFIRM_MS = 3 * 24 * 3_600_000;
+/** the buyer is reminded once in the chat, this long after Sent */
+export const SHOP_ORDER_REMIND_MS = 2 * 24 * 3_600_000;
+/** the last resort: nobody acted, it closes as done by itself this long after Sent (so no order sits open forever) */
+export const SHOP_ORDER_AUTO_DONE_MS = 14 * 24 * 3_600_000;
+/** the words for the buyer's confirming step, the same everywhere */
+export const SHOP_ORDER_RECEIVED = "Product received";
 
 /* ------------------------------ product options (Dec 2026) ------------------------------ */
 

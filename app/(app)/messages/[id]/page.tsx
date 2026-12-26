@@ -66,7 +66,8 @@ import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { shiftHeld } from "@/lib/shiftKey";
 import { ChatSearchBar } from "@/components/domain/chat/ChatSearch";
 import { ShopInboxService } from "@/app/services/ShopInboxService";
-import { MakeOrder, OrderCard } from "@/components/domain/money/ShopOrders";
+import { ChatOrders, MakeOrder, OrdersApi } from "@/components/domain/money/ShopOrders";
+import { SHOP_ORDER_RECEIVED } from "@/lib/shop";
 
 type Local = MessageDTO & { pending?: boolean; failed?: boolean };
 type Snapshot = { detail: ConversationDetailDTO; messages: Local[]; hasMore: boolean };
@@ -260,8 +261,9 @@ export default function ConversationPage() {
   const [quickUsed, setQuickUsed] = useState<string | null>(null);
   // the shop's side: making an order from this chat (Dec 2026)
   const [makingOrder, setMakingOrder] = useState(false);
-  // the shop's Order button with orders going: them first, then New order
+  // the Orders pop-up (the button at the top, both sides)
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [receiving, setReceiving] = useState(false);
   const findMessage = async (mid: string) => {
     if (document.getElementById(`msg-${mid}`)) return jump(mid);
     let oldest = messages.find((m) => !m.pending && !m.failed)?.id;
@@ -527,6 +529,9 @@ export default function ConversationPage() {
   // a chat with a shop (Dec 2026): the buyer sees the shop; the shop's people see the buyer and answer as the shop
   const shopChat = detail.conversation.shop ?? null;
   const shopSide = shopChat?.side === "shop";
+  // its orders still going (the Orders button's number), and the one on its way the buyer is asked about
+  const openOrders = (detail.orders ?? []).filter((o) => o.stage === "new" || o.stage === "packed" || o.stage === "sent");
+  const arriving = !shopSide ? (detail.orders ?? []).find((o) => o.canConfirm) : undefined;
   const shopBuyer = shopChat?.side === "buyer";
   // quick replies answer the buyer's last message: shown while the newest message is theirs
   const lastShown = shopSide ? [...messages].reverse().find((m) => !m.deleted && !m.failed) : undefined;
@@ -593,22 +598,15 @@ export default function ConversationPage() {
           </span>
         </ProfileTrigger>
         )}
-        {/* the shop's side: orders up here, apart from the chat (Dec 2026, Jonah); with some going, it shows how many
-            and opens them first */}
-        {detail.canSend && shopSide && shopChat ? (
-          <button type="button" onClick={() => (detail.openOrders?.length ? setOrdersOpen(true) : setMakingOrder(true))} aria-label={detail.openOrders?.length ? `Orders, ${detail.openOrders.length} open` : "Make an order"} className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[13px] font-extrabold hover:bg-raised">
-            <Icon name="bag" size={15} /> Order
-            {detail.openOrders?.length ? <span className="absolute -top-1.5 -right-1.5 grid min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-canvas ring-2 ring-canvas">{detail.openOrders.length}</span> : null}
+        {/* a shop chat's orders (Dec 2026, Jonah): up here for both sides, never cards in the chat. The number is how
+            many are still going; the shop with none makes one straight away */}
+        {shopChat && (shopSide ? detail.canSend : !!detail.orders?.length) ? (
+          <button type="button" onClick={() => (detail.orders?.length || !shopSide ? setOrdersOpen(true) : setMakingOrder(true))} aria-label={openOrders.length ? `Orders, ${openOrders.length} going` : shopSide && !detail.orders?.length ? "Make an order" : "Orders"} className="relative inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-[13px] font-extrabold hover:bg-raised">
+            <Icon name="bag" size={15} /> {shopSide ? "Order" : "Orders"}
+            {openOrders.length ? <span className="absolute -top-1.5 -right-1.5 grid min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-canvas ring-2 ring-canvas">{openOrders.length}</span> : null}
           </button>
         ) : null}
-        {ordersOpen && shopChat ? (
-          <Modal open onClose={() => setOrdersOpen(false)} title="Orders in this chat" description="Still going. Done and cancelled ones are in the shop's Orders.">
-            <div className="space-y-3">
-              {(detail.openOrders ?? []).map((o) => <OrderCard key={o.id} order={o} onChanged={() => void load()} />)}
-              <Button variant="primary" className="w-full" onClick={() => (setOrdersOpen(false), setMakingOrder(true))}>New order</Button>
-            </div>
-          </Modal>
-        ) : null}
+        {ordersOpen && shopChat ? <ChatOrders orders={detail.orders ?? []} side={shopSide ? "shop" : "buyer"} onClose={() => setOrdersOpen(false)} onChanged={() => void load()} onNew={shopSide && detail.canSend ? () => (setOrdersOpen(false), setMakingOrder(true)) : undefined} /> : null}
         <button type="button" onClick={() => setFinding((f) => !f)} aria-pressed={finding} aria-label="Search this chat" title="Search this chat" className={cx("inline-flex size-9 items-center justify-center rounded-full hover:bg-raised", finding ? "bg-raised text-ink" : "text-ink-muted")}>
           <Icon name="search" size={17} />
         </button>
@@ -648,6 +646,14 @@ export default function ConversationPage() {
         </button>
         <HeaderIcons className="ml-auto" />
       </header>
+      {/* the buyer, once the shop has sent an order: fixed at the top until they confirm it arrived (Dec 2026, Jonah) */}
+      {arriving ? (
+        <div className="flex items-center gap-3 border-b border-line bg-raised px-4 py-2.5 sm:px-5">
+          <Icon name="bag" size={17} className="shrink-0" />
+          <p className="min-w-0 flex-1 text-[14px] leading-snug"><span className="font-bold">Order #{arriving.number} is on its way.</span> <span className="text-ink-muted">Did it arrive?</span></p>
+          <Button size="sm" variant="primary" loading={receiving} onClick={() => { setReceiving(true); void OrdersApi.confirm(arriving.id).then(() => load(), (e) => toast(errorMessage(e), "error")).finally(() => setReceiving(false)); }}>{SHOP_ORDER_RECEIVED}</Button>
+        </div>
+      ) : null}
 
       {finding ? <ChatSearchBar conversationId={id} onGo={findMessage} onClose={() => setFinding(false)} /> : null}
       {/* pinned messages: the newest shows; click jumps to it and moves on to the next */}
@@ -717,7 +723,6 @@ export default function ConversationPage() {
                   {/* a shop chat: "Auto-reply" on the shop's own messages; for the shop's people, which of them replied */}
                   {shopChat && !m.deleted && (m.auto || (shopSide && m.shopBy && (first || messages[i - 1]?.shopBy !== m.shopBy))) ? <span className="mb-1 px-1 text-[12px] font-semibold text-ink-muted">{m.auto ? (m.auto === "thanks" ? "Thank-you from the shop" : m.auto === "away" ? "Away message" : "Auto-reply") : `${m.shopBy === user?.displayName ? "You" : m.shopBy} replied`}</span> : null}
                   {/* an order's card (Dec 2026), as the order is now: both sides see its stage */}
-                  {m.order && !m.deleted ? <div className="mb-1"><OrderCard order={m.order} onChanged={() => void load()} /></div> : null}
                   {m.deleted ? (
                     <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">{m.deletedByAdmin ? "Deleted by an admin" : m.mine ? "You deleted this message" : "This message was deleted"}</div>
                   ) : m.pollId ? (

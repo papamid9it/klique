@@ -1214,8 +1214,8 @@ export interface ConversationDetailDTO {
   shopNoReply?: { phone: string | null };
   /** a shop chat, the shop's side: its saved quick replies */
   quickReplies?: string[];
-  /** a shop chat, the shop's side: its orders still going (new, packed, sent), newest first (Dec 2026) */
-  openOrders?: ShopOrderInfoDTO[];
+  /** a shop chat, either side: its orders, newest first (Dec 2026), behind the Orders button at the top (never cards in the chat) */
+  orders?: ShopOrderInfoDTO[];
 }
 
 /* ------------------------------ safety ------------------------------ */
