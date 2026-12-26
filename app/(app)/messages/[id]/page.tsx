@@ -64,6 +64,8 @@ import { RequestActions, useAfterRequest } from "@/components/domain/messages/Re
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { shiftHeld } from "@/lib/shiftKey";
+import { ChatSearchBar } from "@/components/domain/chat/ChatSearch";
+import { ShopInboxService } from "@/app/services/ShopInboxService";
 
 type Local = MessageDTO & { pending?: boolean; failed?: boolean };
 type Snapshot = { detail: ConversationDetailDTO; messages: Local[]; hasMore: boolean };
@@ -182,14 +184,14 @@ export default function ConversationPage() {
   /** a message's actions: the ⋯ menu (mouse) and the press-and-hold sheet (touch) */
   const actionsFor = (m: Local) => [
     ...(detail?.canSend ? [{ label: "Reply", icon: "reply" as const, onSelect: () => setReplyTo(m) }] : []),
-    ...(m.mine && !(m.sticker || m.stickerUrl) ? [{ label: "Edit message", icon: "edit" as const, onSelect: () => setEditingId(m.id) }] : []),
+    ...(m.mine && !m.byOther && !(m.sticker || m.stickerUrl) ? [{ label: "Edit message", icon: "edit" as const, onSelect: () => setEditingId(m.id) }] : []),
     ...saveItem(m),
-    ...(m.mine ? [{ label: "Select", icon: "check" as const, onSelect: () => setPicked(new Set([m.id])) }] : []),
+    ...(m.mine && !m.byOther ? [{ label: "Select", icon: "check" as const, onSelect: () => setPicked(new Set([m.id])) }] : []),
     // group chats: pin it at the top (whoever may edit the group)
     ...(detail?.conversation.group?.canEdit && !m.pending && !m.failed ? [{ label: detail.pins?.some((p) => p.id === m.id) ? "Unpin" : "Pin", icon: "pushpin" as const, onSelect: () => void pin(m.id, !detail.pins?.some((p) => p.id === m.id)) }] : []),
     // a group chat's owner may remove anyone's message (it shows as "Deleted by an admin")
     ...(!m.mine && detail?.conversation.group?.mine ? [{ label: "Delete message", icon: "trash" as const, danger: true, onSelect: () => (shiftHeld() ? deleteNow(m) : setDeleteMsg(m)) }] : []),
-    ...(m.mine ? [{ label: "Delete message", icon: "trash" as const, danger: true, onSelect: () => (shiftHeld() ? deleteNow(m) : setDeleteMsg(m)) }] : [{ label: "Report message", icon: "flag" as const, danger: true, onSelect: () => setReportMsg(m.id) }]),
+    ...(m.mine && !m.byOther ? [{ label: "Delete message", icon: "trash" as const, danger: true, onSelect: () => (shiftHeld() ? deleteNow(m) : setDeleteMsg(m)) }] : m.mine ? [] : [{ label: "Report message", icon: "flag" as const, danger: true, onSelect: () => setReportMsg(m.id) }]),
   ];
   const [sheetFor, setSheetFor] = useState<Local | null>(null);
   async function pin(messageId: string, on: boolean) {
@@ -249,6 +251,31 @@ export default function ConversationPage() {
     el.scrollIntoView({ block: "center", behavior: "smooth" });
     el.classList.add("bg-accent/15");
     setTimeout(() => el.classList.remove("bg-accent/15"), 1400);
+  };
+
+  // search inside this chat (Dec 2026): a match further back loads the older pages first, then it's shown
+  const [finding, setFinding] = useState(false);
+  const findMessage = async (mid: string) => {
+    if (document.getElementById(`msg-${mid}`)) return jump(mid);
+    let oldest = messages.find((m) => !m.pending && !m.failed)?.id;
+    let more = hasMore;
+    let got: MessageDTO[] = [];
+    try {
+      for (let i = 0; i < 30 && more && oldest; i++) {
+        const r = await MessageService.open(id, oldest);
+        got = [...r.data.messages, ...got];
+        more = r.data.hasMore;
+        oldest = r.data.messages[0]?.id;
+        if (r.data.messages.some((m) => m.id === mid)) break;
+      }
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    if (got.length) {
+      setMessages((prev) => merge(prev, got));
+      setHasMore(more);
+    }
+    setTimeout(() => jump(mid), 200);
   };
 
   // ?m=<message id> (from message search): jump to it once it's on screen
@@ -490,6 +517,21 @@ export default function ConversationPage() {
   if (!detail) return null;
 
   const { other, blockedByMe, group: chatGroup } = detail.conversation;
+  // a chat with a shop (Dec 2026): the buyer sees the shop; the shop's people see the buyer and answer as the shop
+  const shopChat = detail.conversation.shop ?? null;
+  const shopSide = shopChat?.side === "shop";
+  const shopBuyer = shopChat?.side === "buyer";
+  const shopAct = async (what: "done" | "block") => {
+    if (!shopChat) return;
+    try {
+      if (what === "done") await ShopInboxService.done(shopChat.slug, id, !shopChat.done);
+      else await ShopInboxService.block(shopChat.slug, other.id, !shopChat.blocked);
+      toast(what === "done" ? (shopChat.done ? "Opened again" : "Marked as done") : shopChat.blocked ? "Unblocked from the shop" : "Blocked from the shop. They can't message it now.", "success");
+      void load();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
   let lastDay = "";
   const pins = detail.pins ?? [];
   const shownPin = pins.length ? pins[Math.min(pinAt, pins.length - 1)] : null;
@@ -524,15 +566,26 @@ export default function ConversationPage() {
               <span className="block truncate text-[12px] text-ink-muted">{chatGroup.memberCount} people</span>
             </span>
           </button>
+        ) : shopBuyer && shopChat ? (
+          <Link href={`/communities/${shopChat.slug}/shop`} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+            <Avatar name={shopChat.name} src={shopChat.avatarUrl} size={40} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{shopChat.name}</span>
+              <span className="block truncate text-[12px] text-ink-muted">{shopChat.closed ? "Shop closed" : "Shop · visit the shop"}</span>
+            </span>
+          </Link>
         ) : (
         <ProfileTrigger handle={other.handle} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <Avatar name={other.displayName} src={other.avatarUrl} frame={other.avatarFrame} size={40} />
           <span className="min-w-0">
             <span className="block truncate text-sm font-semibold"><UserName name={other.displayName} effect={other.nameEffect} /></span>
-            <span className="block truncate font-mono text-[12px] text-ink-muted">@{other.handle}</span>
+            <span className="block truncate font-mono text-[12px] text-ink-muted">{shopSide && shopChat ? `Shop chat · ${shopChat.name}` : `@${other.handle}`}</span>
           </span>
         </ProfileTrigger>
         )}
+        <button type="button" onClick={() => setFinding((f) => !f)} aria-pressed={finding} aria-label="Search this chat" title="Search this chat" className={cx("inline-flex size-9 items-center justify-center rounded-full hover:bg-raised", finding ? "bg-raised text-ink" : "text-ink-muted")}>
+          <Icon name="search" size={17} />
+        </button>
         <OverflowMenu
           label="Conversation options"
           items={[
@@ -544,7 +597,16 @@ export default function ConversationPage() {
                   { label: "Mute for a week", icon: "bell" as const, onSelect: () => void mute("week") },
                   { label: "Mute always", icon: "bell" as const, onSelect: () => void mute("always") },
                 ]),
-            ...(!chatGroup
+            ...(shopSide && shopChat
+              ? [
+                  // the shop's side (Dec 2026): done, block from the shop (not the community), report to Klique
+                  { label: shopChat.done ? "Open again" : "Mark as done", icon: "check" as const, onSelect: () => void shopAct("done") },
+                  { label: shopChat.blocked ? "Unblock from the shop" : "Block from the shop", icon: "ban" as const, danger: !shopChat.blocked, onSelect: () => void shopAct("block") },
+                  { label: "Report", icon: "flag" as const, danger: true, onSelect: () => setReportUser(true) },
+                ]
+              : shopBuyer
+                ? []
+                : !chatGroup
               ? [
                   { label: blockedByMe ? "Unblock" : "Block", icon: "ban" as const, danger: !blockedByMe, onSelect: () => setBlockOpen(true) },
                   { label: "Report user", icon: "flag" as const, danger: true, onSelect: () => setReportUser(true) },
@@ -552,15 +614,16 @@ export default function ConversationPage() {
               : []),
           ]}
         />
-        <button type="button" onClick={() => setInfoOpen(true)} aria-label={chatGroup ? "About this group" : "About this person"} className="inline-flex size-9 items-center justify-center rounded-full text-ink hover:bg-raised xl:hidden">
+        <button type="button" onClick={() => setInfoOpen(true)} aria-label={chatGroup ? "About this group" : "About this person"} className={cx("size-9 items-center justify-center rounded-full text-ink hover:bg-raised xl:hidden", shopBuyer ? "hidden" : "inline-flex")}>
           <Icon name="info" size={19} />
         </button>
-        <button type="button" onClick={toggleSidePanel} aria-pressed={sidePanel} aria-label={sidePanel ? "Hide the profile" : "Show the profile"} title={sidePanel ? "Hide the profile" : "Show the profile"} className={cx("hidden size-9 items-center justify-center rounded-full hover:bg-raised xl:inline-flex", sidePanel ? "bg-raised text-ink" : "text-ink-muted")}>
+        <button type="button" onClick={toggleSidePanel} aria-pressed={sidePanel} aria-label={sidePanel ? "Hide the profile" : "Show the profile"} title={sidePanel ? "Hide the profile" : "Show the profile"} className={cx("hidden size-9 items-center justify-center rounded-full hover:bg-raised", !shopBuyer && "xl:inline-flex", sidePanel ? "bg-raised text-ink" : "text-ink-muted")}>
           <Icon name={chatGroup ? "users" : "user"} size={18} />
         </button>
         <HeaderIcons className="ml-auto" />
       </header>
 
+      {finding ? <ChatSearchBar conversationId={id} onGo={findMessage} onClose={() => setFinding(false)} /> : null}
       {/* pinned messages: the newest shows; click jumps to it and moves on to the next */}
       {shownPin && (
         <div className="flex items-center gap-2 border-b border-line bg-surface px-3 sm:px-5">
@@ -624,6 +687,8 @@ export default function ConversationPage() {
                 {chatGroup && !m.mine ? <div className="w-[30px] shrink-0">{first && m.sender ? <ProfileTrigger handle={m.sender.handle} aria-label={`${m.sender.displayName}'s profile`}><Avatar name={m.sender.displayName} src={m.sender.avatarUrl} size={30} /></ProfileTrigger> : null}</div> : null}
                 <div className={cx("flex min-w-0 max-w-[min(460px,78%)] flex-col", m.mine ? "items-end" : "items-start")}>
                   {chatGroup && !m.mine && m.sender && first && <ProfileTrigger handle={m.sender.handle} className="mb-1 px-1 text-left text-[13px] font-semibold text-ink-muted hover:underline">{m.sender.displayName}</ProfileTrigger>}
+                  {/* a shop chat: "Auto-reply" on the shop's own messages; for the shop's people, which of them replied */}
+                  {shopChat && !m.deleted && (m.auto || (shopSide && m.shopBy && (first || messages[i - 1]?.shopBy !== m.shopBy))) ? <span className="mb-1 px-1 text-[12px] font-semibold text-ink-muted">{m.auto ? (m.auto === "thanks" ? "Thank-you from the shop" : m.auto === "away" ? "Away message" : "Auto-reply") : `${m.shopBy === user?.displayName ? "You" : m.shopBy} replied`}</span> : null}
                   {m.deleted ? (
                     <div className="rounded-2xl border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">{m.deletedByAdmin ? "Deleted by an admin" : m.mine ? "You deleted this message" : "This message was deleted"}</div>
                   ) : m.pollId ? (
@@ -722,6 +787,21 @@ export default function ConversationPage() {
           </ul>
         )}
         {detail.canSend && <TypingLine names={typing.names} className="pointer-events-none absolute right-4 bottom-full left-4 bg-gradient-to-t from-canvas to-transparent pt-2 sm:right-6 sm:left-6" />}
+        {detail.shopNoReply ? (
+          <p className="mb-2.5 flex items-start gap-2 rounded-[14px] bg-raised px-3 py-2 text-[13px] text-ink-muted">
+            <Icon name="clock" size={15} className="mt-0.5 shrink-0" />
+            <span>The shop hasn&apos;t replied yet. {detail.shopNoReply.phone ? <>You can call them on <a href={`tel:${detail.shopNoReply.phone}`} className="font-semibold text-ink underline">{detail.shopNoReply.phone}</a>, or try again later.</> : "Try again later."}</span>
+          </p>
+        ) : null}
+        {detail.canSend && shopSide && detail.quickReplies?.length ? (
+          <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick replies">
+            {detail.quickReplies.map((qr) => (
+              <button key={qr} type="button" onClick={() => (setDraft(qr), requestAnimationFrame(() => draftArea.current?.focus()))} className="h-8 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">
+                {qr}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {detail.canSend ? (
           <form
             onSubmit={(e) => {
@@ -812,7 +892,7 @@ export default function ConversationPage() {
               }}
               rows={1}
               maxLength={LIMITS.messageBody}
-              placeholder="Message"
+              placeholder={shopSide && shopChat ? `Reply as ${shopChat.name}` : shopBuyer ? "Message the shop" : "Message"}
               aria-label="Message"
               className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
               style={{ fieldSizing: "content" } as React.CSSProperties}
@@ -884,7 +964,7 @@ export default function ConversationPage() {
 
       </section>
 
-      <aside className={cx("hidden w-80 shrink-0 overflow-y-auto border-l border-line", sidePanel && "xl:block")} aria-label="About this person">
+      <aside className={cx("hidden w-80 shrink-0 overflow-y-auto border-l border-line", sidePanel && !shopBuyer && "xl:block")} aria-label="About this person">
         {chatGroup ? <ChatGroupInfo id={id} onChanged={() => void load()} /> : <ConversationInfo handle={other.handle} blockedByMe={blockedByMe} onBlock={() => setBlockOpen(true)} onReport={() => setReportUser(true)} />}
       </aside>
       <SlideOver open={infoOpen} onClose={() => setInfoOpen(false)} side="right" title={chatGroup ? "About this group" : "About this person"}>

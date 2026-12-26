@@ -255,3 +255,24 @@ export function shopCategories(saved: string[] | null | undefined, items: { cate
 }
 /** the same category (any case) */
 export const sameCategory = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && catKey(a) === catKey(b);
+
+/* ------------------------------ the shop's inbox (Dec 2026) ------------------------------ */
+
+export const SHOP_AUTO_REPLY = "Thanks, we'll reply shortly.";
+export const SHOP_THANKS = "Thank you for your purchase! Your files are in My purchases.";
+export const SHOP_QUICK_DEFAULT = ["Yes, it's available", "Sold out, sorry"];
+export const SHOP_QUICK_MAX = 8;
+export const SHOP_QUICK_LEN = 200;
+export const SHOP_INBOX_TEXT_MAX = 300;
+/** the shop hasn't answered for this long: the buyer sees its phone */
+export const SHOP_NO_REPLY_MS = 48 * 3_600_000;
+/** new shop chats a buyer may start in an hour (any shops) */
+export const SHOP_NEW_CHATS_HOUR = 5;
+
+/** away mode's line: the owner's words, or one made from the date they're back */
+export function shopAwayLine(text: string | null | undefined, until: string | Date | null | undefined): string {
+  if (text?.trim()) return text.trim();
+  if (!until) return "We're away right now. We'll reply when we're back.";
+  const d = new Date(until);
+  return `We're away until ${d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "short" })}. We'll reply when we're back.`;
+}

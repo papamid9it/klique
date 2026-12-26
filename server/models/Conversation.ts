@@ -33,6 +33,18 @@ export interface IConversation {
     /** pinned messages, newest first, at most 3 (WhatsApp's limit): a 4th pushes the oldest off */
     pins?: { messageId: Types.ObjectId; byId: Types.ObjectId; at: Date }[];
   } | null;
+  /**
+   * A chat with a community's shop (Dec 2026): the buyer is its only participant; whoever runs the shop answers it as
+   * the shop (shop-inbox.service). The shop side's unread count is `unread.shop`.
+   */
+  shop?: {
+    communityId: Types.ObjectId;
+    buyerId: Types.ObjectId;
+    /** the shop marked it as done */
+    doneAt?: Date | null;
+    /** the last auto-reply (one a day per chat) */
+    autoAt?: Date | null;
+  } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,7 +55,7 @@ const ConversationSchema = new Schema<IConversation>(
       type: [{ type: Schema.Types.ObjectId, ref: "User" }],
       validate: [
         function (this: IConversation, v: unknown[]) {
-          return this.group ? v.length >= 1 : v.length === 2;
+          return this.group ? v.length >= 1 : this.shop ? v.length === 1 : v.length === 2;
         },
         "A conversation has exactly two participants.",
       ],
@@ -79,14 +91,23 @@ const ConversationSchema = new Schema<IConversation>(
     },
     request: { type: new Schema({ fromId: { type: Schema.Types.ObjectId, ref: "User" }, at: Date }, { _id: false }), default: null },
     mutes: { type: [new Schema({ userId: { type: Schema.Types.ObjectId, ref: "User", required: true }, until: { type: Date, default: null } }, { _id: false })], default: [] },
+    shop: {
+      type: new Schema({ communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true }, buyerId: { type: Schema.Types.ObjectId, ref: "User", required: true }, doneAt: { type: Date, default: null }, autoAt: { type: Date, default: null } }, { _id: false }),
+      default: undefined,
+    },
   },
   { timestamps: true, minimize: false },
 );
 
 ConversationSchema.index({ participants: 1, lastMessageAt: -1 });
+// a shop's inbox, newest first (shop-inbox.service)
+ConversationSchema.index({ "shop.communityId": 1, lastMessageAt: -1 }, { partialFilterExpression: { "shop.communityId": { $type: "objectId" } } });
 
 export const Conversation: Model<IConversation> =
   (models.Conversation as Model<IConversation>) || model<IConversation>("Conversation", ConversationSchema);
+
+/** the one chat between a buyer and a community's shop */
+export const shopChatKey = (communityId: Types.ObjectId | string, buyerId: Types.ObjectId | string) => `shop:${String(communityId)}:${String(buyerId)}`;
 
 export function participantKey(a: Types.ObjectId | string, b: Types.ObjectId | string) {
   return [String(a), String(b)].sort().join(":");

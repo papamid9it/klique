@@ -31,6 +31,10 @@ export interface IMessage {
   wave?: boolean;
   /** a shop inquiry: "Hi, I'm interested in …" about this item, sent at most once per buyer (Dec 2026) */
   shopItemId?: Types.ObjectId | null;
+  /** a shop chat (Dec 2026): sent as the shop by whoever runs it (`senderId`, shown only to the shop's people) */
+  asShop?: boolean;
+  /** sent by the shop on its own: the auto-reply, away mode, or the thank-you after a digital purchase */
+  auto?: "reply" | "away" | "thanks";
   /** the sender's id for it (a resend on a slow connection finds this one instead of saving a copy) */
   clientKey?: string;
   createdAt: Date;
@@ -56,6 +60,8 @@ const MessageSchema = new Schema<IMessage>(
     wave: { type: Boolean, default: undefined },
     shopItemId: { type: Schema.Types.ObjectId, default: undefined },
     clientKey: { type: String, default: undefined, maxlength: 64 },
+    asShop: { type: Boolean, default: undefined },
+    auto: { type: String, enum: ["reply", "away", "thanks"], default: undefined },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

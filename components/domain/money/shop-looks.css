@@ -29,7 +29,7 @@
 .lkt-market .lk-tag{right:10px;top:6px;background:#f6dfae;color:#46250f;padding:18px 10px 8px;clip-path:polygon(50% 0,100% 28%,100% 100%,0 100%,0 28%);transform-origin:50% 0;animation:lk-sw 4s ease-in-out infinite}
 .lkt-market .lk-tag::before,.lkt-snow .lk-tag::before{content:"";position:absolute;left:50%;top:7px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#46250f}
 .lkt-adire .lk-tag{left:14px;top:14px;background:#f3ead2;color:#1c2a63;padding:7px 10px;border-radius:50% / 60%}
-.lkt-drop .lk-tag{left:0;top:12px;background:#0b0c0a;color:#c8f560;padding:8px 18px 8px 10px;font-family:var(--lk-anton),Anton,sans-serif;font-weight:400;font-size:17px;letter-spacing:.02em;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%);box-shadow:0 0 0 2px #c8f560 inset}
+.lkt-drop .lk-tag{left:8px;top:10px;background:#0b0c0a;color:#c8f560;padding:8px 18px 8px 10px;font-family:var(--lk-anton),Anton,sans-serif;font-weight:400;font-size:17px;letter-spacing:.02em;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 50%,100% 100%,0 100%);box-shadow:0 0 0 2px #c8f560 inset}
 .lkt-boutique .lk-tag{left:50%;translate:-50% 0;bottom:58px;background:#1f4a3a;color:#fdf6e6;padding:7px 14px;border-radius:2px;font-family:var(--lk-fraunces),Fraunces,serif;font-style:italic;font-size:15px}
 .lkt-receipt .lk-tag{right:8px;top:8px;background:#fffdf5;color:#d42a1e;border:2px solid #d42a1e;padding:5px 7px;font-family:var(--lk-spacemono),"Space Mono",monospace;transform:rotate(5deg);border-radius:3px}
 .lkt-sunset .lk-tag{right:6px;top:6px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:#ffcf5a;color:#6b1f3a;font-size:13px;padding:0}
@@ -74,7 +74,7 @@
 .lkt-picnic .lk-tag{left:50%;translate:-50% 0;bottom:58px;background:#cf3a3a;color:#fff;border:2px solid #fff;padding:6px 12px;border-radius:16px}
 .lkt-note .lk-tag{right:6px;top:6px;background:#ffe066;color:#26324d;padding:11px 9px 9px;font-family:var(--lk-caveat),Caveat,cursive;font-size:20px;transform:rotate(5deg)}
 .lkt-danfo .lk-tag{left:8px;top:8px;background:#fff;color:#17181a;border:2px solid #17181a;border-left:9px solid #1a6b3c;border-radius:4px;padding:6px 7px}
-.lkt-kente .lk-tag{left:0;bottom:62px;background:#17120c;color:#f3c64a;padding:8px 20px 8px 14px;font-family:var(--lk-alfaslab),"Alfa Slab One",serif;font-weight:400;font-size:14px;clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%)}
+.lkt-kente .lk-tag{left:8px;bottom:62px;background:#17120c;color:#f3c64a;padding:8px 20px 8px 14px;font-family:var(--lk-alfaslab),"Alfa Slab One",serif;font-weight:400;font-size:14px;clip-path:polygon(0 0,88% 0,100% 50%,88% 100%,0 100%)}
 .lkt-kente .lk-tag::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:linear-gradient(#c4302b 33%,#f3c64a 33% 66%,#1f6b3c 66%)}
 .lkt-cinema .lk-tag{right:14px;top:14px;background:#f1c45c;color:#3b0d16;padding:7px 12px;font-family:var(--lk-limelight),Limelight,serif;font-weight:400;border-radius:3px;outline:1.5px dashed #3b0d16;outline-offset:-3px}
 .lkt-green .lk-tag{right:14px;top:10px;background:#23472c;color:#eaf6d2;padding:8px 12px 18px;clip-path:polygon(0 0,100% 0,100% 64%,50% 100%,0 64%);font-family:var(--lk-yeseva),"Yeseva One",serif;font-weight:400;font-size:15px;border-radius:3px 3px 0 0}
@@ -207,8 +207,8 @@
 
 .lkt-cobweb .lk-tag{right:12px;top:16px;background:#ece3d6;color:#7a1220;padding:7px 9px 6px;border-radius:3px 3px 10px 10px;font-family:var(--lk-creepster),"Creepster",cursive;font-weight:400;font-size:16px;letter-spacing:.03em}
 .lkt-cobweb .lk-tag::before{content:"";position:absolute;left:50%;top:-16px;width:1px;height:16px;background:#cfc4d6}
-.lkt-clockwork .lk-tag{left:0;bottom:62px;background:linear-gradient(#efcd85,#d9a855);color:#3a2412;padding:7px 12px 7px 16px;border-radius:0 4px 4px 0;font-family:var(--lk-cinzeldeco),"Cinzel Decorative",serif;font-size:13px}
-.lkt-neon .lk-tag{left:0;top:12px;background:#ff2e88;color:#0b0a1c;padding:7px 15px 7px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%);font-family:var(--lk-orbitron),"Orbitron",sans-serif;font-weight:800;font-size:12px;letter-spacing:.04em}
+.lkt-clockwork .lk-tag{left:8px;bottom:62px;background:linear-gradient(#efcd85,#d9a855);color:#3a2412;padding:7px 12px 7px 16px;border-radius:4px;font-family:var(--lk-cinzeldeco),"Cinzel Decorative",serif;font-size:13px}
+.lkt-neon .lk-tag{left:8px;top:10px;background:#ff2e88;color:#0b0a1c;padding:7px 15px 7px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%);font-family:var(--lk-orbitron),"Orbitron",sans-serif;font-weight:800;font-size:12px;letter-spacing:.04em}
 .lkt-matchday .lk-tag{right:8px;top:8px;background:#111;color:#ffd23c;padding:6px 8px 4px;border-radius:4px;border:1.5px solid #ffd23c;font-family:var(--lk-bebas),"Bebas Neue",sans-serif;font-weight:400;font-size:18px;letter-spacing:.05em}
 .lkt-love .lk-tag{right:8px;top:8px;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;padding:0;background:radial-gradient(circle at 35% 30%,#c42a52,#a3173f 70%);color:#ffe7b3;font-family:var(--lk-playfair),"Playfair Display",serif;font-style:italic;font-size:12px}
 .lkt-bubblegum .lk-tag{left:50%;translate:-50% 0;bottom:58px;background:#d6337f;color:#fff;padding:7px 14px;border-radius:16px;border:2px solid #fff;font-family:var(--lk-sniglet),"Sniglet",sans-serif;font-weight:800;font-size:14px}
@@ -270,7 +270,7 @@
 .lkce-thin .lk-card{border:1.5px solid var(--ge)}.lkce-thick .lk-card{border:3px solid var(--ge)}.lkce-dashed .lk-card{outline:1.5px dashed var(--ge);outline-offset:-6px}
 .lkt-gen .lk-tag{background:var(--gtb);color:var(--gti);font-family:var(--gtf);font-weight:700;padding:6px 10px}
 .lkt-gen .lk-tagbox{--tink:var(--gti)}
-.lkta-tr .lk-tag{right:8px;top:8px}.lkta-tl .lk-tag{left:8px;top:8px}.lkta-bl .lk-tag{left:0;bottom:62px}.lkta-bc .lk-tag{left:50%;translate:-50% 0;bottom:58px}.lkta-br .lk-tag{right:0;bottom:52px}
+.lkta-tr .lk-tag{right:8px;top:8px}.lkta-tl .lk-tag{left:8px;top:8px}.lkta-bl .lk-tag{left:8px;bottom:62px}.lkta-bc .lk-tag{left:50%;translate:-50% 0;bottom:58px}.lkta-br .lk-tag{right:8px;bottom:56px}
 .lkts-pill .lk-tag{border-radius:16px}.lkts-box .lk-tag{border-radius:4px}
 .lkts-hang .lk-tag{border-radius:3px 3px 10px 10px;top:16px}.lkts-hang .lk-tag::before{content:"";position:absolute;left:50%;top:-16px;width:1px;height:16px;background:var(--gta)}
 .lkts-circle .lk-tag{width:60px;height:60px;border-radius:50%;display:grid;place-items:center;padding:0;font-size:12px}

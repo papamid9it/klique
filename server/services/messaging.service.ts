@@ -5,7 +5,7 @@ import { previewLinks } from "@/lib/embed-links";
 import { previewFor } from "./unfurl.service";
 import type { LinkPreviewDTO } from "@/lib/types";
 import { stripFormat } from "@/lib/textFormat";
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { deleteUploads } from "./media.service";
 import { assertStickerUrl, noteStickerUse } from "./stickers.service";
 import { createPoll, deletePoll, pollPreview } from "./polls.service";
@@ -36,6 +36,9 @@ import type { ReactionDTO, ReplyRefDTO } from "@/lib/types";
 import { emitDm } from "./realtime";
 import { normalizeEmoji } from "./emoji.service";
 import { cacheGet, cacheSet } from "../cache";
+import { Community } from "../models/Community";
+import { SHOP_FIELDS, autoReplyAfter, runsShop, shopBlocks, shopChatClosed, shopChatName, shopRunners, type ShopCommunity } from "./shop-inbox.service";
+import { SHOP_NO_REPLY_MS, SHOP_QUICK_DEFAULT } from "@/lib/shop";
 
 const PAGE = 40;
 
@@ -136,6 +139,7 @@ const toMessageShown = (m: IMessage, viewerId: Types.ObjectId, reactions: Reacti
   ...(m.shopItemId ? { fromShop: true } : {}),
   pollId: m.deletedAt || !m.pollId ? null : sid(m.pollId),
   ...(m.wave ? { wave: true } : {}),
+  ...(m.auto ? { auto: m.auto } : {}),
 });
 
 /** whether this person muted it (and it hasn't run out) */
@@ -175,8 +179,32 @@ async function toConversations(rows: IConversation[], viewer: IUser): Promise<Co
   const now = new Date();
   const blocked = new Set(myBlocks.map((b) => sid(b.blockedId)));
   const pinnedChats = new Set((viewer.pins?.chats ?? []).map(sid));
+  const shopIds = rows.flatMap((c) => (c.shop ? [c.shop.communityId] : []));
+  const shops = new Map(shopIds.length ? (await Community.find({ _id: { $in: shopIds } }).select(SHOP_FIELDS).lean<ShopCommunity[]>()).map((x) => [sid(x._id), x]) : []);
 
-  return rows.map((c) => {
+  return rows.map((c): ConversationDTO => {
+    if (c.shop) {
+      const sh = shops.get(sid(c.shop.communityId)) ?? null;
+      const side = shopSide(c, viewer._id) ? ("shop" as const) : ("buyer" as const);
+      const buyerId = sid(c.shop.buyerId);
+      const buyer = briefs.get(buyerId) ?? { id: buyerId, handle: "deleted", displayName: "Deleted user", avatarUrl: null, country: "NG", city: "lagos" as const };
+      const name = sh ? shopChatName(sh) : "Shop";
+      const avatarUrl = sh?.coverImage ?? null;
+      return {
+        id: sid(c._id),
+        other: side === "buyer" ? { id: sid(c.shop.communityId), handle: "", displayName: name, avatarUrl, country: "NG", city: "lagos" as const } : buyer,
+        lastMessage: c.lastMessage
+          ? { body: stripFormat(previewWithPost(c.lastMessage.body)), senderId: sid(c.lastMessage.senderId), createdAt: c.lastMessage.createdAt.toISOString(), mine: side === "shop" ? sid(c.lastMessage.senderId) !== buyerId : sid(c.lastMessage.senderId) === sid(viewer._id) }
+          : null,
+        unreadCount: Number(c.unread?.[unreadKey(c, viewer._id)] ?? 0),
+        pinned: side === "buyer" && pinnedChats.has(sid(c._id)),
+        ...mutedFor(c, viewer._id, now),
+        updatedAt: c.lastMessageAt.toISOString(),
+        blockedByMe: false,
+        request: null,
+        shop: { slug: sh?.slug ?? "", name, avatarUrl, side, closed: sh ? shopChatClosed(sh) : true, ...(side === "shop" ? { done: !!c.shop.doneAt, blocked: !!sh && shopBlocks(sh, buyerId), buyerHandle: buyer.handle } : {}) },
+      };
+    }
     const otherId = sid(otherParticipant(c, viewer._id));
     const other = c.group ? { id: sid(c._id), handle: "", displayName: c.group.name, avatarUrl: c.group.image ?? null, country: "NG", city: "lagos" as const } : briefs.get(otherId) ?? { id: otherId, handle: "deleted", displayName: "Deleted user", avatarUrl: null, country: "NG", city: "lagos" as const };
     return {
@@ -202,12 +230,45 @@ async function toConversations(rows: IConversation[], viewer: IUser): Promise<Co
   });
 }
 
-/** Load a conversation ONLY if `viewer` is one of its two participants; otherwise it doesn't exist. */
+/**
+ * Load a conversation ONLY if `viewer` is one of its participants (or, for a shop chat, runs the shop: Dec 2026);
+ * otherwise it doesn't exist.
+ */
 export async function loadMyConversation(viewer: IUser, id: string): Promise<IConversation> {
   const convo = await Conversation.findOne({ _id: id, participants: viewer._id }).lean<IConversation>();
-  if (!convo) throw notFound("We couldn't find that conversation.");
-  return convo;
+  if (convo) return convo;
+  const shopChat = Types.ObjectId.isValid(id) ? await Conversation.findOne({ _id: id, "shop.communityId": { $type: "objectId" } }).lean<IConversation>() : null;
+  if (shopChat?.shop) {
+    const c = await shopOf(shopChat.shop.communityId);
+    if (c && (await runsShop(viewer, c))) return shopChat;
+  }
+  throw notFound("We couldn't find that conversation.");
 }
+
+/* shop chats (Dec 2026; shop-inbox.service): the buyer is the only participant, the shop's people answer as the shop */
+
+const shopOf = (communityId: Types.ObjectId) => Community.findById(communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
+/** a shop chat seen by whoever runs the shop (not by its buyer) */
+const shopSide = (c: Pick<IConversation, "shop">, viewerId: Types.ObjectId | string) => !!c.shop && sid(c.shop.buyerId) !== sid(viewerId);
+/** the unread count this viewer reads: a shop chat's people share the shop's */
+const unreadKey = (c: Pick<IConversation, "shop">, viewerId: Types.ObjectId | string) => (shopSide(c, viewerId) ? "shop" : sid(viewerId));
+/** everyone a change in this chat goes to: its participants, plus whoever runs the shop for a shop chat */
+async function audienceOf(c: IConversation): Promise<Types.ObjectId[]> {
+  if (!c.shop) return c.participants;
+  const sh = await shopOf(c.shop.communityId);
+  return sh ? [...c.participants, ...(await shopRunners(sh))] : c.participants;
+}
+
+/** The shop hasn't answered the buyer for 48 hours: the note with its phone (the auto-reply doesn't count as an answer). */
+async function shopNoReply(convo: IConversation, sh: ShopCommunity): Promise<{ phone: string | null } | undefined> {
+  const answered = await Message.findOne({ conversationId: convo._id, asShop: true, auto: { $exists: false }, deletedAt: null }).sort({ _id: -1 }).select("createdAt").lean<{ createdAt: Date }>();
+  const waiting = await Message.findOne({ conversationId: convo._id, senderId: convo.shop!.buyerId, deletedAt: null, ...(answered ? { createdAt: { $gt: answered.createdAt } } : {}) }).sort({ _id: 1 }).select("createdAt").lean<{ createdAt: Date }>();
+  if (!waiting || Date.now() - +waiting.createdAt < SHOP_NO_REPLY_MS) return undefined;
+  return { phone: sh.shop?.phone ?? null };
+}
+
+/** a shop's chats, for its inbox (shop-inbox.service) */
+export const shopChatRows = (rows: IConversation[], viewer: IUser) => toConversations(rows, viewer);
 
 /* ------------------------------------------------------------------ */
 /* Inbox                                                               */
@@ -241,12 +302,13 @@ export async function unreadTotal(userId: Types.ObjectId | string): Promise<numb
 
 /** The messages these rows answer, as small quotes. One query for the messages, one for who wrote them. */
 async function replyRefs(rows: IMessage[]): Promise<Map<string, ReplyRefDTO>> {
+  // (a shop chat's own messages are quoted as "The shop", never by who sent them)
   const ids = [...new Set(rows.map((r) => (r.replyToId ? sid(r.replyToId) : "")).filter(Boolean))];
   if (!ids.length) return new Map();
   const targets = await Message.find({ _id: { $in: ids }, conversationId: rows[0].conversationId }).lean<IMessage[]>();
   const authors = await User.find({ _id: { $in: targets.map((t) => t.senderId) } }).select("displayName").lean<{ _id: Types.ObjectId; displayName: string }[]>();
   const name = new Map(authors.map((a) => [sid(a._id), a.displayName]));
-  return new Map(targets.map((t) => [sid(t._id), toReplyRef(t, name.get(sid(t.senderId)) ?? "Someone")]));
+  return new Map(targets.map((t) => [sid(t._id), toReplyRef(t, t.asShop ? "The shop" : (name.get(sid(t.senderId)) ?? "Someone"))]));
 }
 
 /** the people these messages tag, by id (one lookup for the page) */
@@ -287,10 +349,31 @@ export async function pinsOf(convo: IConversation): Promise<ChatPinDTO[]> {
 async function detail(viewer: IUser, convo: IConversation, messages: IMessage[], hasMore: boolean): Promise<ConversationDetailDTO> {
   const [dto] = await toConversations([convo], viewer);
   const otherId = otherParticipant(convo, viewer._id);
-  const blocked = convo.group ? false : await blockedEitherWay(viewer._id, otherId);
+  // a shop chat: the buyer and the shop, not two people (personal blocks don't apply; the shop's own block does)
+  const blocked = convo.group || convo.shop ? false : await blockedEitherWay(viewer._id, otherId);
   const senders = convo.group ? await loadBriefs(messages.map((m) => m.senderId)) : null;
+  const ourSide = shopSide(convo, viewer._id);
+  let shopCannot: string | undefined;
+  let shopNoReplyNote: { phone: string | null } | undefined;
+  let quickReplies: string[] | undefined;
+  let staffNames: Map<string, { displayName: string }> | null = null;
+  if (convo.shop) {
+    const sh = await shopOf(convo.shop.communityId);
+    if (!sh || shopChatClosed(sh)) shopCannot = "The shop is closed. You can read this chat, but you can't send new messages.";
+    else if (shopBlocks(sh, convo.shop.buyerId)) shopCannot = ourSide ? "You blocked them from the shop. Unblock them to reply." : "You can't message this shop.";
+    if (ourSide) {
+      quickReplies = sh?.shop?.inbox?.quick ?? SHOP_QUICK_DEFAULT;
+      staffNames = await loadBriefs(messages.filter((m) => m.asShop && !m.auto).map((m) => m.senderId));
+    } else if (sh && !shopCannot) shopNoReplyNote = await shopNoReply(convo, sh);
+  }
+  // the shop's people see which of them answered; the buyer only ever sees the shop
+  const shopView = (dto: MessageDTO, m: IMessage): MessageDTO => {
+    if (!convo.shop) return dto;
+    if (ourSide) return m.asShop ? { ...dto, mine: true, shopBy: m.auto ? "Auto-reply" : (staffNames?.get(sid(m.senderId))?.displayName ?? "Someone"), ...(sid(m.senderId) !== sid(viewer._id) || m.auto ? { byOther: true } : {}) } : dto;
+    return m.asShop ? { ...dto, senderId: sid(convo.shop.communityId), mine: false } : dto;
+  };
 
-  let cannotSendReason: string | undefined;
+  let cannotSendReason: string | undefined = shopCannot;
   if (blocked) cannotSendReason = dto.blockedByMe ? `You blocked @${dto.other.handle}. Unblock them to send a message.` : "You can't message this person.";
   // a request you sent: one wave until they accept
   let waiting: { wavedAt: string | null } | undefined;
@@ -305,9 +388,11 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
   return {
     conversation: dto,
     // a shared post's card, as this viewer may see it (one look-up for the page)
-    messages: await withSharedPosts(viewer, messages.map((m) => ({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) }))),
+    messages: await withSharedPosts(viewer, messages.map((m) => shopView({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) }, m))),
     hasMore,
-    canSend: !blocked && !waiting,
+    canSend: !blocked && !waiting && !shopCannot,
+    ...(shopNoReplyNote ? { shopNoReply: shopNoReplyNote } : {}),
+    ...(quickReplies ? { quickReplies } : {}),
     ...(cannotSendReason ? { cannotSendReason } : {}),
     ...(waiting ? { waiting } : {}),
     ...(pins ? { pins } : {}),
@@ -325,19 +410,20 @@ export async function getConversation(viewer: IUser, id: string, before?: string
 
   // Opening the latest page counts as reading (not when the app is only loading it ahead of time).
   if (!before && !peek) {
-    await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${sid(viewer._id)}`]: 0 } });
-    convo.unread = { ...(convo.unread ?? {}), [sid(viewer._id)]: 0 };
+    await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${unreadKey(convo, viewer._id)}`]: 0 } });
+    convo.unread = { ...(convo.unread ?? {}), [unreadKey(convo, viewer._id)]: 0 };
   }
   return detail(viewer, convo, messages, hasMore);
 }
 
 export async function markRead(viewer: IUser, id: string) {
   const convo = await loadMyConversation(viewer, id);
-  const was = Number(convo.unread?.[sid(viewer._id)] ?? 0);
-  await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${sid(viewer._id)}`]: 0 } });
+  const key = unreadKey(convo, viewer._id);
+  const was = Number(convo.unread?.[key] ?? 0);
+  await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${key}`]: 0 } });
   // read here: your other devices (and the badges) catch up at once. Only when something was unread, so reading
-  // again (the open chat reloading on this event) sends nothing more
-  if (was > 0) emitDm([viewer._id], convo._id);
+  // again (the open chat reloading on this event) sends nothing more. A shop chat: everyone who runs the shop
+  if (was > 0) emitDm(key === "shop" ? await audienceOf(convo) : [viewer._id], convo._id);
   return { read: true };
 }
 
@@ -378,7 +464,7 @@ export async function startConversation(viewer: IUser, handle: string, firstMess
   return getConversation(viewer, sid(convo._id));
 }
 
-export async function sendMessage(viewer: IUser, id: string, input: string | { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput>; /** the phone's id for this message: a resend after a slow answer gives back the one already saved */ clientKey?: string }): Promise<MessageDTO> {
+export async function sendMessage(viewer: IUser, id: string, input: string | { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: z.infer<typeof pollInput>; /** the phone's id for this message: a resend after a slow answer gives back the one already saved */ clientKey?: string; /** a buyer asking the shop about a product (shop-inbox.service) */ shopItemId?: string }): Promise<MessageDTO> {
   const { body: raw, sticker, images = [], replyToId } = typeof input === "string" ? { body: input, sticker: undefined, images: [], replyToId: undefined } : input;
   // custom emoji in DMs: Pro members' (from communities they're in)
   const body = await normalizeEmoji(viewer, null, raw);
@@ -396,10 +482,17 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     }
   }
   const otherId = otherParticipant(convo, viewer._id);
-  // everyone else who gets it
-  const others = convo.group ? convo.participants.filter((p) => sid(p) !== sid(viewer._id)) : [otherId];
+  // a shop chat (Dec 2026): the shop's people write as the shop; closed or blocked, nobody does
+  const asShop = shopSide(convo, viewer._id);
+  const sh = convo.shop ? await shopOf(convo.shop.communityId) : null;
+  if (convo.shop) {
+    if (!sh || shopChatClosed(sh)) throw forbidden("The shop is closed, so this chat can only be read.");
+    if (shopBlocks(sh, convo.shop.buyerId)) throw forbidden(asShop ? "You blocked them from the shop. Unblock them to reply." : "You can't message this shop.");
+  }
+  // everyone else who gets it (a buyer's message counts on the shop's own unread)
+  const others = convo.shop ? (asShop ? [convo.shop.buyerId] : []) : convo.group ? convo.participants.filter((p) => sid(p) !== sid(viewer._id)) : [otherId];
 
-  if (!convo.group && (await blockedEitherWay(viewer._id, otherId))) {
+  if (!convo.group && !convo.shop && (await blockedEitherWay(viewer._id, otherId))) {
     throw forbidden((await blockedByMe(viewer._id, otherId)) ? "You blocked this person. Unblock them to send a message." : "You can't message this person.");
   }
 
@@ -425,7 +518,7 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   const mentions = convo.group && !poll ? await groupMentions(viewer, convo, body) : [];
   const msg = poll
     ? await Message.create({ conversationId: convo._id, senderId: viewer._id, body: "", images: [], pollId: poll._id, replyToId: replyTarget?._id ?? null })
-    : await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, ...(clientKey ? { clientKey } : {}), ...(mentions.length ? { mentions } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}) });
+    : await Message.create({ conversationId: convo._id, senderId: viewer._id, body, sticker: sticker ?? null, stickerUrl, images, replyToId: replyTarget?._id ?? null, ...(clientKey ? { clientKey } : {}), ...(mentions.length ? { mentions } : {}), ...(previewLinks(body).length ? { embedsPending: true } : {}), ...(asShop ? { asShop: true } : {}), ...(convo.shop && !asShop && typeof input !== "string" && input.shopItemId && Types.ObjectId.isValid(input.shopItemId) ? { shopItemId: new Types.ObjectId(input.shopItemId) } : {}) });
   if (!poll) fetchEmbedsLater(msg._id, body, convo);
   noteStickerUse(viewer._id, stickerUrl);
   const preview = poll ? pollPreview(poll.question) : await sharedLineOnSend(body, previewOf({ body, sticker, stickerUrl, images }));
@@ -435,15 +528,32 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
       $set: {
         lastMessage: { body: preview, senderId: viewer._id, createdAt: msg.createdAt },
         lastMessageAt: msg.createdAt,
-        [`unread.${sid(viewer._id)}`]: 0,
+        [`unread.${unreadKey(convo, viewer._id)}`]: 0,
+        // the buyer wrote again: it isn't done any more
+        ...(convo.shop && !asShop ? { "shop.doneAt": null } : {}),
       },
       // a request isn't counted as unread (it shows as a small count on Requests instead)
-      ...(pendingRequest ? {} : { $inc: Object.fromEntries(others.map((p) => [`unread.${sid(p)}`, 1])) }),
+      ...(pendingRequest ? {} : { $inc: Object.fromEntries([...others.map((p) => [`unread.${sid(p)}`, 1]), ...(convo.shop && !asShop ? [["unread.shop", 1]] : [])]) }),
     },
   );
   const row = msg.toObject() as IMessage;
   const replies = await replyRefs([row]);
-  const sent = { ...toMessage(row, viewer._id, [], row.replyToId ? (replies.get(sid(row.replyToId)) ?? null) : null), ...withMentions(row, await mentionsOf([row])) };
+  const sent: MessageDTO = { ...toMessage(row, viewer._id, [], row.replyToId ? (replies.get(sid(row.replyToId)) ?? null) : null), ...withMentions(row, await mentionsOf([row])), ...(asShop ? { shopBy: viewer.displayName } : {}) };
+  if (convo.shop && sh) {
+    // a shop chat: everyone reloads it (each side sees it its own way), and hears about it as the shop
+    emitDm(await audienceOf(convo), convo._id);
+    const name = shopChatName(sh);
+    const data = { type: "dm", conversationId: sid(convo._id), messageId: sid(msg._id) };
+    const ref = `dm:${sid(convo._id)}`;
+    if (asShop) {
+      if (!mutedFor(convo, convo.shop.buyerId).muted) notify([convo.shop.buyerId], { title: name, body: preview, data }, { category: "messages", ref });
+    } else {
+      const runners = (await shopRunners(sh)).filter((p) => !mutedFor(convo, p).muted);
+      notify(runners, { title: name, body: `${viewer.displayName}: ${preview}`, data }, { actorId: viewer._id, category: "messages", ref: `shop${ref}` });
+      after(() => autoReplyAfter(convo, sh).catch((e) => console.warn("[shop auto-reply]", (e as Error)?.message)));
+    }
+    return (await withSharedPosts(viewer, [sent]))[0];
+  }
   // the message itself rides along, so the other side's open chat shows it at once (no reload first)
   const live = convo.group ? { ...sent, sender: toBrief(viewer) } : sent;
   emitDm([viewer._id, ...others], convo._id, live);
@@ -490,11 +600,11 @@ async function groupMentions(viewer: IUser, convo: IConversation, body: string):
 export async function reactToMessage(viewer: IUser, id: string, messageId: string, kind: ReactionKind): Promise<ReactionDTO[]> {
   rateLimit(`react:${sid(viewer._id)}`, 60, 30_000);
   const convo = await loadMyConversation(viewer, id);
-  if (!convo.group && (await blockedEitherWay(viewer._id, otherParticipant(convo, viewer._id)))) throw forbidden("You can't react in this conversation.");
+  if (!convo.group && !convo.shop && (await blockedEitherWay(viewer._id, otherParticipant(convo, viewer._id)))) throw forbidden("You can't react in this conversation.");
   const msg = await Message.findOne({ _id: messageId, conversationId: convo._id }).select("_id").lean();
   if (!msg) throw notFound("We couldn't find that message.");
   const reactions = await toggleReaction("dm", msg._id, viewer._id, kind);
-  emitDm(convo.participants, convo._id);
+  emitDm(await audienceOf(convo), convo._id);
   return reactions;
 }
 
@@ -545,7 +655,7 @@ export async function editMessage(viewer: IUser, id: string, messageId: string, 
   const { convo, msg } = await loadOwnMessage(viewer, id, messageId);
   if (msg.sticker || msg.stickerUrl) throw forbidden("Stickers can't be edited. Delete it and send another.");
   if (msg.pollId) throw forbidden("Polls can't be edited. Delete it and start another.");
-  if (!convo.group && (await blockedEitherWay(viewer._id, otherParticipant(convo, viewer._id)))) throw forbidden("You can't change messages in this conversation.");
+  if (!convo.group && !convo.shop && (await blockedEitherWay(viewer._id, otherParticipant(convo, viewer._id)))) throw forbidden("You can't change messages in this conversation.");
   const next = (await normalizeEmoji(viewer, null, body)).trim();
   const replies = await replyRefs([msg]);
   const reply = msg.replyToId ? (replies.get(sid(msg.replyToId)) ?? null) : null;
@@ -557,7 +667,7 @@ export async function editMessage(viewer: IUser, id: string, messageId: string, 
   await Message.updateOne({ _id: msg._id }, { $set: { body: next, editedAt, ...embedSet } });
   if (relink) fetchEmbedsLater(msg._id, next, convo);
   await refreshPreview(convo, msg, next.slice(0, 140));
-  emitDm(convo.participants, convo._id);
+  emitDm(await audienceOf(convo), convo._id);
   const fresh = { ...msg, body: next, editedAt, ...embedSet };
   return toMessage(fresh, viewer._id, (await summarizeReactions("dm", [msg._id], viewer._id)).get(sid(msg._id)) ?? [], reply);
 }
@@ -575,7 +685,7 @@ export async function deleteMessage(viewer: IUser, id: string, messageId: string
   await deletePoll(msg.pollId);
   await refreshPreview(convo, msg, "Message deleted");
   // one at a time: open chats reload now; in a batch, once at the end (a reload halfway shows some as not deleted)
-  if (!opts.quiet) emitDm(convo.participants, convo._id);
+  if (!opts.quiet) emitDm(await audienceOf(convo), convo._id);
   return { deleted: true };
 }
 
@@ -593,7 +703,7 @@ export async function deleteMessages(viewer: IUser, id: string, ids: string[]): 
   // everyone in the chat reloads once, with all of them gone
   if (deleted.length) {
     const convo = await loadMyConversation(viewer, id);
-    emitDm(convo.participants, convo._id);
+    emitDm(await audienceOf(convo), convo._id);
   }
   return { deleted, skipped: new Set(ids).size - deleted.length };
 }

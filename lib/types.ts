@@ -1039,6 +1039,12 @@ export interface ReplyRefDTO {
 export interface MessageDTO {
   /** asked about a shop product (Dec 2026): the chat shows a one-line warning about paying */
   fromShop?: boolean;
+  /** a shop chat: sent by the shop on its own (shown as "Auto-reply") */
+  auto?: "reply" | "away" | "thanks";
+  /** a shop chat, the shop's side: which of you sent it ("Amara replied"); buyers only ever see the shop */
+  shopBy?: string;
+  /** a shop chat, the shop's side: on your side but not yours (another of you, or the auto-reply): no edit or delete */
+  byOther?: boolean;
   id: Id;
   conversationId: Id;
   senderId: Id;
@@ -1110,6 +1116,58 @@ export interface ConversationDTO {
   blockedByMe: boolean;
   /** a message request waiting to be accepted: sent by you (`fromMe`) or to you */
   request?: { fromMe: boolean } | null;
+  /**
+   * a chat with a community's shop (Dec 2026). The buyer sees the shop (`other` is the shop: its name and the
+   * community's picture); the shop's people see the buyer (`other`), and answer as the shop.
+   */
+  shop?: ShopChatInfo | null;
+}
+
+export interface ShopChatInfo {
+  slug: string;
+  /** the shop's name ("<community> Shop") and the community's picture */
+  name: string;
+  avatarUrl: string | null;
+  side: "buyer" | "shop";
+  /** closed (by its owner or by Klique): readable, but nobody sends */
+  closed: boolean;
+  /** the shop's side: marked as done, and whether this buyer is blocked from the shop */
+  done?: boolean;
+  blocked?: boolean;
+  /** the shop's side: the buyer's handle (their profile) */
+  buyerHandle?: string;
+}
+
+/** A shop you run, for the Shop button in Messages (Dec 2026). */
+export interface MyShopInboxDTO {
+  slug: string;
+  name: string;
+  avatarUrl: string | null;
+  unread: number;
+  closed: boolean;
+  /** its look's backdrop (lib/shop-looks), for the button's colours */
+  look: string | null;
+}
+
+/** A shop's inbox (Dec 2026): its chats, newest first. Orders come later. */
+export interface ShopInboxDTO {
+  shop: MyShopInboxDTO & { communityName: string };
+  chats: ConversationDTO[];
+  hasMore: boolean;
+}
+
+/** A shop's inbox settings (Dec 2026). */
+export interface ShopInboxSettingsDTO {
+  autoReply: { on: boolean; text: string };
+  away: { on: boolean; text: string; until: ISODate | null };
+  thanks: { on: boolean; text: string };
+  quick: string[];
+  /** who runs the shop: products and messages, never money (only the owner changes it) */
+  runBy: "owner" | "admins" | "role";
+  runRoleId: Id | null;
+  roles: { id: Id; name: string }[];
+  canSetRunBy: boolean;
+  blocked: UserBrief[];
 }
 
 /** Who's in a group of friends. */
@@ -1146,6 +1204,10 @@ export interface ConversationDetailDTO {
   waiting?: { wavedAt: ISODate | null };
   /** a group's pinned messages, newest first (at most 3) */
   pins?: ChatPinDTO[];
+  /** a shop chat, the buyer's side: the shop hasn't answered in 48 hours (its phone, if it gave one) */
+  shopNoReply?: { phone: string | null };
+  /** a shop chat, the shop's side: its saved quick replies */
+  quickReplies?: string[];
 }
 
 /* ------------------------------ safety ------------------------------ */

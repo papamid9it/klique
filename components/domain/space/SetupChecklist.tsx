@@ -80,45 +80,45 @@ export function SetupChecklist({ c, onGo, onInvite }: { c: CommunityDTO; onGo: (
         </Modal>
       )}
       {!hidden && !all && (
-        <section aria-label="Get your community going" className="mb-3 rounded-[24px] bg-[#0a0a0a] p-4 text-[#fafafa]">
+        <section aria-label="Get your community going" className="mb-3 rounded-[24px] border border-line bg-surface p-4 text-ink">
           <div className="mb-3 flex items-center gap-3">
             <svg role="img" aria-label={`${done} of ${steps.length} done`} width="52" height="52" viewBox="0 0 56 56" className="shrink-0">
-              <circle cx="28" cy="28" r="23" fill="none" stroke="#333333" strokeWidth="6" />
-              <circle cx="28" cy="28" r="23" fill="none" stroke="#C8F560" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(done / steps.length) * ring} ${ring}`} transform="rotate(-90 28 28)" />
-              <text x="28" y="33" textAnchor="middle" fontSize="15" fontWeight="800" fill="#fafafa">{done}/{steps.length}</text>
+              <circle cx="28" cy="28" r="23" fill="none" stroke="var(--color-line)" strokeWidth="6" />
+              <circle cx="28" cy="28" r="23" fill="none" stroke="var(--color-accent)" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(done / steps.length) * ring} ${ring}`} transform="rotate(-90 28 28)" />
+              <text x="28" y="33" textAnchor="middle" fontSize="15" fontWeight="800" fill="currentColor">{done}/{steps.length}</text>
             </svg>
             <div className="min-w-0 flex-1">
               <p className="text-[16px] font-extrabold">Get your community going</p>
-              <p className="text-[12.5px] text-[#bdbdbd]">{steps.length - done === 1 ? "One more and it's ready for people" : `${steps.length - done} more and it's ready for people`}</p>
+              <p className="text-[12.5px] text-ink-muted">{steps.length - done === 1 ? "One more and it's ready for people" : `${steps.length - done} more and it's ready for people`}</p>
             </div>
-            <button type="button" onClick={close} aria-label="Hide the checklist" className="grid size-8 shrink-0 place-items-center rounded-full bg-[#262626] text-[#bdbdbd] hover:text-white">
+            <button type="button" onClick={close} aria-label="Hide the checklist" className="grid size-8 shrink-0 place-items-center rounded-full bg-raised text-ink-muted hover:text-ink">
               <Icon name="x" size={14} />
             </button>
           </div>
           <ul className="space-y-1.5">
             {steps.map((x) => (
               <li key={x.label}>
-                <div className="flex items-center gap-3 rounded-[16px] bg-[#1a1a1a] px-3 py-2.5">
-                  <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", x.done ? "bg-accent text-accent-ink" : "border-2 border-[#4a4a4a]")} aria-hidden="true">
+                <div className="flex items-center gap-3 rounded-[16px] bg-raised px-3 py-2.5">
+                  <span className={cx("grid size-6 shrink-0 place-items-center rounded-full", x.done ? "bg-accent text-accent-ink" : "border-2 border-ink-muted")} aria-hidden="true">
                     {x.done && <Icon name="check" size={13} />}
                   </span>
                   <button type="button" onClick={x.go} disabled={x.done} className="min-w-0 flex-1 text-left disabled:cursor-default">
-                    <span className={cx("block truncate text-[14px]", x.done ? "text-[#9a9a9a] line-through" : "font-bold")}>{x.label}</span>
+                    <span className={cx("block truncate text-[14px]", x.done ? "text-ink-muted line-through" : "font-bold")}>{x.label}</span>
                     {!x.done && x.invite ? (
-                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-[#333333]" aria-hidden="true">
+                      <span className="mt-1.5 block h-1 overflow-hidden rounded-full bg-line" aria-hidden="true">
                         <span className="block h-full rounded-full bg-accent" style={{ width: `${(Math.min(5, others) / 5) * 100}%` }} />
                       </span>
                     ) : !x.done ? (
-                      <span className="block truncate text-[12px] text-[#bdbdbd]">{x.hint}</span>
+                      <span className="block truncate text-[12px] text-ink-muted">{x.hint}</span>
                     ) : null}
                   </button>
                   {!x.done && x.invite ? (
                     <>
-                      <span className="shrink-0 text-[12px] text-[#bdbdbd]">{Math.min(5, others)} of 5</span>
+                      <span className="shrink-0 text-[12px] text-ink-muted">{Math.min(5, others)} of 5</span>
                       <button type="button" onClick={x.go} className="h-8 shrink-0 rounded-full bg-accent px-3 text-[12.5px] font-extrabold text-accent-ink">Invite</button>
                     </>
                   ) : !x.done ? (
-                    <Icon name="chevron-right" size={15} className="shrink-0 text-[#bdbdbd]" />
+                    <Icon name="chevron-right" size={15} className="shrink-0 text-ink-muted" />
                   ) : null}
                   <span className="sr-only">{x.done ? "Done" : ""}</span>
                 </div>

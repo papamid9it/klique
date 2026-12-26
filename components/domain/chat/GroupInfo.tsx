@@ -28,9 +28,11 @@ import { GroupRenewal } from "@/components/domain/space/GroupRenewal";
 import { cx } from "@/components/ui/cx";
 
 /**
- * A group's details (Dec 2026, the approved design; opened from its name): what it is, whose it is, its quick actions
- * (Join for the community's owner and admins, Add and Invite for the group's owner, Mute, Leave, Report), a paid one's
- * renewal, then Media, Links, Members, and Who left (its owner). Media and links come from the group's own rooms only.
+ * A group's details (the redesign, Dec 2026, Jonah's yes; the same as the app's): a cover with the picture on its edge,
+ * the name and its facts as chips, the actions as even tiles (members: Mute, Share, Leave; its owner: Add, Invite,
+ * Mute; outside: one big Join), an About card with the whole description (line breaks kept, folded after 6 lines) and
+ * who made it, when, and whether it's invite only; a paid one's renewal; then its admins, and Media and links, Members
+ * and Who left. Media and links come from the group's own rooms only.
  */
 export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLeft }: { group: SubcommunityDTO; community?: CommunityDTO; onNavigate?: () => void; onChanged?: () => void; onLeft?: () => void }) {
   const toast = useToast();
@@ -50,6 +52,12 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
   const [leaving, setLeaving] = useState(false);
   const [reporting, setReporting] = useState(false);
   const [busy, setBusy] = useState(false);
+  // a long description folds after 6 lines ("Read more")
+  const [open, setOpen] = useState(false);
+  const long = g.description.trim().split("\n").length > 6 || g.description.trim().length > 360;
+  const maker = (staff.data ?? []).find((x) => x.role === "owner")?.user ?? null;
+  const cover = g.imageUrl ?? c?.coverImage ?? null;
+  const price = g.price ? `${g.price.toLocaleString("en-NG")} Hype${g.billing === "monthly" ? " / month" : ""}` : null;
 
   const join = async () => {
     setBusy(true);
@@ -74,52 +82,78 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
     }
   };
 
-  const action = (icon: Parameters<typeof Icon>[0]["name"], label: string, onClick?: () => void, href?: string, danger?: boolean) => {
-    const cls = cx("inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[13px] font-semibold transition hover:bg-raised", danger && "text-danger");
+  const tile = (icon: Parameters<typeof Icon>[0]["name"], label: string, onClick?: () => void, href?: string, tone?: "danger" | "main") => {
+    const cls = cx("flex min-w-0 flex-1 flex-col items-center gap-1 rounded-[16px] px-1 py-2.5 text-[12.5px] font-bold transition", tone === "main" ? "bg-accent text-accent-ink hover:opacity-90" : "border border-line bg-surface hover:bg-raised", tone === "danger" && "text-danger");
     return href ? (
-      <Link key={label} href={href} onClick={onNavigate} className={cls}><Icon name={icon} size={14} /> {label}</Link>
+      <Link key={label} href={href} onClick={onNavigate} className={cls}><Icon name={icon} size={18} /> <span className="truncate">{label}</span></Link>
     ) : (
-      <button key={label} type="button" onClick={onClick} className={cls}><Icon name={icon} size={14} /> {label}</button>
+      <button key={label} type="button" onClick={onClick} className={cls}><Icon name={icon} size={18} /> <span className="truncate">{label}</span></button>
     );
   };
+  const chip = (text: string, gold?: boolean) => <span key={text} className={cx("rounded-full px-2.5 py-1 text-[12px] font-bold", gold ? "bg-[#d9a43a]/20" : "bg-raised")}>{text}</span>;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <section>
-        <Link href={parentHref} onClick={onNavigate} className="inline-flex items-center gap-1.5 text-[13px] font-medium text-accent-text hover:underline">
-          <Icon name="arrow-left" size={13} /> Group of {g.parent.name}
-        </Link>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <Chip>
-            <Icon name="lock" size={11} /> Private group
-          </Chip>
+        {/* the cover (the group's picture blurred, or the community's), the picture on its edge */}
+        <div className="relative -mx-1 h-24 overflow-hidden rounded-[18px] bg-raised">
+          {cover ? <img src={cover} alt="" className={cx("absolute inset-0 size-full object-cover", g.imageUrl && "scale-110 blur-xl")} /> : null}
+          <div className="absolute inset-0 bg-black/20" />
+        </div>
+        <div className="-mt-9 ml-3 grid size-[76px] place-items-center overflow-hidden rounded-[24px] border-4 border-canvas bg-raised">
+          {g.imageUrl ? <img src={g.imageUrl} alt="" className="size-full object-cover" /> : <Icon name="folder" size={28} className="text-ink-muted" />}
+        </div>
+        <h2 className="mt-2 text-[22px] font-black tracking-[-0.02em] break-words">{g.name}</h2>
+        <Link href={parentHref} onClick={onNavigate} className="text-[13px] text-ink-muted hover:underline">Group in {g.parent.name}{v.role === "owner" ? " · you own it" : ""}</Link>
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+          {chip(`${g.memberCount ?? 0} / ${LIMITS.groupMembers} members`)}
+          {price ? chip(price, true) : null}
+          {g.visibility === "private" ? chip("Invite only") : null}
           {v.role && <RoleBadge role={v.role} />}
         </div>
-        {g.imageUrl ? <Avatar name={g.name} src={g.imageUrl} size={72} className="mt-4" /> : null}
-        <h2 className="mt-3 text-xl font-semibold tracking-[-0.03em] break-words">{g.name}</h2>
+        {canJoin ? (
+          <button type="button" disabled={busy} onClick={() => void join()} className="mt-4 h-12 w-full rounded-full bg-accent text-[15px] font-black text-accent-ink hover:opacity-90 disabled:opacity-60">
+            {busy ? "Joining…" : price ? `Join · ${price}` : "Join"}
+          </button>
+        ) : v.isMember ? (
+          <div className="mt-4 flex gap-2">
+            {owns ? tile("userplus", "Add", undefined, `${base}&view=members`, "main") : null}
+            {owns ? tile("link", "Invite", undefined, `${base}&settings=invites`) : null}
+            {tile("bell", muted ? "Unmute" : "Mute", () => void mute())}
+            {!owns ? <span className="flex min-w-0 flex-1 [&>*]:h-full [&>*]:w-full [&>*]:flex-col [&>*]:justify-center [&>*]:rounded-[16px]"><ShareButton path={base} text={`${g.name} — ${g.parent.name} on klique`} label="Share" /></span> : null}
+            {v.role !== "owner" ? tile("logout", "Leave", () => setLeaving(true), undefined, "danger") : null}
+          </div>
+        ) : null}
         {/* a monthly group you pay for: paid up to, auto-renew, Top up */}
         <GroupRenewal g={g} className="mt-3" />
-        <p className="mt-1.5 inline-flex items-center gap-1 text-[13px] text-ink-muted">
-          <Icon name="users" size={13} /> {g.memberCount ?? 0}/{LIMITS.groupMembers} members
-        </p>
-        <p className={g.description ? "mt-3 text-sm leading-relaxed whitespace-pre-wrap text-ink" : "mt-3 text-sm text-ink-muted"}>{g.description || "No description yet."}</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {canJoin ? (
-            <Button size="sm" variant="primary" onClick={() => void join()} disabled={busy}>
-              <Icon name="userplus" size={13} /> Join
-            </Button>
+      </section>
+
+      {/* About: the whole description, its own line breaks kept, folded after 6 lines */}
+      <section className="rounded-[20px] border border-line bg-surface p-4">
+        <h3 className="mb-1.5 text-[11px] font-extrabold tracking-[0.08em] text-ink-muted uppercase">About</h3>
+        {g.description.trim() ? (
+          <>
+            <p className={cx("text-[15px] leading-relaxed break-words whitespace-pre-wrap text-ink", long && !open && "line-clamp-6")}>{g.description.trim()}</p>
+            {long ? <button type="button" onClick={() => setOpen((o) => !o)} className="mt-1.5 text-[14px] font-extrabold">{open ? "Show less" : "Read more"}</button> : null}
+          </>
+        ) : (
+          <>
+            <p className="text-[15px] text-ink-muted">No description yet.</p>
+            {owns ? <Link href={`${base}&settings=overview`} onClick={onNavigate} className="mt-1.5 inline-block text-[14px] font-extrabold">Add a description</Link> : null}
+          </>
+        )}
+        <div className="mt-3 space-y-2 border-t border-line pt-3 text-[14px]">
+          {maker ? (
+            <p className="flex items-center gap-2"><Icon name="asterisk" size={14} className="text-ink-muted" /> Made by <ProfileTrigger handle={maker.handle} className="font-bold hover:underline">@{maker.handle}</ProfileTrigger></p>
           ) : null}
-          {v.isMember && owns ? action("userplus", "Add people", undefined, `${base}&view=members`) : null}
-          {v.isMember && owns ? action("link", "Invite link", undefined, `${base}&settings=invites`) : null}
-          {v.isMember ? action("bell", muted ? "Unmute" : "Mute", () => void mute()) : null}
-          <ShareButton path={base} text={`${g.name} — ${g.parent.name} on klique`} label="Share" />
-          {v.isMember && v.role !== "owner" ? action("logout", "Leave", () => setLeaving(true), undefined, true) : null}
-          {v.isMember && v.role !== "owner" ? action("flag", "Report", () => setReporting(true)) : null}
+          <p className="flex items-center gap-2"><Icon name="calendar" size={14} className="text-ink-muted" /> Started {new Date(g.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>
+          <p className="flex items-center gap-2"><Icon name={g.visibility === "private" ? "lock" : "globe"} size={14} className="text-ink-muted" /> {g.visibility === "private" ? (c?.leaversNeedInvite ? "Invite only · people who leave need a new invite" : "Invite only") : `Open to ${g.parent.name}'s members`}</p>
         </div>
+        {v.isMember && v.role !== "owner" ? <button type="button" onClick={() => setReporting(true)} className="mt-3 text-[13px] font-bold text-danger hover:underline">Report group</button> : null}
       </section>
 
       {canSeeStaff && (
-        <section>
+        <section className="rounded-[20px] border border-line bg-surface p-4">
           <h3 className="eyebrow mb-3">Admins</h3>
           {staff.loading ? (
             <Skeleton className="h-10" />
@@ -143,7 +177,7 @@ export function GroupInfo({ group: g, community: c, onNavigate, onChanged, onLef
       )}
 
       {v.isMember || v.canModerate ? (
-        <section className="border-t border-line pt-5">
+        <section className="rounded-[20px] border border-line bg-surface p-4">
           <div role="tablist" className="mb-3 flex flex-wrap gap-1.5">
             {(["media", "members", ...(owns ? (["left"] as const) : [])] as const).map((k) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx("h-8 rounded-full px-3.5 text-[13px] font-semibold", tab === k ? "bg-ink text-canvas" : "bg-raised text-ink")}>

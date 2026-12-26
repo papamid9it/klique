@@ -28,6 +28,8 @@ import { MoreOnScroll } from "@/components/ui/MoreOnScroll";
 import { RowSkeleton, ShopManageSkeleton, ShopSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
+import { ShopDeliveryPage, ShopSalePage } from "./ShopPromo";
+import { ShopInboxService } from "@/app/services/ShopInboxService";
 import { cdn } from "@/lib/cdn";
 import { LookPicker } from "./LookPicker";
 import { LOOK_BUTTON_FONT, LOOK_PART_NAMES, LOOK_PARTS, buttonOutline, shopLook } from "@/lib/shop-looks";
@@ -181,7 +183,7 @@ function Price({ x, big, card }: { x: Pick<ShopItemDTO, "price" | "salePrice" | 
 
 /* --------------------------- the seller's side --------------------------- */
 
-type DashTab = "overview" | "products" | "categories" | "sales" | "reports" | "settings";
+type DashTab = "overview" | "products" | "categories" | "sales" | "reports" | "settings" | "sale" | "delivery";
 const ngn = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 /** "+12%", "−5%", "New" (nothing the period before), or "—" (nothing either time) */
 const change = (now: number, before: number) => (before ? `${now >= before ? "+" : "−"}${Math.abs(Math.round(((now - before) / before) * 100))}%` : now ? "New" : "—");
@@ -271,6 +273,9 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
         ];
         // the shop's ⋯ (view it, decorate) sits at the top right, opposite the tabs, not in their scrolling row
         const extras: OverflowItem[] = [
+          // the sale and delivery each have their own page (Dec 2026)
+          { label: data.sale ? "Sale & promos · on" : "Sale & promos", icon: "megaphone" as const, onSelect: () => setTab("sale") },
+          { label: "Delivery & pickup", icon: "send" as const, onSelect: () => setTab("delivery") },
           ...(data.on ? [{ label: "View the shop", icon: "arrow-up-right" as const, onSelect: () => window.location.assign(shopHref(c.slug)) }] : []),
           ...(data.canToggle ? [{ label: "Decorate your shop", icon: "gift" as const, onSelect: () => setDecorating(true) }] : []),
         ];
@@ -320,7 +325,14 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       ) : null}
       {tab === "reports" ? <Reports slug={c.slug} onChanged={() => void reload()} /> : null}
       {tab === "categories" ? <ShopCategories slug={c.slug} shop={data} onSaved={setData} /> : null}
-      {tab === "settings" ? <><ShopInfo shop={data} busy={busy} save={save} /><ShopSale shop={data} busy={busy} save={save} /></> : null}
+      {tab === "settings" ? <ShopInfo shop={data} busy={busy} save={save} /> : null}
+      {tab === "sale" || tab === "delivery" ? (
+        <div className="space-y-4">
+          <button type="button" onClick={() => setTab("settings")} className="inline-flex items-center gap-1 text-[14px] font-semibold text-ink-muted hover:text-ink"><Icon name="chevron-left" size={16} /> Shop settings</button>
+          <h2 className="text-[22px] font-extrabold">{tab === "sale" ? "Sale & promos" : "Delivery & pickup"}</h2>
+          {tab === "sale" ? <ShopSalePage shop={data} busy={busy} save={save} /> : <ShopDeliveryPage shop={data} busy={busy} save={save} />}
+        </div>
+      ) : null}
       {upgrade ? (
         <Modal open onClose={() => setUpgrade(false)} title="The Shop comes with Pro" size="sm">
           <div className="space-y-4 text-center">
@@ -791,82 +803,19 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   );
 }
 
-/** The shop's sale (Dec 2026): a name, % off, a start and end, and everything, a category or picked products. A
- *  product with its own discount keeps whichever price is lower. Members hear when it starts. */
-function ShopSale({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null }) => Promise<void> }) {
-  const s = shop.sale;
-  const nowAt = +(useNow() ?? 0);
-  const [pct, setPct] = useState(s ? String(s.percent) : "20");
-  const [starts, setStarts] = useState(s?.startsAt ? s.startsAt.slice(0, 10) : "");
-  const [ends, setEnds] = useState(s ? s.endsAt.slice(0, 10) : "");
-  const [name, setName] = useState(s?.name ?? "");
-  const [scope, setScope] = useState<"all" | "category" | "items">(s?.scope ?? "all");
-  const [category, setCategory] = useState(s?.category ?? shop.categories[0] ?? "");
-  const [picked, setPicked] = useState<string[]>(s?.itemIds ?? []);
-  const n = Number(pct);
-  const startIso = starts ? new Date(`${starts}T00:00:00`).toISOString() : null;
-  const endIso = ends ? new Date(`${ends}T23:59:00`).toISOString() : "";
-  const ok = n >= 5 && n <= 90 && !!ends && +new Date(endIso) > nowAt && (!startIso || +new Date(startIso) < +new Date(endIso)) && (scope !== "category" || !!category) && (scope !== "items" || picked.length > 0);
-  const live = shop.items.filter((x) => !x.hidden);
-  return (
-    <section className="mt-5 space-y-3 rounded-[22px] bg-surface p-4">
-      <p className="text-[15px] font-bold">Sale</p>
-      <p className="text-[13px] text-ink-muted">{s ? `${s.name || "A sale"}: ${s.percent}% off, ${s.startsAt && +new Date(s.startsAt) > nowAt ? `from ${new Date(s.startsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })} ` : ""}until ${new Date(s.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}.` : "Like Black Friday: a name, a % off and dates, for everything, a category or products you pick. A product with its own discount keeps whichever price is lower. Members hear about it when it starts."}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="Name (shown on the shop)" value={name} maxLength={40} placeholder="Black Friday" onChange={(e) => setName(e.target.value)} />
-        <TextField label="% off" value={pct} inputMode="numeric" maxLength={2} onChange={(e) => setPct(e.target.value.replace(/[^\d]/g, ""))} />
-        <TextField label="Starts (empty: now)" type="date" value={starts} onChange={(e) => setStarts(e.target.value)} />
-        <TextField label="Ends on" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <Chip on={scope === "all"} onClick={() => setScope("all")}>Everything</Chip>
-        {shop.categories.length ? <Chip on={scope === "category"} onClick={() => setScope("category")}>A category</Chip> : null}
-        <Chip on={scope === "items"} onClick={() => setScope("items")}>Products I pick</Chip>
-      </div>
-      {scope === "category" ? (
-        <div className="flex flex-wrap gap-2">{shop.categories.map((c2) => <Chip key={c2} on={category === c2} onClick={() => setCategory(c2)}>{c2}</Chip>)}</div>
-      ) : null}
-      {scope === "items" ? (
-        <ul className="max-h-60 space-y-1 overflow-y-auto">
-          {live.map((x) => (
-            <li key={x.id}>
-              <label className="flex items-center gap-2 text-[14px]">
-                <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked((p) => (e.target.checked ? [...p, x.id] : p.filter((id) => id !== x.id)))} className="size-4" />
-                <span className="truncate">{x.name}</span>
-              </label>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <div className="flex gap-2">
-        <Button variant="primary" disabled={!ok || busy} onClick={() => void save({ sale: { percent: n, startsAt: startIso, endsAt: endIso, name: name.trim(), scope, ...(scope === "category" ? { category } : {}), ...(scope === "items" ? { itemIds: picked } : {}) } })}>{s ? "Save the sale" : "Start the sale"}</Button>
-        {s ? <Button disabled={busy} onClick={() => void save({ sale: null })}>End it now</Button> : null}
-      </div>
-    </section>
-  );
-}
-
 function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"] }) => Promise<void> }) {
   const [sign, setSign] = useState(shop.signName ?? "");
   const [tagline, setTagline] = useState(shop.tagline);
   const [phone, setPhone] = useState(shop.phone ?? "");
-  // delivery and pickup (Dec 2026): what every buyer asks first
-  const [areas, setAreas] = useState(shop.delivery?.areas ?? "");
-  const [fee, setFee] = useState(shop.delivery?.fee != null ? String(shop.delivery.fee) : "");
-  const [pickup, setPickup] = useState(shop.delivery?.pickup ?? "");
-  const deliveryNow = { areas: areas.trim(), fee: fee === "" ? null : Number(fee), pickup: pickup.trim() };
-  const deliveryChanged = deliveryNow.areas !== (shop.delivery?.areas ?? "") || deliveryNow.fee !== (shop.delivery?.fee ?? null) || deliveryNow.pickup !== (shop.delivery?.pickup ?? "");
-  const changed = sign.trim() !== (shop.signName ?? "") || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "") || deliveryChanged;
+  // delivery and pickup have their own page now (⋯ → Delivery & pickup)
+  const changed = sign.trim() !== (shop.signName ?? "") || tagline.trim() !== shop.tagline || phone !== (shop.phone ?? "");
   return (
     <div className="space-y-4 rounded-[20px] bg-surface p-5">
       {/* the name on the shop's own sign and page (Dec 2026); the Shop button always says Shop */}
       <TextField label="Name on your shop (optional)" hint="Shown on your shop's sign and page, like “Thrift Lagos”. Empty: “Shop”. The Shop button always says Shop." value={sign} maxLength={30} placeholder="Shop" onChange={(e) => setSign(e.target.value)} />
       <TextField label="Tagline (optional)" hint="A line under the name, like “Jerseys, caps and match-day gear”." value={tagline} maxLength={80} onChange={(e) => setTagline(e.target.value)} />
-      <TextField label="Delivers to (optional)" hint="Areas you deliver to, like “Lagos Island and Lekki”." value={areas} maxLength={160} onChange={(e) => setAreas(e.target.value)} />
-      <TextField label="Delivery fee in ₦ (optional)" hint="Empty: you'll agree it with the buyer. 0: free delivery." value={fee} inputMode="numeric" maxLength={8} onChange={(e) => setFee(e.target.value.replace(/[^\d]/g, ""))} />
-      <TextField label="Pickup point (optional)" hint="Where buyers can collect, like “Yaba, near the tech hub”." value={pickup} maxLength={160} onChange={(e) => setPickup(e.target.value)} />
       <TextField label="Phone for calls (optional)" hint="Without one, buyers message you on Klique." value={phone} maxLength={24} inputMode="tel" onChange={(e) => setPhone(e.target.value)} />
-      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ signName: sign.trim() || null, tagline: tagline.trim(), phone: phone || null, ...(deliveryChanged ? { delivery: deliveryNow } : {}) })}>Save</Button>
+      <Button variant="primary" disabled={!changed || busy} onClick={() => void save({ signName: sign.trim() || null, tagline: tagline.trim(), phone: phone || null })}>Save</Button>
     </div>
   );
 }
@@ -1442,7 +1391,9 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
     }
   };
   const menu: MenuEntry[] = [
-    ...(shop.canManage ? [{ label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }] : []),
+    ...(shop.canManage ? [{ label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }, { label: "Shop messages", icon: "message" as const, onSelect: () => router.push(`/messages/shop/${slug}`) }] : []),
+    // buyers message the shop itself (Dec 2026), not its owner
+    ...(!shop.canManage ? [{ label: "Message the shop", icon: "message" as const, onSelect: () => void ShopInboxService.message(slug).then((r) => router.push(`/messages/${r.data.conversationId}`), (e) => toast(errorMessage(e), "error")) }] : []),
     { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
   ];
   const saveName = async () => {
@@ -1807,7 +1758,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownName, outsider,
  * A digital item in Klique: "Unlock for N Hype" (or free), then its files to download. Bought once, yours for good, no
  * refunds. The seller and admins download theirs from here too.
  */
-function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string }) {
+function Unlock({ shop, x, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO; slug: string; /** the shop look's button: every button here follows the look (Dec 2026, Jonah) */ btn?: string | null; dressed?: boolean }) {
   const toast = useToast();
   const { user, requireAuth } = useAuth();
   const [item, setItem] = useState(x);
@@ -1832,17 +1783,21 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
   };
   if (item.bought || (shop.canManage && (files.length || item.unlockUrl))) {
     return (
-      <div className="space-y-2 rounded-[20px] bg-raised p-4">
+      <div className={cx("space-y-2 rounded-[20px] p-4", dressed ? "border-[1.5px] border-ink" : "bg-raised")}>
         <p className="text-[14px] font-bold">{shop.canManage ? "What buyers get" : "Yours: open it any time"}</p>
-        {item.unlockUrl ? (
-          <a href={item.unlockUrl} target="_blank" rel="noopener noreferrer nofollow" className="flex h-11 items-center gap-2 rounded-full bg-accent px-4 text-[14px] font-extrabold text-accent-ink">
+        {item.unlockUrl && btn ? (
+          <a href={item.unlockUrl} target="_blank" rel="noopener noreferrer nofollow" className={cx("lk-sb !grid w-full !h-12", `lkb-${btn}`)}>
+            <span>Open the link</span>
+          </a>
+        ) : item.unlockUrl ? (
+          <a href={item.unlockUrl} target="_blank" rel="noopener noreferrer nofollow" className={cx("flex h-11 items-center gap-2 px-4 text-[14px] font-extrabold", dressed ? "rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-accent text-accent-ink")}>
             <Icon name="link" size={15} /> Open the link
           </a>
         ) : null}
         <ul className="space-y-1.5">
           {files.map((f) => (
             <li key={f.key}>
-              <button type="button" onClick={() => void downloadFile(slug, item.id, f.key, toast)} className="flex w-full items-center gap-2 rounded-full bg-surface px-4 py-2.5 text-left text-[14px] hover:bg-line">
+              <button type="button" onClick={() => void downloadFile(slug, item.id, f.key, toast)} className={cx("flex w-full items-center gap-2 px-4 py-2.5 text-left text-[14px]", dressed ? "rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-surface hover:bg-line")}>
                 <Icon name="download" size={15} /> <span className="min-w-0 flex-1 truncate font-semibold">{f.name}</span> <span className="text-[12px] text-ink-muted">{fileSize(f.size)}</span>
               </button>
             </li>
@@ -1856,9 +1811,15 @@ function Unlock({ shop, x, slug }: { shop: ShopDTO; x: ShopItemDTO; slug: string
   return (
     <div className="space-y-1.5">
       {topUp !== null ? <HypeTopUp need={topUp} what={`to unlock ${item.name}`} onClose={() => setTopUp(null)} /> : null}
-      <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-accent-ink disabled:opacity-50">
-        <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
-      </button>
+      {btn ? (
+        <button type="button" disabled={busy || off} onClick={() => void unlock()} className={cx("lk-sb !grid w-full !h-[54px] disabled:opacity-50", `lkb-${btn}`)}>
+          <span>{off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}</span>
+        </button>
+      ) : (
+        <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-accent-ink disabled:opacity-50">
+          <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
+        </button>
+      )}
       <p className="text-center text-[12px] text-ink-muted">{[item.hasUnlockLink ? "A link" : null, item.fileCount ? `${item.fileCount} ${item.fileCount === 1 ? "file" : "files"} to download` : null].filter(Boolean).join(" and ")}. Yours for good; Hype isn&apos;t refunded.</p>
     </div>
   );
@@ -2024,7 +1985,7 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         </div>
       ) : null}
       {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
-      {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
+      {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} btn={look?.btn} dressed={dressed} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
       {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
         {canMessage && look?.btn ? (x.links?.length ? <button type="button" onClick={onMessage} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-ink text-[15px] font-bold hover:bg-raised"><Icon name="message" size={16} /> Message to buy</button> : <button type="button" onClick={onMessage} className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>Message to buy</span></button>) : null}
         {canMessage && !look?.btn ? <button type="button" onClick={onMessage} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}

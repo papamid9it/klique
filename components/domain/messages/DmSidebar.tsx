@@ -9,6 +9,7 @@ import { FriendService } from "@/app/services/FriendService";
 import { MessageService } from "@/app/services/MessageService";
 import { PinService } from "@/app/services/PinService";
 import { NewChatGroupModal } from "./ChatGroup";
+import { ShopInboxButtons } from "./ShopInboxButton";
 import { ContextMenu } from "@/components/ui/Dropdown";
 import { errorMessage } from "@/app/ApiCore";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -133,6 +134,8 @@ export function DmSidebar({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       </div>
 
+      {/* the shops you run (Dec 2026): their own inbox, above your chats and never mixed in */}
+      <ShopInboxButtons onNavigate={onNavigate} />
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <ul className="space-y-0.5">
           {nav.map((n) => (

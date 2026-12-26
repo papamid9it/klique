@@ -287,9 +287,14 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
   const q = parseQuery(raw);
   const { Conversation } = await import("../models/Conversation");
   const { Message } = await import("../models/Message");
-  const convFilter: Record<string, unknown> = { participants: viewer._id };
-  if (conversationId) convFilter._id = conversationId;
-  const convs = await Conversation.find(convFilter).select("_id participants group").lean<{ _id: Types.ObjectId; participants: Types.ObjectId[]; group?: { name: string } | null }[]>();
+  type Conv = { _id: Types.ObjectId; participants: Types.ObjectId[]; group?: { name: string } | null; shop?: { buyerId: Types.ObjectId } | null };
+  let convs: Conv[];
+  if (conversationId) {
+    // one chat (search inside it, Dec 2026): any you can open, a shop chat you run included
+    const { loadMyConversation } = await import("./messaging.service");
+    const one = await loadMyConversation(viewer, conversationId).catch(() => null);
+    convs = one ? [one] : [];
+  } else convs = await Conversation.find({ participants: viewer._id }).select("_id participants group shop").lean<Conv[]>();
   if (!convs.length) return { query: q.text, filters: describe(q), hits: [] };
   const fromUsers = q.from.length ? await User.find({ handle: { $in: q.from } }).select("_id").lean<{ _id: Types.ObjectId }[]>() : [];
   if (q.from.length && !fromUsers.length) return { query: q.text, filters: describe(q), hits: [] };
@@ -311,7 +316,9 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
     ...(has.length || words.length ? { $and: [...has, ...words.map((w) => ({ body: { $regex: new RegExp(escapeRegex(w), "i") } }))] } : {}),
   };
   if (!words.length && !has.length && !q.from.length && !q.before && !q.after) return { query: q.text, filters: describe(q), hits: [] };
-  const rows = await Message.find(filter).sort({ createdAt: -1 }).limit(50).lean<{ _id: Types.ObjectId; conversationId: Types.ObjectId; senderId: Types.ObjectId; body: string; images?: string[]; sticker?: string | null; stickerUrl?: string | null; createdAt: Date }[]>();
+  const rows = await Message.find(filter).sort({ createdAt: -1 }).limit(conversationId ? 200 : 50).lean<{ _id: Types.ObjectId; conversationId: Types.ObjectId; senderId: Types.ObjectId; body: string; images?: string[]; sticker?: string | null; stickerUrl?: string | null; createdAt: Date; asShop?: boolean }[]>();
+  // a shop chat's buyer never sees who in the shop wrote
+  const buyerOf = new Map(convs.flatMap((c) => (c.shop && sid(c.shop.buyerId) === sid(viewer._id) ? [[sid(c._id), true] as const] : [])));
   const other = new Map(convs.map((c) => [sid(c._id), c.participants.find((p) => sid(p) !== sid(viewer._id)) ?? c.participants[0]]));
   const groupNames = new Map(convs.flatMap((c) => (c.group ? [[sid(c._id), c.group.name] as const] : [])));
   const briefs = await loadBriefs([...rows.map((r) => r.senderId), ...other.values()]);
@@ -324,7 +331,7 @@ export async function searchDirectMessages(viewer: IUser, raw: string, conversat
       // a group goes by its own name, not one of the people in it
       title: groupNames.get(sid(m.conversationId)) ?? briefs.get(sid(other.get(sid(m.conversationId))!))?.displayName ?? "Chat",
       snippet: snippetOf(m.body || (m.images?.length ? mediaWord(m.images) : m.sticker || m.stickerUrl ? "Sticker" : ""), words),
-      author: briefs.get(sid(m.senderId)) ?? null,
+      author: m.asShop && buyerOf.get(sid(m.conversationId)) ? null : (briefs.get(sid(m.senderId)) ?? null),
       at: m.createdAt.toISOString(),
       href: `/messages/${sid(m.conversationId)}?m=${sid(m._id)}`,
     })),

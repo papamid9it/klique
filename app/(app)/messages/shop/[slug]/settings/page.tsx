@@ -1,0 +1,167 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { errorMessage } from "@/app/ApiCore";
+import { ShopInboxService } from "@/app/services/ShopInboxService";
+import { useToast } from "@/components/providers/ToastProvider";
+import { Avatar } from "@/components/ui/Avatar";
+import { Button } from "@/components/ui/Button";
+import { Switch, TextArea } from "@/components/ui/Field";
+import { Icon } from "@/components/ui/Icon";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { ErrorState } from "@/components/ui/States";
+import { cx } from "@/components/ui/cx";
+import { useApi } from "@/lib/hooks/useApi";
+import { SHOP_INBOX_TEXT_MAX, SHOP_QUICK_LEN, SHOP_QUICK_MAX, shopAwayLine } from "@/lib/shop";
+import type { ShopInboxSettingsDTO } from "@/lib/types";
+
+type Draft = Pick<ShopInboxSettingsDTO, "autoReply" | "away" | "thanks" | "quick" | "runBy" | "runRoleId">;
+
+/**
+ * The shop inbox's settings (⚙ on the shop's page, Dec 2026): the auto-reply (once per chat a day), away mode, the
+ * thank-you after a digital purchase, quick replies, who runs the shop (the owner only; products and messages, never
+ * money), and buyers blocked from the shop.
+ */
+export default function ShopInboxSettingsPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const toast = useToast();
+  const s = useApi(() => ShopInboxService.settings(slug), [slug], { key: `shop-inbox-settings:${slug}` });
+  const [d, setD] = useState<Draft | null>(null);
+  const [newQuick, setNewQuick] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (s.data) setD({ autoReply: s.data.autoReply, away: s.data.away, thanks: s.data.thanks, quick: s.data.quick, runBy: s.data.runBy, runRoleId: s.data.runRoleId });
+  }, [s.data]);
+  if (s.loading && !s.data) return <div className="space-y-3 p-5"><Skeleton className="h-32" /><Skeleton className="h-32" /></div>;
+  if (s.error || !s.data || !d) return <ErrorState message={s.error} onRetry={s.reload} />;
+  const data = s.data;
+  const save = async () => {
+    setBusy(true);
+    try {
+      const res = await ShopInboxService.saveSettings(slug, { autoReply: d.autoReply, away: d.away, thanks: d.thanks, quick: d.quick, ...(data.canSetRunBy ? { runBy: d.runBy, runRoleId: d.runBy === "role" ? d.runRoleId : null } : {}) });
+      s.setData(res.data);
+      toast("Saved", "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  const unblock = async (userId: string) => {
+    try {
+      await ShopInboxService.block(slug, userId, false);
+      s.setData((x) => (x ? { ...x, blocked: x.blocked.filter((b) => b.id !== userId) } : x));
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  const card = "space-y-4 rounded-[20px] border border-line bg-surface p-5";
+  const h = "px-1 text-[12px] font-extrabold tracking-[0.08em] text-ink-muted uppercase";
+  const addQuick = () => {
+    const v = newQuick.trim().slice(0, SHOP_QUICK_LEN);
+    if (!v || d.quick.includes(v) || d.quick.length >= SHOP_QUICK_MAX) return;
+    setD({ ...d, quick: [...d.quick, v] });
+    setNewQuick("");
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <header className="flex min-h-14 items-center gap-3 border-b border-line px-3 sm:px-5">
+        <Link href={`/messages/shop/${slug}`} aria-label="Back to the shop's chats" className="inline-flex size-9 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
+          <Icon name="arrow-left" size={18} />
+        </Link>
+        <h1 className="text-[16px] font-bold">Shop inbox settings</h1>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6">
+        <div className="mx-auto max-w-xl space-y-6">
+          <section className="space-y-2">
+            <h2 className={h}>Auto-reply</h2>
+            <div className={card}>
+              <Switch checked={d.autoReply.on} onChange={(on) => setD({ ...d, autoReply: { ...d.autoReply, on } })} label="Send an auto-reply" hint="Goes once per chat a day, marked as an auto-reply, while nobody from the shop has answered." />
+              {d.autoReply.on ? <TextArea label="Message" value={d.autoReply.text} maxLength={SHOP_INBOX_TEXT_MAX} rows={2} onChange={(e) => setD({ ...d, autoReply: { ...d.autoReply, text: e.target.value } })} /> : null}
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className={h}>Away</h2>
+            <div className={card}>
+              <Switch checked={d.away.on} onChange={(on) => setD({ ...d, away: { ...d.away, on } })} label="Away mode" hint="Replaces the auto-reply so buyers know when to expect an answer." />
+              {d.away.on ? (
+                <>
+                  <label className="block space-y-1.5 text-[14px]">
+                    <span className="font-semibold">Back on</span>
+                    <input type="date" value={d.away.until ? d.away.until.slice(0, 10) : ""} onChange={(e) => setD({ ...d, away: { ...d.away, until: e.target.value ? new Date(`${e.target.value}T09:00:00`).toISOString() : null } })} className="h-10 rounded-control border border-line bg-surface px-3" />
+                  </label>
+                  <TextArea label="Message (optional)" placeholder={shopAwayLine(null, d.away.until)} value={d.away.text} maxLength={SHOP_INBOX_TEXT_MAX} rows={2} onChange={(e) => setD({ ...d, away: { ...d.away, text: e.target.value } })} />
+                </>
+              ) : null}
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className={h}>After a digital purchase</h2>
+            <div className={card}>
+              <Switch checked={d.thanks.on} onChange={(on) => setD({ ...d, thanks: { ...d.thanks, on } })} label="Send a thank-you" hint="A message from the shop to the buyer right after they unlock something." />
+              {d.thanks.on ? <TextArea label="Message" value={d.thanks.text} maxLength={SHOP_INBOX_TEXT_MAX} rows={2} onChange={(e) => setD({ ...d, thanks: { ...d.thanks, text: e.target.value } })} /> : null}
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className={h}>Quick replies</h2>
+            <div className={card}>
+              <p className="text-[13px] text-ink-muted">Shown above the message box in shop chats: one tap puts it in the box.</p>
+              <div className="flex flex-wrap gap-2">
+                {d.quick.map((x) => (
+                  <span key={x} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-[13px] font-semibold">
+                    <span className="truncate">{x}</span>
+                    <button type="button" aria-label={`Remove “${x}”`} onClick={() => setD({ ...d, quick: d.quick.filter((y) => y !== x) })} className="text-ink-muted hover:text-ink"><Icon name="x" size={12} /></button>
+                  </span>
+                ))}
+              </div>
+              {d.quick.length < SHOP_QUICK_MAX ? (
+                <div className="flex gap-2">
+                  <input value={newQuick} maxLength={SHOP_QUICK_LEN} placeholder="Delivery is ₦2,000" onChange={(e) => setNewQuick(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addQuick())} aria-label="New quick reply" className="h-10 min-w-0 flex-1 rounded-control bg-raised px-3 text-[14px] focus:outline-none focus:ring-1 focus:ring-accent-text" />
+                  <Button size="sm" disabled={!newQuick.trim()} onClick={addQuick}><Icon name="plus" size={14} /> Add</Button>
+                </div>
+              ) : null}
+            </div>
+          </section>
+          <section className="space-y-2">
+            <h2 className={h}>Who runs the shop</h2>
+            <div className={card}>
+              <div role="radiogroup" aria-label="Who runs the shop" className="space-y-1">
+                {([["owner", "Only me"], ["admins", "Me and the admins"], ["role", "Me, admins, and a role"]] as const).map(([k, label]) => (
+                  <label key={k} className={cx("flex items-center gap-3 rounded-[12px] px-2 py-2", data.canSetRunBy ? "cursor-pointer hover:bg-raised" : "opacity-70")}>
+                    <input type="radio" name="runBy" disabled={!data.canSetRunBy} checked={d.runBy === k} onChange={() => setD({ ...d, runBy: k, runRoleId: k === "role" ? (d.runRoleId ?? data.roles[0]?.id ?? null) : d.runRoleId })} className="size-4" />
+                    <span className="text-[15px] font-semibold">{label}</span>
+                  </label>
+                ))}
+              </div>
+              {d.runBy === "role" ? (
+                data.roles.length ? (
+                  <select disabled={!data.canSetRunBy} value={d.runRoleId ?? ""} onChange={(e) => setD({ ...d, runRoleId: e.target.value })} aria-label="Role" className="h-10 w-full rounded-control border border-line bg-surface px-3 text-[14px]">
+                    {data.roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                ) : <p className="text-[13px] text-danger">This community has no roles yet. Make one in Roles first.</p>
+              ) : null}
+              <p className="text-[13px] text-ink-muted">They add and edit products and answer shop messages. Money is always yours alone: only you ask for a payout.{data.canSetRunBy ? "" : " Only the community's owner can change this."}</p>
+            </div>
+          </section>
+          {data.blocked.length ? (
+            <section className="space-y-2">
+              <h2 className={h}>Blocked from the shop</h2>
+              <ul className={cx(card, "space-y-0 divide-y divide-line py-1")}>
+                {data.blocked.map((b) => (
+                  <li key={b.id} className="flex items-center gap-3 py-2.5">
+                    <Avatar name={b.displayName} src={b.avatarUrl} size={36} />
+                    <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{b.displayName}</span>
+                    <Button size="sm" onClick={() => void unblock(b.id)}>Unblock</Button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <Button variant="primary" loading={busy} onClick={() => void save()}>Save settings</Button>
+        </div>
+      </div>
+    </div>
+  );
+}

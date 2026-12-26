@@ -148,7 +148,9 @@ export async function loadShop(viewer: IUser | null, slug: string, opts: { buyer
   const { space, access: a } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
   const admin = !!viewer && isSiteAdmin(viewer);
-  const canManage = a.canManage || admin;
+  // "Who runs the shop" (Dec 2026): the owner; the owner and admins (the default); or those plus a role
+  const { runsShopFrom } = await import("./shop-inbox.service");
+  const canManage = runsShopFrom(space.community, a) || admin;
   if (a.banned && !admin) throw forbidden("You can't use this community's shop.");
   if (!canManage && !a.isMember && !(opts.buyer && viewer)) {
     if (!a.canView && space.community.privacy !== "public") throw forbidden("Join this community to see its shop.");
@@ -917,8 +919,9 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
 export const shopStaffOf = (c: ICommunity) => shopStaff(c);
 
 async function shopStaff(c: ICommunity): Promise<Types.ObjectId[]> {
-  const rows = await Membership.find({ communityId: c._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
-  return [...new Map([c.ownerId, ...rows.map((r) => r.userId)].map((id) => [sid(id), id])).values()];
+  // whoever runs the shop (shop-inbox.service: "Who runs the shop")
+  const { shopRunners } = await import("./shop-inbox.service");
+  return shopRunners(c);
 }
 
 /**
@@ -1120,7 +1123,10 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
       if (charged) {
         await Payment.updateOne({ _id: earlier._id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } });
         const made = await ShopPurchase.create({ communityId: c._id, itemId: row._id, userId: viewer._id, hype, paymentId: earlier._id }).then(() => true, (e: { code?: number }) => (e?.code === 11000 ? false : Promise.reject(e)));
-        if (made) await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
+        if (made) {
+          await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
+          void import("./shop-inbox.service").then((m) => m.thankBuyer(c._id, viewer._id)).catch(() => {});
+        }
         return itemDto((await ShopItem.findById(row._id).lean<IShopItem>()) ?? row, false, 0, true);
       }
       await Payment.deleteOne({ _id: earlier._id, status: "pending" });
@@ -1154,6 +1160,8 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   }
   if (!made) return itemDto(row, false, 0, true);
   await ShopItem.updateOne({ _id: row._id }, { $inc: { sales: 1, hypeEarned: hype } });
+  // the shop's thank-you, when it turned that on (Dec 2026)
+  void import("./shop-inbox.service").then((m) => m.thankBuyer(c._id, viewer._id)).catch(() => {});
   const shopName = "Shop";
   notify(
     (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
@@ -1209,7 +1217,8 @@ export async function askSeller(viewer: IUser, slug: string, id: string) {
   if (!item) throw notFound("That item is gone.");
   // digital items are unlocked in Klique, not bought from the seller (Dec 2026)
   if (item.kind === "digital") throw badRequest("Digital items are unlocked right here: tap Unlock.");
-  const { askAboutItem } = await import("./messaging.service");
-  return askAboutItem(viewer, c.ownerId, item._id, `Hi, I'm interested in “${item.name}” from ${"the shop"}.`);
+  // the shop's own inbox (Dec 2026), not the owner's DMs
+  const { openShopChat } = await import("./shop-inbox.service");
+  return openShopChat(viewer, c, { body: `Hi, I'm interested in “${item.name}”.`, itemId: item._id });
 }
 
