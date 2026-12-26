@@ -85,7 +85,7 @@ function Preview({ icon, lines }: { icon: IconName; lines: string[] }) {
 const input = "h-11 w-full rounded-[12px] bg-raised px-3.5 text-[15px] text-ink placeholder:text-ink-muted/80 focus:outline-none focus:ring-1 focus:ring-accent-text";
 
 /** The shop's sale: what's on now (or coming), then the offer, when, and what it covers, with the line buyers see. */
-export function ShopSalePage({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { sale: SaleInput | null }) => Promise<void> }) {
+export function ShopSalePage({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { sale: SaleInput | null }) => Promise<unknown> }) {
   const s = shop.sale;
   const [now] = useState(() => Date.now());
   const live = !!s && (!s.startsAt || +new Date(s.startsAt) <= now) && +new Date(s.endsAt) > now;
@@ -118,7 +118,7 @@ export function ShopSalePage({ shop, busy, save }: { shop: ShopDTO; busy: boolea
           {live ? <div className="h-1.5 overflow-hidden rounded-full bg-white/20"><div className="h-full bg-canvas" style={{ width: `${progress}%` }} /></div> : null}
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={() => setEditing(true)} className="h-10 flex-1 rounded-[12px] bg-canvas text-[14px] font-extrabold text-ink">Change</button>
-            <button type="button" disabled={busy} onClick={() => void save({ sale: null }).then(() => setEditing(true))} className="h-10 flex-1 rounded-[12px] border-[1.5px] border-canvas text-[14px] font-extrabold">End it now</button>
+            <button type="button" disabled={busy} onClick={() => void save({ sale: null }).then((ok) => ok !== false && setEditing(true))} className="h-10 flex-1 rounded-[12px] border-[1.5px] border-canvas text-[14px] font-extrabold">End it now</button>
           </div>
         </div>
       ) : (
@@ -175,7 +175,7 @@ export function ShopSalePage({ shop, busy, save }: { shop: ShopDTO; busy: boolea
           </Group>
           <Preview icon="megaphone" lines={[banner]} />
           <div className="flex gap-2">
-            <Button variant="primary" loading={busy} disabled={!ok} onClick={() => void save({ sale: { percent: pct, startsAt: startIn ? start.toISOString() : null, endsAt: end.toISOString(), name: name.trim(), scope, ...(scope === "category" ? { category } : {}), ...(scope === "items" ? { itemIds: picked } : {}) } }).then(() => setEditing(false))}>
+            <Button variant="primary" loading={busy} disabled={!ok} onClick={() => void save({ sale: { percent: pct, startsAt: startIn ? start.toISOString() : null, endsAt: end.toISOString(), name: name.trim(), scope, ...(scope === "category" ? { category } : {}), ...(scope === "items" ? { itemIds: picked } : {}) } }).then((ok) => ok !== false && setEditing(false))}>
               {s ? "Save the sale" : startIn ? "Schedule the sale" : "Start the sale"}
             </Button>
             {s ? <Button disabled={busy} onClick={() => setEditing(false)}>Cancel</Button> : null}
@@ -187,7 +187,7 @@ export function ShopSalePage({ shop, busy, save }: { shop: ShopDTO; busy: boolea
 }
 
 /** Delivery and pickup: where you deliver and for how much, and where buyers can collect, with the lines buyers see. */
-export function ShopDeliveryPage({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { delivery: DeliveryInput | null }) => Promise<void> }) {
+export function ShopDeliveryPage({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { delivery: DeliveryInput | null }) => Promise<unknown> }) {
   const d = shop.delivery;
   const [delivers, setDelivers] = useState(!!(d?.areas || d?.fee != null));
   const [areas, setAreas] = useState(d?.areas ?? "");

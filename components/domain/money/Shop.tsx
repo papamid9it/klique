@@ -219,7 +219,7 @@ export function KliqueNotices({ slug, shop, owner, onChanged }: { slug: string; 
     <div className="space-y-2">
       {k?.closed ? row(`Klique closed your shop${k.closed.until ? ` until ${new Date(k.closed.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`, `${k.closed.reason} Buyers can't see it; what they bought stays theirs.`, "shop_closed", () => void appealFor("shop_closed")) : null}
       {k?.held ? row("Klique is holding your money for now", `${k.held.reason} No payout until it's lifted.`, "money_hold", () => void appealFor("money_hold")) : null}
-      {downs.map((x) => row(`Klique asked you to take down “${x.name}”`, `${x.takedown!.reason} It's hidden from buyers. Remove it, change it, or appeal.`, `takedown:${x.id}`, () => void appealFor("takedown", x.id)))}
+      {downs.map((x) => row(`Klique asked you to take down “${x.name}”`, `${x.takedown!.reason} It's hidden from buyers until Klique lifts it. Remove it, or fix it and appeal so Klique can look again.`, `takedown:${x.id}`, () => void appealFor("takedown", x.id)))}
     </div>
   );
 }
@@ -241,10 +241,12 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
   const setup = data.canToggle && !data.termsAgreed && !setupClosed ? <ShopSetup slug={c.slug} shop={data} communityName={c.name} onClose={() => setSetupClosed(true)} onDone={(d) => (setData(d), setSetupClosed(true))} /> : null;
   const save = async (patch: { on?: boolean; name?: string; signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"]; sale?: { percent: number; startsAt?: string | null; endsAt: string; name?: string; scope?: "all" | "category" | "items"; category?: string; itemIds?: string[] } | null }) => {
     setBusy(true);
+    let ok = false;
     try {
       const res = await CommunityService.updateShop(c.slug, patch);
       setData(res.data);
       toast("Saved", "success");
+      ok = true;
     } catch (e) {
       // the trial ran out in the meantime: the upgrade sheet instead of an error
       if ((e as { code?: string })?.code === "needs_pro") setUpgrade(true);
@@ -253,6 +255,8 @@ export function ShopSettings({ c }: { c: CommunityDTO }) {
       else toast(errorMessage(e), "error");
     }
     setBusy(false);
+    // whether it saved (the Sale page stays open on a failure, so nothing typed is lost)
+    return ok;
   };
   const status = !data.canToggle ? "Only the owner can open or close it." : !data.allowed ? "The Shop comes with Pro." : data.trialEndsAt ? `Free until ${shortDate(data.trialEndsAt)}, then Pro.` : data.on ? "Members see the Shop button on the community." : "Closed: only you and the admins see it.";
   return (
@@ -803,7 +807,7 @@ function Reports({ slug, onChanged }: { slug: string; onChanged: () => void }) {
   );
 }
 
-function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"] }) => Promise<void> }) {
+function ShopInfo({ shop, busy, save }: { shop: ShopDTO; busy: boolean; save: (p: { signName?: string | null; tagline?: string; phone?: string | null; delivery?: ShopDTO["delivery"] }) => Promise<unknown> }) {
   const [sign, setSign] = useState(shop.signName ?? "");
   const [tagline, setTagline] = useState(shop.tagline);
   const [phone, setPhone] = useState(shop.phone ?? "");

@@ -66,19 +66,30 @@ export async function refundPurchase(admin: IUser, purchaseId: string, reason: s
   if (!p) throw notFound("We couldn't find that purchase.");
   if (!p.hype || !p.paymentId) throw badRequest("It was free: there's no Hype to give back.");
   // once: claim the payment (paid → refunded) before anything moves
-  const pay = await Payment.findOneAndUpdate({ _id: p.paymentId, status: "paid" }, { $set: { status: "refunded" } }, { returnDocument: "before" }).lean<IPayment>();
-  if (!pay) throw conflict("It was already refunded.");
+  let pay = await Payment.findOneAndUpdate({ _id: p.paymentId, status: "paid" }, { $set: { status: "refunded" } }, { returnDocument: "before" }).lean<IPayment>();
+  // a refund that stopped halfway (the payment was claimed, but the buyer's Hype never went back): finish it, without
+  // touching the money side again (the purchase is only removed at the very end)
+  let resumed = false;
+  if (!pay) {
+    const was = await Payment.findOne({ _id: p.paymentId, status: "refunded" }).lean<IPayment>();
+    const { HypeEntry } = await import("../models/Gift");
+    if (!was || (await HypeEntry.exists({ ref: `shop-refund:${sid(was._id)}` }))) throw conflict("It was already refunded.");
+    pay = was;
+    resumed = true;
+  }
   const share = pay.net;
-  const payout = pay.payoutId ? await Payout.findById(pay.payoutId).select("status amount").lean<{ _id: Types.ObjectId; status: string; amount: number }>() : null;
+  const payout = pay.payoutId && !resumed ? await Payout.findById(pay.payoutId).select("status amount clawback rate").lean<{ _id: Types.ObjectId; status: string; amount: number; clawback?: number; rate?: number | null }>() : null;
   if (payout?.status === "requested") {
-    // still waiting: the payout gets smaller by its share
+    // still waiting: the payout gets smaller by its share (a crypto one's dollars too)
     await Payment.updateOne({ _id: pay._id }, { $set: { payoutId: null } });
     const left = payout.amount - share;
-    if (left >= 1) await Payout.updateOne({ _id: payout._id }, { $inc: { amount: -share } });
+    if (left >= 1) await Payout.updateOne({ _id: payout._id }, { $set: { amount: left, ...(payout.rate ? { usd: Math.floor((left / payout.rate) * 100) / 100 } : {}) } });
     else {
-      await Payout.updateOne({ _id: payout._id }, { $set: { status: "rejected", note: "Refunds took it below nothing; it waits for more." } });
+      // nothing left to pay: it's turned down and its payments wait for the next one, and the earlier refunds it was
+      // taking out go back on the community (as turning a payout down does)
+      await Payout.updateOne({ _id: payout._id }, { $set: { status: "rejected", note: "A refund took it to nothing; what's left waits for the next payout." } });
       await Payment.updateMany({ payoutId: payout._id }, { $set: { payoutId: null } });
-      if (left < 0) await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: -left } });
+      if (payout.clawback) await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: payout.clawback } });
     }
   } else if (payout?.status === "paid") {
     // already paid out: Klique covers the refund now and takes it from the next payout
@@ -127,7 +138,7 @@ export const shopClosedNow = (c: Pick<ICommunity, "shopClosed">) => (c.shopClose
 
 /* -------------------------------- take-down -------------------------------- */
 
-/** Ask the owner to take a product down: it's hidden from buyers at once; they remove it, change it, or appeal. */
+/** Ask the owner to take a product down: it's hidden from buyers at once; they remove it, or fix it and appeal (editing alone doesn't bring it back). */
 export async function askTakedown(admin: IUser, itemId: string, reason: string) {
   const x = Types.ObjectId.isValid(itemId) ? await ShopItem.findById(itemId).select("communityId name removedAt").lean<IShopItem>() : null;
   if (!x || x.removedAt) throw notFound("That product is gone.");
@@ -135,7 +146,7 @@ export async function askTakedown(admin: IUser, itemId: string, reason: string) 
   const c = await Community.findById(x.communityId).select("slug name ownerId").lean<ICommunity>();
   await ShopItem.updateOne({ _id: x._id }, { $set: { takedown: { reason: reason.trim().slice(0, 300), at: new Date(), by: admin._id } } });
   await logAction(admin, "shop.takedown", "community", x.communityId, c?.name ?? "A shop", `Asked to take down “${x.name}”: ${reason.trim()}`, c ? ownerHref(c) : null, x.communityId);
-  if (c) notify([c.ownerId], { title: `Klique asked you to take down “${x.name}”`, body: `${reason.trim()} It's hidden from buyers until you remove it, change it, or appeal.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `takedown:${sid(x._id)}` });
+  if (c) notify([c.ownerId], { title: `Klique asked you to take down “${x.name}”`, body: `${reason.trim()} It's hidden from buyers until Klique lifts it. Remove it, or fix it and appeal so Klique can look again.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `takedown:${sid(x._id)}` });
   return { asked: true };
 }
 

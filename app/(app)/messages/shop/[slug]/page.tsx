@@ -32,6 +32,15 @@ export default function ShopInboxPage() {
   const inbox = useApi(() => ShopInboxService.chats(slug, { q: dq || undefined }), [slug, dq], { key: `shop-inbox:${slug}:${dq}`, keepPrevious: true });
   useRealtimeEvent(() => void inbox.reload(), { filter: (e) => e.type === "dm", debounceMs: 500 });
   const [more, setMore] = useState<ConversationDTO[]>([]);
+  // whether there are older chats after the last page loaded (null: go by the first page)
+  const [moreLeft, setMoreLeft] = useState<boolean | null>(null);
+  // a new search starts paging again
+  const [pagedFor, setPagedFor] = useState(dq);
+  if (pagedFor !== dq) {
+    setPagedFor(dq);
+    setMore([]);
+    setMoreLeft(null);
+  }
   const [loadingMore, setLoadingMore] = useState(false);
   const data = inbox.data;
   const chats = [...(data?.chats ?? []), ...more.filter((m) => !data?.chats.some((c) => c.id === m.id))];
@@ -53,6 +62,7 @@ export default function ShopInboxPage() {
     try {
       const r = await ShopInboxService.chats(slug, { q: dq || undefined, before: last.updatedAt });
       setMore((m) => [...m, ...r.data.chats]);
+      setMoreLeft(r.data.hasMore);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -123,7 +133,7 @@ export default function ShopInboxPage() {
             })}
           </ul>
         )}
-        {data?.hasMore && !more.length ? (
+        {(moreLeft ?? data?.hasMore) ? (
           <div className="flex justify-center p-4">
             <Button size="sm" loading={loadingMore} onClick={() => void loadMore()}>Load more</Button>
           </div>
