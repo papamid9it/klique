@@ -1,5 +1,6 @@
 "use client";
 
+import { useDataSaver } from "@/lib/hooks/useDataSaver";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AdService } from "@/app/services/AdService";
@@ -172,18 +173,23 @@ export function SponsoredVideo({ ad, active }: { ad: AdDTO; active: boolean }) {
   const seen = useSeen<HTMLElement>(ad.id);
   const video = useRef<HTMLVideoElement>(null);
   const [sound, setSound] = useState(false);
+  // data saver (Dec 2026): the ad's still only, until it's tapped
+  const saver = useDataSaver().on;
+  const [tapped, setTapped] = useState(false);
+  const plays = !saver || tapped;
   useEffect(() => {
     const v = video.current;
     if (!v) return;
-    if (active) void v.play().catch(() => {});
+    if (active && plays) void v.play().catch(() => {});
     else {
       v.pause();
       v.currentTime = 0;
     }
-  }, [active]);
+  }, [active, plays]);
   return (
     <section ref={seen} aria-label="Sponsored" className="relative flex h-dvh w-full shrink-0 snap-start snap-always items-center justify-center bg-black">
-      <video ref={video} src={ad.videoUrl ?? undefined} poster={ad.imageUrl ?? undefined} muted={!sound} loop playsInline preload="metadata" className="h-full w-full object-contain" onClick={() => setSound((x) => !x)} />
+      <video ref={video} src={plays ? (ad.videoUrl ?? undefined) : undefined} poster={ad.imageUrl ?? undefined} muted={!sound} loop playsInline preload={plays ? "metadata" : "none"} className="h-full w-full object-contain" onClick={() => (plays ? setSound((x) => !x) : setTapped(true))} />
+      {!plays ? <button type="button" aria-label="Play the video" onClick={() => setTapped(true)} className="absolute top-1/2 left-1/2 grid size-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 text-white"><Icon name="play" size={26} /></button> : null}
       <div className="absolute inset-x-4 top-4 flex items-center gap-2 text-white">
         <span className="rounded-full bg-[#c8f560] px-2.5 py-0.5 text-[12px] font-extrabold text-black">Sponsored</span>
         {ad.advertiser && <span className="min-w-0 truncate text-sm font-semibold">{ad.advertiser}</span>}

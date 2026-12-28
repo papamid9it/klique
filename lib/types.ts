@@ -1170,9 +1170,6 @@ export interface ShopInboxSettingsDTO {
    *  roles chosen in `runRoles` (role ids, and "admin" for the admins), so a role can run it without the admins */
   runBy: "owner" | "admins" | "roles";
   runRoles: string[];
-  /** who may change products, the look and the shop's settings (Dec 2026): null, everyone who runs it; else the admins
-   *  ("admin") and the roles chosen, with the owner always */
-  editRoles: string[] | null;
   /** the community's own roles to choose from (the admins are offered as "admin") */
   roles: { id: Id; name: string }[];
   canSetRunBy: boolean;

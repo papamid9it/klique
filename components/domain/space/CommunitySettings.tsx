@@ -1,5 +1,6 @@
 "use client";
 
+import { ShopRunners } from "@/components/domain/money/ShopRunners";
 import { guideForCommunityTab } from "@/lib/help";
 import { useRouter } from "next/navigation";
 import { audienceLabel } from "@/lib/constants";
@@ -329,6 +330,8 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {active === "members" && <MembersPanel key={String(c.showOnline !== false)} slug={c.slug} />}
       {active === "modlog" && <ModLogPanel slug={c.slug} />}
       {active === "roles" && <RolesPanel slug={c.slug} />}
+      {/* who runs the shop, with the rest of who-can-do-what (Dec 2026, Jonah): one place it's set */}
+      {active === "roles" && c.shop ? <ShopRunners slug={c.slug} /> : null}
       {active === "automod" && <AutoModPanel slug={c.slug} />}
       {active === "welcome" && <WelcomePanel slug={c.slug} name={c.name} />}
       {active === "emoji" && <EmojiPanel slug={c.slug} />}

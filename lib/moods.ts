@@ -1,5 +1,5 @@
 /**
- * Klique's moods (Dec 2026, reworked for Jonah): 7 of them, each with a light and a dark side that follow the phone's
+ * Klique's moods (Dec 2026, reworked for Jonah): 11 of them, each with a light and a dark side that follow the phone's
  * setting, the way Black & White always did. Every side defines the SAME set of tokens; components only ever use the
  * token-backed utilities (bg-canvas, text-ink, border-line, bg-accent…), so a mood can never break a layout, only
  * recolour it. Klique's lime (lib/brand), LIVE red, name effects and shop looks are not the mood's.
@@ -7,7 +7,7 @@
  * `scripts/check-contrast.ts` verifies the WCAG contrast of every pair below, on both sides.
  */
 
-export type MoodId = "black-white" | "owambe" | "lagos-heat" | "palm-wine" | "adire" | "coastline" | "street-poster";
+export type MoodId = "black-white" | "owambe" | "lagos-heat" | "palm-wine" | "adire" | "coastline" | "street-poster" | "after-hours" | "alte-archive" | "concrete" | "soft-focus";
 
 export interface MoodTokens {
   /** page background */
@@ -319,22 +319,166 @@ export const MOODS: Mood[] = [
       success: "#8fe0a8",
     },
   },
+  {
+    id: "after-hours",
+    name: "After Hours",
+    description: "Charcoal after dark, with an electric lime pulse.",
+    light: {
+      canvas: "#f6f7f1",
+      surface: "#ffffff",
+      raised: "#eceee3",
+      ink: "#14160f",
+      inkMuted: "#4f5545",
+      line: "#d8dccb",
+      accent: "#c8f560",
+      accentInk: "#12150a",
+      accentText: "#46600a",
+      accent2: "#a79bff",
+      accent2Ink: "#14102e",
+      accent2Text: "#5546b8",
+      danger: "#b3261e",
+      success: "#1f7a4a",
+    },
+    dark: {
+      canvas: "#121310",
+      surface: "#1a1c17",
+      raised: "#242720",
+      ink: "#f2f4ea",
+      inkMuted: "#a6ab9b",
+      line: "#33372c",
+      accent: "#c8f560",
+      accentInk: "#12150a",
+      accentText: "#c8f560",
+      accent2: "#a79bff",
+      accent2Ink: "#14102e",
+      accent2Text: "#b8aeff",
+      danger: "#ff7a72",
+      success: "#7be0a3",
+    },
+  },
+  {
+    id: "alte-archive",
+    name: "Alté Archive",
+    description: "Muted plum, dusty rose and soft cream. Thrifted-vinyl energy.",
+    light: {
+      canvas: "#fbf5f2",
+      surface: "#fffdfb",
+      raised: "#f2e6e4",
+      ink: "#2a1a26",
+      inkMuted: "#6b5462",
+      line: "#e6d4d4",
+      accent: "#e3a1b0",
+      accentInk: "#2a1420",
+      accentText: "#94354f",
+      accent2: "#f3e3c8",
+      accent2Ink: "#2a1e2b",
+      accent2Text: "#7a5a2a",
+      danger: "#b3261e",
+      success: "#1f7a4a",
+    },
+    dark: {
+      canvas: "#1f1620",
+      surface: "#2a1e2b",
+      raised: "#382838",
+      ink: "#f6ebdd",
+      inkMuted: "#cdb3ba",
+      line: "#4d3a4c",
+      accent: "#e3a1b0",
+      accentInk: "#2a1420",
+      accentText: "#eaaebb",
+      accent2: "#f3e3c8",
+      accent2Ink: "#2a1e2b",
+      accent2Text: "#f3e3c8",
+      danger: "#ff8f8f",
+      success: "#9fddb0",
+    },
+  },
+  {
+    id: "concrete",
+    name: "Concrete",
+    description: "Cool greys and graphite, cut through with acid yellow.",
+    light: {
+      canvas: "#f2f3f5",
+      surface: "#ffffff",
+      raised: "#e6e8ec",
+      ink: "#121418",
+      inkMuted: "#4a5058",
+      line: "#d3d7dd",
+      accent: "#eaff3d",
+      accentInk: "#14160a",
+      accentText: "#525c00",
+      accent2: "#93a7bd",
+      accent2Ink: "#101418",
+      accent2Text: "#3f5670",
+      danger: "#b3261e",
+      success: "#1f7a4a",
+    },
+    dark: {
+      canvas: "#16181b",
+      surface: "#1f2226",
+      raised: "#2a2e33",
+      ink: "#eceff3",
+      inkMuted: "#a2a9b2",
+      line: "#383d44",
+      accent: "#eaff3d",
+      accentInk: "#14160a",
+      accentText: "#eaff3d",
+      accent2: "#93a7bd",
+      accent2Ink: "#101418",
+      accent2Text: "#a9bbce",
+      danger: "#ff8a85",
+      success: "#86e0a8",
+    },
+  },
+  {
+    id: "soft-focus",
+    name: "Soft Focus",
+    description: "Cream, dusty lavender and a gentle pink.",
+    light: {
+      canvas: "#faf4ea",
+      surface: "#fffdf8",
+      raised: "#f1e8da",
+      ink: "#2b2530",
+      inkMuted: "#544b5c",
+      line: "#e1d4c1",
+      accent: "#b9a5de",
+      accentInk: "#241c33",
+      accentText: "#6a549f",
+      accent2: "#f2b5c8",
+      accent2Ink: "#3a1f2b",
+      accent2Text: "#a03a66",
+      danger: "#b3261e",
+      success: "#26734d",
+    },
+    dark: {
+      canvas: "#1d1824",
+      surface: "#261f2f",
+      raised: "#322a3d",
+      ink: "#f5eef8",
+      inkMuted: "#c3b6cf",
+      line: "#463c53",
+      accent: "#b9a5de",
+      accentInk: "#241c33",
+      accentText: "#c7b6ec",
+      accent2: "#f2b5c8",
+      accent2Ink: "#3a1f2b",
+      accent2Text: "#f5c2d2",
+      danger: "#ff8f9a",
+      success: "#8fe0b0",
+    },
+  },
 ];
 
 export const MOOD_IDS = MOODS.map((m) => m.id) as MoodId[];
 
 /**
- * The moods taken out in Dec 2026, and where their people went: Indigo Night is Adire now; Paper Mono and Monochrome
- * were Black & White's two sides; After Hours, Concrete, Soft Focus and Alté Archive go to Black & White. Accounts
- * keep the old word until they choose again; it's read through this everywhere.
+ * The old names from before Dec 2026, and where they went: Indigo Night is Adire now; Paper Mono and Monochrome were
+ * Black & White's two sides. (After Hours, Concrete, Soft Focus and Alté Archive stayed, with both sides now.)
+ * Accounts keep the old word until they choose again; it's read through this everywhere.
  */
 export const LEGACY_MOODS: Record<string, MoodId> = {
   "paper-mono": "black-white",
   monochrome: "black-white",
-  "after-hours": "black-white",
-  concrete: "black-white",
-  "soft-focus": "black-white",
-  "alte-archive": "black-white",
   "indigo-night": "adire",
 };
 

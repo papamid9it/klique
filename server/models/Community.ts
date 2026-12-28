@@ -176,8 +176,7 @@ export interface ICommunity {
     runRoleId?: Types.ObjectId | null;
     /** "roles": the chosen roles' ids, and "admin" for the admins */
     runRoles?: string[];
-    /** who may change the shop's products and look (Dec 2026, Jonah): unset or empty, everyone who runs it; else only
-     *  these (role ids, and "admin" for the admins), with the owner always */
+    /** a short-lived "who changes products" (Dec 2026), folded back into runBy the same day: no longer read */
     editRoles?: string[] | null;
     /** the shop's inbox (shop-inbox.service, Dec 2026) */
     inbox?: ShopInboxConfig | null;

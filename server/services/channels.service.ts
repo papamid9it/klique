@@ -1,3 +1,4 @@
+import { liveOwnEmbeds } from "./link-previews.service";
 import { sharedLineOnSend, withSharedPosts } from "./shared-post.service";
 import type { LinkPreviewDTO } from "@/lib/types";
 import { after } from "next/server";
@@ -637,7 +638,8 @@ function fetchEmbedsLater(messageId: Types.ObjectId, body: string, channel: Pick
 
 /** a page of messages, each shared post's card as this viewer may see it (one look-up for the page) */
 async function toMessages(rows: IChannelMessage[], viewer: IUser | null, access: SpaceAccess, space: Space): Promise<ChannelMessageDTO[]> {
-  return withSharedPosts(viewer, await toMessagesBare(rows, viewer, access, space));
+  // links to our own events and board posts that were deleted since: their saved card says so (Dec 2026)
+  return liveOwnEmbeds(await withSharedPosts(viewer, await toMessagesBare(rows, viewer, access, space)));
 }
 
 async function toMessagesBare(rows: IChannelMessage[], viewer: IUser | null, access: SpaceAccess, space: Space): Promise<ChannelMessageDTO[]> {

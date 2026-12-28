@@ -95,18 +95,6 @@ export function runsShopFrom(c: Pick<ICommunity, "shop">, a: { role?: string | n
   return (a.roleIds ?? []).some((r) => cfg.roleIds.includes(String(r)));
 }
 
-/**
- * Who may change the shop's products, its look and its settings (Dec 2026, Jonah): everyone who runs it (unset), or
- * only the admins and roles the owner chose; the owner always. Answering messages and orders stays with runsShop.
- */
-export function editsShopFrom(c: Pick<ICommunity, "shop">, a: { role?: string | null; canManage?: boolean; roleIds?: string[] }): boolean {
-  if (a.role === "owner") return true;
-  const picks = c.shop?.editRoles ?? [];
-  if (!picks.length) return runsShopFrom(c, a);
-  if (picks.includes(RUN_ADMINS) && a.role === "admin") return true;
-  return (a.roleIds ?? []).some((r) => picks.includes(String(r)));
-}
-
 const inboxOf = (c: Pick<ICommunity, "shop">): ShopInboxConfig => c.shop?.inbox ?? {};
 
 async function loadRunShop(viewer: IUser, slug: string): Promise<ShopCommunity> {
@@ -220,7 +208,6 @@ function settingsDto(c: ShopCommunity, viewer: IUser, roles: { id: string; name:
     quick: inbox.quick ?? SHOP_QUICK_DEFAULT,
     runBy: runConfigOf(c).by,
     runRoles: [...(runConfigOf(c).by === "roles" && runConfigOf(c).admins ? [RUN_ADMINS] : []), ...runConfigOf(c).roleIds],
-    editRoles: c.shop?.editRoles?.length ? c.shop.editRoles : null,
     roles,
     canSetRunBy: sid(c.ownerId) === sid(viewer._id),
     blocked,
@@ -247,8 +234,6 @@ export interface ShopInboxPatch {
   runBy?: "owner" | "admins" | "roles";
   /** with "roles": the chosen roles' ids, and RUN_ADMINS for the admins */
   runRoles?: string[];
-  /** who may change products: null, everyone who runs the shop; else the admins (RUN_ADMINS) and roles chosen */
-  editRoles?: string[] | null;
 }
 
 export async function updateShopInboxSettings(viewer: IUser, slug: string, patch: ShopInboxPatch): Promise<ShopInboxSettingsDTO> {
@@ -283,18 +268,6 @@ export async function updateShopInboxSettings(viewer: IUser, slug: string, patch
     set["shop.runBy"] = by;
     set["shop.runRoles"] = picks;
     set["shop.runRoleId"] = null;
-  }
-  if (patch.editRoles !== undefined) {
-    if (sid(c.ownerId) !== sid(viewer._id)) throw forbidden("Only the community's owner can choose who changes the products.");
-    let picks: string[] | null = null;
-    if (patch.editRoles) {
-      const want = [...new Set(patch.editRoles)];
-      const ids = want.filter((x) => x !== RUN_ADMINS && Types.ObjectId.isValid(x));
-      const found = ids.length ? await CommunityRole.find({ _id: { $in: ids }, communityId: c._id, botAppId: null, builtin: { $ne: "admin" } }).select("_id").lean<{ _id: Types.ObjectId }[]>() : [];
-      picks = [...(want.includes(RUN_ADMINS) ? [RUN_ADMINS] : []), ...found.map((r) => sid(r._id))];
-      if (!picks.length) throw badRequest("Pick the admins or at least one role.");
-    }
-    set["shop.editRoles"] = picks;
   }
   // shop.inbox was null (or unset): fill it whole, since a path inside null can't be set
   if (!c.shop?.inbox && Object.keys(set).some((k) => k.startsWith("shop.inbox."))) {

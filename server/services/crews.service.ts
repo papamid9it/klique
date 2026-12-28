@@ -1,3 +1,4 @@
+import { liveOwnEmbeds } from "./link-previews.service";
 import "server-only";
 import { pendingFor, previewsLater, relinked } from "./link-previews.service";
 import { EVENT_FALLBACK_MS, eventEndMs, eventEnded } from "@/lib/event-time";
@@ -1226,7 +1227,7 @@ async function toMessages(rows: ICrewMessage[], viewer: IUser, crew: Pick<ICrew,
   ]);
   const replyMap = new Map(parents.map((p) => [sid(p._id), toReplyRef({ ...p, images: p.images ?? [] }, (briefs.get(sid(p.userId)) ?? GHOST).displayName)]));
   const isHost = sid(crew.hostId) === me;
-  return rows.map((r) => {
+  return liveOwnEmbeds(rows.map((r) => {
     const gone = !!r.deletedAt;
     const mine = sid(r.userId) === me;
     const mentions = gone ? [] : (r.mentions ?? []).flatMap((id) => mentionMap.get(sid(id)) ?? []);
@@ -1253,7 +1254,7 @@ async function toMessages(rows: ICrewMessage[], viewer: IUser, crew: Pick<ICrew,
       ...(r.embeds && !gone ? { embeds: r.embeds } : {}),
       ...(r.embedsPending && !gone ? { embedsPending: true } : {}),
     };
-  });
+  }));
 }
 
 /** Handles in `body` that belong to people in this crew (and that the author can see). */

@@ -225,7 +225,20 @@ export async function deleteBoard(viewer: IUser, space: Space, access: SpaceAcce
   const topics = await Topic.find({ boardId: b._id }).select("_id imageUrl media").lean<Pick<ITopic, "_id" | "imageUrl" | "media">[]>();
   const topicIds = topics.map((t) => t._id);
   deleteUploads(topics.flatMap(topicFileUrls));
-  await Promise.all([TopicLike.deleteMany({ topicId: { $in: topicIds } }), TopicComment.deleteMany({ topicId: { $in: topicIds } }), Topic.deleteMany({ boardId: b._id })]);
+  // each post's reply chat (and its photos) and who followed it go too (Dec 2026: these were left behind)
+  const threads = topicIds.length ? await Channel.find({ topicId: { $in: topicIds } }).select("_id").lean<{ _id: Types.ObjectId }[]>() : [];
+  const threadIds = threads.map((x) => x._id);
+  if (threadIds.length) {
+    const withFiles = await ChannelMessage.find({ channelId: { $in: threadIds }, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+    deleteUploads(withFiles.flatMap((m) => m.images));
+  }
+  await Promise.all([
+    TopicLike.deleteMany({ topicId: { $in: topicIds } }),
+    TopicComment.deleteMany({ topicId: { $in: topicIds } }),
+    TopicFollow.deleteMany({ topicId: { $in: topicIds } }),
+    ...(threadIds.length ? [ChannelMessage.deleteMany({ channelId: { $in: threadIds } }), ChannelRead.deleteMany({ channelId: { $in: threadIds } }), Channel.deleteMany({ _id: { $in: threadIds } })] : []),
+    Topic.deleteMany({ boardId: b._id }),
+  ]);
   await Board.deleteOne({ _id: b._id });
   return { deleted: true };
 }

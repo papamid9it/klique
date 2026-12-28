@@ -1,3 +1,4 @@
+import { liveOwnEmbeds } from "./link-previews.service";
 import { Types } from "mongoose";
 import { pendingFor, previewsLater, relinked } from "./link-previews.service";
 import { boardsOn } from "../policies/features";
@@ -70,7 +71,7 @@ async function toTopics(rows: ITopic[], viewer: IUser | null): Promise<TopicDTO[
   const byCommunity = new Map(communities.map((c) => [sid(c._id), c]));
   const me = viewer ? sid(viewer._id) : "";
 
-  return rows.flatMap((t) => {
+  return liveOwnEmbeds(rows.flatMap((t) => {
     const author = authors.get(sid(t.authorId));
     const c = byCommunity.get(sid(t.communityId));
     if (!author || !c) return [];
@@ -114,7 +115,7 @@ async function toTopics(rows: ITopic[], viewer: IUser | null): Promise<TopicDTO[
         canComment: member && !stoppedIn.has(sid(t.communityId)) && (!t.locked || moderator),
       },
     ];
-  });
+  }));
 }
 
 async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: TopicDTO): Promise<TopicCommentDTO[]> {
@@ -131,7 +132,7 @@ async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: To
   const likedSet = new Set(liked.map((l) => sid(l.targetId)));
   const roleOf = new Map(authorRoles.map((m) => [sid(m.userId), m.role]));
   const me = viewer ? sid(viewer._id) : "";
-  return rows.flatMap((c) => {
+  return liveOwnEmbeds(rows.flatMap((c) => {
     const author = authors.get(sid(c.authorId));
     if (!author) return [];
     const mine = !!me && sid(c.authorId) === me;
@@ -155,7 +156,7 @@ async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: To
         canDelete: !gone && (mine || (!!viewer && isSiteAdmin(viewer)) || (topic.canModerate && outranksAuthor(myRole, roleOf.get(sid(c.authorId))))),
       },
     ];
-  });
+  }));
 }
 
 /* ------------------------------------------------------------------ */

@@ -8,6 +8,8 @@ import { cdn } from "@/lib/cdn";
 import { choiceOut, comboKey, fillStock, filledOptions, money, optionCombos, relabelChoice, SHOP_OPTION_GROUPS_MAX, SHOP_OPTION_LABEL_MAX, SHOP_OPTION_NAME_MAX, SHOP_OPTION_VALUES_MAX, type ShopOptionGroup, type ShopOptions } from "@/lib/shop";
 
 const img = (u: string | null | undefined, w = 400) => (u ? cdn(u.split("#")[0], { w }) : "");
+/** the viewer's picture: whole even with data saver on (it was opened on purpose) */
+const fullImg = (u: string) => cdn(u.split("#")[0], { w: 1800, full: true });
 const field = "h-10 min-w-0 rounded-control bg-raised px-3 text-[15px] focus:outline-none focus:ring-1 focus:ring-accent-text";
 
 /**
@@ -247,7 +249,7 @@ export function PhotoViewer({ images, start, alt, onClose, onIndex }: { images: 
         onWheel={(e) => setScale((s) => Math.min(4, Math.max(1, s - e.deltaY * 0.002)))}
       >
         <img
-          src={img(images[i], 1800)}
+          src={fullImg(images[i])}
           alt={images.length > 1 ? `${alt}, photo ${i + 1} of ${images.length}` : alt}
           draggable={false}
           className="absolute inset-0 m-auto max-h-full max-w-full object-contain"

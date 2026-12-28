@@ -1,3 +1,4 @@
+import { liveOwnEmbeds } from "./link-previews.service";
 import { previewWithPost } from "@/lib/post-link";
 import { sharedLineOnSend, withSharedPosts } from "./shared-post.service";
 import { after } from "next/server";
@@ -419,7 +420,7 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
   return {
     conversation: dto,
     // a shared post's card, as this viewer may see it (one look-up for the page)
-    messages: await withSharedPosts(viewer, messages.map((m) => shopView({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) }, m))),
+    messages: await liveOwnEmbeds(await withSharedPosts(viewer, messages.map((m) => shopView({ ...toMessage(m, viewer._id, reactionMap.get(sid(m._id)) ?? [], m.replyToId ? (replies.get(sid(m.replyToId)) ?? null) : null), ...(senders ? { sender: senders.get(sid(m.senderId)) ?? GHOST } : {}), ...withMentions(m, tagged) }, m)))),
     hasMore,
     canSend: !blocked && !waiting && !shopCannot,
     ...(shopNoReplyNote ? { shopNoReply: shopNoReplyNote } : {}),
