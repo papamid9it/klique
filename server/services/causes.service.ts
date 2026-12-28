@@ -12,7 +12,7 @@ import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
 import { standingOf } from "../policies/standing";
 import type { causeGiveSchema, causeSchema } from "../validators/schemas";
-import { moveHype } from "./gifts.service";
+import { moveHype } from "./hype.service";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { getMoneyConfig } from "./money.service";
@@ -165,7 +165,7 @@ export async function giveToCause(viewer: IUser, slug: string, id: string, input
     throw new ApiError(402, `You need ${input.hype.toLocaleString("en-NG")} Hype for that.`, { code: "not_enough_hype" });
   }
   // paid partly or wholly with free Hype (a test purchase, Hype Klique gave): only the paid part is the community's
-  const free = await (await import("./gifts.service")).spendFree(viewer._id, input.hype);
+  const free = await (await import("./hype.service")).spendFree(viewer._id, input.hype);
   const net = free > 0 ? Math.floor(((amount - fee) * (input.hype - free)) / input.hype) : amount - fee;
   await finishCauseGift(row, net);
   const after = await DonationButton.findById(cause._id).lean<IDonationButton>();
@@ -204,7 +204,7 @@ const STUCK_MS = 60_000;
 export async function recoverCauseGift(row: IPayment): Promise<"paid" | "cleared" | "busy"> {
   if (row.status === "paid") return "paid";
   if (Date.now() - +row.createdAt < STUCK_MS) return "busy";
-  const { HypeEntry } = await import("../models/Gift");
+  const { HypeEntry } = await import("../models/Hype");
   if (await HypeEntry.exists({ userId: row.userId, ref: `cause:${sid(row._id)}` })) {
     // whether free Hype paid part of it can't be told any more: counted as it was worked out when it was given
     await finishCauseGift(row, row.net);

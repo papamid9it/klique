@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { CommunityService, type CauseInput } from "@/app/services/CommunityService";
-import { GiftService } from "@/app/services/GiftService";
-import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
+import { HypeService } from "@/app/services/HypeService";
+import { HypeCoin } from "@/components/domain/hype/HypeCoin";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -20,7 +20,7 @@ import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
 import { CAUSE_PRESETS, MAX_CAUSE_GIFT } from "@/lib/money";
-import { HYPE_ENABLED, HYPE_NAIRA } from "@/lib/gifts";
+import { HYPE_ENABLED, HYPE_NAIRA } from "@/lib/hype";
 import type { CauseDTO, CauseSupporterDTO, CommunityDTO } from "@/lib/types";
 
 /*
@@ -115,8 +115,8 @@ function CausesModal({ c, onPick, onClose }: { c: CommunityDTO; onPick: (x: Caus
 function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: CauseDTO; onClose: () => void }) {
   const toast = useToast();
   const info = useApi(() => CommunityService.causes(c.slug), [c.slug], { key: `causes:${c.slug}` });
-  // buying Hype is off for now (lib/gifts HYPE_ENABLED): Hype already held can still be given
-  const wallet = useApi(HYPE_ENABLED ? () => GiftService.wallet() : null, [], { key: "hype-wallet" });
+  // buying Hype is off for now (lib/hype HYPE_ENABLED): Hype already held can still be given
+  const wallet = useApi(HYPE_ENABLED ? () => HypeService.wallet() : null, [], { key: "hype-wallet" });
   const [cause, setCause] = useState(start);
   const [amount, setAmount] = useState("250");
   const [anonymous, setAnonymous] = useState(false);
@@ -153,7 +153,7 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
     const pack = w.webPacks.find((p) => p.hype >= need);
     const naira = pack?.naira ?? Math.min(w.customMax, Math.max(w.customMin, need * HYPE_NAIRA));
     try {
-      const res = await GiftService.topup(naira, undefined, window.location.pathname + window.location.search);
+      const res = await HypeService.topup(naira, undefined, window.location.pathname + window.location.search);
       window.location.href = res.data.authorizationUrl;
     } catch (e) {
       toast(errorMessage(e), "error");

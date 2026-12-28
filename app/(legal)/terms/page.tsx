@@ -9,7 +9,7 @@ export default function TermsPage() {
   return (
     <LegalDoc
       title="Terms of Service"
-      updated="3 November 2026"
+      updated="28 December 2026"
       intro={
         <p>
           These terms are the agreement between you and klique. (&ldquo;klique&rdquo;, &ldquo;we&rdquo;, &ldquo;us&rdquo;) for using our website and apps. By creating an account or using klique you agree to them. If you don&apos;t agree, please don&apos;t use
@@ -112,7 +112,7 @@ export default function TermsPage() {
 
       <Section n={9} title="Plans and payments">
         <p>
-          Lite and Pro are optional monthly plans. In the phone app you buy 30 days at a time through Apple or Google; on the website, when card payments are available there, a plan <strong>renews monthly until you cancel</strong> (cancel any time in Settings → Plan &amp; points and keep it until the end of the month you paid for). Plan limits can change. Hype is bought to send awards and can&apos;t be refunded or cashed out. The full details, with refunds, are in our{" "}
+          Lite and Pro are optional monthly plans. In the phone app you buy 30 days at a time through Apple or Google; on the website, when card payments are available there, a plan <strong>renews monthly until you cancel</strong> (cancel any time in Settings → Plan &amp; points and keep it until the end of the month you paid for). Plan limits can change. Hype is bought for shop looks, causes and paid groups, and can&apos;t be refunded or cashed out. The full details, with refunds, are in our{" "}
           <Link href="/terms/payments" className="font-medium text-accent-text underline">
             Payment terms
           </Link>

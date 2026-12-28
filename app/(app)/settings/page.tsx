@@ -47,8 +47,8 @@ import { ResendButton } from "@/components/domain/account/EmailStatus";
 import { StylePicker, themeOf, type StyleDraft } from "@/components/domain/account/StylePicker";
 import { UnlockDialog, styleAccess, useHypeWallet } from "@/components/domain/account/Points";
 import { PlanTab } from "@/components/domain/account/PlanTab";
-import { HypeTab } from "@/components/domain/gifts/GiftSettings";
-import { HYPE_ENABLED } from "@/lib/gifts";
+import { HypeTab } from "@/components/domain/hype/HypeSettings";
+import { HYPE_ENABLED } from "@/lib/hype";
 import { ProfileMediaEditor } from "@/components/domain/account/ProfileMediaEditor";
 import { SocialsEditor } from "@/components/domain/account/SocialsEditor";
 import { AgeSettings } from "@/components/domain/account/AgeSettings";
@@ -91,7 +91,7 @@ const GROUPS: { title: string; items: { id: Tab; label: string; icon: "user" | "
     items: [
       { id: "perks", label: "Your perks", icon: "asterisk" },
       { id: "plan", label: "Plan & points", icon: "coin" },
-      // Hype is off for now (lib/gifts HYPE_ENABLED)
+      // Hype is off for now (lib/hype HYPE_ENABLED)
       ...(HYPE_ENABLED ? [{ id: "hype" as const, label: "Hype", icon: "gift" as const }] : []),
       // where your communities' money is paid (Dec 2026): shown only to people who own a community
       { id: "payout" as const, label: "Payout method", icon: "coin" as const },

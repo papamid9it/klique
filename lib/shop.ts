@@ -195,7 +195,7 @@ export const SHOP_FEE_PERCENT = 10;
 export const PAID_GROUP_FEE_PERCENT = SHOP_FEE_PERCENT;
 /** the most a paid group can cost to join, in Hype */
 export const PAID_GROUP_MAX_HYPE = 1_000_000;
-/** naira per Hype (lib/gifts HYPE_NAIRA): a digital item's Hype price comes from its naira price */
+/** naira per Hype (lib/hype HYPE_NAIRA): a digital item's Hype price comes from its naira price */
 const NAIRA_PER_HYPE = 10;
 /** what unlocking a digital item costs in Hype right now (its sale price while on sale); 0 is free */
 export const hypeFor = (x: { price: number; salePrice?: number | null; saleEndsAt?: string | null }, now = Date.now()) => Math.ceil(priceNow(x, now) / NAIRA_PER_HYPE);

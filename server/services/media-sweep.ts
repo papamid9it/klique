@@ -13,7 +13,6 @@ import { User } from "../models/User";
 import { parseUpload, uploadBase } from "./media.service";
 import { deleteObject } from "./r2";
 import { UploadLog } from "../models/UploadLog";
-import { Gift, GiftSend } from "../models/Gift";
 import { ProfileEffect } from "../models/ProfileEffect";
 import { AdCampaign } from "../models/AdCampaign";
 import { BotApp } from "../models/BotApp";
@@ -22,6 +21,10 @@ import { r2Config } from "../env";
 import { CommunityEmoji } from "../models/CommunityEmoji";
 import { Webhook } from "../models/Webhook";
 import { Conversation } from "../models/Conversation";
+import mongoose from "mongoose";
+
+/** the old award catalogue and awards sent (Dec 2026: removed, records kept): their pictures stay in use */
+const OLD_AWARD_COLLECTIONS = ["gifts", "giftsends"];
 
 /**
  * The nightly sweep for orphaned uploads. A file reaches R2 the moment someone picks it, so
@@ -100,9 +103,9 @@ async function referencedKeys(): Promise<Set<string>> {
   for await (const w of Webhook.find({ avatarUrl: has }).select("avatarUrl").lean().cursor()) add(w.avatarUrl);
   // group chats' photos (Messages)
   for await (const c of Conversation.find({ "group.image": has }).select("group.image").lean<{ group?: { image?: string | null } }>().cursor()) add(c.group?.image);
-  // the award catalogue (and the art kept on awards already sent), profile effects, ads waiting for review, bots
-  for await (const g of Gift.find({ artUrl: has }).select("artUrl").lean().cursor()) add(g.artUrl);
-  for await (const g of GiftSend.find({ artUrl: has }).select("artUrl").lean().cursor()) add(g.artUrl);
+  // the old award catalogue and awards sent (awards were removed in Dec 2026: their records and pictures are kept, so
+  // read straight from the collections), profile effects, ads waiting for review, bots
+  for (const name of OLD_AWARD_COLLECTIONS) for await (const g of mongoose.connection.collection(name).find({ artUrl: has }).project<{ artUrl?: string | null }>({ artUrl: 1 })) add(g.artUrl);
   for await (const e of ProfileEffect.find().select("fileUrl previewUrl").lean().cursor()) {
     add(e.fileUrl);
     add(e.previewUrl);
@@ -145,8 +148,7 @@ export async function usedAnywhere(urls: string[], keys: string[]): Promise<bool
     () => CommunityEmoji.exists({ url: any }).maxTimeMS(4000),
     () => Webhook.exists({ avatarUrl: any }).maxTimeMS(4000),
     () => Conversation.exists({ "group.image": any }).maxTimeMS(4000),
-    () => Gift.exists({ artUrl: any }).maxTimeMS(4000),
-    () => GiftSend.exists({ artUrl: any }).maxTimeMS(4000),
+    ...OLD_AWARD_COLLECTIONS.map((name) => () => mongoose.connection.collection(name).findOne({ artUrl: any }, { projection: { _id: 1 }, maxTimeMS: 4000 })),
     () => ProfileEffect.exists({ $or: [{ fileUrl: any }, { previewUrl: any }] }).maxTimeMS(4000),
     () => AdCampaign.exists({ imageUrl: any }).maxTimeMS(4000),
     () => BotApp.exists({ avatarUrl: any }).maxTimeMS(4000),

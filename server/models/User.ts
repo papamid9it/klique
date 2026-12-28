@@ -64,7 +64,7 @@ export interface IUser {
   hype?: number;
   /** points earned from other people (lib/points); never bought, never spent, never go down by themselves */
   points?: number;
-  /** Hype for gifts (lib/gifts), a separate balance from the old `hype` so the Hype-to-Lite migration never touches it; changed only with atomic $inc next to a HypeEntry */
+  /** Hype (lib/hype), a separate balance from the old `hype` so the Hype-to-Lite migration never touches it; changed only with atomic $inc next to a HypeEntry */
   giftHype?: number;
   /**
    * How much of giftHype nobody paid for (a free test purchase while test purchases are allowed, or Hype a Klique admin

@@ -159,8 +159,6 @@ function WatchModal({ c, live, onClose, onEnded }: { c: Pick<CommunityDTO, "slug
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <Avatar name={live.host.displayName} src={live.host.avatarUrl} size={36} />
             <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{live.host.displayName}</span>
-            {/* an award for the person streaming (shows in the live chat for everyone) */}
-            {/* gifting, like chatting, waits until the stream is playing here */}
             {/* loves: anyone signed in, once the stream plays here (like the app) */}
             {live.status === "live" && <LiveLove slug={c.slug} liveId={live.id} initial={live.loves ?? 0} canLove={!!user && started} member={!!chat.data?.isMember} />}
             {/* anyone watching can report it (Klique's admins can end it from the reports queue) */}

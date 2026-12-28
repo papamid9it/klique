@@ -12,7 +12,6 @@ import { SOCIAL_IDS, socialHandle, socialOf, type SocialId } from "@/lib/socials
 import { FEED_TITLE_MAX, TEXT_BACKGROUND_IDS, TEXT_CARD_MAX } from "@/lib/feedText";
 import { NOTIFY_CATEGORY_IDS } from "@/lib/notifications";
 import { MAX_CAUSE_GIFT } from "@/lib/money";
-import { GIFT_PRICE_MAX } from "@/lib/gifts";
 import { POST_TAG_COLOR_IDS, POST_TAG_NAME_MAX, POST_TAGS_MAX } from "@/lib/postTags";
 import { blankToUndef, handle, httpUrl, interestId, objectId, pageQuery, placeDefault, placeOptional, placeReach, placeReachOptional, placeRequired, whereParam } from "./common";
 
@@ -1133,7 +1132,7 @@ export const payoutRequestSchema = z.object({
   bankName: z.string().trim().max(80).optional(),
   accountNumber: z.string().trim().max(20).optional(),
   accountName: z.string().trim().max(120).optional(),
-  /** outside Nigeria: USDT to a wallet (lib/gifts CRYPTO_NETWORKS) */
+  /** outside Nigeria: USDT to a wallet (lib/hype CRYPTO_NETWORKS) */
   network: z.enum(["usdt-trc20", "usdt-bep20"]).optional(),
   address: z.string().trim().max(64).optional(),
   /** Settings → Payout method: agreed that fees (network gas, bank transfer charges) come out of the payout */
@@ -1174,53 +1173,27 @@ export const typingTargetSchema = z.discriminatedUnion("kind", [
 ]);
 export const typingSchema = z.object({ target: typingTargetSchema, on: z.boolean() });
 
-/* -------------------------------- gifts ------------------------------ */
+/* -------------------------------- Hype ------------------------------ */
 
-const giftTarget = z.object({ type: z.enum(["post", "comment", "topic", "reply", "live"]), id: objectId });
-export const giftSendSchema = z.object({
-  giftId: objectId,
-  target: giftTarget,
-  anonymous: z.boolean().default(false),
-  /** a random id per send: the same send twice makes one gift */
-  clientKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/),
-  /** a combo during a live: the same gift this many times, paid all at once (elsewhere always 1) */
-  count: z.number().int().min(1).max(99).default(1),
-});
-export const giftTopupSchema = z.object({
+export const hypeTopupSchema = z.object({
   amount: z.number().int().min(1).max(10_000_000),
   provider: payProviderField,
-  /** topping up from the award tray: the page to come back to (a path on this site only) */
+  /** topping up from a shop, cause or paid group: the page to come back to (a path on this site only) */
   back: z.string().max(500).regex(/^\/(?![\/\\])[^\s]*$/, "A path on this site").optional(),
 });
-export const giftStoreTopupSchema = z.discriminatedUnion("platform", [
+export const hypeStoreTopupSchema = z.discriminatedUnion("platform", [
   z.object({ platform: z.literal("apple"), transactionId: z.string().trim().min(1).max(100) }),
   z.object({ platform: z.literal("google"), productId: z.string().trim().regex(/^hype_\d{1,7}$/), purchaseToken: z.string().trim().min(1).max(4000) }),
 ]);
-export const giftSaveSchema = z.object({
-  name: z.string().trim().min(1, "Give it a name").max(40),
-  emoji: z.string().trim().max(16).default("🎁"),
-  artUrl: z.string().trim().max(600).nullable().optional(),
-  // up to 40,000 Hype: the biggest store pack covers any award in one purchase
-  price: z.number().min(1).max(GIFT_PRICE_MAX, `Up to ₦${GIFT_PRICE_MAX.toLocaleString("en-NG")} (40,000 Hype)`),
-  active: z.boolean().default(true),
-  position: z.number().int().min(0).max(10_000).optional(),
-});
-export const giftConfigSchema = z.object({
-  enabled: z.boolean().optional(),
-  receiverPercent: z.number().int().min(0).max(100).optional(),
-  holdDays: z.number().int().min(0).max(90).optional(),
-  minPayout: z.number().int().min(100).max(10_000_000).optional(),
+export const hypeConfigSchema = z.object({
   webPacks: z.array(z.number().int().min(100).max(500_000)).max(12).optional(),
   storePacks: z.array(z.object({ productId: z.string().regex(/^hype_\d{1,7}$/), hype: z.number().int().min(1).max(1_000_000), price: z.number().int().min(1).max(100_000_000), /** Play Console's US dollar price */ usd: z.number().min(0).max(99_999).optional() })).max(12).optional(),
   storeFeePercent: z.object({ apple: z.number().int().min(0).max(50).optional(), google: z.number().int().min(0).max(50).optional() }).optional(),
-  earnMinPoints: z.number().int().min(0).max(10_000_000).optional(),
-  earnMinMonths: z.number().int().min(0).max(120).optional(),
-  earnCountries: z.array(z.string().regex(/^[A-Z]{2}$/)).max(250).optional(),
 });
-export const giftReportQuery = z.object({
+export const hypeReportQuery = z.object({
   from: z.preprocess(blankToUndef, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
   to: z.preprocess(blankToUndef, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()),
   group: z.enum(["day", "month"]).default("day"),
-  csv: z.enum(["purchases", "sends"]).optional(),
+  csv: z.enum(["purchases"]).optional(),
 });
-export const giftGrantSchema = z.object({ userId: objectId, amount: z.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0, "Not zero"), note: z.string().trim().max(200).default("") });
+export const hypeGrantSchema = z.object({ userId: objectId, amount: z.number().int().min(-1_000_000).max(1_000_000).refine((n) => n !== 0, "Not zero"), note: z.string().trim().max(200).default("") });

@@ -4,7 +4,7 @@ import { readJson, withApi } from "@/server/http/api";
 import { notFound } from "@/server/http/errors";
 import { User } from "@/server/models/User";
 import { assertAdmin, logAction } from "@/server/services/admin.service";
-import { adminRemoveHype } from "@/server/services/gifts.service";
+import { adminRemoveHype } from "@/server/services/hype.service";
 
 const body = z.object({ amount: z.union([z.literal("all"), z.number().int().min(1).max(10_000_000)]), reason: z.string().trim().min(1).max(300) });
 

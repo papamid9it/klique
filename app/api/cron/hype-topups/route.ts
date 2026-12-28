@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { connectDb } from "@/server/db";
 import { cronSecret } from "@/server/env";
-import { retryStuckTopups } from "@/server/services/gifts.service";
+import { retryStuckTopups } from "@/server/services/hype.service";
 
 /**
  * Daily (vercel.json): Hype top-ups still not credited 10 minutes on are checked again (Paystack, or the store

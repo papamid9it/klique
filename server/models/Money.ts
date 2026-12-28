@@ -135,13 +135,11 @@ export interface PayoutBank {
  */
 export interface IPayout {
   _id: Types.ObjectId;
-  /** "community": a community's money (causes, donations, shop, paid groups); "gifts": one person's gift earnings (lib/gifts) */
-  kind?: "community" | "gifts";
-  /** null on a gifts payout */
+  /** always "community": a community's money (causes, donations, shop, paid groups). (Award earnings payouts were removed in Dec 2026; none were ever made.) */
+  kind?: "community";
   communityId: Types.ObjectId | null;
-  /** gifts: the day it's due (the 3rd of the month after the request) and when the monthly run listed it for admins */
+  /** the day it's due (lib/hype payoutDayFor) */
   dueOn?: Date | null;
-  listedAt?: Date | null;
   requestedById: Types.ObjectId;
   amount: number;
   /** refunds made after an earlier payout, taken out of this one (naira; given back if it's turned down) */
@@ -165,10 +163,9 @@ const bankSchema = new Schema<PayoutBank>({ bankCode: { type: String, default: "
 
 const PayoutSchema = new Schema<IPayout>(
   {
-    kind: { type: String, enum: ["community", "gifts"], default: "community" },
+    kind: { type: String, enum: ["community"], default: "community" },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", default: null },
     dueOn: { type: Date, default: null },
-    listedAt: { type: Date, default: null },
     requestedById: { type: Schema.Types.ObjectId, ref: "User", required: true },
     amount: { type: Number, required: true, min: 1 },
     clawback: { type: Number, default: 0 },
@@ -186,7 +183,5 @@ const PayoutSchema = new Schema<IPayout>(
 PayoutSchema.index({ communityId: 1, createdAt: -1 });
 PayoutSchema.index({ status: 1, createdAt: 1 });
 PayoutSchema.index({ kind: 1, requestedById: 1, createdAt: -1 });
-// one open gift-earnings payout per person: two requests at the same moment can't both go through
-PayoutSchema.index({ requestedById: 1 }, { name: "one_open_gift_payout", unique: true, partialFilterExpression: { kind: "gifts", status: "requested" } });
 
 export const Payout: Model<IPayout> = defineModel<IPayout>("Payout", PayoutSchema);

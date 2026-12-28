@@ -10,9 +10,9 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { CommunityService } from "@/app/services/CommunityService";
-import { GiftService } from "@/app/services/GiftService";
+import { HypeService } from "@/app/services/HypeService";
 import { MoneyService } from "@/app/services/MoneyService";
-import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
+import { HypeCoin } from "@/components/domain/hype/HypeCoin";
 import { UploadService } from "@/app/services/UploadService";
 import { Panel } from "@/components/domain/admin/AdminParts";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -1171,7 +1171,7 @@ export function ProductForm({ slug, item, onClose, onSaved }: { slug: string; it
 export function HypeTopUp({ need, what, onClose }: { need: number; what?: string; onClose: () => void }) {
   const money = useMoney();
   const toast = useToast();
-  const { data: w } = useApi(() => GiftService.wallet(), [], { key: "gift-wallet" });
+  const { data: w } = useApi(() => HypeService.wallet(), [], { key: "hype-wallet" });
   const [busy, setBusy] = useState<number | null>(null);
   const exact = w ? Math.max(w.customMin, Math.ceil(need) * w.hypeNaira) : 0;
   const packs = w ? [...w.webPacks.filter((p) => p.hype >= need).slice(0, 4), ...(w.webPacks.some((p) => p.hype === need) ? [] : [{ naira: exact, hype: Math.floor(exact / w.hypeNaira) }])].sort((a, b) => a.naira - b.naira) : [];
@@ -1179,7 +1179,7 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
   const pay = async (naira: number) => {
     setBusy(naira);
     try {
-      const r = await GiftService.topup(naira, undefined, window.location.pathname + window.location.search);
+      const r = await HypeService.topup(naira, undefined, window.location.pathname + window.location.search);
       window.location.assign(r.data.authorizationUrl);
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -1793,7 +1793,7 @@ function Unlock({ shop, x, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO
     } catch (e) {
       // not enough Hype: what's missing, and the packs to get it
       if ((e as { code?: string })?.code === "not_enough_hype" && item.hype) {
-        const w = await GiftService.wallet().catch(() => null);
+        const w = await HypeService.wallet().catch(() => null);
         setTopUp(Math.max(1, item.hype - (w?.data.balance ?? 0)));
       } else toast(errorMessage(e), "error");
     }

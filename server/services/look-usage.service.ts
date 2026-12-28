@@ -3,7 +3,7 @@ import { Types } from "mongoose";
 import { LOOK_PARTS, ownedKey, type LookPart } from "@/lib/shop-looks";
 import type { AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
 import { Community } from "../models/Community";
-import { HypeEntry } from "../models/Gift";
+import { HypeEntry } from "../models/Hype";
 import { escapeRegex, sid } from "./helpers";
 
 /*

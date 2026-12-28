@@ -436,21 +436,12 @@ export const HELP_GUIDES: HelpGuide[] = [
   },
   {
     slug: "hype",
-    title: "Hype and gifts",
-    summary: "Send Hype to people and posts you like.",
+    title: "Hype",
+    summary: "Klique's coins, for shop looks, causes and paid groups.",
     group: "money",
-    steps: ["Go to Settings → Hype to top up.", "Tap the gift button on a post, profile or stream to send Hype."],
+    steps: ["Go to Settings → Hype to top up.", "Spend it on a shop look, a community's cause, a digital item or a paid group."],
     settings: "hype",
-    keywords: "hype gifts coins top up",
-  },
-  {
-    slug: "earnings",
-    title: "Earnings",
-    summary: "Hype you've been given, and paying it out.",
-    group: "money",
-    steps: ["Go to Settings → Earnings to see what you got.", "Add a payout method, then ask for a payout."],
-    settings: "earnings",
-    keywords: "earnings income payout",
+    keywords: "hype coins top up",
   },
 
   /* ------------------------------ your account ------------------------------ */

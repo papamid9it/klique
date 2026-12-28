@@ -2,18 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Contact, LegalDoc, Section } from "@/components/domain/legal/Legal";
 
-export const metadata: Metadata = { title: "Payment terms", description: "How Lite and Pro plans, Hype and awards, and refunds work on klique." };
+export const metadata: Metadata = { title: "Payment terms", description: "How Lite and Pro plans, Hype, and refunds work on klique." };
 
 /*
- * Nov 2026: klique sells only its own things (Lite and Pro, Hype, ads). Donations and payouts to
- * communities are off, and so is earning from awards (Admin → System). The earlier wording for those is in git history,
- * for when they come back.
+ * Nov 2026: klique sells only its own things (Lite and Pro, Hype, ads). Dec 2026: awards were removed for good, and
+ * their section with them (the earlier wording is in git history).
  */
 export default function PaymentTermsPage() {
   return (
     <LegalDoc
       title="Payment terms"
-      updated="25 November 2026"
+      updated="28 December 2026"
       intro={
         <p>
           These terms cover what you can buy on klique (the Lite and Pro plans and Hype) and giving Hype to a community&apos;s cause. They add to our <Link href="/terms" className="font-medium text-accent-text underline">Terms of Service</Link>. In the phone app, payments are handled by Apple or Google; on the website, when card payments are available there, by Paystack, Flutterwave or OPay (you choose which at checkout when there&apos;s more than one). klique never sees or keeps your card details.
@@ -54,29 +53,16 @@ export default function PaymentTermsPage() {
         </ul>
       </Section>
 
-      <Section n={2} title="Hype and awards" id="gifts">
+      <Section n={2} title="Hype" id="hype">
         <ul>
           <li>
-            Hype is used only to send awards to posts, comments, board posts and messages in community chats (not private messages, group messages or klique chats). <strong>1 Hype is ₦10.</strong> You buy it in the phone app (paid with Apple or Google, where packs cost more because the stores take a share), or on the website when card payments are available there.
+            Hype is klique&apos;s in-app currency. You can spend it on shop looks, on a community&apos;s causes, on digital items in community shops and on paid groups. <strong>1 Hype is ₦10.</strong> You buy it in the phone app (paid with Apple or Google, where packs cost more because the stores take a share), or on the website when card payments are available there.
           </li>
           <li>
-            <strong>Hype can&apos;t be refunded, cashed out, or moved to another account.</strong> It isn&apos;t money for the person who buys it, and an award can&apos;t be taken back once it&apos;s sent. Check the award before you send it.
+            <strong>Hype can&apos;t be refunded, cashed out, or moved to another account.</strong> It isn&apos;t money for the person who buys it, and what you spend it on can&apos;t be undone. Check before you spend it.
           </li>
-          <li>You can send an award anonymously: the person and everyone else see &quot;Someone&quot;. klique still records who sent it, and only klique&apos;s staff can see that, to deal with fraud, abuse or payment problems.</li>
-          <li>
-            <strong>Earning from awards is paused for now.</strong> Awards still show on posts, comments and messages, but their whole value goes to klique, and nobody earns from awards received while earning is paused. Earnings from before the pause are kept. If earning comes back, the rules below apply, and only to awards sent after it&apos;s back.
-          </li>
-          <li>
-            <strong>Who earns from awards</strong> (when earning is on). You earn from the awards you receive only once you qualify: at least 1,000 points, at least 3 months on klique, and an account in Nigeria (earning is only open in Nigeria for now). klique may change these rules, with notice here; changes apply to awards sent after them.
-          </li>
-          <li>
-            An award sent to someone who doesn&apos;t qualify yet still shows on their post, comment or message, but its whole value goes to klique. It isn&apos;t credited to them later, when they do qualify: only awards received after qualifying earn.
-          </li>
-          <li>
-            Once you qualify, you earn 70% of each award&apos;s naira value; klique keeps 30%. Earnings are held for 7 days, then can be paid to a Nigerian bank account once they reach ₦20,000. Each month&apos;s payout requests are sent in the first ten days of the month after next (requests made in December are paid between 1 and 10 February), under the payout rules below. klique may change these figures for awards sent after a change, with notice here.
-          </li>
-          <li>klique may hold back or reverse earnings from awards paid for with a refunded, disputed or fraudulent purchase, and may close Hype accounts used for fraud or to move money.</li>
-          <li>Hype from before November 2026 (used for profile designs) was turned into days of Lite at the time and is separate from Hype for awards.</li>
+          <li>klique may take back Hype bought with a refunded, disputed or fraudulent purchase, and may close Hype accounts used for fraud or to move money.</li>
+          <li>Hype from before November 2026 (used for profile designs) was turned into days of Lite at the time and is separate from today&apos;s Hype.</li>
         </ul>
       </Section>
 

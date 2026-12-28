@@ -66,7 +66,6 @@ function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; o
             Remove Hype
           </Button>
         </div>
-        <p className="text-xs text-ink-muted">Awards they already sent, and what others earned from them, stay.</p>
       </div>
     </section>
   );

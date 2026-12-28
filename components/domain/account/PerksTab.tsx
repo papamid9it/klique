@@ -1,14 +1,14 @@
 "use client";
 
 import { CommunityService } from "@/app/services/CommunityService";
-import { GiftService } from "@/app/services/GiftService";
+import { HypeService } from "@/app/services/HypeService";
 import { SubscriptionService } from "@/app/services/SubscriptionService";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { useApi } from "@/lib/hooks/useApi";
-import { HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/hype";
 import { PLAN_NAMES, type PlanId } from "@/lib/plans";
 import { PlanBadge } from "./PlanTab";
 
@@ -27,8 +27,8 @@ const nextMonth = () => {
 export function PerksTab({ go }: { go: (tab: "plan" | "hype") => void }) {
   const { user } = useAuth();
   const sub = useApi(() => SubscriptionService.mine(), [], { key: "my-plan" });
-  // Hype is off for now (lib/gifts HYPE_ENABLED); award earnings were removed (Dec 2026)
-  const wallet = useApi(HYPE_ENABLED ? () => GiftService.wallet() : null, [], { key: "gift-wallet" });
+  // only while Hype is on (lib/hype HYPE_ENABLED)
+  const wallet = useApi(HYPE_ENABLED ? () => HypeService.wallet() : null, [], { key: "hype-wallet" });
   const mine = useApi(() => CommunityService.mine(), [], { key: "my-communities" });
   const s = sub.data;
   // the page's own shape while it loads: the plan card, the four rings two by two, the points row

@@ -1,6 +1,6 @@
 import "server-only";
 import { settleCampaign } from "./ad-campaigns.service";
-import { settleTopup } from "./gifts.service";
+import { settleTopup } from "./hype.service";
 import { settleCheckout } from "./subscriptions.service";
 
 /**

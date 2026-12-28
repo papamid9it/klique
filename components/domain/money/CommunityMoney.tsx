@@ -1,6 +1,6 @@
 "use client";
 
-import { payoutDayFor, payoutDayLabel } from "@/lib/gifts";
+import { payoutDayFor, payoutDayLabel } from "@/lib/hype";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";

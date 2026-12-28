@@ -3,7 +3,6 @@
  * inbox (the bell) and for push (phone and browser). The rule everywhere: only things meant for you, or that
  * need your decision. Ordinary chat never notifies; it shows as unread dots and counts instead.
  */
-import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED } from "./gifts";
 
 export const NOTIFY_CATEGORIES = [
   { id: "mentions", label: "Mentions and replies in chat", hint: "Someone @mentions you, or replies to one of your messages, in a channel or your klique's chat." },
@@ -16,13 +15,12 @@ export const NOTIFY_CATEGORIES = [
   { id: "shop", label: "Shops", hint: "New items and sales in the shops of communities you're in (at most one a day from each shop)." },
   { id: "ads", label: "Your ads", hint: "Your ad was approved, needs changes, started, ends tomorrow, or ended (with its results)." },
   { id: "points", label: "Hype and styles", hint: "Hype you bought, were given or had taken back, and a frame or name style ending in 3 days, renewed, or ended." },
-  { id: "gifts", label: "Awards", hint: "Someone sent an award to your post, comment, board post or community chat message, and your award earnings being paid out." },
   { id: "friends", label: "Friends and message requests", hint: "Friend requests, when someone accepts yours, and someone you're not friends with messaging you first." },
   { id: "messages", label: "Direct messages", hint: "New DMs. These already show in Messages, so this is push only.", pushOnly: true },
 ] as const;
 
-/** the categories people see in settings and filters: Awards only while awards or their earnings are on (lib/gifts) */
-export const SHOWN_NOTIFY_CATEGORIES = NOTIFY_CATEGORIES.filter((c) => GIFTS_ANY_ENABLED || GIFT_EARNINGS_ENABLED || c.id !== "gifts");
+/** the categories people see in settings and filters */
+export const SHOWN_NOTIFY_CATEGORIES = NOTIFY_CATEGORIES;
 
 export type NotifyCategory = (typeof NOTIFY_CATEGORIES)[number]["id"];
 export type NotifyChannelPrefs = { inApp: boolean; push: boolean };

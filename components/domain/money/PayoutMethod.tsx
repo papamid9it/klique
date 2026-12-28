@@ -10,13 +10,13 @@ import { SelectField, TextField } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
-import { CRYPTO_NETWORKS } from "@/lib/gifts";
+import { CRYPTO_NETWORKS } from "@/lib/hype";
 import { accountDigits } from "./AccountName";
 
 /**
  * Settings → Payout method (Dec 2026): where community money (causes, shop sales, paid groups) is paid,
  * one for all the communities you own. In Nigeria a Nigerian bank (the bank confirms the name) or crypto; outside
- * Nigeria USDT to a wallet. Award earnings are separate (Settings → Earnings).
+ * Nigeria USDT to a wallet.
  */
 export function PayoutMethodTab() {
   const toast = useToast();

@@ -52,17 +52,11 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
             <p className="font-mono text-lg font-semibold">{naira(p.amount)}</p>
           )}
           <p className="text-[13px] text-ink-muted">
-            {p.kind === "gifts" ? (
-              <span className="font-semibold text-ink">Award earnings{p.dueOn ? ` · due by ${day(p.dueOn)}` : ""}</span>
-            ) : (
-              <>
-                <Link href={`/communities/${p.community?.slug}`} className="font-semibold text-ink hover:underline">
-                  {p.community?.name}
-                </Link>
-                {/* pay it on its day, once the app stores have paid Klique (Dec 2026) */}
-                {p.dueOn ? <span className="font-semibold text-ink"> · due by {day(p.dueOn)}</span> : null}
-              </>
-            )}{" "}
+            <Link href={`/communities/${p.community?.slug}`} className="font-semibold text-ink hover:underline">
+              {p.community?.name}
+            </Link>
+            {/* pay it on its day, once the app stores have paid Klique (Dec 2026) */}
+            {p.dueOn ? <span className="font-semibold text-ink"> · due by {day(p.dueOn)}</span> : null}{" "}
             · asked by @{p.requestedBy?.handle} · {day(p.createdAt)} · <span className="font-mono">receipt KLQ-{p.id.slice(-8).toUpperCase()}</span>
           </p>
         </div>
@@ -117,7 +111,7 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
           <Badge tone={p.status === "paid" ? "good" : "bad"}>{p.status === "paid" ? "Paid" : "Turned down"}</Badge>
           {p.decidedAt && day(p.decidedAt)}
           {p.reference && <span className="font-mono">ref {p.reference}</span>}
-          {p.status === "paid" && p.kind !== "gifts" ? <a href={`/receipt/payout/${p.id}`} className="font-semibold underline">Receipt</a> : null}
+          {p.status === "paid" ? <a href={`/receipt/payout/${p.id}`} className="font-semibold underline">Receipt</a> : null}
           {p.note && <span>· {p.note}</span>}
         </p>
       )}

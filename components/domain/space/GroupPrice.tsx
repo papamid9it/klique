@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { SwitchButton, TextField } from "@/components/ui/Field";
-import { HYPE_NAIRA } from "@/lib/gifts";
+import { HYPE_NAIRA } from "@/lib/hype";
 import { PAID_GROUP_FEE_PERCENT, PAID_GROUP_MAX_HYPE } from "@/lib/shop";
 
 /** What the community gets for one person joining at this price, in naira (after Klique's share). */

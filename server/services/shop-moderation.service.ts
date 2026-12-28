@@ -72,7 +72,7 @@ export async function refundPurchase(admin: IUser, purchaseId: string, reason: s
   let resumed = false;
   if (!pay) {
     const was = await Payment.findOne({ _id: p.paymentId, status: "refunded" }).lean<IPayment>();
-    const { HypeEntry } = await import("../models/Gift");
+    const { HypeEntry } = await import("../models/Hype");
     if (!was || (await HypeEntry.exists({ ref: `shop-refund:${sid(was._id)}` }))) throw conflict("It was already refunded.");
     pay = was;
     resumed = true;
@@ -95,7 +95,7 @@ export async function refundPurchase(admin: IUser, purchaseId: string, reason: s
     // already paid out: Klique covers the refund now and takes it from the next payout
     await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: share } });
   }
-  const gifts = await import("./gifts.service");
+  const gifts = await import("./hype.service");
   await gifts.moveHype(p.userId, p.hype, "refund", `Refund: ${(pay.message || "a shop purchase").slice(0, 80)}`, `shop-refund:${sid(pay._id)}`, admin._id);
   await ShopPurchase.deleteOne({ _id: p._id });
   await ShopItem.updateOne({ _id: p.itemId }, { $inc: { sales: -1, hypeEarned: -p.hype } });

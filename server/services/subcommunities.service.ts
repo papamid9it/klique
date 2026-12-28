@@ -10,7 +10,7 @@ import type { ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
 import { GroupPass, Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { PAID_GROUP_FEE_PERCENT } from "@/lib/shop";
-import { HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/hype";
 import { isSuspended } from "../policies/standing";
 import type { Types } from "mongoose";
 import { User, type IUser } from "../models/User";
@@ -345,7 +345,7 @@ export async function chargeForGroup(viewer: Pick<IUser, "_id" | "displayName">,
   // finished now; not paid, it's cleared so this try can go ahead. A fresh one is a tap still going through.
   const earlier = await Payment.findOne({ reference }).lean<{ _id: Types.ObjectId; status: string; createdAt: Date; hype?: number }>();
   if (earlier && (earlier.status === "paid" || Date.now() - +earlier.createdAt > 60_000)) {
-    const { HypeEntry } = await import("../models/Gift");
+    const { HypeEntry } = await import("../models/Hype");
     const charged = earlier.status === "paid" || !!(await HypeEntry.exists({ userId: viewer._id, ref: `group:${sid(earlier._id)}` }));
     if (charged) {
       await Payment.updateOne({ _id: earlier._id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } });
@@ -360,7 +360,7 @@ export async function chargeForGroup(viewer: Pick<IUser, "_id" | "displayName">,
     if ((e as { code?: number })?.code === 11000) throw conflict("That's already on its way. Try again in a moment.");
     throw e;
   }
-  const gifts = await import("./gifts.service");
+  const gifts = await import("./hype.service");
   const balance = await gifts.moveHype(viewer._id, -hype, "group", `${sub.name} in ${community.name}`, `group:${sid(payId)}`);
   if (balance === null) {
     await Payment.deleteOne({ _id: payId, status: "pending" });

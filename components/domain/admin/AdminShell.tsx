@@ -2,7 +2,7 @@
 
 import { setAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 import { EVENT_FINDER_ON, PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
-import { HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/hype";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
@@ -52,8 +52,7 @@ const MENU: { title: string | null; items: Item[] }[] = [
       { href: "/admin/points", label: "Points", icon: "coin" },
       // profile designs are off for now (lib/constants PROFILE_DESIGNS_ENABLED)
       ...(PROFILE_DESIGNS_ENABLED ? [{ href: "/admin/effects", label: "Profile effects", icon: "asterisk" as const }] : []),
-      // awards were removed (Dec 2026); this page is Hype only
-      ...(HYPE_ENABLED ? [{ href: "/admin/gifts", label: "Hype", icon: "coin" as const }] : []),
+      ...(HYPE_ENABLED ? [{ href: "/admin/hype", label: "Hype", icon: "coin" as const }] : []),
       { href: "/admin/payouts", label: "Payouts", icon: "ticket", count: (s) => s.pendingPayouts },
     ],
   },

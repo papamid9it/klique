@@ -11,8 +11,8 @@ import { flutterwaveConfig, opayConfig, paystackConfig } from "../env";
  */
 
 const KEY = "webPayments";
-type Saved = Record<PayProvider, boolean> & { donations: boolean; earnings: boolean };
-const OFF: Saved = { paystack: false, opay: false, flutterwave: false, donations: false, earnings: false };
+type Saved = Record<PayProvider, boolean> & { donations: boolean };
+const OFF: Saved = { paystack: false, opay: false, flutterwave: false, donations: false };
 
 export const PROVIDER_LABEL: Record<PayProvider, string> = { paystack: "Paystack", opay: "OPay", flutterwave: "Flutterwave" };
 
@@ -74,14 +74,6 @@ export async function communityPayoutsOn(): Promise<boolean> {
   return (await saved()).donations;
 }
 
-/**
- * Earning from awards (recipients' 70%, paid to their bank): its own switch. Off: awards still send and show, but their
- * whole value is Klique's (as for anyone who doesn't qualify), and no new payouts can be asked for. Earnings already
- * made are kept. It doesn't depend on web payments: Hype is also bought in the phone app.
- */
-export async function earningsOn(): Promise<boolean> {
-  return (await saved()).earnings;
-}
 
 /** For Admin → System. */
 /** Names (never values) of the settings a company still needs in Vercel, and whether its keys are test keys. */
@@ -103,7 +95,6 @@ export async function paymentsSetting(): Promise<PaymentsSettingDTO> {
     // (Paystack isn't offered any more: retired)
     providers: (Object.keys(PROVIDER_LABEL) as PayProvider[]).filter((id) => !RETIRED.includes(id)).map((id) => ({ id, label: PROVIDER_LABEL[id], on: s[id], connected: providerConnected(id), ...envState(id) })),
     donations: s.donations,
-    earnings: s.earnings,
     live: await liveProviders(),
   };
 }

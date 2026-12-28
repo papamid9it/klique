@@ -23,8 +23,8 @@ const MAX_LEN = 300;
 
 /**
  * A live stream's chat, like Twitch's and YouTube's: one small line per message (picture, name, words), new ones at
- * the bottom, scrolling by itself unless you've scrolled up to read (then "New messages" brings you back). Awards show
- * as gold lines. Plain text only: no pictures, threads or link previews, and links don't open (nobody gets taken off
+ * the bottom, scrolling by itself unless you've scrolled up to read (then "New messages" brings you back).
+ * Plain text only: no pictures, threads or link previews, and links don't open (nobody gets taken off
  * the stream). Members write; everyone else who can see the community reads along.
  */
 export function LiveRoomChat({ slug, channel, isMember, communityName, canModerate, canPin = false, loading }: { /** the community's owner and admins (and the Klique Team): pin one message for everyone watching */ canPin?: boolean; slug: string; channel: ChannelDTO; isMember: boolean; communityName: string; /** the person streaming and the community's moderators: time out, remove from the stream */ canModerate?: boolean; /** the stream hasn't started playing here yet: chatting waits for it */ loading?: boolean }) {
@@ -217,17 +217,11 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
         {loaded && msgs.length === 0 && <p className="px-1 py-3 text-[13px] text-ink-muted">Welcome to the live chat. Say hi. Be kind; the community&apos;s rules apply.</p>}
         <ul className="space-y-0.5">
           {msgs.map((m) => {
-            const gift = !!m.cards?.length && m.cards[0].color === "#F5B83D";
             // "Tobi was removed from the live": a quiet grey line
             if (m.notice) return <li key={m.id} className="px-1.5 py-1 text-[13px] italic text-ink-muted">{m.body}</li>;
             return (
-              <li key={m.id} className={cx("group relative flex items-start gap-2 rounded-[8px] px-1.5 py-1 text-[14px] leading-[20px]", gift ? "my-1 border border-[#F5B83D]/50 bg-[#F5B83D]/10" : "hover:bg-raised/60", m.pending && "opacity-60")}>
-                {gift && m.cards?.[0].thumbnail ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={m.cards[0].thumbnail} alt="" className="mt-px size-6 shrink-0 object-contain" />
-                ) : (
-                  <span className="mt-px shrink-0"><Avatar name={m.author.displayName} src={m.author.avatarUrl} size={20} /></span>
-                )}
+              <li key={m.id} className={cx("group relative flex items-start gap-2 rounded-[8px] px-1.5 py-1 text-[14px] leading-[20px] hover:bg-raised/60", m.pending && "opacity-60")}>
+                <span className="mt-px shrink-0"><Avatar name={m.author.displayName} src={m.author.avatarUrl} size={20} /></span>
                 <p className="min-w-0 flex-1 break-words">
                   {m.bot ? (
                     <span className="font-semibold">{m.author.displayName}</span>
@@ -236,10 +230,10 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
                       {m.author.displayName}
                     </ProfileTrigger>
                   )}
-                  <span className="text-ink-muted">{gift ? " " : ": "}</span>
-                  <span className={gift ? "font-semibold" : undefined}><EmojiText text={m.body} /></span>
+                  <span className="text-ink-muted">: </span>
+                  <EmojiText text={m.body} />
                 </p>
-                {!m.pending && !gift && (
+                {!m.pending && (
                   <span className="absolute top-0.5 right-1 hidden gap-0.5 rounded-full bg-surface px-1 shadow-sm group-hover:flex">
                     {canPin && !m.bot && (
                       <button type="button" aria-label={pin?.id === m.id ? "Unpin" : "Pin for everyone"} title={pin?.id === m.id ? "Unpin" : "Pin for everyone"} onClick={() => void togglePin(m, pin?.id !== m.id)} className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:text-ink">

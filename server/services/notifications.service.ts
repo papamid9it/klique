@@ -1,6 +1,6 @@
 import "server-only";
 import type { Types } from "mongoose";
-import { NOTIFY_CATEGORY_IDS, notifyPrefsOf, type NotifyPrefs } from "@/lib/notifications";
+import { NOTIFY_CATEGORY_IDS, notifyPrefsOf, type NotifyCategory, type NotifyPrefs } from "@/lib/notifications";
 import type { NotificationDTO, Paginated, PendingDTO } from "@/lib/types";
 import { Notification, type INotification } from "../models/Notification";
 import { User, type IUser } from "../models/User";
@@ -16,14 +16,15 @@ import { notFound } from "../http/errors";
 import { sid } from "./helpers";
 import { awaitingReview } from "./review-filter";
 import { eventEnded } from "@/lib/event-time";
-import { GIFTS_ANY_ENABLED, GIFT_EARNINGS_ENABLED } from "@/lib/gifts";
 
 /**
  * Kept out of the inbox and its counts: "… is live" alerts (push only now; older ones were saved under the group key
- * `live:<community>`), and award notifications while awards and their earnings are off (lib/gifts).
+ * `live:<community>`), and old award notifications (awards were removed in Dec 2026).
  */
 // (and klique chat lines, saved before Dec 2026: klique chat is a phone alert only now, like DMs)
-const HIDDEN = { groupKey: { $not: /^(live|crew-chat):/ }, ...(GIFTS_ANY_ENABLED || GIFT_EARNINGS_ENABLED ? {} : { category: { $ne: "gifts" as const } }) };
+/** old award notifications: their category no longer exists */
+const OLD_AWARDS = "gifts" as unknown as NotifyCategory;
+const HIDDEN = { groupKey: { $not: /^(live|crew-chat):/ }, category: { $ne: OLD_AWARDS } };
 
 /** The bell: your notification inbox, its unread count, and what you want to hear about. */
 

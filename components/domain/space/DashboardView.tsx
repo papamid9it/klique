@@ -7,7 +7,7 @@ import { Panel, StatCard } from "@/components/domain/admin/AdminParts";
 import { SignupChart } from "@/components/domain/admin/SignupChart";
 import { MoneySummary } from "@/components/domain/money/CommunityMoney";
 import { MoneyService } from "@/app/services/MoneyService";
-import { HypeCoin } from "@/components/domain/gifts/HypeCoin";
+import { HypeCoin } from "@/components/domain/hype/HypeCoin";
 import { Button } from "@/components/ui/Button";
 import { GrowthStats } from "./GrowthStats";
 import { ReviewView } from "./ReviewView";

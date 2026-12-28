@@ -1,5 +1,4 @@
 import "server-only";
-import { getNairaPerUsd } from "./fx.service";
 import { youtubeFinish, youtubeOwnsBroadcast } from "./youtube.service";
 import { Types } from "mongoose";
 import type { LiveDTO, LiveNowDTO, LiveSummaryDTO } from "@/lib/types";
@@ -264,20 +263,13 @@ export async function liveSummary(viewer: IUser, slug: string, liveId: string): 
   const s = await LiveStream.findOne({ _id: liveId, communityId: space.community._id }).lean<ILiveStream>();
   if (!s) throw notFound("We couldn't find that stream.");
   if (sid(s.hostId) !== sid(viewer._id) && !staffOf(access, viewer)) throw forbidden("Only its host sees this.");
-  const [{ Channel, ChannelMessage }, { GiftSend }] = await Promise.all([import("../models/Channel"), import("../models/Gift")]);
+  const { Channel, ChannelMessage } = await import("../models/Channel");
   const chat = await Channel.findOne({ topicId: s._id }).select("_id").lean<{ _id: Types.ObjectId }>();
-  const [messages, gifts] = await Promise.all([
-    // what people wrote: not the gift lines or Klique's own ("… joined the live")
-    chat ? ChannelMessage.countDocuments({ channelId: chat._id, deletedAt: null, webhook: null, notice: { $ne: true }, "cards.0": { $exists: false } }) : 0,
-    GiftSend.aggregate<{ hype: number; earned: number; givers: Types.ObjectId[] }>([{ $match: { "target.type": "live", "target.id": s._id, status: "sent" } }, { $group: { _id: null, hype: { $sum: "$hype" }, earned: { $sum: "$receiverAmount" }, givers: { $addToSet: "$fromId" } } }]),
-  ]);
+  // what people wrote: not Klique's own lines ("… joined the live")
+  const messages = chat ? await ChannelMessage.countDocuments({ channelId: chat._id, deletedAt: null, webhook: null, notice: { $ne: true }, "cards.0": { $exists: false } }) : 0;
   const from = s.startedAt ?? s.createdAt;
   const to = s.endedAt ?? new Date();
-  const g = gifts[0];
-  // outside Nigeria, what they earned shows in dollars (Google Play's rate), as on their Earnings page
-  const abroad = !!viewer.country && viewer.country.toUpperCase() !== "NG";
-  const usdRate = abroad ? await getNairaPerUsd() : null;
-  return { title: s.title, communityName: space.community.name, duration: Math.max(0, Math.round((+to - +from) / 1000)), peakViewers: s.peakViewers ?? 0, watched: s.watched ?? 0, loves: s.loves ?? 0, messages, hype: g?.hype ?? 0, givers: g?.givers.length ?? 0, earned: g?.earned ?? 0, ...(usdRate ? { usdRate } : {}) };
+  return { title: s.title, communityName: space.community.name, duration: Math.max(0, Math.round((+to - +from) / 1000)), peakViewers: s.peakViewers ?? 0, watched: s.watched ?? 0, loves: s.loves ?? 0, messages };
 }
 
 /** The community's stream now, for its page: live for everyone who can see it; waiting only for its host and staff. */

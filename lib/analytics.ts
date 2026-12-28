@@ -69,6 +69,5 @@ function trackApi(method: string, path: string, body: unknown, json: unknown) {
   else if (/^\/api\/communities\/[^/]+(\/groups\/[^/]+)?\/join$/.test(p)) track("community_joined");
   else if (/^\/api\/events\/[^/]+\/rsvp$/.test(p) && (b.status ?? "going") === "going") track("event_going");
   else if (/^\/api\/crews\/[^/]+\/join$/.test(p)) track("klique_joined");
-  else if (p === "/api/gifts/send") track("award_sent");
   else if (p === "/api/me/subscription/verify" && data.paid) track("plan_purchased", { plan: (data.subscription as { plan?: string } | undefined)?.plan });
 }

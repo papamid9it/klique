@@ -1336,8 +1336,6 @@ export interface PaymentsSettingDTO {
   /** `missing`: names of settings not set in Vercel yet (FLUTTERWAVE_WEBHOOK_HASH is optional); `test`: test keys, no real money */
   providers: { id: PayProvider; label: string; on: boolean; connected: boolean; missing: string[]; test: boolean }[];
   donations: boolean;
-  /** recipients earn from awards (and can ask for payouts) */
-  earnings: boolean;
   /** the ones people can pay with right now (on and connected) */
   live: PayProvider[];
 }
@@ -1662,9 +1660,8 @@ export interface PayoutDTO {
   note: string;
   createdAt: ISODate;
   decidedAt: ISODate | null;
-  /** "gifts": one person's gift earnings (no community) */
-  kind: "community" | "gifts";
-  /** gifts: the day it's due (the 3rd of the month after the request) */
+  kind: "community";
+  /** the day it's due (lib/hype payoutDayFor) */
   dueOn: ISODate | null;
   community?: { slug: string; name: string };
   requestedBy?: UserBrief;
@@ -1964,8 +1961,6 @@ export type RealtimeEvent =
   | { type: "community"; communityId: Id; slug: string }
   /** a post's love, comments or comment reactions changed: open copies of it fetch it again */
   | { type: "post"; postId: Id }
-  /** an award landed on something ("post:<id>", "comment:<id>"…: lib/gifts giftTargetKey): its award count refreshes */
-  | { type: "gift"; key: string }
   /** someone started watching a live stream (once per stream): "Amara joined" over the video; not kept in the chat */
   | { type: "liveJoin"; liveId: Id; name: string; avatarUrl?: string | null }
   /** someone loved a live stream: the new total (`by`: who, so their own tap isn't counted twice) */
@@ -2572,36 +2567,9 @@ export interface AttendanceDTO {
   people: { user: UserBrief; attended: boolean }[];
 }
 
-/* ------------------------------- gifts ------------------------------- */
+/* ------------------------------- Hype ------------------------------- */
 
-/** A gift in the catalogue (lib/gifts.ts). `price` is naira, `hype` what it costs (₦10 a Hype). */
-export interface GiftDTO {
-  id: Id;
-  slug: string;
-  name: string;
-  emoji: string;
-  artUrl: string | null;
-  price: number;
-  hype: number;
-  /** admins only */
-  active?: boolean;
-  position?: number;
-}
-
-/** The gift tray: the catalogue and your balance. */
-export interface GiftTrayDTO {
-  gifts: GiftDTO[];
-  balance: number;
-  enabled: boolean;
-  hypeNaira: number;
-}
-
-/** The gifts on one post, comment, board post or board reply: one line per kind, most valuable first (never who). */
-export interface GiftSummaryDTO {
-  total: number;
-  items: { giftId: Id; name: string; emoji: string; artUrl: string | null; count: number; price: number }[];
-}
-
+/** One line in someone's Hype history. "gift": spent on an award, before awards were removed (Dec 2026). */
 export interface HypeEntryDTO {
   id: Id;
   amount: number;
@@ -2611,8 +2579,8 @@ export interface HypeEntryDTO {
   createdAt: ISODate;
 }
 
-/** Your Hype for gifts: the balance, ways to top up (Paystack on the web, Apple or Google in the app), and history. */
-export interface GiftWalletDTO {
+/** Your Hype: the balance, ways to top up (website checkout, or Apple or Google in the app), and history. */
+export interface HypeBalanceDTO {
   balance: number;
   hypeNaira: number;
   webPacks: { naira: number; hype: number }[];
@@ -2624,54 +2592,7 @@ export interface GiftWalletDTO {
   hasMore: boolean;
 }
 
-/** A gift you got (or sent). `from` is null on an anonymous gift you didn't send: show "Someone". */
-export interface GiftReceivedDTO {
-  id: Id;
-  giftName: string;
-  emoji: string;
-  artUrl: string | null;
-  price: number;
-  hype: number;
-  /** naira the receiver earns */
-  earned: number;
-  anonymous: boolean;
-  from: UserBrief | null;
-  target: { type: "post" | "comment" | "topic" | "reply" | "live"; id: Id };
-  createdAt: ISODate;
-  holdUntil: ISODate;
-  paidOut: boolean;
-}
-export interface GiftSentDTO extends GiftReceivedDTO {
-  to: UserBrief;
-}
-
-/** Settings → Earnings. */
-export interface GiftEarningsDTO {
-  /** earning from awards is paused for everyone (Admin): nothing new is earned and payouts can't be asked for */
-  paused?: boolean;
-  receiverPercent: number;
-  holdDays: number;
-  minPayout: number;
-  totals: { earned: number; onHold: number; available: number; requested: number; paid: number };
-  /** what awards earned them each of the last 12 months, oldest first ("2026-11"), for the chart */
-  monthly?: { month: string; amount: number }[];
-  /** when the waiting request (or the next one) is paid: the 3rd of the month after it's made */
-  nextPayoutOn: ISODate;
-  waiting: PayoutDTO | null;
-  payouts: PayoutDTO[];
-  history: GiftReceivedDTO[];
-  hasMore: boolean;
-  bank: { bankName: string; accountName: string; accountNumber: string; bankCode: string } | null;
-  /** outside Nigeria: shown in US dollars (naira ÷ usdRate, Google Play's rate) and paid in USDT to a wallet */
-  abroad?: boolean;
-  usdRate?: number | null;
-  canRequest: boolean;
-  /** whether awards received now earn them anything, and what's missing if not */
-  earning: import("./gifts").EarningStatus;
-}
-
-/** Admin → Gifts dashboard. Naira throughout. */
-/** A Hype top-up that may be paid without its Hype yet (Admin → Gifts). */
+/** A Hype top-up that may be paid without its Hype yet (Admin → Hype). */
 export interface AdminStuckTopupDTO {
   id: string;
   reference: string;
@@ -2684,15 +2605,14 @@ export interface AdminStuckTopupDTO {
   user: { handle: string; displayName: string } | null;
 }
 
-export interface AdminGiftsReportDTO {
+/** Admin → Hype: Hype bought, naira throughout. */
+export interface AdminHypeReportDTO {
   bought: {
     total: { amount: number; count: number; hype: number; storeFees: number };
     byPlatform: { platform: "web" | "apple" | "google"; amount: number; fees: number; count: number; hype: number }[];
     series: { period: string; amount: number; count: number }[];
   };
   purchases: { id: Id; user: UserBrief; platform: "web" | "apple" | "google"; pack: string; hype: number; amount: number; storeFee: number; reference: string; test: boolean; paidAt: ISODate }[];
-  sends: { id: Id; from: UserBrief; to: UserBrief; anonymous: boolean; gift: { name: string; emoji: string }; price: number; receiverAmount: number; kliqueAmount: number; target: { type: "post" | "comment" | "topic" | "reply" | "live"; id: Id }; community: { slug: string; name: string } | null; createdAt: ISODate }[];
-  split: { giftValue: number; count: number; klique: number; receivers: number; receiversPaid: number; receiversRequested: number; receiversOwed: number };
 }
 
 /** Who may use one of a bot's commands in a community, where, and how often (lib: community settings → Bots). */
@@ -2766,12 +2686,6 @@ export interface LiveSummaryDTO {
   peakViewers: number;
   watched: number;
   messages: number;
-  /** awards sent to the host during it: Hype, how many people, and what the host earns (naira) */
-  hype: number;
-  givers: number;
-  earned: number;
-  /** the host lives outside Nigeria: show `earned` in US dollars at this rate (naira per dollar) */
-  usdRate?: number | null;
   /** loves while it was on */
   loves?: number;
 }
@@ -3006,7 +2920,7 @@ export interface ShopDTO {
     overSince?: string | null;
     hideOn?: string | null;
   } | null;
-  /** Hype is on (lib/gifts HYPE_ENABLED): digital items can be unlocked */
+  /** Hype is on (lib/hype HYPE_ENABLED): digital items can be unlocked */
   hypeOn: boolean;
   /** the Seller Terms have been agreed to (needed to open it; owner and admins see the setup slides until then) */
   termsAgreed: boolean;
@@ -3024,7 +2938,7 @@ export interface ShopDecorShopDTO {
   offers: never[];
   current: null;
   currentPage: null;
-  /** Hype is switched on (lib/gifts HYPE_ENABLED): off, paid looks show as "Coming soon" */
+  /** Hype is switched on (lib/hype HYPE_ENABLED): off, paid looks show as "Coming soon" */
   hypeOn: boolean;
   balance: number;
   /** site admins put looks on free */

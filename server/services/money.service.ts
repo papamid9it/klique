@@ -3,7 +3,7 @@ import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import type { z } from "zod";
 import { DEFAULT_MONEY_CONFIG, moneyConfigOf, type MoneyConfig } from "@/lib/money";
-import { cryptoNetwork, payoutDayFor } from "@/lib/gifts";
+import { cryptoNetwork, payoutDayFor } from "@/lib/hype";
 import type { CommunityEarningsDTO, CommunityMoneyDTO, DonationButtonDTO, EarningsPeriod, EarningsSourceDTO, PaymentDTO, PayoutDTO } from "@/lib/types";
 import { communityPayoutsOn, donationsOn, providerConnected } from "./payments-setting";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -102,7 +102,7 @@ async function payoutDtos(rows: IPayout[], full = false): Promise<PayoutDTO[]> {
     decidedAt: r.decidedAt?.toISOString() ?? null,
     kind: r.kind ?? "community",
     dueOn: r.dueOn?.toISOString() ?? null,
-    ...(full ? { community: r.kind === "gifts" || !r.communityId ? undefined : (() => { const c = communities.get(sid(r.communityId)); return c ? { slug: c.slug, name: c.name } : { slug: "", name: "Deleted community" }; })(), requestedBy: people.get(sid(r.requestedById)) ?? GHOST } : {}),
+    ...(full ? { community: !r.communityId ? undefined : (() => { const c = communities.get(sid(r.communityId)); return c ? { slug: c.slug, name: c.name } : { slug: "", name: "Deleted community" }; })(), requestedBy: people.get(sid(r.requestedById)) ?? GHOST } : {}),
   }));
 }
 
@@ -116,7 +116,7 @@ const PART_NAME: Record<string, string> = { shop: "Shop sales", group: "Paid gro
  */
 export async function payoutReceipt(viewer: IUser, id: string) {
   const p = Types.ObjectId.isValid(id) ? await Payout.findById(id).lean<IPayout>() : null;
-  if (!p || p.kind === "gifts" || !p.communityId) throw notFound("We couldn't find that payout.");
+  if (!p || !p.communityId) throw notFound("We couldn't find that payout.");
   const c = await Community.findById(p.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
   if (!isSiteAdmin(viewer)) {
     if (!c) throw notFound("We couldn't find that payout.");
@@ -440,7 +440,7 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
     if (!rate) throw badRequest("Dollar payouts aren't set up yet. Try again soon: what your community earned is kept.");
     usd = Math.floor((amount / rate) * 100) / 100;
   }
-  // sent on its payout day (lib/gifts: the 10th, two months on), once the app stores have paid Klique (Dec 2026)
+  // sent on its payout day (lib/hype: the 10th, two months on), once the app stores have paid Klique (Dec 2026)
   const payout = await Payout.create({ communityId: community._id, requestedById: viewer._id, amount, clawback, bank, dueOn: payoutDayFor(new Date()), ...(usd !== null ? { usd, rate } : {}) });
   if (clawback) await Community.updateOne({ _id: community._id }, { $inc: { moneyOwedBack: -clawback } });
   // claim them, but only the ones still free (two requests at the same moment, from two devices: each payment goes to
@@ -490,7 +490,7 @@ export async function adminPayoutsCsv(status: IPayout["status"] | "all"): Promis
       cell(day(p.createdAt)),
       cell(p.requestedBy?.displayName),
       cell(p.requestedBy ? `@${p.requestedBy.handle}` : ""),
-      cell(p.kind === "gifts" ? "Award earnings" : (p.community?.name ?? "")),
+      cell(p.community?.name ?? ""),
       cell(p.amount),
       cell(p.usd ?? ""),
       cell(p.rate ?? ""),
@@ -514,15 +514,10 @@ export async function decidePayout(admin: IUser, id: string, decision: "paid" | 
   if (p.status !== "requested") throw conflict(`This payout was already ${p.status === "paid" ? "paid" : "turned down"}.`);
   if (decision === "paid" && !input.reference?.trim()) throw new ApiError(422, "Add the transfer reference.", { errors: { reference: "Required" } });
   // a community whose money Klique is holding (an open complaint) isn't paid until it's lifted (Dec 2026)
-  if (decision === "paid" && p.kind !== "gifts" && (await Community.exists({ _id: p.communityId, moneyHold: { $ne: null } }))) throw conflict("This community's money is on hold. Lift the hold first, or turn the payout down.");
+  if (decision === "paid" && (await Community.exists({ _id: p.communityId, moneyHold: { $ne: null } }))) throw conflict("This community's money is on hold. Lift the hold first, or turn the payout down.");
   if (decision === "rejected" && !input.note?.trim()) throw new ApiError(422, "Say why, so the owner can fix it.", { errors: { note: "Required" } });
   const done = await Payout.findOneAndUpdate({ _id: p._id, status: "requested" }, { $set: { status: decision, reference: input.reference?.trim() ?? "", note: input.note?.trim() ?? "", decidedById: admin._id, decidedAt: new Date() } }, { returnDocument: "after" }).lean<IPayout>();
   if (!done) throw conflict("Someone else just decided on this payout.");
-  if (p.kind === "gifts") {
-    const gifts = await import("./gifts.service");
-    await gifts.afterPayoutDecision(done, admin);
-    return (await payoutDtos([done], true))[0];
-  }
   if (decision === "rejected") {
     await Payment.updateMany({ payoutId: p._id }, { $set: { payoutId: null } });
     // the refunds it took out go back on the community, for its next payout

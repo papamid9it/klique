@@ -19,7 +19,7 @@ import { useAuth } from "./AuthProvider";
 import { ProfileCardProvider } from "./ProfileCardProvider";
 import { ThemeProvider } from "./ThemeProvider";
 import { ToastProvider } from "./ToastProvider";
-import { HypeReturn } from "@/components/domain/gifts/HypeReturn";
+import { HypeReturn } from "@/components/domain/hype/HypeReturn";
 import { ConfirmProvider } from "./ConfirmProvider";
 import { AutoModHost } from "@/components/domain/chat/AutoModNotice";
 

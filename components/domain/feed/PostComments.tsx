@@ -358,7 +358,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
           </button>
         )}
         {!c.deleted && !stateOf(c.id) && <ReactionBar reactions={c.reactions} canReact={canWrite && !!user} onToggle={(k) => void react(c, k)} className="mt-1" onWho={() => setWhoFor(c.id)} />}
-        {/* the line under the comment: Reply · react · gift · Edit (the date moved up beside the name, Dec 2026) */}
+        {/* the line under the comment: Reply · react · Edit (the date moved up beside the name, Dec 2026) */}
         {!stateOf(c.id) && <div className="mt-1 -ml-2 flex items-center gap-1 text-[12.5px] font-semibold text-ink-muted">
           {canWrite && !c.deleted && (
             <button type="button" onClick={() => startReply(c, root)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 hover:bg-raised hover:text-ink">

@@ -2,7 +2,7 @@ import "server-only";
 import { claimThenCharge } from "./look-claim";
 import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
-import { HYPE_ENABLED } from "@/lib/gifts";
+import { HYPE_ENABLED } from "@/lib/hype";
 import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories, cleanShopOptions, comboLeft, optionsStock, type ShopOptions, validChoice } from "@/lib/shop";
 import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
@@ -920,7 +920,7 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
   if (cost.grants.length) {
     // claim them, then charge (server/services/look-claim): the claim is one conditional write, so a double tap's
     // second request (or a second device) matches nothing and pays nothing
-    const gifts = total > 0 ? await import("./gifts.service") : null;
+    const gifts = total > 0 ? await import("./hype.service") : null;
     // what was paid towards each look is kept with the claim (and taken back with it if the charge fails)
     const paidInc: Record<string, number> = Object.fromEntries(Object.entries(admin ? {} : cost.byLook).map(([k, n]) => [`shop.look.paid.${k}`, n]));
     const names = [...new Set(cost.grants.map((g) => shopLook(g.split(":")[0])?.name ?? "Look"))].join(", ");
@@ -1127,7 +1127,7 @@ export async function downloadShopFile(viewer: IUser, slug: string, id: string, 
 /**
  * Unlock a digital item with Hype (free ones for nothing): once per person (again just returns it). The Hype is
  * taken in one step that never goes below zero; the community gets 90% (Klique keeps 10%) as a Payment, paid out
- * through Payouts like causes. No refunds. Hype must be on (lib/gifts HYPE_ENABLED).
+ * through Payouts like causes. No refunds. Hype must be on (lib/hype HYPE_ENABLED).
  */
 export async function unlockItem(viewer: IUser, slug: string, id: string): Promise<ShopItemDTO> {
   const { community: c, canManage } = await loadShop(viewer, slug);
@@ -1157,7 +1157,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
     // still going through, and the unique reference refuses its twin (no double charge)
     const earlier = await Payment.findOne({ reference }).lean<{ _id: Types.ObjectId; status: string; createdAt: Date }>();
     if (earlier && (earlier.status === "paid" || Date.now() - +earlier.createdAt > 60_000)) {
-      const { HypeEntry } = await import("../models/Gift");
+      const { HypeEntry } = await import("../models/Hype");
       const charged = earlier.status === "paid" || !!(await HypeEntry.exists({ userId: viewer._id, ref: `shop:${sid(earlier._id)}` }));
       if (charged) {
         await Payment.updateOne({ _id: earlier._id, status: "pending" }, { $set: { status: "paid", paidAt: new Date() } });
@@ -1177,7 +1177,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
       if ((e as { code?: number })?.code === 11000) throw conflict("That's already on its way. Try again in a moment.");
       throw e;
     }
-    const gifts = await import("./gifts.service");
+    const gifts = await import("./hype.service");
     const balance = await gifts.moveHype(viewer._id, -hype, "shop", `${row.name} from ${c.name}'s Shop`, `shop:${sid(payId)}`);
     if (balance === null) {
       await Payment.deleteOne({ _id: payId, status: "pending" });
