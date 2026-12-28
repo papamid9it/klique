@@ -11,6 +11,7 @@ import { channelVisibleToRole } from "../policies/access";
 import { Crew, CrewMember } from "../models/Crew";
 import { crewUnreadCounts } from "./crews.service";
 import { sid } from "./helpers";
+import { isKlique } from "./klique-id";
 import { loadBriefs } from "../serializers";
 import { hiddenUserIds } from "./blocks";
 import { stripFormat } from "@/lib/textFormat";
@@ -151,6 +152,8 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   };
 
   const pinned = new Set((viewer.pins?.communities ?? []).map(sid));
+  // Klique HQ while nobody may leave it (Admin → System)
+  const hqLocked = (await (await import("./hq-setting")).hqSetting()).locked;
   return communities
     .map((c): MyCommunityDTO => {
       const slot = byCommunity.get(sid(c._id))!;
@@ -163,6 +166,7 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
         privacy: c.privacy,
         verified: !!c.verified || !!c.official,
         role: parentRole.get(sid(c._id))!,
+        ...(hqLocked && isKlique(c) ? { noLeave: true } : {}),
         // new for you only when someone else wrote something you haven't seen (Dec 2026): your own last message, or a room
         // you've never opened that has nothing new from others, no longer makes it look unread with no count
         unread: !mutedCommunities.has(sid(c._id)) && ((unreadTotals.get(sid(c._id)) ?? 0) > 0 || (mentionTotals.get(sid(c._id)) ?? 0) > 0),

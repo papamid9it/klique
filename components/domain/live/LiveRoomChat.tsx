@@ -1,5 +1,6 @@
 "use client";
 
+import { ComposerNote } from "@/components/domain/chat/ComposerNote";
 import { Linkified } from "@/components/ui/Linkified";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -295,7 +296,7 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
             </button>
           </form>
         ) : (
-          <p className="py-1.5 text-center text-[13px] text-ink-muted">Join {communityName} to chat.</p>
+          <ComposerNote text={`Join ${communityName} to chat.`} />
         )}
       </div>
       {reporting && <ReportDialog open onClose={() => setReporting(null)} targetType="channelMessage" targetId={reporting.id} subject={`${reporting.author.displayName}'s message`} />}

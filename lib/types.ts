@@ -303,6 +303,8 @@ export type AdultGate = "sign_in" | "under_18" | "dob_required" | "confirm_adult
 export type GroupPolicy = "admins" | "members" | "off";
 
 export interface CommunityDTO extends CommunityCardDTO {
+  /** Klique HQ while nobody may leave it (Admin → System): no "Leave community" */
+  noLeave?: boolean;
   /** "Leavers need an invite" is on (sent to the people who run it) */
   leaversNeedInvite?: boolean;
   /** you left it since that went on: Join becomes "Ask to come back" */
@@ -1379,6 +1381,8 @@ export interface SidebarDTO {
 }
 
 export interface MyCommunityDTO {
+  /** Klique HQ while nobody may leave it (Admin → System): no "Leave community" */
+  noLeave?: boolean;
   /** you pinned it to the top */
   pinned?: boolean;
   id: Id;

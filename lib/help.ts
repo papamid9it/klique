@@ -49,7 +49,7 @@ export const HELP_GUIDES: HelpGuide[] = [
       "Share your invite link from the community's menu.",
     ],
     tip: "A clear picture and a one-line description help people find you in Discover.",
-    good: ["You can change everything later.", "Klique HQ is the one community everyone is in; it can't be left."],
+    good: ["You can change everything later.", "For now everyone is in Klique HQ, Klique's own community, where announcements and Klique's events are."],
     community: "overview",
     keywords: "new community create start begin",
   },

@@ -262,7 +262,8 @@ export async function leaveSpace(viewer: IUser, space: Space, access: SpaceAcces
   if (access.role === "owner") {
     throw conflict("Owners can't leave. Delete it instead, or ask a member to take over.");
   }
-  if (!space.sub && isKlique(space.community)) throw conflict("Everyone's in Klique: it's where announcements and Klique's own events are, so it can't be left.");
+  // for now nobody leaves Klique HQ (Admin → System can open it up: hq-setting)
+  if (!space.sub && isKlique(space.community) && (await (await import("./hq-setting")).hqSetting()).locked) throw conflict("Everyone's in Klique HQ for now: it's where announcements and Klique's own events are, so it can't be left.");
 
   // remembered (Dec 2026): a group's owner sees who left, and "Leavers need an invite" knows who's coming back. Leaving
   // the community takes them out of its groups too, so those count as left (their way)

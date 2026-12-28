@@ -84,6 +84,54 @@ function PaymentsSwitch() {
   );
 }
 
+/**
+ * Klique HQ (Dec 2026): for now every new account is put in it and nobody can leave, while people are new to the app.
+ * Two switches to change that later, no deploy. Off never removes anyone: people already in stay in.
+ */
+function HqSwitch() {
+  const toast = useToast();
+  const { data, setData } = useApi(() => AdminService.hq(), []);
+  const [busy, setBusy] = useState<string | null>(null);
+  async function flip(id: "autoJoin" | "locked", on: boolean, done: string) {
+    setBusy(id);
+    try {
+      setData((await AdminService.setHq({ [id]: on })).data);
+      toast(done, "success");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+  return (
+    <div className="mb-6">
+      <Panel title="Klique HQ">
+        <p className="px-4 pt-3.5 text-sm text-ink-muted">For now everyone is in Klique HQ. Turning these off never removes anyone: people already in stay in. Klique&apos;s own events still show to everyone either way.</p>
+        <ul className="divide-y divide-line">
+          {data && (
+            <li className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Add every new account</p>
+                <p className="text-xs text-ink-muted">On: people join Klique HQ when they sign up. Off: they can still join it from its page.</p>
+              </div>
+              <SwitchButton on={data.autoJoin} busy={busy === "autoJoin"} onChange={(v) => void flip("autoJoin", v, v ? "New accounts join Klique HQ" : "New accounts no longer join Klique HQ")} label="Add every new account" />
+            </li>
+          )}
+          {data && (
+            <li className="flex items-center justify-between gap-4 px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">Nobody can leave</p>
+                <p className="text-xs text-ink-muted">On: there&apos;s no Leave button. Off: anyone can leave it like any other community, and join again from its page.</p>
+              </div>
+              <SwitchButton on={data.locked} busy={busy === "locked"} onChange={(v) => void flip("locked", v, v ? "Nobody can leave Klique HQ" : "People can leave Klique HQ")} label="Nobody can leave" />
+            </li>
+          )}
+        </ul>
+      </Panel>
+    </div>
+  );
+}
+
 function AdminSystemPageContent() {
   const { data: s, loading, error, reload } = useApi(() => AdminService.system(), []);
   const needed = s ? s.checks.filter((c) => !c.ok && !c.optional).length : 0;
@@ -92,6 +140,7 @@ function AdminSystemPageContent() {
     <>
       <AdminHeader title="System">What&apos;s switched on for this deployment. Settings live in your environment variables (Vercel → Settings → Environment Variables); change them there and redeploy.</AdminHeader>
       <PaymentsSwitch />
+      <HqSwitch />
       {loading ? (
         <Skeleton className="h-80 w-full rounded-card" />
       ) : error || !s ? (

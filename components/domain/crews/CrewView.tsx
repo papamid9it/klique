@@ -487,6 +487,7 @@ function Crew({ crew, tab, embedded, onChange, onGone, onRead, onMenu, reload }:
           channel={chatChannel}
           isMember={inCrew}
           gate={null}
+          gateText="Join this klique to chat."
           onRead={read}
           // the Bubbles look, like group chats (Dec 2026)
           look="bubbles"

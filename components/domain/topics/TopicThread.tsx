@@ -202,7 +202,8 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
           space={{ slug }}
           channel={data.thread}
           isMember={t.canLike}
-          gate={<p className="text-sm text-ink-muted">Join the community to reply.</p>}
+          gate={null}
+          gateText="Join the community to reply."
           onRead={() => undefined}
           placeholder="Reply"
           closedNote={t.locked ? "This post is locked. Only owners and admins can reply." : undefined}

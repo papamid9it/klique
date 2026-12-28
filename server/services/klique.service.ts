@@ -8,6 +8,7 @@ import { User } from "../models/User";
 import { ensureDefaultChannels } from "./channels.service";
 import { recountMembers } from "./helpers";
 import { rememberKliqueId } from "./klique-id";
+import { hqSetting } from "./hq-setting";
 
 /**
  * "Klique", the default community. Everyone joins it at signup and nobody can leave; only site admins post
@@ -76,8 +77,12 @@ export async function ensureKlique(fallbackOwner?: Types.ObjectId): Promise<ICom
   return doc;
 }
 
-/** Put someone in Klique (signup). Quietly does nothing before Klique exists and no site admin can own it. */
+/**
+ * Put someone in Klique (signup). Quietly does nothing before Klique exists and no site admin can own it, or once
+ * Admin → System stops adding new accounts (hq-setting).
+ */
 export async function joinKlique(userId: Types.ObjectId): Promise<void> {
+  if (!(await hqSetting()).autoJoin) return;
   const k = await ensureKlique();
   if (!k) return;
   const r = await Membership.updateOne({ userId, communityId: k._id, subcommunityId: null }, { $setOnInsert: { role: "member", status: "active" } }, { upsert: true }); // never un-bans

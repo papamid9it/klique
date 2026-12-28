@@ -261,9 +261,10 @@ export async function toCommunityDetail(
   extra: { subcommunityCount: number | null; upcomingEventCount: number | null; inviteCode?: string },
 ): Promise<CommunityDTO> {
   const card = communityCard(c, access);
-  const [owner, setup] = await Promise.all([card.locked ? null : loadBriefs([c.ownerId]).then((m) => m.get(sid(c.ownerId)) ?? null), setupOf(c, access)]);
+  const [owner, setup, noLeave] = await Promise.all([card.locked ? null : loadBriefs([c.ownerId]).then((m) => m.get(sid(c.ownerId)) ?? null), setupOf(c, access), isKlique(c) ? import("./services/hq-setting").then(async (h) => (await h.hqSetting()).locked) : false]);
   return {
     ...card,
+    ...(noLeave ? { noLeave: true } : {}),
     ...(setup ? { setup } : {}),
     createdAt: c.createdAt.toISOString(),
     ageGate: access.adultGate ?? null,

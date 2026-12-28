@@ -28,7 +28,7 @@ const api = new ApiClient();
  * channel it hangs off. A new one opens at once as a draft and is made with its first reply. Archived threads
  * (7 quiet days) open again with a reply.
  */
-export function ThreadSide({ slug, threadSlug, isMember, gate, onClose }: { slug: string; threadSlug: string; isMember: boolean; gate: React.ReactNode; onClose: () => void }) {
+export function ThreadSide({ slug, threadSlug, isMember, gate, gateText, onClose }: { slug: string; threadSlug: string; isMember: boolean; gate: React.ReactNode; gateText?: string; onClose: () => void }) {
   // from a notification: ?m=<message id> opens on that message
   const focus = useSearchParams().get("m");
   const draft = threadDraft(threadSlug);
@@ -61,7 +61,7 @@ export function ThreadSide({ slug, threadSlug, isMember, gate, onClose }: { slug
       </header>
       <div className="flex min-h-0 flex-1 flex-col">
         {thread ? (
-          <ChatPane focus={focus} key={thread.slug} space={{ slug }} channel={thread} isMember={isMember} gate={gate} onRead={() => undefined} placeholder="Reply" look="bubbles" intro={thread.thread ? () => <ThreadStart slug={slug} room={thread.thread!.parentSlug} id={thread.thread!.startMessageId} /> : undefined} />
+          <ChatPane focus={focus} key={thread.slug} space={{ slug }} channel={thread} isMember={isMember} gate={gate} gateText={gateText} onRead={() => undefined} placeholder="Reply" look="bubbles" intro={thread.thread ? () => <ThreadStart slug={slug} room={thread.thread!.parentSlug} id={thread.thread!.startMessageId} /> : undefined} />
         ) : draft ? (
           <DraftThread
             draft={draft}

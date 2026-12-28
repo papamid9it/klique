@@ -25,8 +25,8 @@ export function setApiCacheScope(scope: string | null) {
 }
 
 /*
- * The desktop app only (Dec 2026): the lists people go back to most (chats, notifications, communities, events, a
- * community's shop and tabs) are also kept between launches, so the app opens with them at once after a restart
+ * The desktop app only (Dec 2026): the lists people go back to most (Home, post feeds, chats, notifications, communities,
+ * events, a community's shop and tabs) are also kept between launches, so the app opens with them at once after a restart
  * or F5, like the phone app. Never in a normal browser (shared computers). Small (1.5 MB at most), a week at most,
  * for the signed-in person only, and wiped on sign out (clearPersistedApiCache).
  */
@@ -34,7 +34,9 @@ const PERSIST_KEY = "klique.desktopCache";
 const PERSIST_MAX_CHARS = 1_500_000;
 const PERSIST_DAYS = 7;
 const inDesktopApp = () => typeof window !== "undefined" && !!(window as unknown as { kliqueDesktop?: unknown }).kliqueDesktop;
-const persistable = (key: string) => key === "dm-inbox" || key === "my-communities" || key.startsWith("inbox:") || /^(events|community|channels|boards|shop|space-events|kliques|crew-events):/.test(key);
+// Home (its places, kliques and discover rows) and the post feeds too (Dec 2026): opening the app shows the last ones at
+// once and refreshes behind them, never placeholders over something it had
+const persistable = (key: string) => key === "dm-inbox" || key === "my-communities" || key === "home-feed" || key.startsWith("home-places") || key.startsWith("inbox:") || /^(events|community|channels|boards|shop|space-events|kliques|crew-events|feed|discover|my-events):/.test(key);
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 function schedulePersist() {

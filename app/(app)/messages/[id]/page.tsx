@@ -1,5 +1,6 @@
 "use client";
 
+import { ComposerNote } from "@/components/domain/chat/ComposerNote";
 import { SharedPostCard } from "@/components/domain/chat/SharedPost";
 import { sharedPostIn, wordsWithPost } from "@/lib/post-link";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
@@ -970,8 +971,9 @@ export default function ConversationPage() {
           </form>
         ) : detail.waiting ? (
           // your message request waits: one wave until they accept (Dec 2026)
-          <div className="flex items-center gap-3 rounded-control border border-line bg-surface px-4 py-3">
-            <p className="min-w-0 flex-1 text-[12.5px] text-ink-muted">Waiting for {other.displayName} to accept.</p>
+          <ComposerNote
+            text={`Waiting for ${other.displayName} to accept.`}
+            action={
             <button
               type="button"
               disabled={!!detail.waiting.wavedAt}
@@ -985,15 +987,14 @@ export default function ConversationPage() {
                   (e) => toast(errorMessage(e), "error"),
                 )
               }
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#c8f560] px-4 text-sm font-bold text-[#0a0a0a] transition hover:opacity-90 disabled:bg-raised disabled:text-ink-muted"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#c8f560] px-4 text-sm font-bold text-[#0a0a0a] transition hover:opacity-90 disabled:bg-raised disabled:text-ink-muted"
             >
-              <Icon name="wave" size={16} /> {detail.waiting.wavedAt ? "Waved · waiting for them" : "Wave"}
+              <Icon name="wave" size={16} /> {detail.waiting.wavedAt ? "Waved" : "Wave"}
             </button>
-          </div>
+            }
+          />
         ) : (
-          <p className="flex items-center justify-center gap-2 py-1 text-center text-[12.5px] text-ink-muted">
-            <Icon name="lock" size={13} className="shrink-0" /> {detail.cannotSendReason ?? "You can't send messages in this conversation."}
-          </p>
+          <ComposerNote icon="lock" text={detail.cannotSendReason ?? "You can't send messages in this conversation."} />
         )}
         {sendError && (
           <p role="alert" className="mt-2 text-sm font-medium text-danger">

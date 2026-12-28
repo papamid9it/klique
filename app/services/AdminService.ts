@@ -15,6 +15,8 @@ export const AdminService = {
   overview: (days = 30) => api.get<Envelope<AdminOverviewDTO>>("/api/admin/overview", { days }),
   system: () => api.get<Envelope<SystemStatusDTO>>("/api/admin/system"),
   payments: () => api.get<Envelope<PaymentsSettingDTO>>("/api/admin/payments"),
+  hq: () => api.get<Envelope<{ autoJoin: boolean; locked: boolean }>>("/api/admin/hq"),
+  setHq: (patch: Partial<{ autoJoin: boolean; locked: boolean }>) => api.put<Envelope<{ autoJoin: boolean; locked: boolean }>>("/api/admin/hq", patch),
   setPayments: (patch: Partial<Record<PayProvider | "donations", boolean>>) => api.put<Envelope<PaymentsSettingDTO>>("/api/admin/payments", patch),
   /** Admin → Plans: "Shop needs Pro" (off: every community's shop is free; on: Pro, each community's first month free) */
   shop: () => api.get<Envelope<AdminShopDTO>>("/api/admin/shop"),

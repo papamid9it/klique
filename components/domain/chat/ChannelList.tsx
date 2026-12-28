@@ -4,7 +4,7 @@ import { cdn } from "@/lib/cdn";
 import { LiveRow } from "@/components/domain/live/Live";
 import { SetupChecklist } from "@/components/domain/space/SetupChecklist";
 import { CauseButtons } from "@/components/domain/money/Causes";
-import { KLIQUE_SLUG, LIMITS } from "@/lib/constants";
+import { LIMITS } from "@/lib/constants";
 import { SoftLink } from "@/components/ui/SoftLink";
 import { isSamePage, softNavigate } from "@/lib/nav";
 import { useRouter } from "next/navigation";
@@ -191,7 +191,7 @@ export function ChannelList({
     ...(c.canCreateGroup ? ([{ label: "Create group", icon: "users", onSelect: () => setNewGroup(true) }] as MenuEntry[]) : []),
     { type: "sep" },
     // nobody leaves Klique (the default community: announcements and Klique's own events live there)
-    ...(c.viewer.isMember && c.viewer.role !== "owner" && !(c.official && c.slug === KLIQUE_SLUG) ? ([{ label: "Leave community", icon: "logout", danger: true, onSelect: onLeave }] as MenuEntry[]) : []),
+    ...(c.viewer.isMember && c.viewer.role !== "owner" && !c.noLeave ? ([{ label: "Leave community", icon: "logout", danger: true, onSelect: onLeave }] as MenuEntry[]) : []),
     { label: "Report community", icon: "flag", danger: true, onSelect: onReport },
     ...(siteAdmin && !c.official ? ([{ type: "sep" }, { label: c.verified ? "Remove Verified (admin)" : "Give Verified badge (admin)", icon: "check", onSelect: () => void setVerified(!c.verified) }] as MenuEntry[]) : []),
   ];

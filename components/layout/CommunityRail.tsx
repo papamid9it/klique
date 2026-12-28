@@ -14,7 +14,6 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { ContextMenu, Dropdown, type MenuEntry } from "@/components/ui/Dropdown";
 import { OnboardingService } from "@/app/services/OnboardingService";
 import { PinService } from "@/app/services/PinService";
-import { KLIQUE_SLUG } from "@/lib/constants";
 import { CountBadge } from "@/components/ui/CountBadge";
 import { useAppEvent } from "@/lib/appEvents";
 import { Cover } from "@/components/ui/Cover";
@@ -124,7 +123,7 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
           }, failed),
       },
       ...(manages ? ([{ label: "Community settings", icon: "sliders", onSelect: () => softNavigate(`${link}?settings=overview`) }] as MenuEntry[]) : []),
-      ...(c.role !== "owner" && c.slug !== KLIQUE_SLUG
+      ...(c.role !== "owner" && !c.noLeave
         ? ([
             { type: "sep" },
             {

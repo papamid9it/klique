@@ -27,6 +27,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { formatDateShort, formatTime } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
+import { ComposerNote } from "./ComposerNote";
 import { cx } from "@/components/ui/cx";
 import { LIMITS, slowModeLabel } from "@/lib/constants";
 import { cardPreview } from "@/lib/cards";
@@ -78,6 +79,7 @@ export function ChatPane({
   channel,
   isMember,
   gate,
+  gateText,
   onRead,
   intro,
   fromTop = false,
@@ -99,6 +101,8 @@ export function ChatPane({
   channel: ChannelDTO;
   isMember: boolean;
   gate: ReactNode;
+  /** the words beside `gate` in the message box's place ("Join Lagos Runners to chat.") */
+  gateText?: string;
   onRead: () => void;
   /** replaces the "Welcome to #channel" start of the conversation */
   /** `count`: the replies loaded so far, for a live count right after someone replies */
@@ -424,7 +428,7 @@ export function ChatPane({
         )}
       </div>
 
-      <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} send={chat.send} onSent={pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
+      <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} gateText={gateText} send={chat.send} onSent={pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
 
       <ConfirmModal
         open={!!deleting}
@@ -511,6 +515,7 @@ function Composer({
   channel,
   isMember,
   gate,
+  gateText,
   send,
   onSent,
   replyTo,
@@ -535,6 +540,7 @@ function Composer({
   channel: ChannelDTO;
   isMember: boolean;
   gate: ReactNode;
+  gateText?: string;
   send: (input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyTo?: ReplyRefDTO | null }, me: NonNullable<ReturnType<typeof useAuth>["user"]>) => Promise<SendError | null>;
   onSent: () => void;
   replyTo: ChannelMessageDTO | null;
@@ -741,49 +747,42 @@ function Composer({
   }
 
   const bar = "border-t border-line bg-canvas px-4 py-3 sm:px-6";
-  // can't post here (Dec 2026): one small grey line, centred, in place of the message box
-  const NOTE_BAR = "flex items-center justify-center gap-2 border-t border-line bg-canvas px-4 py-2.5 text-center text-[12.5px] text-ink-muted";
+  // can't post here: the shared panel the shape of the message box (ComposerNote), in place of it
+  const note = (n: ReactNode) => <div className={bar}>{n}</div>;
 
   if (status === "anon") {
-    return (
-      <div className={cx(bar, "flex items-center justify-between gap-3")}>
-        <p className="text-[12.5px] text-ink-muted">Sign in to join the conversation.</p>
-        <Button href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname + window.location.search)}`} variant="primary" size="sm">
-          Sign in
-        </Button>
-      </div>
+    return note(
+      <ComposerNote
+        text="Sign in to join the conversation."
+        action={
+          <Button href={`/login?next=${encodeURIComponent(typeof window === "undefined" ? "/" : window.location.pathname + window.location.search)}`} variant="primary" size="sm">
+            Sign in
+          </Button>
+        }
+      />,
     );
   }
-  if (!isMember) return <div className={cx(bar, "flex items-center justify-between gap-3")}>{gate}</div>;
+  if (!isMember) return note(<ComposerNote text={gateText ?? "Join to chat here."} action={gate ?? undefined} />);
   // timed out (on open, or just now by the auto-filter): the box is locked until then
   const lockedUntil = [channel.timedOutUntil, autoModUntil].filter((x): x is string => !!x).sort().pop() ?? null;
   if (lockedUntil && now && +new Date(lockedUntil) > +now) {
-    return (
-      <div className={cx(NOTE_BAR)} role="status">
-        <Icon name="clock" size={13} />
-        Timed out · you can chat again at {formatTime(lockedUntil)}
-        {+new Date(lockedUntil) - +now > 20 * 3600_000 ? `, ${formatDateShort(lockedUntil)}` : ""}
-      </div>
-    );
+    return note(<ComposerNote icon="clock" text={`Timed out · you can chat again at ${formatTime(lockedUntil)}${+new Date(lockedUntil) - +now > 20 * 3600_000 ? `, ${formatDateShort(lockedUntil)}` : ""}`} />);
   }
   if (channel.needsRules) {
-    return (
-      <div className={cx(NOTE_BAR, "flex-wrap")} role="status">
-        <Icon name="info" size={13} />
-        <span>Accept the community&apos;s rules to start chatting.</span>
-        <Button size="sm" variant="primary" onClick={() => emitAppEvent("welcome")}>
-          Read the rules
-        </Button>
-      </div>
+    return note(
+      <ComposerNote
+        icon="info"
+        text="Accept the rules to chat."
+        action={
+          <Button size="sm" variant="primary" onClick={() => emitAppEvent("welcome")}>
+            Read the rules
+          </Button>
+        }
+      />,
     );
   }
   if (!channel.canPost) {
-    return (
-      <div className={NOTE_BAR}>
-        <Icon name={channel.type === "announcement" ? "megaphone" : "lock"} size={13} />
-        {closedNote ?? (channel.type === "announcement" ? "Only owners and admins can post in this channel." : "You can't post in this channel.")}
-      </div>
-    );
+    return note(<ComposerNote icon={channel.type === "announcement" ? "megaphone" : "lock"} text={closedNote ?? (channel.type === "announcement" ? "Only owners and admins can post in this channel." : "You can't post in this channel.")} />);
   }
 
   const open = !!mention && options.length > 0;

@@ -485,7 +485,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
     sideKind === "comments" ? (
       <TopicSide onClose={closeTopic} bare={!!onNavigate} />
     ) : sideKind === "thread" && threadSlug ? (
-      <ThreadSide key={threadSlug} slug={slug} threadSlug={threadSlug} isMember={member} gate={<JoinButton size="md" community={c} onChange={(next) => joined(next as CommunityDTO)} />} onClose={() => openThread(null)} />
+      <ThreadSide key={threadSlug} slug={slug} threadSlug={threadSlug} isMember={member} gateText={`Join ${c.name} to chat.`} gate={<JoinButton size="md" community={c} onChange={(next) => joined(next as CommunityDTO)} />} onClose={() => openThread(null)} />
     ) : sideKind === "voice" && voiceChannel ? (
       <VoiceSide channel={voiceChannel} communityName={g ? g.name : c.name} snapshot={voice} />
     ) : sideKind === "board" && boardSide ? (
@@ -761,6 +761,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
             space={{ slug, sub: gSlug }}
             channel={activeChannel}
             isMember={g ? g.viewer.isMember : member}
+            gateText={g ? `You're not in ${g.name} yet.` : c.viewer.pendingRequest ? "Your request is waiting for an admin." : c.leftBefore ? "You left this community." : `Join ${c.name} to chat.`}
             gate={g ? groupGate : <JoinButton size="md" community={c} onChange={(next) => joined(next as CommunityDTO)} />}
             onRead={() => markReadLocally(activeChannel.slug)}
             // ?m=<message id>: jump to it (from search)
