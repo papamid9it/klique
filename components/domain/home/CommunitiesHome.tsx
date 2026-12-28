@@ -73,6 +73,8 @@ export function CommunitiesHome() {
   const going = useApi(authed ? () => EventService.list({ scope: "going" }) : null, [authed], { key: "home-places-going" });
   const { where, ready } = usePlace();
   const discover = useApi(() => DiscoverService.discover(where), [where], { key: `discover:${where}`, wait: !ready });
+  // an event deleted anywhere it's from leaves the For you row at once (Dec 2026: it stayed until the page reloaded)
+  useRealtimeEvent(() => void discover.reload(), { filter: (e) => e.type === "removed" && (e as { what?: string }).what === "event", debounceMs: 300 });
   // unread counts: at most every 15 seconds, so a busy chat doesn't make everyone on Home reload on each message
   useRealtimeEvent(() => void mine.reload(), { filter: (e) => e.type === "channel" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && e.category === "community"), throttleMs: 15_000 });
 
