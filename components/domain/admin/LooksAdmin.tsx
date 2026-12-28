@@ -80,7 +80,9 @@ export function LooksAdmin() {
         <div className="p-3"><LoadMore hasMore={matching.length > shown} loading={false} onClick={() => setShown((n) => n + 20)} /></div>
       </Panel>
       {look ? (
-        <div className="min-w-0 space-y-4">
+        // on a wide screen it stays in view while the long list scrolls (Dec 2026), scrolling on its own when it's taller
+        // than the window, so Save and Cancel are always reachable; on a narrow one it sits under the list as before
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain lg:pb-1">
           <Segmented label="Edit" value={part} onChange={setPart} options={[{ id: "details", label: "Details" }, { id: "design", label: "Colours, front and button" }, { id: "shops", label: "Communities", count: count(look.key).using + count(look.key).owns }]} />
           {part === "details" ? (
             <LookEditor key={look.key} look={look} draft={!!designs[look.key]?.draft} custom={!!designs[look.key]?.custom} using={count(look.key).using} owns={count(look.key).owns} onSaved={(d) => (setData(d), void usage.reload())} />
