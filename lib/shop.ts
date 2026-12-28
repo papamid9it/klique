@@ -263,7 +263,8 @@ export const sameCategory = (a: string | null | undefined, b: string | null | un
 export const SHOP_AUTO_REPLY = "Thanks, we'll reply shortly.";
 export const SHOP_THANKS = "Thank you for your purchase! Your files are in My purchases.";
 export const SHOP_QUICK_DEFAULT = ["Yes, it's available", "Sold out, sorry"];
-export const SHOP_QUICK_MAX = 8;
+/** a shop's quick replies (Dec 2026: 2, was 8): a shop that saved more keeps them, but can't add while it has 2 or more */
+export const SHOP_QUICK_MAX = 2;
 export const SHOP_QUICK_LEN = 200;
 export const SHOP_INBOX_TEXT_MAX = 300;
 /** the shop hasn't answered for this long: the buyer sees its phone */

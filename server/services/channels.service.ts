@@ -458,6 +458,11 @@ export async function updateChannel(viewer: IUser, space: Space, access: SpaceAc
 export async function deleteChannel(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string) {
   assertPerm(access, "manageChannels", "manage channels");
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
+  // a community (and a group) always keeps one chat room (Dec 2026, Jonah): the last one can't go
+  if ((channel.type === "text" || channel.type === "announcement") && !channel.parentChannelId && !channel.topicId) {
+    const others = await Channel.countDocuments({ _id: { $ne: channel._id }, communityId: channel.communityId, subcommunityId: channel.subcommunityId ?? null, type: { $in: ["text", "announcement"] }, parentChannelId: null, topicId: null });
+    if (!others) throw badRequest(`#${channel.name} is the last chat room, and ${space.sub ? "a group" : "a community"} always keeps at least one. Make another room first, or rename this one.`);
+  }
   // its threads go with it
   const threads = await Channel.find({ parentChannelId: channel._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
   if (threads.length) {

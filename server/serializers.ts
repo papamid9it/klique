@@ -1,3 +1,4 @@
+import { toMoodPref } from "@/lib/moods";
 import { activePlan } from "@/lib/plans";
 import { boardsOn, kliquesOn, chatOn, eventsOn } from "./policies/features";
 import { DEFAULT_ZONE } from "@/lib/timezones";
@@ -126,7 +127,8 @@ export const toMe = (u: IUser, unreadMessages = 0, unreadNotifications = 0): Use
   joinTip: u.joinTip === "pending",
   hasPassword: u.hasPassword !== false,
   googleLinked: !!u.googleId,
-  mood: u.mood,
+  // a mood taken out in Dec 2026 reads as where it went
+  mood: toMoodPref(u.mood),
   privacy: { profileVisibility: u.profileVisibility, attendancePublic: u.attendancePublic, createdCommunitiesPublic: u.createdCommunitiesPublic !== false, communityReachPublic: u.communityReachPublic !== false },
   dmPolicy: u.dmPolicy,
   unreadMessages,

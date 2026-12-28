@@ -832,8 +832,8 @@ export default function ConversationPage() {
         {detail.canSend && shopSide && detail.quickReplies?.length && quickFor && quickUsed !== quickFor ? (
           <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick replies">
             {detail.quickReplies.map((qr) => (
-              <button key={qr} type="button" onClick={() => (setDraft(qr), setQuickUsed(quickFor), requestAnimationFrame(() => draftArea.current?.focus()))} className="h-8 shrink-0 rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">
-                {qr}
+              <button key={qr} type="button" onClick={() => (setDraft(qr), setQuickUsed(quickFor), requestAnimationFrame(() => draftArea.current?.focus()))} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-surface px-3.5 text-[14px] font-bold text-ink hover:bg-raised">
+                <Icon name="reply" size={13} /> {qr}
               </button>
             ))}
           </div>

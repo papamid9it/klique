@@ -27,7 +27,7 @@ export function contrast(a: string, b: string) {
 let failures = 0;
 const rows: string[] = [];
 
-for (const m of MOODS) {
+for (const m of MOODS.flatMap((x) => [{ id: `${x.id}/light`, tokens: x.light }, { id: `${x.id}/dark`, tokens: x.dark }])) {
   const t = m.tokens;
   const checks: [string, string, string, number][] = [
     ["ink on canvas", t.ink, t.canvas, 7],

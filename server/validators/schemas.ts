@@ -5,7 +5,7 @@ import { PAID_GROUP_MAX_HYPE } from "@/lib/shop";
 import { DATE_FILTERS } from "@/lib/dates";
 import { DM_POLICIES, LIMITS, MEDIA_FIT_IDS, MIN_AGE, PRESENCES, PROFILE_VISIBILITY, REPORT_REASONS, SLOW_MODE_STEPS } from "@/lib/constants";
 import { FRAME_IDS, NAME_EFFECT_IDS } from "@/lib/cosmetics";
-import { MOOD_PREFS } from "@/lib/moods";
+import { STORED_MOOD_PREFS, toMoodPref } from "@/lib/moods";
 import { GROUP_POWERS, GROUP_TITLE_MAX } from "@/lib/roles";
 import { REACTION_IDS, STICKER_IDS } from "@/lib/reactions";
 import { SOCIAL_IDS, socialHandle, socialOf, type SocialId } from "@/lib/socials";
@@ -120,7 +120,8 @@ export const profileUpdateSchema = z.object({
     .refine((v) => { const d = Date.parse(`${v}T00:00:00Z`); return !Number.isNaN(d) && d < Date.now() && d > Date.parse("1900-01-01T00:00:00Z"); }, "Enter your real date of birth")
     .refine(oldEnough, OLD_ENOUGH_MESSAGE)
     .optional(),
-  mood: z.enum(MOOD_PREFS as [string, ...string[]]).optional(),
+  // an older app may still send a mood taken out in Dec 2026: saved as where it went
+  mood: z.enum(STORED_MOOD_PREFS as [string, ...string[]]).transform(toMoodPref).optional(),
   profileVisibility: z.enum(PROFILE_VISIBILITY.map((p) => p.id) as [string, ...string[]]).optional(),
   attendancePublic: z.boolean().optional(),
   createdCommunitiesPublic: z.boolean().optional(),

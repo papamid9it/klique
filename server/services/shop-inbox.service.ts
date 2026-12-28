@@ -261,7 +261,13 @@ export async function updateShopInboxSettings(viewer: IUser, slug: string, patch
     const until = patch.away.until && !Number.isNaN(Date.parse(patch.away.until)) ? new Date(patch.away.until) : null;
     set["shop.inbox.away"] = { on: patch.away.on, text: clip(patch.away.text), until };
   }
-  if (patch.quick) set["shop.inbox.quick"] = [...new Set(patch.quick.map((q) => q.trim().slice(0, SHOP_QUICK_LEN)).filter(Boolean))].slice(0, SHOP_QUICK_MAX);
+  if (patch.quick) {
+    const next = [...new Set(patch.quick.map((q) => q.trim().slice(0, SHOP_QUICK_LEN)).filter(Boolean))];
+    // up to 2 (Dec 2026); a shop that saved more before keeps those, but nothing new goes in past 2
+    const had = inboxOf(c).quick ?? SHOP_QUICK_DEFAULT;
+    if (next.length > SHOP_QUICK_MAX && next.some((q) => !had.includes(q))) throw badRequest(`A shop has up to ${SHOP_QUICK_MAX} quick replies. Remove one to add another.`);
+    set["shop.inbox.quick"] = next.slice(0, Math.max(SHOP_QUICK_MAX, had.length));
+  }
   if (patch.runBy !== undefined || patch.runRoles !== undefined) {
     // who runs the shop is the owner's alone
     if (sid(c.ownerId) !== sid(viewer._id)) throw forbidden("Only the community's owner can choose who runs the shop.");

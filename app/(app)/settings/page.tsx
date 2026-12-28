@@ -313,9 +313,9 @@ function MoodPicker() {
   return (
     <div role="radiogroup" aria-label="Mood" className="grid gap-3 sm:grid-cols-2">
       {WEB_MOODS.map((m) => {
-        // dark only on the website: a light choice (or "system") shows as Monochrome
+        // dark only on the website: every mood shows its dark side ("system" is Black & White)
         const on = webMood(mood) === m.id;
-        const swatches = [m.tokens.canvas, m.tokens.surface, m.tokens.accent, m.tokens.accent2];
+        const swatches = [m.dark.canvas, m.dark.surface, m.dark.accent, m.dark.accent2];
         return (
           <label key={m.id} className={cx("relative flex cursor-pointer flex-col gap-3 rounded-card border bg-raised p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-text", on ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:border-ink-muted")}>
             <input

@@ -116,6 +116,7 @@ export default function ShopInboxSettingsPage() {
                   </span>
                 ))}
               </div>
+              {d.quick.length > SHOP_QUICK_MAX ? <p className="text-[13px] text-ink-muted">Shops have up to {SHOP_QUICK_MAX} quick replies now. Yours stay, but remove some to add a new one.</p> : null}
               {d.quick.length < SHOP_QUICK_MAX ? (
                 <div className="flex gap-2">
                   <input value={newQuick} maxLength={SHOP_QUICK_LEN} placeholder="Delivery is ₦2,000" onChange={(e) => setNewQuick(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addQuick())} aria-label="New quick reply" className="h-10 min-w-0 flex-1 rounded-control bg-raised px-3 text-[14px] focus:outline-none focus:ring-1 focus:ring-accent-text" />

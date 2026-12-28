@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ProfileService } from "@/app/services/ProfileService";
-import { DEFAULT_PREF, isMoodPref, WEB_DEFAULT_MOOD, WEB_MOODS, webMood, type MoodId, type MoodPref } from "@/lib/moods";
+import { DEFAULT_PREF, LEGACY_MOODS, STORED_MOOD_PREFS, toMoodPref, WEB_DEFAULT_MOOD, WEB_MOODS, webMood, type MoodId, type MoodPref } from "@/lib/moods";
 import { useAuth } from "./AuthProvider";
 
 export const MOOD_STORAGE_KEY = "klique.mood";
@@ -12,9 +12,10 @@ export const MOOD_PICKED_KEY = "klique.mood.picked";
 
 /**
  * Runs in <head> before first paint, so nobody sees a flash of the wrong mood. The website is dark only (Dec 2026): no
- * choice saved, "system", or a light mood all show Monochrome. (A plain string: no React, no bundle.)
+ * choice saved or "system" show Black & White; a mood taken out in Dec 2026 shows where it went (each mood's dark side).
+ * (A plain string: no React, no bundle.)
  */
-export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;var dark=${JSON.stringify(WEB_MOODS.map((x) => x.id))};if(!m||dark.indexOf(m)<0)m="${WEB_DEFAULT_MOOD}";document.documentElement.setAttribute("data-theme",m)}catch(e){}})()`;
+export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;var old=${JSON.stringify(LEGACY_MOODS)};if(m&&old[m])m=old[m];var all=${JSON.stringify(WEB_MOODS.map((x) => x.id))};if(!m||all.indexOf(m)<0)m="${WEB_DEFAULT_MOOD}";document.documentElement.setAttribute("data-theme",m)}catch(e){}})()`;
 
 function apply(id: MoodId) {
   document.documentElement.setAttribute("data-theme", id);
@@ -49,7 +50,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const stored = localStorage.getItem(MOOD_STORAGE_KEY);
-      if (isMoodPref(stored) && (stored === "system" || localStorage.getItem(MOOD_PICKED_KEY))) setPref(stored);
+      if (stored && STORED_MOOD_PREFS.includes(stored) && (stored === "system" || localStorage.getItem(MOOD_PICKED_KEY))) setPref(toMoodPref(stored));
     } catch {
       /* ignore */
     }
@@ -57,9 +58,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   // signed in: their saved choice wins, on any device
   useEffect(() => {
-    if (status === "authed" && user && isMoodPref(user.mood)) {
-      setPref(user.mood);
-      remember(user.mood);
+    if (status === "authed" && user && STORED_MOOD_PREFS.includes(user.mood)) {
+      setPref(toMoodPref(user.mood));
+      remember(toMoodPref(user.mood));
     }
   }, [status, user]);
 

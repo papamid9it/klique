@@ -2,7 +2,7 @@ import { Schema, type Model, type Types } from "mongoose";
 import { PRESENCES, type DmPolicy, type InterestId, type Presence, type ProfileVisibility } from "@/lib/constants";
 import { defineModel } from "./define";
 import { FRAME_IDS, NAME_EFFECT_IDS } from "@/lib/cosmetics";
-import { DEFAULT_PREF, MOOD_PREFS, type MoodPref } from "@/lib/moods";
+import { DEFAULT_PREF, STORED_MOOD_PREFS, type MoodPref } from "@/lib/moods";
 
 export interface IUser {
   _id: Types.ObjectId;
@@ -143,7 +143,8 @@ const UserSchema = new Schema<IUser>(
     planReminders: { type: [String], default: undefined },
     presence: { type: String, enum: PRESENCES.map((p) => p.id), default: "online" },
     interests: { type: [{ type: String }], default: [] },
-    mood: { type: String, enum: MOOD_PREFS, default: DEFAULT_PREF },
+    // today's moods, and the old words from before Dec 2026 (read as where they went: lib/moods toMoodPref)
+    mood: { type: String, enum: STORED_MOOD_PREFS, default: DEFAULT_PREF },
     profileVisibility: { type: String, enum: ["public", "members", "friends", "private"], default: "public" },
     attendancePublic: { type: Boolean, default: true },
     createdCommunitiesPublic: { type: Boolean, default: true },
