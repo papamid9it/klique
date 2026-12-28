@@ -4,7 +4,8 @@ import { showAutoMod, useAutoModTimeout } from "./AutoModNotice";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import { EmptyChatCard } from "./EmptyChatCard";
-import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
+import { useChatBackground } from "@/lib/chatBackground";
+import { ChatBackdrop } from "@/components/ui/ChatBgLayer";
 import { CHAT_FILE_EXTS } from "@/lib/uploads";
 import { albumWord, isChatFile, isChatVideo, isChatVoice } from "@/lib/media-size";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -296,8 +297,9 @@ export function ChatPane({
       {picked && <SelectBar count={picked.size} busy={deletingMany} onCancel={() => setPicked(null)} onDelete={() => void deletePicked()} />}
       <PinnedBar source={src} tick={pinTick} items={items} onJump={jump} onUnpin={(id) => void chat.pin(id, false).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} />
       {/* your chat background (Settings → Chat background, this browser only), never behind a board post's replies */}
-      <div className="relative min-h-0 flex-1" style={bg ? chatBackgroundStyle(bg) : undefined}>
-        <div ref={scroller} onScroll={onScroll} className="kq-calm flex h-full flex-col overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
+      <div className="relative min-h-0 flex-1">
+        {bg ? <ChatBackdrop bg={bg} /> : null}
+        <div ref={scroller} onScroll={onScroll} className="kq-calm relative flex h-full flex-col overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
           {/* a short chat sits at the bottom, by the box, like the app and every messenger (Dec 2026) */}
           <div aria-hidden="true" className="min-h-0 flex-1" />
           {loading ? (

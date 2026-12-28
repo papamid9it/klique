@@ -48,9 +48,17 @@ const Ctx = createContext<ThemeCtx | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user, status } = useAuth();
   const [pref, setPref] = useState<MoodPref>(DEFAULT_PREF);
-  const [scheme, setSchemeState] = useState<SchemePref>("default");
+  // read from what the boot script already painted, so the first render doesn't flip a light page to dark for a moment
+  const [scheme, setSchemeState] = useState<SchemePref>(() => {
+    try {
+      const s = typeof window === "undefined" ? null : localStorage.getItem(SCHEME_STORAGE_KEY);
+      return isSchemePref(s) ? s : "default";
+    } catch {
+      return "default";
+    }
+  });
   // the device's own light or dark, for "default"
-  const [deviceLight, setDeviceLight] = useState(false);
+  const [deviceLight, setDeviceLight] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-color-scheme: light)").matches);
   useEffect(() => {
     try {
       const s = localStorage.getItem(SCHEME_STORAGE_KEY);

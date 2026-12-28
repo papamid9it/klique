@@ -115,6 +115,13 @@ async function shrink(file: File, longEdge: number, quality: number): Promise<Bl
 }
 
 /** The layer itself: the picture, dimmed, filling its (relatively placed) parent behind everything in it. */
+/**
+ * The picture behind a chat, calmed so messages read on it (app/globals.css --chat-veil-*). Dark: darkened, as always.
+ * Light (Dec 2026, Jonah: the white wash went milky): some colour taken out and a faint grey veil, so it still looks
+ * like the picture (the app also blurs it; here it sits behind the scrolling messages, so it can't be blurred).
+ */
 export function chatBackgroundStyle(bg: NonNullable<ChatBackground>): React.CSSProperties {
-  return { backgroundImage: `linear-gradient(rgba(0,0,0,${bg.dim}), rgba(0,0,0,${bg.dim})), url(${bg.url})`, backgroundSize: "cover", backgroundPosition: "center" };
+  const veil = `rgba(var(--chat-veil), calc(${bg.dim} * var(--chat-veil-k)))`;
+  const tone = `rgba(128,128,128,calc(${bg.dim} * var(--chat-tone-k)))`;
+  return { backgroundImage: `linear-gradient(${veil}, ${veil}), linear-gradient(${tone}, ${tone}), url(${bg.url})`, backgroundBlendMode: "normal, saturation, normal", backgroundSize: "cover", backgroundPosition: "center" };
 }

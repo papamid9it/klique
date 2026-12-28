@@ -30,7 +30,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ConversationSkeleton } from "@/components/ui/Skeleton";
 import { EmojiPicker } from "@/components/domain/chat/EmojiPicker";
 import { EmptyChatCard } from "@/components/domain/chat/EmptyChatCard";
-import { chatBackgroundStyle, useChatBackground } from "@/lib/chatBackground";
+import { useChatBackground } from "@/lib/chatBackground";
+import { ChatBackdrop } from "@/components/ui/ChatBgLayer";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { LIMITS } from "@/lib/constants";
@@ -678,7 +679,9 @@ export default function ConversationPage() {
       )}
       {picked && <SelectBar count={picked.size} busy={deletingMany} onCancel={() => setPicked(null)} onDelete={() => void deletePicked()} />}
       {/* your chat background (Settings → Chat background, this browser only) */}
-      <div className="kq-calm min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite" style={chatBg ? chatBackgroundStyle(chatBg) : undefined}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
+      {chatBg ? <ChatBackdrop bg={chatBg} /> : null}
+      <div className="kq-calm relative min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite">
         {hasMore && (
           <div className="mb-3 flex justify-center">
             <Button size="sm" onClick={() => void loadEarlier()} loading={loadingMore}>
@@ -797,6 +800,7 @@ export default function ConversationPage() {
         })}
         {/* the browser keeps this in view while you're at the bottom, so a link preview or picture arriving never hides the newest message */}
         <div ref={bottomRef} style={{ overflowAnchor: "auto", height: 1 }} />
+      </div>
       </div>
 
       {/* a message request for you: accept, delete or block (replying accepts it too) */}

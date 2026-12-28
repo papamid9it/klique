@@ -1,9 +1,10 @@
 "use client";
 
+import { ChatBackdrop } from "@/components/ui/ChatBgLayer";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/providers/ToastProvider";
-import { chatBackgroundStyle, DEFAULT_DIM, resetChatBackground, setChatBackgroundDim, setChatBackgroundImage, useChatBackground } from "@/lib/chatBackground";
+import { DEFAULT_DIM, resetChatBackground, setChatBackgroundDim, setChatBackgroundImage, useChatBackground } from "@/lib/chatBackground";
 
 /**
  * Settings → Chat background (Dec 2026, like WhatsApp's wallpaper): a picture from this computer behind your chats, and
@@ -30,8 +31,10 @@ export function ChatBackgroundSettings() {
   return (
     <div className="space-y-4">
       {/* a chat as it'll look */}
-      <div className="flex h-80 max-w-md flex-col justify-end gap-2 overflow-hidden rounded-card border border-line bg-canvas p-4" style={bg ? chatBackgroundStyle(bg) : undefined}>
-        <span className={bg ? "self-center rounded-full bg-black/55 px-3 py-0.5 text-[12px] font-semibold text-white" : "self-center text-[12px] font-semibold text-ink-muted"}>Today</span>
+      <div className="relative flex h-80 max-w-md flex-col justify-end gap-2 overflow-hidden rounded-card border border-line bg-canvas p-4">
+        {/* the same as behind a chat: blurred and softened in light mode, darkened in dark mode (Dec 2026) */}
+        {bg ? <ChatBackdrop bg={bg} /> : null}
+        <span className={bg ? "relative self-center rounded-full bg-black/55 px-3 py-0.5 text-[12px] font-semibold text-white" : "self-center text-[12px] font-semibold text-ink-muted"}>Today</span>
         <Bubble text="Are you coming to the match on Saturday?" />
         <Bubble text="Yes! I'll bring two more people 🔥" mine />
         <Bubble text="Perfect, see you there" />
@@ -61,5 +64,5 @@ export function ChatBackgroundSettings() {
 }
 
 function Bubble({ text, mine }: { text: string; mine?: boolean }) {
-  return <span className={mine ? "max-w-[78%] self-end rounded-[20px] bg-accent px-3.5 py-2 text-[14px] text-accent-ink" : "max-w-[78%] self-start rounded-[20px] bg-raised px-3.5 py-2 text-[14px] text-ink"}>{text}</span>;
+  return <span className={mine ? "relative max-w-[78%] self-end rounded-[20px] bg-accent px-3.5 py-2 text-[14px] text-accent-ink" : "relative max-w-[78%] self-start rounded-[20px] bg-raised px-3.5 py-2 text-[14px] text-ink"}>{text}</span>;
 }

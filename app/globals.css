@@ -667,3 +667,8 @@ time.font-mono {
 .kq-delay-kids > *:not([aria-hidden]) {
   animation: kq-fade 200ms ease 220ms both;
 }
+
+/* the chat background's calming (lib/chatBackground): dark darkens it; light (Dec 2026) takes colour out under a faint
+   grey veil instead of the old white wash */
+:root { --chat-veil: 0, 0, 0; --chat-veil-k: 1; --chat-tone-k: 0; --chat-blur-k: 0px; --chat-sat-k: 0; }
+[data-scheme="light"] { --chat-veil: 128, 128, 128; --chat-veil-k: 0.3; --chat-tone-k: 1.2; --chat-blur-k: 12px; --chat-sat-k: 0.6; }
