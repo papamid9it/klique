@@ -23,8 +23,8 @@ export const metadata: Metadata = {
   twitter: { card: "summary_large_image", images: [{ url: "/og/v2/home", width: 1200, height: 630, type: "image/jpeg", alt: "Klique, find your klique" }] },
 };
 
-// the browser bars match the website's mood: dark only (Dec 2026), Monochrome by default
-export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0a0a0a", colorScheme: "dark" };
+// the browser bars match the website's mood (ThemeProvider sets them once it knows light or dark; Dec 2026)
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#0a0a0a", colorScheme: "dark light" };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (

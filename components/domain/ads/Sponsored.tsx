@@ -19,9 +19,9 @@ import type { AdDTO, AdSlot } from "@/lib/types";
  * scene and search words only. Three shapes: a card (event grids), a row (events list) and a box (side columns).
  */
 
-/** the "Sponsored" / "Promoted" word on every ad (Dec 2026): Klique's lime, so ads are easy to tell apart (the website
- *  is dark only, where lime reads well). "Ad · Report" stays grey. */
-export const AD_WORD = "text-[#c8f560]";
+/** the "Sponsored" / "Promoted" word on every ad (Dec 2026): Klique's lime, so ads are easy to tell apart; on a light
+ *  page a deep green, where lime wouldn't read (as in the app). "Ad · Report" stays grey. */
+export const AD_WORD = "text-[#c8f560] in-data-[scheme=light]:text-[#4d7c0f]";
 
 /** Fetch the ad(s) for one spot; empty while loading or when nothing fits, so the page never waits on ads. */
 export function useAds(slot: AdSlot, ctx: { interest?: string; q?: string; exclude?: string; count?: number } = {}, enabled = true, opts: { rotate?: boolean } = {}) {

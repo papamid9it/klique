@@ -61,7 +61,7 @@ import { DM_POLICIES, LIMITS, PROFILE_DESIGNS_ENABLED, PROFILE_VISIBILITY, type 
 import { useApi } from "@/lib/hooks/useApi";
 import { PayoutMethodTab } from "@/components/domain/money/PayoutMethod";
 import { CommunityService } from "@/app/services/CommunityService";
-import { WEB_MOODS, webMood } from "@/lib/moods";
+import { SCHEME_PREFS, WEB_MOODS, webMood } from "@/lib/moods";
 import type { UserMe } from "@/lib/types";
 import { DevelopersTab } from "@/components/domain/account/DevelopersTab";
 import { ConnectionsTab } from "@/components/domain/live/Live";
@@ -308,14 +308,29 @@ function ProfileForm({ me, onDraft }: { me: UserMe; onDraft?: (d: ProfileDraft) 
 }
 
 function MoodPicker() {
-  const { mood, setMood } = useMood();
+  const { mood, setMood, scheme, setScheme } = useMood();
   const toast = useToast();
+  // the side the tiles show: the one chosen (Default follows the computer)
+  const [deviceLight, setDeviceLight] = useState(false);
+  useEffect(() => setDeviceLight(!!window.matchMedia?.("(prefers-color-scheme: light)").matches), []);
+  const light = scheme === "default" ? deviceLight : scheme === "light";
   return (
+    <div className="space-y-4">
+    {/* light or dark (Dec 2026): which side of every mood shows; Default follows the computer or phone */}
+    <div className="space-y-1.5">
+      <div role="radiogroup" aria-label="Light or dark" className="grid grid-cols-3 gap-1 rounded-full bg-raised p-1">
+        {SCHEME_PREFS.map((x) => (
+          <button key={x.id} type="button" role="radio" aria-checked={scheme === x.id} onClick={() => setScheme(x.id)} className={cx("h-10 rounded-full text-[14px] font-extrabold transition", scheme === x.id ? "bg-ink text-canvas" : "text-ink hover:bg-line")}>{x.label}</button>
+        ))}
+      </div>
+      <p className="text-[13px] text-ink-muted">{scheme === "default" ? "Follows your computer or phone: light or dark as it's set." : scheme === "light" ? "Every mood shows its light side." : "Every mood shows its dark side."}</p>
+    </div>
     <div role="radiogroup" aria-label="Mood" className="grid gap-3 sm:grid-cols-2">
       {WEB_MOODS.map((m) => {
-        // dark only on the website: every mood shows its dark side ("system" is Black & White)
+        // "system" is Black & White; each tile shows the side chosen above
         const on = webMood(mood) === m.id;
-        const swatches = [m.dark.canvas, m.dark.surface, m.dark.accent, m.dark.accent2];
+        const side = light ? m.light : m.dark;
+        const swatches = [side.canvas, side.surface, side.accent, side.accent2];
         return (
           <label key={m.id} className={cx("relative flex cursor-pointer flex-col gap-3 rounded-card border bg-raised p-4 transition has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-accent-text", on ? "border-accent-text ring-1 ring-accent-text" : "border-line hover:border-ink-muted")}>
             <input
@@ -342,6 +357,7 @@ function MoodPicker() {
           </label>
         );
       })}
+    </div>
     </div>
   );
 }

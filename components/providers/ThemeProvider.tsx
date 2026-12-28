@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ProfileService } from "@/app/services/ProfileService";
-import { DEFAULT_PREF, LEGACY_MOODS, STORED_MOOD_PREFS, toMoodPref, WEB_DEFAULT_MOOD, WEB_MOODS, webMood, type MoodId, type MoodPref } from "@/lib/moods";
+import { DEFAULT_PREF, isSchemePref, LEGACY_MOODS, SCHEME_STORAGE_KEY, STORED_MOOD_PREFS, toMoodPref, WEB_DEFAULT_MOOD, WEB_MOODS, webMood, type MoodId, type MoodPref, type SchemePref } from "@/lib/moods";
 import { useAuth } from "./AuthProvider";
 
 export const MOOD_STORAGE_KEY = "klique.mood";
@@ -11,11 +11,11 @@ export const MOOD_STORAGE_KEY = "klique.mood";
 export const MOOD_PICKED_KEY = "klique.mood.picked";
 
 /**
- * Runs in <head> before first paint, so nobody sees a flash of the wrong mood. The website is dark only (Dec 2026): no
- * choice saved or "system" show Black & White; a mood taken out in Dec 2026 shows where it went (each mood's dark side).
+ * Runs in <head> before first paint, so nobody sees a flash of the wrong mood or side (light or dark). No
+ * choice saved or "system" show Black & White; a mood taken out in Dec 2026 shows where it went.
  * (A plain string: no React, no bundle.)
  */
-export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;var old=${JSON.stringify(LEGACY_MOODS)};if(m&&old[m])m=old[m];var all=${JSON.stringify(WEB_MOODS.map((x) => x.id))};if(!m||all.indexOf(m)<0)m="${WEB_DEFAULT_MOOD}";document.documentElement.setAttribute("data-theme",m)}catch(e){}})()`;
+export const MOOD_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem("${MOOD_STORAGE_KEY}");if(m!=="system"&&!localStorage.getItem("${MOOD_PICKED_KEY}"))m=null;var old=${JSON.stringify(LEGACY_MOODS)};if(m&&old[m])m=old[m];var all=${JSON.stringify(WEB_MOODS.map((x) => x.id))};if(!m||all.indexOf(m)<0)m="${WEB_DEFAULT_MOOD}";document.documentElement.setAttribute("data-theme",m);var s=localStorage.getItem("${SCHEME_STORAGE_KEY}");if(s!=="light"&&s!=="dark")s=window.matchMedia&&window.matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-scheme",s)}catch(e){}})()`;
 
 function apply(id: MoodId) {
   document.documentElement.setAttribute("data-theme", id);
@@ -39,12 +39,46 @@ interface ThemeCtx {
   /** the mood actually showing */
   shown: MoodId;
   setMood: (pref: MoodPref) => void;
+  /** light, dark, or "default" (follow the computer or phone) (Dec 2026) */
+  scheme: SchemePref;
+  setScheme: (s: SchemePref) => void;
 }
 const Ctx = createContext<ThemeCtx | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user, status } = useAuth();
   const [pref, setPref] = useState<MoodPref>(DEFAULT_PREF);
+  const [scheme, setSchemeState] = useState<SchemePref>("default");
+  // the device's own light or dark, for "default"
+  const [deviceLight, setDeviceLight] = useState(false);
+  useEffect(() => {
+    try {
+      const s = localStorage.getItem(SCHEME_STORAGE_KEY);
+      if (isSchemePref(s)) setSchemeState(s);
+    } catch {
+      /* ignore */
+    }
+    const q = window.matchMedia?.("(prefers-color-scheme: light)");
+    if (!q) return;
+    setDeviceLight(q.matches);
+    const on = (e: MediaQueryListEvent) => setDeviceLight(e.matches);
+    q.addEventListener("change", on);
+    return () => q.removeEventListener("change", on);
+  }, []);
+  const light = scheme === "default" ? deviceLight : scheme === "light";
+  useEffect(() => {
+    document.documentElement.setAttribute("data-scheme", light ? "light" : "dark");
+    const colour = getComputedStyle(document.documentElement).getPropertyValue("--canvas").trim();
+    if (colour) document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => meta.setAttribute("content", colour));
+  }, [light]);
+  const setScheme = useCallback((s: SchemePref) => {
+    setSchemeState(s);
+    try {
+      localStorage.setItem(SCHEME_STORAGE_KEY, s);
+    } catch {
+      /* this visit only */
+    }
+  }, []);
 
   // the stored choice (the boot script already painted it), and the device's light / dark setting, live
   useEffect(() => {
@@ -64,7 +98,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [status, user]);
 
-  // dark only on the website: a light mood (or "system") shows Monochrome; the choice itself is kept for the app
+  // "system" is Black & White; the side shown follows Light / Dark / Default
   const shown = webMood(pref);
   useEffect(() => {
     apply(shown);
@@ -79,7 +113,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [status],
   );
 
-  const value = useMemo(() => ({ mood: pref, shown, setMood }), [pref, shown, setMood]);
+  const value = useMemo(() => ({ mood: pref, shown, setMood, scheme, setScheme }), [pref, shown, setMood, scheme, setScheme]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

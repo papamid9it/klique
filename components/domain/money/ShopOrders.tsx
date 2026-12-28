@@ -2,7 +2,6 @@
 
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { CommunityService } from "@/app/services/CommunityService";
@@ -100,6 +99,65 @@ export const OrdersApi = {
   complain: (id: string, body: { reason: string; details?: string }) => api.post<Envelope<{ received: boolean }>>(`/api/shop-orders/${id}/complaint`, body),
   mine: (before?: string) => api.get<Envelope<{ items: ShopOrderInfoDTO[]; hasMore: boolean }>>("/api/shop-orders", before ? { before } : undefined),
 };
+
+/** an order's stage as a pill read at a glance (Dec 2026): a coloured dot and its word */
+export function StagePill({ stage }: { stage: ShopOrderStageDTO }) {
+  const look: Record<ShopOrderStageDTO, { label: string; dot: string }> = {
+    new: { label: "New", dot: "bg-accent-text" },
+    packed: { label: "Packed", dot: "bg-accent2-text" },
+    sent: { label: "On its way", dot: "bg-ink" },
+    done: { label: "Received", dot: "bg-success" },
+    cancelled: { label: "Cancelled", dot: "bg-danger" },
+  };
+  const x = look[stage];
+  return (
+    <span aria-label={`Stage: ${x.label}`} className={cx("inline-flex h-6 items-center gap-1.5 rounded-full bg-raised px-2.5 text-[12px] font-extrabold", stage === "cancelled" ? "text-danger" : "text-ink")}>
+      <span className={cx("size-2 rounded-full", x.dot)} />
+      {x.label}
+    </span>
+  );
+}
+
+/** "Today, 14:20", "Yesterday, 09:05", or "26 Dec" */
+const whenMade = (iso: string) => {
+  const d = new Date(iso);
+  const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86_400_000);
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return days === 0 ? `Today, ${time}` : days === 1 ? `Yesterday, ${time}` : day(iso);
+};
+const itemsLine = (o: ShopOrderInfoDTO) => {
+  const n = o.lines.reduce((k, l) => k + l.qty, 0);
+  return `${n} ${n === 1 ? "item" : "items"} · ${o.lines.map((l) => withChoice(l.name, l.choice)).join(", ")}`;
+};
+
+/**
+ * One order in a list (Dec 2026, redone for Jonah, as in the app): its number (the shop's list) or the shop's picture
+ * (yours), who and what, when it was made, and on the right the total with its stage as a pill. The row opens the chat.
+ */
+function OrderRow({ o, mine, extra }: { o: ShopOrderInfoDTO; mine?: boolean; extra?: React.ReactNode }) {
+  return (
+    <Link href={`/messages/${o.conversationId}`} className="flex gap-3 px-4 py-3.5 transition hover:bg-raised/60 sm:px-5">
+      {mine ? (
+        <Avatar name={o.shop?.name ?? "Shop"} src={o.shop?.avatarUrl ?? null} size={46} />
+      ) : (
+        <span className="flex size-[46px] shrink-0 flex-col items-center justify-center rounded-[14px] bg-raised leading-none">
+          <span className="text-[9px] font-bold tracking-wide text-ink-muted">ORDER</span>
+          <span className="mt-0.5 text-[15px] font-extrabold">#{o.number}</span>
+        </span>
+      )}
+      <span className="min-w-0 flex-1 space-y-0.5">
+        <span className="block truncate text-[15px] font-extrabold">{mine ? (o.shop?.name ?? "A shop") : o.buyerName}</span>
+        <span className="block truncate text-[13.5px]">{itemsLine(o)}</span>
+        <span className="block truncate text-[12.5px] text-ink-muted">{mine ? `Order #${o.number} · ${whenMade(o.createdAt)}` : whenMade(o.createdAt)}</span>
+        {extra}
+      </span>
+      <span className="flex shrink-0 flex-col items-end gap-2">
+        <span className={cx("font-mono text-[16px] font-bold", o.stage === "cancelled" && "text-ink-muted line-through")}>{naira(o.total)}</span>
+        <StagePill stage={o.stage} />
+      </span>
+    </Link>
+  );
+}
 
 /** its stage as a row of steps (New · Packed · Sent · Done), the current one filled; Cancelled on its own */
 export function OrderSteps({ stage }: { stage: ShopOrderStageDTO }) {
@@ -417,7 +475,6 @@ export function ChatOrders({ orders, side, onClose, onChanged, onNew }: { orders
 
 /** The shop's Orders tab: by stage, searchable by buyer or #number, newest first, a page at a time. */
 export function ShopOrdersTab({ slug }: { slug: string }) {
-  const router = useRouter();
   // the filter (Dec 2026): stage, made or finished, and when, all in one pop-up
   const [filter, setFilter] = useState<OrderFilter>(NO_FILTER);
   const [filtering, setFiltering] = useState(false);
@@ -441,10 +498,6 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
   }
   const d = list.data;
   const items = [...(d?.items ?? []), ...more.filter((m) => !d?.items.some((x) => x.id === m.id))];
-  const replace = (o: ShopOrderInfoDTO) => {
-    list.setData((x) => (x ? { ...x, items: x.items.map((y) => (y.id === o.id ? o : y)) } : x));
-    setMore((x) => x.map((y) => (y.id === o.id ? o : y)));
-  };
   const loadMore = async () => {
     const last = items[items.length - 1];
     if (!last) return;
@@ -477,29 +530,17 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
       ) : list.error && !d ? (
         <ErrorState message={list.error} onRetry={list.reload} />
       ) : !items.length ? (
-        <EmptyState icon="bag" title={dq || stage !== "all" ? "No orders here" : "No orders yet"}>Make an order from a buyer&apos;s chat: tap Order at the top of the chat.</EmptyState>
+        dq || on ? (
+          // a filter or a search that matches nothing: says so, and clears in one click
+          <EmptyState icon="search" title={dq ? `No orders match “${dq}”` : "No orders match this filter"} action={<Button size="sm" onClick={() => (setFilter(NO_FILTER), setQ(""))}>Clear</Button>}>Try another name or number, or a wider date.</EmptyState>
+        ) : (
+          <EmptyState icon="bag" title="No orders yet">When you agree a sale in a buyer&apos;s chat, click Order at the top of the chat to make one.</EmptyState>
+        )
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-line [&>li>a]:pl-4">
           {items.map((o) => (
-            // the whole row opens the buyer's chat (Dec 2026, Jonah)
-            <li key={o.id} onClick={() => router.push(`/messages/${o.conversationId}`)} className="flex cursor-pointer flex-wrap items-start gap-3 px-4 py-3 hover:bg-raised/60 sm:px-5">
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]">
-                  <span className="font-bold">#{o.number}</span>
-                  <span className="font-semibold">{o.buyerName}</span>
-                  <span className="text-[12px] text-ink-muted">{day(o.createdAt)}</span>
-                </p>
-                <p className="truncate text-[13px] text-ink-muted">{o.lines.map((l) => `${withChoice(l.name, l.choice)} × ${l.qty}`).join(", ")}</p>
-                <OrderSteps stage={o.stage} />
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-2">
-                <span className="font-mono text-[15px] font-bold">{naira(o.total)}</span>
-                <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                  {o.next[0] ? <Button size="sm" variant="primary" onClick={() => void OrdersApi.stage(o.id, o.next[0]).then((r) => replace(r.data))}>{o.next[0] === "done" ? "Confirm it arrived" : `Mark ${shopOrderStageName(o.next[0]).toLowerCase()}`}</Button> : null}
-                  <Link href={`/messages/${o.conversationId}`} className="inline-flex h-8 items-center rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">Open chat</Link>
-                </div>
-              </div>
-            </li>
+            // the whole row opens the buyer's chat (Dec 2026, Jonah); the order moves along there
+            <li key={o.id}><OrderRow o={o} /></li>
           ))}
         </ul>
       )}
@@ -510,7 +551,6 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
 
 /** Your orders from every shop, with My purchases: each one's shop, what's in it, the amount and its stage. */
 export function MyOrders() {
-  const router = useRouter();
   const list = useApi(() => OrdersApi.mine(), [], { key: "my-orders" });
   const [more, setMore] = useState<ShopOrderInfoDTO[]>([]);
   const [moreLeft, setMoreLeft] = useState<boolean | null>(null);
@@ -523,24 +563,21 @@ export function MyOrders() {
   return (
     <section className="space-y-3">
       <h2 className="text-[17px] font-extrabold">Orders</h2>
-      <ul className="space-y-3">
+      <ul className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
         {items.map((o) => (
-          <li key={o.id} onClick={() => router.push(`/messages/${o.conversationId}`)} className="cursor-pointer space-y-2 rounded-[18px] border border-line bg-surface p-3.5 hover:bg-raised/40">
-            <div className="flex items-center gap-2.5">
-              <Avatar name={o.shop?.name ?? "Shop"} src={o.shop?.avatarUrl ?? null} size={32} />
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-bold">{o.shop?.name ?? "A shop"}</span>
-                <span className="block text-[12px] text-ink-muted">Order #{o.number} · {day(o.createdAt)}</span>
-              </span>
-              <span className="font-mono text-[15px] font-bold">{naira(o.total)}</span>
-            </div>
-            <p className="text-[13px] text-ink-muted">{o.lines.map((l) => `${withChoice(l.name, l.choice)} × ${l.qty}`).join(", ")}</p>
-            <OrderSteps stage={o.stage} />
-            <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
-              <Link href={`/messages/${o.conversationId}`} className="inline-flex h-8 items-center rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">Open the chat</Link>
-              {o.canConfirm ? <Button size="sm" variant="primary" onClick={() => void OrdersApi.confirm(o.id).then((r) => replace(r.data))}>{SHOP_ORDER_RECEIVED}</Button> : null}
-              {o.canCancel ? <Button size="sm" onClick={() => window.confirm(`Cancel order #${o.number}?`) && void OrdersApi.cancel(o.id).then((r) => replace(r.data))}>Cancel</Button> : null}
-            </div>
+          <li key={o.id}>
+            <OrderRow
+              o={o}
+              mine
+              extra={
+                // on its way: confirm it right here too
+                o.canConfirm ? (
+                  <span className="block pt-1.5" onClick={(e) => (e.preventDefault(), e.stopPropagation())}>
+                    <Button size="sm" variant="primary" onClick={() => void OrdersApi.confirm(o.id).then((r) => replace(r.data))}>{SHOP_ORDER_RECEIVED}</Button>
+                  </span>
+                ) : null
+              }
+            />
           </li>
         ))}
       </ul>

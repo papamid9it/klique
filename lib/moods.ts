@@ -366,9 +366,7 @@ export function resolveMood(pref: MoodPref | string, dark: boolean): ShownMood {
   return { id: m.id, name: m.name, scheme: dark ? "dark" : "light", tokens: dark ? m.dark : m.light };
 }
 
-/**
- * The website is dark only: it offers every mood (each has a dark side, Dec 2026) and shows its dark side.
- */
+/** The website offers every mood too (Dec 2026), on the side chosen in Appearance (Light, Dark, or Default). */
 export const WEB_MOODS = MOODS;
 export const WEB_DEFAULT_MOOD: MoodId = DEFAULT_MOOD;
 export const webMood = (pref: MoodPref | string): MoodId => getMood(pref === "system" ? DEFAULT_MOOD : pref).id;
@@ -382,12 +380,30 @@ export function moodToCss(tokens: MoodTokens): string {
     .join("");
 }
 
-/** Full stylesheet for the website (dark only): one `[data-theme="id"]` block per mood, its dark side. */
+/**
+ * Full stylesheet for the website: per mood its dark side (`[data-theme="id"]`), and its light side when the page is
+ * light (`[data-scheme="light"]`, set from Appearance's Light / Dark / Default).
+ */
 export function allMoodsCss(): string {
   const names = ["c0", "c1", "c2", "g", "grad", "rise"];
   return [
     ...MOODS.map((m) => `[data-theme="${m.id}"]{color-scheme:dark;${moodToCss(m.dark)}}`),
-    // name effects (components/ui/UserName): their own colours (the website's moods are all dark now)
+    ...MOODS.map((m) => `[data-theme="${m.id}"][data-scheme="light"]{color-scheme:light;${moodToCss(m.light)}}`),
+    // name effects (components/ui/UserName): their own colours, and on a light page their deeper set where they have one
     `.kq-name{${names.map((n) => `--${n}:var(--d${n});`).join("")}}`,
+    `[data-scheme="light"] .kq-name{${names.map((n) => `--${n}:var(--l${n},var(--d${n}));`).join("")}}`,
   ].join("\n");
 }
+
+/**
+ * Light or dark (Dec 2026, Appearance): "default" follows the phone or computer; "light" or "dark" keeps that side of
+ * every mood. Kept on the device (the app's storage, the browser's), like text size.
+ */
+export type SchemePref = "default" | "light" | "dark";
+export const SCHEME_PREFS: { id: SchemePref; label: string }[] = [
+  { id: "default", label: "Default" },
+  { id: "light", label: "Light" },
+  { id: "dark", label: "Dark" },
+];
+export const isSchemePref = (v: unknown): v is SchemePref => v === "default" || v === "light" || v === "dark";
+export const SCHEME_STORAGE_KEY = "klique.scheme";
