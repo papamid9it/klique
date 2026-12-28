@@ -281,6 +281,15 @@ export async function leaveSpace(viewer: IUser, space: Space, access: SpaceAcces
   // their crews here go with it (the leave button warned them)
   await leaveSpaceCrews(viewer._id, space.community._id, space.sub?._id ?? null);
   if (!space.sub) void import("./bots.service").then((b) => b.emitBotEvent(space.community._id, "member.leave", { user: { id: sid(viewer._id), handle: viewer.handle }, reason: "left" }));
+  // their notifications about it go too (they chose to leave: mentions, replies, events there), and the bell catches up
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const about = space.sub ? new RegExp(`^/communities/${esc(space.community.slug)}\\?(?:.*&)?g=${esc(space.sub.slug)}(?:[&#]|$)`) : new RegExp(`^/communities/${esc(space.community.slug)}(?:[/?#]|$)`);
+  const { Notification } = await import("../models/Notification");
+  const dropped = await Notification.deleteMany({ userId: viewer._id, href: about }).catch(() => null);
+  if (dropped?.deletedCount) {
+    const rt = await import("./realtime");
+    rt.publish([rt.rtChannel.user(viewer._id)], { type: "notify", category: "read", ref: null, inbox: true });
+  }
   return { left: true, cancelledRequest: false };
 }
 

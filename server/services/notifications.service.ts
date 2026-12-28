@@ -28,7 +28,89 @@ const HIDDEN = { groupKey: { $not: /^(live|crew-chat):/ }, category: { $ne: OLD_
 
 /** The bell: your notification inbox, its unread count, and what you want to hear about. */
 
-export const unreadNotificationCount = (userId: Types.ObjectId | string) => Notification.countDocuments({ userId, read: false, ...HIDDEN });
+/**
+ * The bell's number: exactly what the list shows. Unread lines about something gone are cleared first (Dec 2026: a
+ * badge with nothing behind it looked stuck), the same check the list makes.
+ */
+export async function unreadNotificationCount(userId: Types.ObjectId | string): Promise<number> {
+  // only what the check needs: this runs whenever the bell refreshes (each new DM or notification refreshes it)
+  const unread = await Notification.find({ userId, read: false, ...HIDDEN }).sort({ updatedAt: -1 }).limit(200).select("_id href groupKey count updatedAt").lean<INotification[]>();
+  if (!unread.length) return 0;
+  // the same unread lines checked a moment ago on this server: no need to look again (a deleted thing shows up within a minute)
+  const sig = unread.map((r) => sid(r._id)).join(",");
+  const last = checkedUnread.get(sid(userId));
+  if (last && last.sig === sig && Date.now() - last.at < 60_000) return unread.length < 200 ? unread.length : Notification.countDocuments({ userId, read: false, ...HIDDEN });
+  const gone = await goneLines(userId, unread);
+  if (!gone.size) {
+    if (checkedUnread.size > 5000) checkedUnread.clear();
+    checkedUnread.set(sid(userId), { sig, at: Date.now() });
+  }
+  if (gone.size) await Notification.deleteMany({ _id: { $in: [...gone].map((id) => unread.find((r) => sid(r._id) === id)!._id) } });
+  if (unread.length < 200) return unread.length - gone.size;
+  return Notification.countDocuments({ userId, read: false, ...HIDDEN });
+}
+
+/** whose unread lines were last found all fine, and when (per server, a minute) */
+const checkedUnread = new Map<string, { sig: string; at: number }>();
+const ID = "([a-f0-9]{24})";
+/**
+ * Lines that point at something that's gone, so they'd open to nothing (Dec 2026). Instagram and Reddit do the same: a
+ * deleted post's likes vanish from the activity list. Gone means: a klique called off, a post, event or board post
+ * deleted, a community or group deleted, a room removed (or the one message a line is about deleted), a chat deleted for
+ * yourself after the line came. Lines about you (removed from a group, banned, a request turned down) point at things
+ * that still exist, so they stay: they're the message itself.
+ */
+async function goneLines(userId: Types.ObjectId | string, rows: INotification[]): Promise<Set<string>> {
+  const gone = new Set<string>();
+  const pick = (re: RegExp) => new Map(rows.flatMap((r) => { const m = re.exec(r.href ?? ""); return m ? [[sid(r._id), m[1]] as const] : []; }));
+  const check = async (re: RegExp, alive: (ids: string[]) => Promise<Set<string>>) => {
+    const found = pick(re);
+    if (!found.size) return;
+    const ok = await alive([...new Set(found.values())]);
+    for (const [line, id] of found) if (!ok.has(id)) gone.add(line);
+  };
+  const ids = (xs: unknown[]) => new Set(xs.map(String));
+  const oids = (xs: string[]) => xs.filter((x) => /^[a-f0-9]{24}$/.test(x));
+  await Promise.all([
+    check(new RegExp(`^/kliques/${ID}`), async (x) => ids(await Crew.find({ _id: { $in: oids(x) } }).distinct("_id"))),
+    check(new RegExp(`^/p/${ID}`), async (x) => ids(await FeedPost.find({ _id: { $in: oids(x) } }).distinct("_id"))),
+    check(new RegExp(`^/events/${ID}`), async (x) => ids(await Event.find({ _id: { $in: oids(x) } }).distinct("_id"))),
+    check(new RegExp(`[?&]t=${ID}`), async (x) => ids(await (await import("../models/Topic")).Topic.find({ _id: { $in: oids(x) } }).distinct("_id"))),
+    check(/^\/communities\/([^/?#]+)/, async (x) => new Set((await Community.find({ slug: { $in: x } }).select("slug").lean<{ slug: string }[]>()).map((c) => c.slug))),
+  ]);
+  // a group: "/communities/<slug>?…g=<group>"
+  const groups = rows.flatMap((r) => { const m = /^\/communities\/([^/?#]+)\?(?:.*&)?g=([^&#]+)/.exec(r.href ?? ""); return m && !gone.has(sid(r._id)) ? [{ line: sid(r._id), slug: m[1], sub: decodeURIComponent(m[2]) }] : []; });
+  if (groups.length) {
+    const { Subcommunity } = await import("../models/Subcommunity");
+    const cs = await Community.find({ slug: { $in: [...new Set(groups.map((g) => g.slug))] } }).select("_id slug").lean<{ _id: Types.ObjectId; slug: string }[]>();
+    const subs = await Subcommunity.find({ communityId: { $in: cs.map((c) => c._id) }, slug: { $in: [...new Set(groups.map((g) => g.sub))] } }).select("communityId slug").lean<{ communityId: Types.ObjectId; slug: string }[]>();
+    const slugOf = new Map(cs.map((c) => [sid(c._id), c.slug]));
+    const there = new Set(subs.map((x) => `${slugOf.get(sid(x.communityId))}/${x.slug}`));
+    for (const g of groups) if (!there.has(`${g.slug}/${g.sub}`)) gone.add(g.line);
+  }
+  // a room's mentions and replies (grouped by "chat:<room>"): the room removed, or the only message it's about deleted
+  const rooms = rows.flatMap((r) => { const m = /^chat:([a-f0-9]{24})$/.exec(r.groupKey ?? ""); return m && !gone.has(sid(r._id)) ? [{ r, room: m[1], msg: /[?&]m=([a-f0-9]{24})/.exec(r.href ?? "")?.[1] }] : []; });
+  if (rooms.length) {
+    const { Channel, ChannelMessage } = await import("../models/Channel");
+    const [roomsThere, msgs] = await Promise.all([
+      Channel.find({ _id: { $in: [...new Set(rooms.map((x) => x.room))] } }).distinct("_id").then(ids),
+      ChannelMessage.find({ _id: { $in: rooms.flatMap((x) => (x.msg ? [x.msg] : [])) }, deletedAt: null }).distinct("_id").then(ids),
+    ]);
+    for (const x of rooms) if (!roomsThere.has(x.room) || (x.msg && (x.r.count ?? 1) <= 1 && !msgs.has(x.msg))) gone.add(sid(x.r._id));
+  }
+  // a chat: gone, or deleted for yourself after the line came
+  const chats = rows.flatMap((r) => { const m = new RegExp(`^/messages/${ID}`).exec(r.href ?? ""); return m && !gone.has(sid(r._id)) ? [{ r, id: m[1] }] : []; });
+  if (chats.length) {
+    const { Conversation } = await import("../models/Conversation");
+    const cs = new Map((await Conversation.find({ _id: { $in: [...new Set(chats.map((x) => x.id))] } }).select("cleared").lean<{ _id: Types.ObjectId; cleared?: Record<string, Date> }[]>()).map((c) => [sid(c._id), c]));
+    for (const x of chats) {
+      const c = cs.get(x.id);
+      const cleared = c?.cleared?.[sid(userId)];
+      if (!c || (cleared && +new Date(cleared) >= +x.r.updatedAt)) gone.add(sid(x.r._id));
+    }
+  }
+  return gone;
+}
 
 /** Lines with the faces of who did them (one batched lookup for the page). */
 async function toDtos(rows: INotification[]): Promise<NotificationDTO[]> {
@@ -69,25 +151,14 @@ export async function listNotifications(viewer: IUser, q: { before?: string; cat
     .sort({ updatedAt: -1 })
     .limit(PAGE + 1)
     .lean<INotification[]>();
-  // lines about a klique, post or event that's gone (deleted, or a klique ended and cleared) point nowhere: drop them
-  // for good (Instagram and Reddit do the same: a deleted post's likes vanish from the activity list)
-  const kinds = [
-    { re: /^\/kliques\/([a-f0-9]{24})/, model: Crew },
-    { re: /^\/p\/([a-f0-9]{24})/, model: FeedPost },
-    { re: /^\/events\/([a-f0-9]{24})/, model: Event },
-  ] as const;
-  const gone: INotification[] = [];
-  for (const k of kinds) {
-    const ids = [...new Set(rows.flatMap((r) => k.re.exec(r.href ?? "")?.[1] ?? []))];
-    if (!ids.length) continue;
-    const alive = new Set(((await (k.model as typeof Crew).find({ _id: { $in: ids } }).distinct("_id")) as unknown[]).map(String));
-    gone.push(...rows.filter((r) => { const id = k.re.exec(r.href ?? "")?.[1]; return !!id && !alive.has(id); }));
+  // lines about something that's gone point nowhere: dropped for good (goneLines)
+  const gone = await goneLines(viewer._id, rows);
+  if (gone.size) {
+    await Notification.deleteMany({ _id: { $in: rows.filter((r) => gone.has(sid(r._id))).map((r) => r._id) } });
+    rows.splice(0, rows.length, ...rows.filter((r) => !gone.has(sid(r._id))));
   }
-  if (gone.length) {
-    await Notification.deleteMany({ _id: { $in: gone.map((r) => r._id) } });
-    const goneIds = new Set(gone.map((r) => String(r._id)));
-    rows.splice(0, rows.length, ...rows.filter((r) => !goneIds.has(String(r._id))));
-  }
+  // the per-kind counts on the tabs: older unread lines about gone things cleared first too, so they match the list
+  await unreadNotificationCount(viewer._id);
   const by = await Notification.aggregate<{ _id: string; n: number }>([{ $match: { userId: viewer._id, read: false, ...HIDDEN } }, { $group: { _id: "$category", n: { $sum: 1 } } }]);
   const unreadBy = Object.fromEntries(by.map((b) => [b._id, b.n]));
   return { items: await toDtos(rows.slice(0, PAGE)), page: 1, hasMore: rows.length > PAGE, unread: by.reduce((s, b) => s + b.n, 0), unreadBy };

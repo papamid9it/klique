@@ -316,12 +316,17 @@ export async function listConversations(viewer: IUser): Promise<ConversationDTO[
   return [...older, ...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
 }
 
+/**
+ * The Messages count: only what the chat list shows (Dec 2026: a badge with nothing to open looked stuck). Requests sent
+ * to you wait in Requests with their own count, and a chat you deleted for yourself counts again only once someone
+ * writes in it after that.
+ */
 export async function unreadTotal(userId: Types.ObjectId | string): Promise<number> {
   const key = `unread.${sid(userId)}`;
-  const rows = await Conversation.find({ participants: userId, [key]: { $gt: 0 } })
-    .select("unread")
-    .lean<Pick<IConversation, "unread">[]>();
-  return rows.reduce((sum, c) => sum + Number(c.unread?.[sid(userId)] ?? 0), 0);
+  const rows = await Conversation.find({ participants: userId, [key]: { $gt: 0 }, $or: [{ request: null }, { request: { $exists: false } }, { "request.fromId": userId }] })
+    .select("unread cleared lastMessageAt")
+    .lean<Pick<IConversation, "unread" | "cleared" | "lastMessageAt">[]>();
+  return rows.filter((c) => !clearedOut(c, userId)).reduce((sum, c) => sum + Number(c.unread?.[sid(userId)] ?? 0), 0);
 }
 
 /* ------------------------------------------------------------------ */
@@ -450,11 +455,17 @@ export async function getConversation(viewer: IUser, id: string, before?: string
   return detail(viewer, convo, messages, hasMore);
 }
 
-export async function markRead(viewer: IUser, id: string) {
+/**
+ * Mark a chat read. With `upTo` (archiving it from a list, Dec 2026): only when nothing newer has come since, so a
+ * message that arrives at that moment is never marked read unseen (the chat comes back with it unread instead).
+ */
+export async function markRead(viewer: IUser, id: string, upTo?: Date) {
   const convo = await loadMyConversation(viewer, id);
   const key = unreadKey(convo, viewer._id);
   const was = Number(convo.unread?.[key] ?? 0);
-  await Conversation.updateOne({ _id: convo._id }, { $set: { [`unread.${key}`]: 0 } });
+  if (upTo && +convo.lastMessageAt > +upTo) return { read: false };
+  const r = await Conversation.updateOne({ _id: convo._id, ...(upTo ? { lastMessageAt: { $lte: upTo } } : {}) }, { $set: { [`unread.${key}`]: 0 } });
+  if (upTo && !r.matchedCount) return { read: false };
   // read here: your other devices (and the badges) catch up at once. Only when something was unread, so reading
   // again (the open chat reloading on this event) sends nothing more. A shop chat: everyone who runs the shop
   if (was > 0) emitDm(key === "shop" ? await audienceOf(convo) : [viewer._id], convo._id);
@@ -763,9 +774,15 @@ export async function listRequests(viewer: IUser): Promise<ConversationDTO[]> {
   return toConversations(rows.filter((c) => !hidden.has(sid(otherParticipant(c, viewer._id))) && !clearedOut(c, viewer._id)), viewer);
 }
 
-/** How many message requests are waiting for you (a small count on Requests, not the unread badge). */
+/**
+ * How many message requests are waiting for you (a small count on Requests, not the unread badge): exactly the ones the
+ * Requests list shows, so not from someone blocked either way, nor one you deleted (Dec 2026: it counted those too).
+ */
 export async function requestCount(viewer: IUser): Promise<number> {
-  return Conversation.countDocuments({ participants: viewer._id, "request.fromId": { $ne: viewer._id, $exists: true }, lastMessage: { $ne: null } });
+  const rows = await Conversation.find({ participants: viewer._id, "request.fromId": { $ne: viewer._id, $exists: true }, lastMessage: { $ne: null } }).select("participants cleared lastMessageAt").limit(200).lean<IConversation[]>();
+  if (!rows.length) return 0;
+  const hidden = new Set((await hiddenUserIds(viewer._id)).map(sid));
+  return rows.filter((c) => !hidden.has(sid(otherParticipant(c, viewer._id))) && !clearedOut(c, viewer._id)).length;
 }
 
 /**

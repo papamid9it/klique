@@ -84,12 +84,14 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const mentionIn = new Map<string, string>();
   const add = (m: Map<string, number>, k: string, n: number) => n && m.set(k, (m.get(k) ?? 0) + n);
   const toCount = [...byCommunity.values()].flatMap((v) => v.unread).slice(0, 60);
+  // what the rooms show: not your own messages, and not those of someone blocked either way (the rooms hide them)
+  const notThem = { $nin: [viewer._id, ...(toCount.length ? await hiddenUserIds(viewer._id) : [])] };
   await Promise.all(
     toCount.map(async (ch) => {
       const after = readBy.get(sid(ch._id)) ?? ZERO;
       const [n, u] = await Promise.all([
-        ChannelMessage.countDocuments({ channelId: ch._id, mentions: viewer._id, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
-        ChannelMessage.countDocuments({ channelId: ch._id, authorId: { $ne: viewer._id }, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
+        ChannelMessage.countDocuments({ channelId: ch._id, mentions: viewer._id, authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
+        ChannelMessage.countDocuments({ channelId: ch._id, authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
       ]);
       add(mentionTotals, sid(ch.communityId), n);
       // where you were mentioned, for the list's line ("You were mentioned in #picks")

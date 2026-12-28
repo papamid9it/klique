@@ -222,13 +222,15 @@ async function countMentions(viewerId: Types.ObjectId, channels: IChannel[], rea
       return !!last && (!read || last > sid(read));
     })
     .slice(0, 40);
+  // what the room shows: not your own messages, and not those of someone blocked either way (the room hides them)
+  const notThem = { $nin: [viewerId, ...(unread.length ? await hiddenUserIds(viewerId) : [])] };
   await Promise.all(
     unread.map(async (c) => {
       const after = readBy.get(sid(c._id))?.lastReadMessageId ?? ZERO_ID;
       const [n, u] = await Promise.all([
         // @mentions of you, and @everyone (unless you suppress it in this community; @here already lists who it pinged)
-        ChannelMessage.countDocuments({ channelId: c._id, deletedAt: null, _id: { $gt: after }, authorId: { $ne: viewerId }, ...(suppressEveryone ? { mentions: viewerId } : { $or: [{ mentions: viewerId }, { massMention: "everyone" }] }) }, { limit: 100 }),
-        unreadOut ? ChannelMessage.countDocuments({ channelId: c._id, authorId: { $ne: viewerId }, deletedAt: null, _id: { $gt: after } }, { limit: 100 }) : 0,
+        ChannelMessage.countDocuments({ channelId: c._id, deletedAt: null, _id: { $gt: after }, authorId: notThem, ...(suppressEveryone ? { mentions: viewerId } : { $or: [{ mentions: viewerId }, { massMention: "everyone" }] }) }, { limit: 100 }),
+        unreadOut ? ChannelMessage.countDocuments({ channelId: c._id, authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }) : 0,
       ]);
       if (n) out.set(sid(c._id), n);
       if (unreadOut) unreadOut.set(sid(c._id), u);

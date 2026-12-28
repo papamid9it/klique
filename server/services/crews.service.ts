@@ -649,10 +649,12 @@ export async function crewUnreadCounts(userId: Types.ObjectId, crewIds: Types.Ob
   if (!crewIds.length) return out;
   const reads = await CrewRead.find({ userId, crewId: { $in: crewIds } }).lean<ICrewRead[]>();
   const readBy = new Map(reads.map((r) => [sid(r.crewId), r.lastReadMessageId]));
+  // what the chat shows: not your own messages, and not those of someone blocked either way (the chat hides them)
+  const notThem = { $nin: [userId, ...(await hiddenUserIds(userId))] };
   await Promise.all(
     crewIds.slice(0, 50).map(async (id) => {
       const after = readBy.get(sid(id));
-      const n = await CrewMessage.countDocuments({ crewId: id, userId: { $ne: userId }, ...(after ? { _id: { $gt: after } } : {}) }, { limit: 100 });
+      const n = await CrewMessage.countDocuments({ crewId: id, userId: notThem, ...(after ? { _id: { $gt: after } } : {}) }, { limit: 100 });
       if (n) out.set(sid(id), n);
     }),
   );
