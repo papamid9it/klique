@@ -353,7 +353,8 @@ export async function createEvent(viewer: IUser, input: z.infer<typeof eventCrea
     venue: input.streamed ? STREAM_VENUE : input.venue,
     startsAt: input.startsAt,
     endsAt: input.endsAt ?? null,
-    priceNaira: input.streamed ? 0 : input.priceNaira,
+    // online (a link, or live on Klique) is always free (Dec 2026, Jonah); only in person can be paid or not decided
+    priceNaira: input.streamed || input.online ? 0 : input.priceNaira,
     capacity: input.capacity ?? null,
     coverImage: input.coverImage || null,
     review: submitted ? "pending" : null,
@@ -608,6 +609,8 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
   }
   // a live event on Klique is free (Dec 2026, Jonah): turning one on, or saving one, clears any price and ticket link
   if (patch.streamed ?? event.streamed) Object.assign(set, { priceNaira: 0, ticketUrl: null, ticketLabel: "" });
+  // an online event with a link is free too (Dec 2026, Jonah): moving one online clears its price
+  else if (patch.online ?? event.online) set.priceNaira = 0;
 
   // a turned-down event the host has fixed goes back to the owners and admins
   const resubmit = event.review === "rejected" && patch.cancelled !== true;

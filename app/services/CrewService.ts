@@ -10,7 +10,8 @@ const api = new ApiClient();
 
 export interface CrewInput {
   title: string;
-  interest: string;
+  /** not asked any more (Dec 2026): the community's or event's */
+  interest?: string;
   coverImage: string;
   womenOnly: boolean;
   /** who can join; mixed: `womenSpots` for women, `menSpots` for men, the rest anyone */

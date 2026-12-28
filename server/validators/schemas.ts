@@ -859,7 +859,8 @@ export const sidebarsQuery = z.object({
 
 const crewFields = {
   title: text(120, 8),
-  interest: interestId,
+  /** no longer asked (Dec 2026, Jonah): a klique takes its community's (or its event's); an older app may still send one */
+  interest: interestId.optional(),
   coverImage: mediaUrl,
   area: text(40, 2),
   meetupPoint: text(120, 2),

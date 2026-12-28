@@ -128,7 +128,7 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
         endsAt: end ? toIso(endDate || date, end, zone) : endDate && endDate !== date ? toIso(endDate, "23:59", zone) : null,
         timeZone: zone,
         // empty: not known yet; 0: free
-        priceNaira: price.trim() === "" ? null : Math.max(0, Math.round(Number(price) || 0)),
+        priceNaira: online ? 0 : price.trim() === "" ? null : Math.max(0, Math.round(Number(price) || 0)),
         capacity: cap,
         coverImage: cover.trim() || null,
       });
@@ -177,14 +177,15 @@ function EditModal({ event, open, onClose, onSaved }: { event: EventDTO; open: b
         </div>
         <ZoneField zone={zone} choices={zoneChoices} onChange={setZone} />
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="grid grid-cols-[6.5rem_1fr] gap-3">
+          {/* online is free (Dec 2026, Jonah): no price when it's online */}
+          {online ? <p className="self-end rounded-control bg-raised px-3.5 py-3 text-sm"><b>Free.</b> Online events are free to join.</p> : <div className="grid grid-cols-[6.5rem_1fr] gap-3">
             <SelectField label="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)}>
               {[...new Set([currency, currencyOf(place.country), ...CURRENCIES])].map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
             </SelectField>
             <TextField label="Price" type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} error={errors.priceNaira} placeholder="Not sure yet? Leave it empty" hint={`Shown as: ${eventPrice(price.trim() === "" ? null : Number(price) || 0, currency)}. Empty: not known yet; 0: free.`} />
-          </div>
+          </div>}
           <TextField label="Capacity" type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} error={errors.capacity} hint="Empty = unlimited" />
         </div>
         <TextField label="Ticket link (optional)" type="url" inputMode="url" value={ticketUrl} onChange={(e) => setTicketUrl(e.target.value)} onBlur={() => setTicketUrl((v) => normalizeLink(v))} error={errors.ticketUrl} placeholder="https://tix.africa/…" hint="Shows as a button on the event. People see where it goes before they leave Klique." />

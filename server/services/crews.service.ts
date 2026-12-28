@@ -1,5 +1,6 @@
 import { liveOwnEmbeds } from "./link-previews.service";
 import "server-only";
+import { EVENT_DAYS_AHEAD } from "@/lib/constants";
 import { pendingFor, previewsLater, relinked } from "./link-previews.service";
 import { EVENT_FALLBACK_MS, eventEndMs, eventEnded } from "@/lib/event-time";
 import { Types } from "mongoose";
@@ -76,7 +77,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** how early before the event a klique may meet up */
 const MAX_LEAD_MS = 2 * DAY_MS;
 /** how far ahead a community klique may be planned */
-const MAX_AHEAD_MS = 60 * DAY_MS;
+/** a community's klique is planned at most a month ahead, as events are (Dec 2026, Jonah; lib/constants EVENT_DAYS_AHEAD) */
+const MAX_AHEAD_MS = (EVENT_DAYS_AHEAD + 1) * DAY_MS;
 const FACES = 5;
 
 const eventEnd = (e: Pick<IEvent, "startsAt" | "endsAt">) => new Date(eventEndMs(e));
@@ -190,7 +192,7 @@ function validateMeetup(meetupAt: Date, event: IEvent | null) {
   if (event) {
     if (+meetupAt > +eventEnd(event)) throw badRequest("Meet up before the event ends.");
     if (+meetupAt < +event.startsAt - MAX_LEAD_MS) throw badRequest("Meet up at most 2 days before the event.");
-  } else if (+meetupAt > now + MAX_AHEAD_MS) throw badRequest("Plan it within the next 60 days.");
+  } else if (+meetupAt > now + MAX_AHEAD_MS) throw badRequest(`Kliques can be set up to a month ahead. Pick a date on or before ${new Date(now + EVENT_DAYS_AHEAD * DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}.`);
 }
 
 function assertEventOpen(event: IEvent) {
@@ -622,7 +624,16 @@ export async function listKliques(viewer: IUser | null, q: z.infer<typeof klique
 export async function kliqueStartInfo(viewer: IUser): Promise<KliqueStartDTO> {
   const rows = await Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>();
   // only communities that have kliques on
-  const communities = await Community.find({ _id: { $in: rows.map((r) => r.communityId) }, $nor: [KLIQUES_OFF] }).select("slug name interest").sort({ name: 1 }).lean<Pick<ICommunity, "slug" | "name" | "interest">[]>();
+  const found = await Community.find({ _id: { $in: rows.map((r) => r.communityId) }, $nor: [KLIQUES_OFF] }).select("slug name interest").sort({ name: 1 }).lean<Pick<ICommunity, "_id" | "slug" | "name" | "interest">[]>();
+  // the one you've been in most lately first (Dec 2026): a klique started without a community (the Kliques tab) goes
+  // there, as the form no longer asks; "lately" is the newest chat message you've read in each community
+  const { ChannelRead } = await import("../models/Channel");
+  const last = await ChannelRead.aggregate<{ _id: Types.ObjectId; at: Types.ObjectId | null }>([
+    { $match: { userId: viewer._id, communityId: { $in: found.map((c) => c._id) }, lastReadMessageId: { $ne: null } } },
+    { $group: { _id: "$communityId", at: { $max: "$lastReadMessageId" } } },
+  ]);
+  const seen = new Map(last.map((x) => [sid(x._id), x.at ? sid(x.at) : ""]));
+  const communities = [...found].sort((a, b) => (seen.get(sid(b._id)) ?? "").localeCompare(seen.get(sid(a._id)) ?? ""));
   return {
     canWomenOnly: viewer.gender === "woman",
     canMenOnly: viewer.gender === "man",
@@ -846,7 +857,9 @@ export async function createCrew(viewer: IUser, eventId: string, input: EventKli
   assertEventOpen(event);
   const blocked = await spaceBlock(viewer, event);
   if (blocked) throw forbidden(blocked);
-  const community = event.communityId ? await Community.findById(event.communityId).select("interest").lean<Pick<ICommunity, "interest">>() : null;
+  const community = event.communityId ? await Community.findById(event.communityId).select("interest name").lean<Pick<ICommunity, "interest" | "name">>() : null;
+  // only the event's community's members start its kliques (Dec 2026, Jonah), as with a community's own
+  if (event.communityId && community && !(await isMemberOf(viewer, event.communityId))) throw forbidden(`Join ${community.name} to start a klique for this event.`);
   return startKlique(viewer, { ...input, interest: community?.interest ?? event.interest }, { event, community: null });
 }
 
@@ -870,7 +883,8 @@ export async function createCommunityKlique(viewer: IUser, input: z.infer<typeof
   await assertKliquesAllowed(viewer._id, community._id);
   const { community: _slug, ...rest } = input;
   void _slug;
-  const made = await startKlique(viewer, rest, { event: null, community, place });
+  // its interest is the community's (the form no longer asks, Dec 2026)
+  const made = await startKlique(viewer, { ...rest, interest: rest.interest ?? community.interest }, { event: null, community, place });
   void import("./bots.service").then((b) => b.emitBotEvent(community._id, "klique.create", { klique: { id: made.id, title: made.title, meetupAt: made.meetupAt, area: made.area }, host: { id: sid(viewer._id), handle: viewer.handle } }));
   return made;
 }

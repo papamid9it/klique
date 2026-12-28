@@ -1,5 +1,6 @@
 "use client";
 
+import { useToast } from "@/components/providers/ToastProvider";
 import { useCategories } from "@/lib/hooks/useCategories";
 import { KLIQUE_SLUG } from "@/lib/constants";
 import Link from "next/link";
@@ -46,6 +47,7 @@ const stepOf = (errs: Record<string, string>): 1 | 2 | null => (STEP1.some((k) =
 const STEP_NAMES = { 1: "What and when", 2: "Where and price", 3: "Check and post" } as const;
 
 function NewEventForm() {
+  const toast = useToast();
   const categories = useCategories();
   const router = useRouter();
   const params = useSearchParams();
@@ -118,7 +120,8 @@ function NewEventForm() {
   const pickedSub = subs.find((s) => s.slug === subSlug);
   const privateSpace = pickedCommunity?.privacy === "private" || !!pickedSub;
 
-  const priceNum = online && streamed ? 0 : priceMode === "free" ? 0 : priceMode === "tbc" ? null : Math.max(0, Math.round(Number(price) || 0));
+  // online (a link, or live on Klique) is always free (Dec 2026, Jonah)
+  const priceNum = online ? 0 : priceMode === "free" ? 0 : priceMode === "tbc" ? null : Math.max(0, Math.round(Number(price) || 0));
   const cur = currency ?? currencyOf(place.country);
   // the times are typed in the place's zone (Lagos for Nigeria)
   const { zone, choices: zoneChoices, setZone } = usePlaceZone(place);
@@ -136,7 +139,7 @@ function NewEventForm() {
     if (!place.city) next.city = "Which city or town is it in?";
     const joinLink = online && !streamed ? normalizeLink(onlineUrl) : "";
     if (joinLink && !isHttpLink(joinLink)) next.onlineUrl = "Enter a valid link, like https://meet.google.com/abc-defg-hij";
-    if (!(online && streamed) && priceMode === "paid" && !(Number(price) > 0)) next.priceNaira = "Add the price, or pick Free or Not sure yet.";
+    if (!online && priceMode === "paid" && !(Number(price) > 0)) next.priceNaira = "Add the price, or pick Free or Not sure yet.";
     const tix = normalizeLink(ticketUrl);
     if (tix && !isHttpLink(tix)) next.ticketUrl = "Enter a valid link, like https://tix.africa/your-event";
     const cap = capacity.trim() ? Math.round(Number(capacity)) : null;
@@ -186,7 +189,7 @@ function NewEventForm() {
       ...place,
       neighborhood,
       online,
-      ticketUrl: online && streamed ? null : tickets || null,
+      ticketUrl: online ? null : tickets || null,
       ticketLabel: ticketLabel.trim(),
       onlineUrl: joinLink || null,
       streamed: online && streamed,
@@ -320,7 +323,7 @@ function NewEventForm() {
       ) : step === 2 ? (
       <>
       <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line bg-raised p-3.5 has-[:checked]:border-accent-text">
-        <input type="checkbox" checked={online} onChange={(e) => setOnline(e.target.checked)} className="mt-1 accent-[var(--accent-text)]" />
+        <input type="checkbox" checked={online} onChange={(e) => { setOnline(e.target.checked); if (e.target.checked && priceMode !== "free") { setPriceMode("free"); toast("Online events are free, so the price was taken off.", "success"); } }} className="mt-1 accent-[var(--accent-text)]" />
         <span>
           <span className="block text-sm font-semibold">This is an online event</span>
           <span className="block text-xs text-ink-muted">It still shows under your city, but is marked Online and can be filtered.</span>
@@ -339,9 +342,9 @@ function NewEventForm() {
       <PlaceFields value={place} onChange={setPlace} neighborhood={neighborhood} onNeighborhood={setNeighborhood} errors={errors} />
       {!(online && streamed) && <TextField label={online ? "Where to join" : "Venue"} value={venue} onChange={(e) => setVenue(e.target.value)} maxLength={LIMITS.venue} error={errors.venue} placeholder={online ? "Zoom, Google Meet, a Discord server…" : "Name of the spot"} />}
       {online && !streamed && <TextField label="Join link (optional)" type="url" inputMode="url" value={onlineUrl} onChange={(e) => setOnlineUrl(e.target.value)} onBlur={() => setOnlineUrl((v) => normalizeLink(v))} error={errors.onlineUrl} placeholder="https://meet.google.com/…" hint="Shows as a Join online button on the event." />}
-      {/* the price, as one choice; a live event on Klique is free (Dec 2026, Jonah) */}
-      {online && streamed ? (
-        <p className="rounded-control bg-raised px-3.5 py-3 text-sm"><b>Free.</b> Live events on Klique are free to watch.</p>
+      {/* the price, as one choice; online is free, live on Klique or with a link (Dec 2026, Jonah) */}
+      {online ? (
+        <p className="rounded-control bg-raised px-3.5 py-3 text-sm"><b>Free.</b> {streamed ? "Live events on Klique are free to watch." : "Online events are free to join."}</p>
       ) : (
       <fieldset className="space-y-3">
         <legend className="mb-1.5 text-[13px] font-medium">Price</legend>
@@ -367,7 +370,7 @@ function NewEventForm() {
       </fieldset>
       )}
       <TextField label="Capacity (optional)" type="number" inputMode="numeric" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} error={errors.capacity} hint="Leave empty for unlimited spots." />
-      {online && streamed ? null : tickets || ticketUrl ? (
+      {online ? null : tickets || ticketUrl ? (
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField label="Ticket link" type="url" inputMode="url" value={ticketUrl} onChange={(e) => setTicketUrl(e.target.value)} onBlur={() => setTicketUrl((v) => normalizeLink(v))} error={errors.ticketUrl} placeholder="https://tix.africa/…" hint="Shows as a button on the event." />
           <TextField label="Button name (optional)" value={ticketLabel} onChange={(e) => setTicketLabel(e.target.value)} maxLength={LIMITS.ticketLabel} error={errors.ticketLabel} placeholder="Get tickets" />

@@ -525,6 +525,13 @@ export async function answerGroupHandover(viewer: IUser, space: Space, access: S
       await Subcommunity.updateOne({ _id: sub._id }, { $set: { handover: null } });
       throw conflict("The group changed hands since, so that offer has ended.");
     }
+    // still in the group (Dec 2026: someone removed or banned after the offer could still accept it, and the ban was
+    // undone by becoming its owner)
+    const mine = await Membership.findOne({ communityId: space.community._id, subcommunityId: sub._id, userId: viewer._id }).select("status").lean<{ status: string }>();
+    if (mine?.status !== "active") {
+      await Subcommunity.updateOne({ _id: sub._id }, { $set: { handover: null } });
+      throw conflict("You're not in the group any more, so that offer has ended.");
+    }
     await finishGroupHandover(space, viewer._id, null);
     return { accepted: true };
   }
@@ -707,6 +714,8 @@ export async function removeMember(viewer: IUser, space: Space, access: SpaceAcc
 
   void ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: ban ? "ban" : "kick", targetType: "member", targetId: target.userId, label: (await User.findById(target.userId).select("displayName").lean<{ displayName: string }>())?.displayName ?? "Someone", authorId: target.userId }).catch(() => {});
   if (ban) await Membership.updateOne({ _id: target._id }, { status: "banned", role: "member", roleIds: [], title: null, powers: [], postBan: null });
+  // a group handover waiting for them ends with it (Dec 2026)
+  if (space.sub?.handover && sid(space.sub.handover.toId) === sid(target.userId)) await Subcommunity.updateOne({ _id: space.sub._id }, { $set: { handover: null } });
   else await Membership.deleteOne({ _id: target._id });
   await ChannelMember.deleteMany({ userId: target.userId, ...spaceFilter(space) });
   await stopGroupRenewals([target.userId], space.community._id, space.sub?._id ?? null);

@@ -2,17 +2,17 @@
 import { UpgradePrompt, usePlanLimit } from "@/components/domain/account/PlanTab";
 
 import { DEFAULT_ZONE, zoneLabel } from "@/lib/timezones";
+import { lastEventIso } from "@/lib/format";
 import { useRef, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { CrewService } from "@/app/services/CrewService";
 import { Button } from "@/components/ui/Button";
-import { SelectField, TextArea, TextField, revealFirstError } from "@/components/ui/Field";
+import { TextArea, TextField, revealFirstError } from "@/components/ui/Field";
 import { Icon } from "@/components/ui/Icon";
 import { ImageField } from "@/components/ui/ImageField";
 import { Modal } from "@/components/ui/Modal";
 import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
-import { useCategories } from "@/lib/hooks/useCategories";
 import type { CrewDTO, CrewJoinMode, EventDTO } from "@/lib/types";
 import { fromWall, wallInputs } from "./parts";
 import { usePlaceZone, zoneCity } from "@/components/domain/places/ZoneField";
@@ -30,7 +30,6 @@ type CommunityBits = { slug: string; name: string; interest: string };
  * Starts out "Ask to join", 10 people; for an event, meeting an hour before it.
  */
 export function StartCrewModal({ event, community, open, onClose, onCreated }: { event?: EventBits; community?: CommunityBits; open: boolean; onClose: () => void; onCreated: (c: CrewDTO) => void }) {
-  const categories = useCategories();
   const info = useApi(open ? () => CrewService.startInfo() : null, [open], { key: "klique-start" });
   const { user: me } = useAuth();
   // an event's klique meets in the event's zone; any other, in the host's place's (their device's, in a country with several)
@@ -39,7 +38,7 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
   const [start] = useState(() =>
     wallInputs(new Date(event ? Math.max(Date.now() + 30 * 60_000, new Date(event.startsAt).getTime() - 3600_000) : Date.now() + 2 * 86_400_000).toISOString(), event?.timeZone),
   );
-  const [communitySlug, setCommunitySlug] = useState(community?.slug ?? "");
+  const communitySlug = community?.slug ?? "";
   const [title, setTitle] = useState("");
   const { user } = useAuth();
   // your profile picture to start with (change it to anything); without one it starts empty and a picture is required
@@ -47,7 +46,7 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
   const [coverImage, setCoverImage] = useState("");
   // where it is: the host's city to start with; a state, the country, a continent or everywhere if wider
   const [place, setPlace] = useState<ReachValue>(() => reachValueOf({ country: user?.country || DEFAULT_COUNTRY, region: user?.region ?? "", city: user?.city ?? "" }));
-  const [interest, setInterest] = useState(event?.interest ?? community?.interest ?? "");
+  const interest = event?.interest ?? community?.interest ?? "";
   const [area, setArea] = useState("");
   const [meetupPoint, setMeetupPoint] = useState("");
   const [date, setDate] = useState(start.date);
@@ -64,21 +63,18 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
   const blocked = info.data?.blockedReason ?? null;
   const limit = usePlanLimit();
   const [askPlan, setAskPlan] = useState<string | null>(null);
-  // every klique is in a community you're in (or for an event): no more "All communities" (Dec 2026)
-  const pickCommunity = (slug: string) => {
-    setCommunitySlug(slug);
-    const c = choices.find((x) => x.slug === slug);
-    if (c && !interest) setInterest(c.interest);
-  };
+  // every klique is in a community you're in (or for an event). The form doesn't show or ask which (Dec 2026, Jonah):
+  // started inside a community it's that one; started without one, the community you're in that has kliques and comes
+  // first in your list (your most used); it shows on the klique once it's made
+  const targetSlug = communitySlug || choices[0]?.slug || "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     const next: Record<string, string> = {};
-    if (!event && !communitySlug) next.community = "Pick a community you're in.";
+    if (!event && !targetSlug) next.community = "Join a community first: kliques belong to a community.";
     if (!event && place.reach === "city" && !place.city.trim()) next.city = "Which city is it in?";
     if (title.trim().length < 8) next.title = "Say what you're doing, e.g. “Who wants to watch Dune at Filmhouse Lekki on Saturday?”";
     if (!coverImage) next.coverImage = "Add a cover picture. Kliques with a picture get far more people.";
-    if (!event && !interest) next.interest = "Pick what it's about.";
     if (area.trim().length < 2) next.area = "Which area? A neighbourhood or landmark.";
     if (meetupPoint.trim().length < 2) next.meetupPoint = "Where should everyone meet?";
     if (!date || !time) next.meetupAt = "Pick a date and time.";
@@ -91,10 +87,11 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
     setBusy(true);
     setErrors({});
     setFormError(null);
-    const input = { title: title.trim(), interest, coverImage, area: area.trim(), meetupPoint: meetupPoint.trim(), meetupAt: fromWall(date, time, zone), timeZone: zone, note: note.trim(), joinMode, ...audienceInput(who) };
+    // what it's about is its community's (or event's) now: not asked (Dec 2026)
+    const input = { title: title.trim(), ...(interest ? { interest } : {}), coverImage, area: area.trim(), meetupPoint: meetupPoint.trim(), meetupAt: fromWall(date, time, zone), timeZone: zone, note: note.trim(), joinMode, ...audienceInput(who) };
     try {
       const where = { country: place.country, region: place.region, city: place.city, continent: place.continent };
-      const res = event ? await CrewService.create(event.id, input) : await CrewService.createInCommunity(communitySlug, { ...input, ...where });
+      const res = event ? await CrewService.create(event.id, input) : await CrewService.createInCommunity(targetSlug, { ...input, ...where });
       onCreated(res.data);
     } catch (err) {
       if (limit.handled(err)) return setBusy(false);
@@ -128,31 +125,13 @@ export function StartCrewModal({ event, community, open, onClose, onCreated }: {
         <form ref={form} onSubmit={submit} className="space-y-4" noValidate>
           {limit.prompt}
           <UpgradePrompt message={askPlan} onClose={() => setAskPlan(null)} />
-          {!event && !community && (
-            <SelectField label="Community" value={communitySlug} onChange={(e) => pickCommunity(e.target.value)} error={errors.community} hint="Only its members can see and join it. Going to an event? Start one from the event's page instead.">
-              <option value="">Pick one…</option>
-              {choices.map((c) => (
-                <option key={c.slug} value={c.slug}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-          )}
+          {errors.community ? <p className="text-[13px] text-danger">{errors.community}</p> : null}
           {!event && <ReachFields value={place} onChange={setPlace} errors={errors} label="Where it is" hint={kliqueReachHint} />}
           <ImageField kind="photo" label="Cover picture" value={coverImage} onChange={setCoverImage} error={errors.coverImage} required hint="Required. The place, the movie poster, the vibe. No explicit pictures." reposition={{ aspect: 4 / 5 }} />
           <TextField label="What's the plan?" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={event ? `Who's going to ${event.title} from Yaba?` : "Who wants to watch a movie at the cinema on Saturday?"} error={errors.title} hint="Write it like a question to your friends." />
-          {!event && (
-            <SelectField label="What it's about" value={interest} onChange={(e) => setInterest(e.target.value)} error={errors.interest} hint="People into this see it first.">
-              <option value="">Pick one…</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </SelectField>
-          )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <TextField label="Date" type="date" value={date} onChange={(e) => setDate(e.target.value)} error={errors.meetupAt} />
+            {/* up to a month ahead, as events (Dec 2026) */}
+            <TextField label="Date" type="date" value={date} min={new Date().toISOString().slice(0, 10)} max={lastEventIso()} onChange={(e) => setDate(e.target.value)} error={errors.meetupAt} />
             <TextField label="Time" type="time" value={time} onChange={(e) => setTime(e.target.value)} hint={`${zoneCity(zone)} time (${zoneLabel(zone)})`} />
           </div>
           <TextField label="Area" value={area} onChange={(e) => setArea(e.target.value)} maxLength={40} placeholder="e.g. Lekki Phase 1" error={errors.area} hint="Everyone sees this." />
