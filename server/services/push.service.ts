@@ -303,6 +303,11 @@ export interface NotifyMeta {
    * banner inside the app (its pages already show it, like LIVE on Home and in the community).
    */
   noInbox?: boolean;
+  /**
+   * A reaction (love, like, emoji): one line per thing for its owner, read or not. A new person updates it and puts it
+   * back on top, unread; each person counts once (see notifyReaction).
+   */
+  reaction?: boolean;
 }
 
 const INBOX_DAYS = 60;
@@ -319,6 +324,19 @@ async function toInbox(ids: string[], p: PushPayload, meta: NotifyMeta) {
   const expiresAt = new Date(Date.now() + INBOX_DAYS * 24 * 60 * 60 * 1000);
   await Promise.all(
     ids.map(async (userId) => {
+      if (meta.reaction && meta.groupKey && meta.actorId) {
+        const line = await Notification.findOne({ userId, groupKey: meta.groupKey }).sort({ updatedAt: -1 }).select("count actorIds seenIds").lean<{ _id: Types.ObjectId; count: number; actorIds?: Types.ObjectId[]; seenIds?: Types.ObjectId[] }>();
+        if (line) {
+          const who = String(meta.actorId);
+          if ((line.seenIds ?? []).some((s) => String(s) === who)) return;
+          const count = line.count + 1;
+          const actorIds = [who, ...(line.actorIds ?? []).map(String).filter((a) => a !== who)].slice(0, 3);
+          await Notification.updateOne({ _id: line._id }, { $set: { title: meta.many?.(count) ?? p.title, body: p.body, href, expiresAt, actorIds, read: false }, $inc: { count: 1 }, $addToSet: { seenIds: meta.actorId } });
+          return;
+        }
+        await Notification.create({ userId, category: meta.category, title: p.title, body: p.body, href, groupKey: meta.groupKey, expiresAt, actorIds: [meta.actorId], seenIds: [meta.actorId], image: meta.image ?? null, action: null });
+        return;
+      }
       if (meta.groupKey) {
         const open = await Notification.findOne({ userId, groupKey: meta.groupKey, read: false }).select("count actorIds").lean<{ _id: Types.ObjectId; count: number; actorIds?: Types.ObjectId[] }>();
         if (open) {
@@ -420,4 +438,47 @@ export async function firstTime(key: string): Promise<boolean> {
   if (seen) return false;
   await cacheSet(`first:${key}`, 1, 60 * 24 * 60 * 60).catch(() => {});
   return true;
+}
+
+type ReactionWords = { one: (name: string) => string; many: (n: number) => string };
+
+/**
+ * Someone reacted (a love, a like, an emoji) to `ownerId`'s thing: one line per thing in the owner's inbox, each person
+ * counted once. Taking it off and putting it back, or switching emoji, never tells them again (remembered in the cache,
+ * and checked against the line itself so it holds when the cache is down).
+ */
+export async function notifyReaction(ownerId: Types.ObjectId | string, actor: Pick<IUser, "_id" | "displayName">, groupKey: string, payload: PushPayload, words: ReactionWords, meta: Omit<NotifyMeta, "groupKey" | "many" | "actorId" | "reaction">) {
+  if (sid(ownerId) === sid(actor._id)) return;
+  if (await Notification.exists({ userId: ownerId, groupKey, seenIds: actor._id })) return;
+  if (!(await firstTime(`${groupKey}:${sid(actor._id)}`))) {
+    // told before, took it off, put it back: counted on the line again, quietly
+    const line = await Notification.findOne({ userId: ownerId, groupKey }).sort({ updatedAt: -1 }).select("_id").lean<{ _id: Types.ObjectId }>();
+    if (line) {
+      await Notification.updateOne({ _id: line._id }, { $addToSet: { seenIds: actor._id }, $inc: { count: 1 } }, { timestamps: false });
+      await retitle(line._id, words);
+    }
+    return;
+  }
+  // the phone buzzes for the first one only, until they've looked (a post going well doesn't buzz 200 times)
+  notify([ownerId], payload, { ...meta, groupKey, many: words.many, actorId: actor._id, reaction: true, pushOnce: true });
+}
+
+/** They took their reaction off: they leave the owner's line, and a line with nobody left goes. */
+export async function withdrawReaction(ownerId: Types.ObjectId | string, actorId: Types.ObjectId | string, groupKey: string, words: ReactionWords) {
+  if (sid(ownerId) === sid(actorId)) return;
+  const line = await Notification.findOneAndUpdate({ userId: ownerId, groupKey, seenIds: actorId }, { $pull: { seenIds: actorId, actorIds: actorId }, $inc: { count: -1 } }, { returnDocument: "after", timestamps: false }).select("count").lean<{ _id: Types.ObjectId; count: number }>();
+  if (!line) return;
+  if (line.count <= 0) await Notification.deleteOne({ _id: line._id });
+  else await retitle(line._id, words);
+  publish([rtChannel.user(ownerId)], { type: "notify", category: "read", ref: null, inbox: true });
+}
+
+/** A reaction line's wording after someone joined or left it: "Amara loved your post" or "3 people loved your post". */
+async function retitle(id: Types.ObjectId, words: ReactionWords) {
+  const line = await Notification.findById(id).select("count actorIds seenIds").lean<{ count: number; actorIds?: Types.ObjectId[]; seenIds?: Types.ObjectId[] }>();
+  if (!line) return;
+  const first = line.actorIds?.[0] ?? line.seenIds?.[0];
+  if (line.count > 1 || !first) return void (await Notification.updateOne({ _id: id }, { $set: { title: words.many(line.count) } }, { timestamps: false }));
+  const u = await User.findById(first).select("displayName").lean<Pick<IUser, "displayName">>();
+  await Notification.updateOne({ _id: id }, { $set: { title: words.one(u?.displayName ?? "Someone"), ...(line.actorIds?.length ? {} : { actorIds: [first] }) } }, { timestamps: false });
 }

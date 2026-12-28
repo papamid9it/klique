@@ -52,6 +52,8 @@ export interface ICrew {
   timeZone?: string;
   note: string;
   joinMode: CrewJoinMode;
+  /** people the host took off (Dec 2026): they can only ask to come back, and the host decides */
+  removedIds?: Types.ObjectId[];
   /** host included, 2–100 */
   maxMembers: number;
   /** active members, host included */
@@ -86,6 +88,7 @@ const CrewSchema = new Schema<ICrew>(
     timeZone: { type: String, default: undefined },
     note: { type: String, default: "", maxlength: 300 },
     joinMode: { type: String, enum: ["open", "approval"], default: "approval" },
+    removedIds: { type: [Schema.Types.ObjectId], default: undefined },
     maxMembers: { type: Number, default: 10, min: 2, max: CREW_MAX_MEMBERS },
     memberCount: { type: Number, default: 1 },
     communityId: { type: Schema.Types.ObjectId, ref: "Community", default: null },

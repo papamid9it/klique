@@ -23,7 +23,7 @@ import { hiddenUserIds } from "./blocks";
 import { escapeRegex, sid, topicFileUrls } from "./helpers";
 import type { IUser } from "../models/User";
 import { awardPointsLater } from "./points.service";
-import { notify, firstTime } from "./push.service";
+import { notify, notifyReaction, withdrawReaction } from "./push.service";
 import { isSiteAdmin } from "../policies/hosting";
 import { logModDelete } from "./admin-audit";
 import { checkAutoMod } from "./automod.service";
@@ -523,11 +523,15 @@ export async function toggleLike(viewer: IUser, space: Space, access: SpaceAcces
     targetType === "topic"
       ? Topic.updateOne(by === -1 ? { _id: targetId, likeCount: { $gt: 0 } } : { _id: targetId }, { $inc: { likeCount: by } })
       : TopicComment.updateOne(by === -1 ? { _id: targetId, likeCount: { $gt: 0 } } : { _id: targetId }, { $inc: { likeCount: by } });
+  const what = targetType === "topic" ? "board post" : "comment";
+  const words = { one: (name: string) => `${name} liked your ${what}`, many: (n: number) => `${n} people liked your ${what}` };
   const existing = await TopicLike.findOneAndDelete({ userId: viewer._id, targetType, targetId });
   let liked: boolean;
   if (existing) {
     liked = false;
     await bump(-1);
+    // took it back: they come off the author's line (and a line with nobody left goes)
+    void withdrawReaction(ownerId, viewer._id, `like:${sid(targetId)}`, words).catch(() => {});
   } else {
     try {
       await TopicLike.create({ userId: viewer._id, topicId: t._id, targetType, targetId });
@@ -535,11 +539,11 @@ export async function toggleLike(viewer: IUser, space: Space, access: SpaceAcces
       await bump(1);
       // an upvote on a board post earns its author points (once per person per post)
       if (targetType === "topic") awardPointsLater(t.authorId, "boardUpvote", `topic:${sid(t._id)}:${sid(viewer._id)}`, viewer._id);
-      // its author hears about it (bundled per board post or comment), never for their own
-      if (sid(ownerId) !== sid(viewer._id) && (await firstTime(`like:${sid(targetId)}:${sid(viewer._id)}`))) {
+      // its author hears about it (one line per board post or comment, each person once), never for their own
+      if (sid(ownerId) !== sid(viewer._id)) {
         const b = t.boardId ? await Board.findById(t.boardId).select("slug").lean<{ slug: string }>() : null;
         const href = `/communities/${space.community.slug}?view=topics${b ? `&b=${b.slug}` : ""}&t=${sid(t._id)}`;
-        notify([ownerId], { title: `${viewer.displayName} liked your ${targetType === "topic" ? "board post" : "comment"}`, body: said, data: { href } }, { actorId: viewer._id, category: "likes", groupKey: `like:${sid(targetId)}`, many: (n) => `${n} people liked your ${targetType === "topic" ? "board post" : "comment"}`, ref: `like:${sid(targetId)}` });
+        void notifyReaction(ownerId, viewer, `like:${sid(targetId)}`, { title: words.one(viewer.displayName), body: said, data: { href } }, words, { category: "likes", ref: `like:${sid(targetId)}` }).catch(() => {});
       }
     } catch (err) {
       if ((err as { code?: number }).code !== 11000) throw err; // two taps at once: the like already exists

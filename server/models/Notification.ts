@@ -26,6 +26,8 @@ export interface INotification {
   count: number;
   /** who did it (the newest few of a bundle), for the faces on the line */
   actorIds?: Types.ObjectId[];
+  /** a reaction line (loves, likes, emoji): everyone counted in it, so each person counts once and can be taken off again */
+  seenIds?: Types.ObjectId[];
   /** a picture for the line (an event's cover) */
   image?: string | null;
   /** what can be answered right from the line: a crew or community join request, or an event to RSVP to */
@@ -46,6 +48,7 @@ const NotificationSchema = new Schema<INotification>(
     groupKey: { type: String, default: null },
     count: { type: Number, default: 1 },
     actorIds: { type: [Schema.Types.ObjectId], default: [] },
+    seenIds: { type: [Schema.Types.ObjectId], default: undefined },
     image: { type: String, default: null },
     action: { type: Schema.Types.Mixed, default: null },
     read: { type: Boolean, default: false },

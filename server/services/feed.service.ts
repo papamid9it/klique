@@ -26,7 +26,7 @@ import { adultGate } from "../policies/adult";
 import { sid } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { deleteUploads } from "./media.service";
-import { notify, firstTime } from "./push.service";
+import { notify, notifyReaction, withdrawReaction } from "./push.service";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { previewOf } from "./replies";
 import { TEXT_CARD_MAX, textStyleOf } from "@/lib/feedText";
@@ -408,9 +408,10 @@ export async function vote(viewer: IUser, space: Space, access: SpaceAccess, pos
     // the author (and anyone with it open) sees the new love at once
     emitPost(p.communityId, p._id);
     // and hears about it (bundled: "Amara and 12 others loved your post"), never for your own
-    if (value === 1 && was !== 1 && sid(p.authorId) !== sid(viewer._id) && (await firstTime(`love:${sid(p._id)}:${sid(viewer._id)}`))) {
-      notify([p.authorId], { title: `${viewer.displayName} loved your post`, body: (p.title || p.caption).slice(0, 120), data: { href: `/p/${sid(p._id)}` } }, { actorId: viewer._id, category: "likes", groupKey: `love:${sid(p._id)}`, many: (n) => `${n} people loved your post`, ref: `love:${sid(p._id)}` });
-    }
+    // once per person per post: taking it back and giving it again never tells them twice, and taking it back takes them off the line
+    const words = { one: (name: string) => `${name} loved your post`, many: (n: number) => `${n} people loved your post` };
+    if (value === 1) void notifyReaction(p.authorId, viewer, `love:${sid(p._id)}`, { title: words.one(viewer.displayName), body: (p.title || p.caption).slice(0, 120), data: { href: `/p/${sid(p._id)}` } }, words, { category: "likes", ref: `love:${sid(p._id)}` }).catch(() => {});
+    else if (was === 1) void withdrawReaction(p.authorId, viewer._id, `love:${sid(p._id)}`, words).catch(() => {});
   }
   const fresh = await FeedPost.findById(p._id).select("upCount downCount").lean<Pick<IFeedPost, "upCount" | "downCount">>();
   return { upCount: Math.max(0, fresh?.upCount ?? 0), downCount: Math.max(0, fresh?.downCount ?? 0), myVote: value };
@@ -550,10 +551,12 @@ export async function reactToComment(viewer: IUser, space: Space, access: SpaceA
   const out = await toggleReaction("feedComment", c._id, viewer._id, kind);
   emitPost(p.communityId, p._id);
   // a reaction added (not taken off) to someone else's comment: they hear about it, bundled per comment
-  if (out.some((r) => r.mine && r.kind === kind) && sid(c.authorId) !== sid(viewer._id) && (await firstTime(`react:${sid(c._id)}:${sid(viewer._id)}`))) {
+  // once per person per comment: switching emoji or taking it off and back never tells them again; taking it off takes them off the line
+  const words = { one: (name: string) => `${name} reacted to your comment`, many: (n: number) => `${n} people reacted to your comment` };
+  if (out.some((r) => r.mine && r.kind === kind)) {
     const emoji = REACTIONS.find((r) => r.id === kind)?.emoji ?? "";
-    notify([c.authorId], { title: `${viewer.displayName} reacted ${emoji} to your comment`, body: (c.body || "").slice(0, 120), data: { href: `/p/${sid(p._id)}?c=${sid(c._id)}` } }, { actorId: viewer._id, category: "likes", groupKey: `react:${sid(c._id)}`, many: (n) => `${n} people reacted to your comment`, ref: `react:${sid(c._id)}` });
-  }
+    void notifyReaction(c.authorId, viewer, `react:${sid(c._id)}`, { title: `${viewer.displayName} reacted ${emoji} to your comment`, body: (c.body || "").slice(0, 120), data: { href: `/p/${sid(p._id)}?c=${sid(c._id)}` } }, words, { category: "likes", ref: `react:${sid(c._id)}` }).catch(() => {});
+  } else if (!out.some((r) => r.mine)) void withdrawReaction(c.authorId, viewer._id, `react:${sid(c._id)}`, words).catch(() => {});
   return out;
 }
 

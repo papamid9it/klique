@@ -1070,7 +1070,9 @@ export async function joinCrew(viewer: IUser, crewId: string, message: string): 
   if (blocked) throw new ApiError(403, blocked, (await kliqueJoinBlock(viewer)) === blocked ? { code: "plan_limit" } : {});
   await limitShared(`crew-join:${sid(viewer._id)}`, 30, 60 * 60_000, "You've joined a lot of kliques in the last hour. Try again later.");
 
-  const status = crew.joinMode === "open" ? "active" : "pending";
+  // someone the host took off can't walk back into an open klique: they ask, and the host decides (Dec 2026)
+  const wasRemoved = (crew.removedIds ?? []).some((id) => sid(id) === sid(viewer._id));
+  const status = crew.joinMode === "open" && !wasRemoved ? "active" : "pending";
   // the spot they take (mixed kliques); asking to join gets one when they're let in
   const slot = status === "active" ? slotFor(crew, viewer.gender, (await slotCounts([crew._id])).get(sid(crew._id))) : null;
   if (slot && slot !== "woman" && slot !== "man" && slot !== "any") throw conflict(slot);
@@ -1189,8 +1191,10 @@ export async function removeMember(viewer: IUser, crewId: string, userId: string
   if (row.role === "host") throw badRequest("The host can't be removed. Call the klique off instead.");
   await CrewMember.deleteOne({ _id: row._id });
   if (row.status === "active") await Crew.updateOne({ _id: crew._id, memberCount: { $gt: 1 } }, { $inc: { memberCount: -1 } });
+  // taken off (not a request turned down): they can only ask to come back
+  if (row.status === "active") await Crew.updateOne({ _id: crew._id }, { $addToSet: { removedIds: row.userId } });
   void pingCrew(crew._id, { also: [row.userId] });
-  notify([row.userId], row.status === "active" ? { title: "You were removed from a klique", body: `The host took you off ${quote(crew.title, 50)}. You can join another one.`, data: offData(crew) } : declined(crew), { category: "crews", ref: `crew:${sid(crew._id)}` });
+  notify([row.userId], row.status === "active" ? { title: "You were removed from a klique", body: `The host took you off ${quote(crew.title, 50)}. You can ask to come back, or join another one.`, data: offData(crew) } : declined(crew), { category: "crews", ref: `crew:${sid(crew._id)}` });
   return getCrew(viewer, crewId);
 }
 

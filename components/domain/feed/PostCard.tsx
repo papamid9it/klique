@@ -223,15 +223,6 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
             <time dateTime={p.createdAt} className="shrink-0 text-[12px]">
               {now ? relativeStamp(p.createdAt, now) : ""}
             </time>
-            {/* views (Dec 2026, like the reel caption): once there are some */}
-            {p.viewCount > 0 && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex shrink-0 items-center gap-0.5 text-[12px]" title="Views">
-                  <Icon name="play" size={10} className="fill-current" /> {viewsText(p.viewCount)}
-                </span>
-              </>
-            )}
           </p>
         </div>
         {trending && !p.isMember && (
@@ -272,7 +263,7 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
         </div>
       )}
 
-      <div className="mt-1.5 -ml-1.5 flex flex-wrap items-center gap-0.5">
+      <div className="mt-1.5 -ml-1.5 flex items-center gap-0.5">
         <VoteControl post={p} onChange={onChange} />
         <button type="button" onClick={onOpenComments} aria-label={`${p.commentCount} comments`} className="inline-flex h-11 min-w-11 items-center justify-center gap-1.5 px-1.5 text-[14px] font-semibold text-ink transition hover:text-ink-muted">
           <Icon name="comments" size={22} />
@@ -280,6 +271,12 @@ export function PostCard({ post: p, onChange, onRemoved, onOpenComments, showCom
         </button>
         <ShareButton path={postHref(p)} text={p.title || p.caption ? `${(p.title || p.caption).slice(0, 80)} · ${p.community.name}` : `A post in ${p.community.name}`} variant="pill" size="sm" iconOnly />
         <SaveButton post={p} onChange={onChange} />
+        {/* views at the end of the row, like X (Dec 2026): up top they squeezed the name to a few letters on small phones */}
+        {p.viewCount > 0 && (
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 px-1 text-[13px] tabular-nums text-ink-muted" title={viewsText(p.viewCount)} aria-label={viewsText(p.viewCount)}>
+            <Icon name="play" size={11} className="fill-current" /> {compactCount(p.viewCount)}
+          </span>
+        )}
       </div>
 
       {fitting && (
