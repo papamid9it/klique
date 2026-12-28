@@ -2984,6 +2984,8 @@ export interface ShopDTO {
   canManage: boolean;
   /** the owner: turn it on or off, change its look */
   canToggle: boolean;
+  /** may message the shop: a member of its community who doesn't run it (Dec 2026) */
+  canMessage?: boolean;
   /** may it be on: free for everyone, or Pro (with the first month free) when Admin → Plans says so */
   allowed: boolean;
   /** when Pro is needed: the free month's end (null: no trial running or not needed) */

@@ -161,7 +161,7 @@ export async function loadShop(viewer: IUser | null, slug: string, opts: { buyer
     if (!a.canView && space.community.privacy !== "public") throw forbidden("Join this community to see its shop.");
     throw new ApiError(403, `Join ${space.community.name} to open the shop.`, { code: "join_to_shop" });
   }
-  return { community: space.community, canManage, canToggle: a.role === "owner" || admin };
+  return { community: space.community, canManage, canToggle: a.role === "owner" || admin, isMember: !!a.isMember };
 }
 
 /** the shop's sale (Dec 2026), while it runs: started and not ended */
@@ -226,7 +226,7 @@ async function kliqueState(c: ICommunity, closed: { reason: string; until: Date 
 
 /** The Shop: buyers see the items that aren't hidden (and nothing while it's off); the owner and admins see it all. */
 export async function getShop(viewer: IUser | null, slug: string): Promise<ShopDTO> {
-  const { community: c, canManage, canToggle } = await loadShop(viewer, slug);
+  const { community: c, canManage, canToggle, isMember } = await loadShop(viewer, slug);
   const [gate, setting] = await Promise.all([access(c), shopSetting()]);
   // closed by Klique (Dec 2026): dark for buyers; its people see why, and Appeal
   const { shopClosedNow } = await import("./shop-moderation.service");
@@ -273,6 +273,8 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     lookRev: c.shop?.lookRev ?? 0,
     canManage,
     canToggle,
+    // "Message the shop" (Dec 2026): its members only, and not the people who run it
+    canMessage: isMember && !canManage,
     allowed: gate.allowed,
     trialEndsAt: gate.trialEndsAt?.toISOString() ?? null,
     needsPro: gate.needsPro,

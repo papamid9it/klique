@@ -1,5 +1,6 @@
 "use client";
 
+import { PhotoViewer } from "./ShopOptions";
 import { Linkified } from "@/components/ui/Linkified";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -25,6 +26,38 @@ import { useAuth } from "@/components/providers/AuthProvider";
  */
 
 const img = (u: string, w: number) => cdn(u.split("#")[0], { w });
+
+/** the product page's gallery for someone who hasn't joined: one big photo, the small ones under it, full screen on a tap */
+function JoinGallery({ images, name, tag, soldOut }: { images: string[]; name: string; tag: string | null; soldOut: boolean }) {
+  const [i, setI] = useState(0);
+  const [zoom, setZoom] = useState(false);
+  const photo = images[i] ?? images[0];
+  return (
+    <div className="space-y-2">
+      <div className="relative">
+        {photo ? (
+          <button type="button" aria-label="See the whole photo" onClick={() => setZoom(true)} className="block w-full cursor-zoom-in">
+            <img src={img(photo, 900)} alt={images.length > 1 ? `${name}, photo ${i + 1} of ${images.length}` : name} className={cx("aspect-square w-full rounded-[22px] object-cover", soldOut && "opacity-60")} />
+          </button>
+        ) : (
+          <div className="aspect-square w-full rounded-[22px] bg-raised" />
+        )}
+        {tag ? <span className="lk-tagbox"><span className="lk-tag origin-top-right scale-125">{tag}</span></span> : null}
+        {images.length > 1 ? <span className="absolute right-2 bottom-2 rounded-full bg-black/60 px-2 text-[11px] font-bold text-white">{i + 1}/{images.length}</span> : null}
+      </div>
+      {images.length > 1 ? (
+        <div className="flex gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {images.map((u, n) => (
+            <button key={u} type="button" aria-label={`Photo ${n + 1}`} aria-current={n === i} onClick={() => setI(n)} className={cx("size-14 shrink-0 overflow-hidden rounded-[12px] bg-raised", n === i ? "ring-2 ring-accent" : "opacity-70")}>
+              <img src={img(u, 120)} alt="" className="size-full object-cover" />
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {zoom && photo ? <PhotoViewer images={images} start={i} alt={name} onIndex={setI} onClose={() => setZoom(false)} /> : null}
+    </div>
+  );
+}
 
 export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: string | null; onJoined: (next: CommunityDTO) => void }) {
   useLookDesigns();
@@ -80,14 +113,16 @@ export function ShopJoin({ c, itemId, onJoined }: { c: CommunityDTO; itemId: str
     );
     return (
       <div className={cx("min-h-full", dressed && lookClasses(lk))} style={dressed ? lookStyle(lk) : undefined}>
-        <div className="mx-auto max-w-xl space-y-3 p-4">
-          {/* back to the shop's first four (or wherever they came from) */}
-          <button type="button" onClick={() => goBack(router, shopHref(c.slug))} aria-label="Back" className="grid size-11 place-items-center rounded-full bg-raised"><Icon name="chevron-left" size={20} /></button>
-          {/* the photo, with the look's drawn price tag on it as on the members' product page */}
-          <div className="relative">
-            {x.imageUrl ? <img src={img(x.imageUrl, 900)} alt="" className="aspect-square w-full rounded-[22px] object-cover" /> : <div className="aspect-square w-full rounded-[22px] bg-raised" />}
-            {lk.tags ? <span className="lk-tagbox"><span className="lk-tag origin-top-right scale-125">{nowText}</span></span> : null}
+        {/* the top stays put, as on the product page (Dec 2026, Jonah): back and the product's name */}
+        <div className="sticky top-0 z-20 border-b border-line bg-canvas">
+          <div className="mx-auto flex h-14 max-w-xl items-center gap-3 px-4">
+            <button type="button" onClick={() => goBack(router, shopHref(c.slug))} aria-label="Back" className="grid size-10 place-items-center rounded-full bg-raised hover:bg-line"><Icon name="chevron-left" size={20} /></button>
+            <p className="min-w-0 flex-1 truncate text-[16px] font-bold">{x.name}</p>
           </div>
+        </div>
+        <div className="mx-auto max-w-xl space-y-3 p-4">
+          {/* the same gallery as the product page: one big photo (the look's price tag on it), the small ones under it */}
+          <JoinGallery images={x.images?.length ? x.images : x.imageUrl ? [x.imageUrl] : []} name={x.name} tag={lk.tags ? nowText : null} soldOut={x.soldOut} />
           <div className="space-y-1 rounded-[18px] border border-line p-4" style={dressed ? { background: "var(--cb)", color: "var(--ci)" } : undefined}>
             {lk.tags ? null : <p className="text-[22px] font-extrabold">{nowText}</p>}
             {onSale(x) ? <p className="text-[14px] opacity-75"><s>{x.kind === "digital" ? `${Math.ceil(x.price / 10).toLocaleString("en-NG")} Hype` : money(x.price, x.currency)}</s></p> : null}

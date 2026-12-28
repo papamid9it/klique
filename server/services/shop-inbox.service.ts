@@ -297,6 +297,12 @@ export async function openShopChat(viewer: IUser, c: ShopCommunity, first?: { bo
   if (shopBlocks(c, viewer._id)) throw forbidden("You can't message this shop.");
   if (!convo) {
     if (shopChatClosed(c)) throw forbidden("This shop is closed, so it isn't taking messages.");
+    // only its community's members start a chat with a shop (Dec 2026, Jonah), as only they can buy. A chat that
+    // already exists carries on even if they leave (an order may be under way), and the shop can always answer it
+    if (!(await Membership.exists({ userId: viewer._id, communityId: c._id, subcommunityId: null, status: "active" }))) {
+      const name = (await Community.findById(c._id).select("name").lean<{ name: string }>())?.name ?? "the community";
+      throw new ApiError(403, `Join ${name} to buy. It's free. Message the seller, read reviews and see the whole shop.`, { code: "join_to_shop" });
+    }
     await limitShared(`shop-chat-new:${sid(viewer._id)}`, SHOP_NEW_CHATS_HOUR, 60 * 60_000, "You've started a lot of shop chats in the last hour. Try again later.");
     try {
       const made = await Conversation.create({ participants: [viewer._id], participantKey: key, unread: { [sid(viewer._id)]: 0, shop: 0 }, shop: { communityId: c._id, buyerId: viewer._id } });

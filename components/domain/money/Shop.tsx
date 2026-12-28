@@ -1411,7 +1411,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
   const menu: MenuEntry[] = [
     ...(shop.canManage ? [{ label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }, { label: "Shop messages", icon: "message" as const, onSelect: () => router.push(`/messages/shop/${slug}`) }] : []),
     // buyers message the shop itself (Dec 2026), not its owner
-    ...(!shop.canManage ? [{ label: "Message the shop", icon: "message" as const, onSelect: () => void ShopInboxService.message(slug).then((r) => router.push(`/messages/${r.data.conversationId}`), (e) => toast(errorMessage(e), "error")) }] : []),
+    ...(shop.canMessage ? [{ label: "Message the shop", icon: "message" as const, onSelect: () => void ShopInboxService.message(slug).then((r) => router.push(`/messages/${r.data.conversationId}`), (e) => toast(errorMessage(e), "error")) }] : []),
     { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
   ];
   const saveName = async () => {
@@ -1746,7 +1746,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
       ) : null}
       {open ? (
         <Modal open stickyHead onClose={() => setOpenId(null)} title={shop.signName || shop.community.name} size="xl">
-          <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id} onMessage={(choice) => void messageSeller(open.id, choice)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
+          <ItemView key={open.id} onOpen={setOpenId} onChanged={() => void reload()} onRemoved={() => (setOpenId(null), void reload())} shop={shop} x={open} slug={slug} canReport={!!user && !shop.canManage} canMessage={!!shop.seller && user?.id !== shop.seller.id && shop.canMessage !== false} onMessage={(choice) => void messageSeller(open.id, choice)} onLead={() => void CommunityService.countShopItem(slug, open.id, "tap").catch(() => {})} />
         </Modal>
       ) : null}
       {/* owner and admins: a round lime + to add a product, right here */}
