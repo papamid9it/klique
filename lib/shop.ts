@@ -450,3 +450,33 @@ export function relabelChoice(o: ShopOptions, group: number, index: number, labe
   }
   return { groups, stock };
 }
+
+/* ------------------------------ the Orders filter (Dec 2026) ------------------------------ */
+
+export type OrderPeriod = "any" | "today" | "7d" | "month" | "last" | "custom";
+export const ORDER_PERIODS: { id: OrderPeriod; label: string }[] = [
+  { id: "any", label: "Any time" },
+  { id: "today", label: "Today" },
+  { id: "7d", label: "Last 7 days" },
+  { id: "month", label: "This month" },
+  { id: "last", label: "Last month" },
+  { id: "custom", label: "Pick dates" },
+];
+/** a day as "YYYY-MM-DD" in Lagos time (where the shops are) */
+export const lagosDay = (t: Date) => new Date(+t + 3_600_000).toISOString().slice(0, 10);
+/** a period's first and last day ("YYYY-MM-DD", both included); custom and any time: what's given */
+export function orderPeriodDays(p: OrderPeriod, custom: { from?: string; to?: string } = {}, now = new Date()): { from?: string; to?: string } {
+  const today = lagosDay(now);
+  const [y, m] = today.split("-").map(Number);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (p === "today") return { from: today, to: today };
+  if (p === "7d") return { from: lagosDay(new Date(+now - 6 * 86_400_000)), to: today };
+  if (p === "month") return { from: `${y}-${pad(m)}-01`, to: today };
+  if (p === "last") {
+    const ly = m === 1 ? y - 1 : y;
+    const lm = m === 1 ? 12 : m - 1;
+    return { from: `${ly}-${pad(lm)}-01`, to: lagosDay(new Date(Date.UTC(y, m - 1, 1) - 86_400_000 + 3_600_000)) };
+  }
+  if (p === "custom") return { from: custom.from || undefined, to: custom.to || undefined };
+  return {};
+}

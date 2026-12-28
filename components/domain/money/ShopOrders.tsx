@@ -15,7 +15,7 @@ import { RowSkeleton } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
 import { useApi, useDebounced } from "@/lib/hooks/useApi";
-import { choicePrice, money, SHOP_ORDER_LINES_MAX, SHOP_ORDER_RECEIVED, shopOrderStageName, toPick, withChoice, type ShopOptionGroup } from "@/lib/shop";
+import { choicePrice, money, ORDER_PERIODS, orderPeriodDays, type OrderPeriod, SHOP_ORDER_LINES_MAX, SHOP_ORDER_RECEIVED, shopOrderStageName, toPick, withChoice, type ShopOptionGroup } from "@/lib/shop";
 import { cdn } from "@/lib/cdn";
 import type { Envelope, ShopOrderInfoDTO, ShopOrderListDTO, ShopOrderStageDTO } from "@/lib/types";
 
@@ -24,8 +24,75 @@ const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 const STEPS: ShopOrderStageDTO[] = ["new", "packed", "sent", "done"];
 
+type OrderDatesQ = { by?: "made" | "done"; from?: string; to?: string };
+const datesQuery = (q: OrderDatesQ) => ({ ...(q.by === "done" ? { by: "done" } : {}), ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) });
+
+/** what the Orders filter has on (Dec 2026): the stage, made or finished, and when */
+type OrderFilter = { stage: ShopOrderStageDTO | "all"; by: "made" | "done"; period: OrderPeriod; from: string; to: string };
+const NO_FILTER: OrderFilter = { stage: "all", by: "made", period: "any", from: "", to: "" };
+const STAGE_CHOICES: { id: ShopOrderStageDTO | "all"; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "new", label: "New" },
+  { id: "packed", label: "Packed" },
+  { id: "sent", label: "Sent" },
+  { id: "done", label: "Done" },
+  { id: "cancelled", label: "Cancelled" },
+];
+/** the filter in words, for the line under the search ("Done · finished this month") */
+function filterWords(f: OrderFilter): string | null {
+  const when = f.period === "any" ? null : f.period === "custom" ? [f.from && `from ${day(f.from)}`, f.to && `to ${day(f.to)}`].filter(Boolean).join(" ") : ORDER_PERIODS.find((x) => x.id === f.period)!.label.toLowerCase();
+  const parts = [f.by === "done" ? "Finished" : f.stage !== "all" ? STAGE_CHOICES.find((x) => x.id === f.stage)!.label : null, when ? `${f.by === "done" ? "" : "made "}${when}`.trim() : null].filter(Boolean);
+  return parts.length ? parts.join(" · ") : null;
+}
+
+/** The Orders filter (Dec 2026, Jonah): one pop-up with the stage, made or finished, and a period or two dates. */
+function OrdersFilter({ value, counts, onApply, onClose }: { value: OrderFilter; counts?: ShopOrderListDTO["counts"]; onApply: (f: OrderFilter) => void; onClose: () => void }) {
+  const [f, setF] = useState(value);
+  const set = (patch: Partial<OrderFilter>) => setF((x) => ({ ...x, ...patch }));
+  const pill = (on: boolean, label: string, onClick: () => void, key: string) => (
+    <button key={key} type="button" aria-pressed={on} onClick={onClick} className={cx("h-10 rounded-full border px-4 text-[14px] font-semibold transition", on ? "border-ink bg-ink text-canvas" : "border-line hover:bg-raised")}>{label}</button>
+  );
+  const head = "text-[12px] font-extrabold tracking-[0.06em] text-ink-muted uppercase";
+  const field = "h-11 w-full rounded-control bg-raised px-3 text-[15px] focus:outline-none focus:ring-1 focus:ring-accent-text";
+  return (
+    <Modal open onClose={onClose} title="Filter orders" size="md">
+      <div className="space-y-5">
+        <section className="space-y-2">
+          <p className={head}>Dates are for</p>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-raised p-1">
+            {(["made", "done"] as const).map((b) => (
+              <button key={b} type="button" aria-pressed={f.by === b} onClick={() => set({ by: b })} className={cx("h-10 rounded-full text-[14px] font-bold", f.by === b ? "bg-ink text-canvas" : "text-ink-muted")}>{b === "made" ? "When it was made" : "When it was finished"}</button>
+            ))}
+          </div>
+          {f.by === "done" ? <p className="text-[13px] text-ink-muted">Done orders only, by the day they finished.</p> : null}
+        </section>
+        <section className="space-y-2">
+          <p className={head}>When</p>
+          <div className="flex flex-wrap gap-2">{ORDER_PERIODS.map((x) => pill(f.period === x.id, x.label, () => set({ period: x.id }), x.id))}</div>
+          {f.period === "custom" ? (
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <label className="space-y-1"><span className="block text-[13px] font-semibold">From</span><input type="date" value={f.from} max={f.to || undefined} onChange={(e) => set({ from: e.target.value })} className={field} /></label>
+              <label className="space-y-1"><span className="block text-[13px] font-semibold">To</span><input type="date" value={f.to} min={f.from || undefined} onChange={(e) => set({ to: e.target.value })} className={field} /></label>
+            </div>
+          ) : null}
+        </section>
+        {f.by === "made" ? (
+          <section className="space-y-2">
+            <p className={head}>Stage</p>
+            <div className="flex flex-wrap gap-2">{STAGE_CHOICES.map((x) => pill(f.stage === x.id, `${x.label}${x.id !== "all" && counts?.[x.id as ShopOrderStageDTO] ? ` · ${counts[x.id as ShopOrderStageDTO]}` : ""}`, () => set({ stage: x.id }), x.id))}</div>
+          </section>
+        ) : null}
+        <div className="flex gap-2 border-t border-line pt-4">
+          <Button onClick={() => setF(NO_FILTER)}>Clear</Button>
+          <Button variant="primary" className="ml-auto" onClick={() => onApply(f)}>Show orders</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export const OrdersApi = {
-  list: (slug: string, q: { stage?: ShopOrderStageDTO | "all"; q?: string; before?: string }) => api.get<Envelope<ShopOrderListDTO>>(`/api/shop-inbox/${slug}/orders`, { ...(q.stage && q.stage !== "all" ? { stage: q.stage } : {}), ...(q.q ? { q: q.q } : {}), ...(q.before ? { before: q.before } : {}) }),
+  list: (slug: string, q: { stage?: ShopOrderStageDTO | "all"; q?: string; before?: string } & OrderDatesQ) => api.get<Envelope<ShopOrderListDTO>>(`/api/shop-inbox/${slug}/orders`, { ...(q.stage && q.stage !== "all" ? { stage: q.stage } : {}), ...(q.q ? { q: q.q } : {}), ...(q.before ? { before: q.before } : {}), ...datesQuery(q) }),
   make: (slug: string, body: { conversationId: string; lines: { itemId?: string | null; name?: string; qty: number; price?: number; choice?: string[] }[]; note?: string }) => api.post<Envelope<ShopOrderInfoDTO>>(`/api/shop-inbox/${slug}/orders`, body),
   stage: (id: string, stage: ShopOrderStageDTO) => api.patch<Envelope<ShopOrderInfoDTO>>(`/api/shop-orders/${id}`, { stage }),
   cancel: (id: string) => api.post<Envelope<ShopOrderInfoDTO>>(`/api/shop-orders/${id}/cancel`),
@@ -47,14 +114,38 @@ export function OrderSteps({ stage }: { stage: ShopOrderStageDTO }) {
   );
 }
 
+/** where an order is, as a track (Dec 2026): New, Packed, Sent, Received, dots joined by a line, the reached ones filled */
+export function OrderTrack({ stage }: { stage: ShopOrderStageDTO }) {
+  if (stage === "cancelled") return <p className="flex items-center gap-2 rounded-[12px] bg-raised px-3 py-2 text-[14px] font-bold text-danger"><Icon name="x" size={14} /> Cancelled</p>;
+  const at = STEPS.indexOf(stage);
+  const names = ["New", "Packed", "Sent", "Received"];
+  return (
+    <div aria-label={`Stage: ${names[at]}`} className="space-y-1.5">
+      <div className="flex items-center">
+        {STEPS.map((s, i) => (
+          <span key={s} className={cx("flex items-center", i > 0 && "flex-1")}>
+            {i ? <span className={cx("h-0.5 flex-1", i <= at ? "bg-ink" : "bg-line")} /> : null}
+            <span className={cx("size-3.5 shrink-0 rounded-full border-2", i <= at ? "border-ink bg-ink" : "border-line bg-surface")} />
+          </span>
+        ))}
+      </div>
+      <div className="flex justify-between text-[12px]">
+        {names.map((n, i) => <span key={n} className={cx(i === at ? "font-extrabold" : "font-medium", i <= at ? "text-ink" : "text-ink-muted")}>{n}</span>)}
+      </div>
+    </div>
+  );
+}
+
 /**
- * An order as a card (Dec 2026): its number, what's in it, the amount and its stage. The shop moves it on or cancels
- * it; the buyer can cancel while it's New. Payment is between them, outside Klique.
+ * An order (Dec 2026, redone for Jonah), as in the app: its number, who and when, the total, what's in it, the note,
+ * where it is on a track, and one full-width button for the next step (Mark as packed, Mark as sent; the buyer's
+ * Product received), with Cancel and Problem with this order behind the ⋯ beside it.
  */
-export function OrderCard({ order, onChanged, compact }: { order: ShopOrderInfoDTO; onChanged?: (o: ShopOrderInfoDTO) => void; compact?: boolean }) {
+export function OrderCard({ order, onChanged }: { order: ShopOrderInfoDTO; onChanged?: (o: ShopOrderInfoDTO) => void; compact?: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  const [menu, setMenu] = useState(false);
   const act = async (run: () => Promise<{ data: ShopOrderInfoDTO }>, done: string) => {
     setBusy(true);
     try {
@@ -66,56 +157,78 @@ export function OrderCard({ order, onChanged, compact }: { order: ShopOrderInfoD
     }
     setBusy(false);
   };
+  const next = order.next[0];
+  const main = order.canConfirm
+    ? { label: SHOP_ORDER_RECEIVED, run: () => void act(() => OrdersApi.confirm(order.id), "Thanks! The order is done.") }
+    : next
+      ? { label: next === "done" ? "Confirm it arrived" : `Mark as ${shopOrderStageName(next).toLowerCase()}`, run: () => void act(() => OrdersApi.stage(order.id, next), `Order #${order.number} is ${next === "done" ? "done" : shopOrderStageName(next).toLowerCase()}`) }
+      : null;
+  const more = [
+    ...(order.canCancel ? [{ label: "Cancel order", danger: true, run: () => window.confirm(`Cancel order #${order.number}?`) && void act(() => OrdersApi.cancel(order.id), `Order #${order.number} cancelled`) }] : []),
+    ...(order.side === "buyer" ? [{ label: "Problem with this order", danger: false, run: () => setProblem(true) }] : []),
+  ];
+  const hint =
+    order.side === "shop" && order.stage === "sent" && !order.next.includes("done") && order.closesAt
+      ? `Waiting for the buyer to tap ${SHOP_ORDER_RECEIVED}. If they don't, you can confirm it yourself from ${new Date(order.closesAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}.`
+      : order.canConfirm
+        ? "Tap it when the product arrives."
+        : order.stage === "done" && order.doneBy
+          ? order.doneBy === "buyer" ? "The buyer received it." : order.doneBy === "auto" ? "Closed by itself 2 weeks after it was sent." : "Confirmed by the shop after 3 days with no answer."
+          : order.stage === "cancelled"
+            ? `Cancelled by ${order.cancelledBy === "buyer" ? "the buyer" : "the shop"}.`
+            : order.side === "buyer" && !order.canCancel
+              ? "The shop has started on it. Message them to change or cancel it."
+              : null;
   return (
-    <div className="w-full space-y-2.5 rounded-[18px] border border-line bg-surface p-3.5 text-ink">
-      <div className="flex items-center gap-2">
-        <Icon name="bag" size={16} />
-        <span className="font-bold">Order #{order.number}</span>
-        <span className="ml-auto font-mono text-[15px] font-bold">{naira(order.total)}</span>
+    <div className="w-full overflow-hidden rounded-[20px] border border-line bg-surface text-ink">
+      <div className="flex items-start gap-3 p-4 pb-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-raised"><Icon name="bag" size={18} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-[17px] font-extrabold">Order #{order.number}</span>
+          <span className="block truncate text-[13px] text-ink-muted">{order.side === "shop" ? order.buyerName : (order.shop?.name ?? "The shop")} · {day(order.createdAt)}</span>
+        </span>
+        <span className="text-right">
+          <span className="block text-[12px] text-ink-muted">Total</span>
+          <span className="font-mono text-[18px] font-bold">{naira(order.total)}</span>
+        </span>
       </div>
-      {!compact ? (
-        <ul className="space-y-1 text-[13px]">
-          {order.lines.map((l, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="min-w-0 flex-1 truncate">{withChoice(l.name, l.choice)} × {l.qty}</span>
-              <span className="font-mono text-ink-muted">{naira(l.qty * l.price)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {order.note && !compact ? <p className="text-[13px] text-ink-muted">{order.note}</p> : null}
-      <OrderSteps stage={order.stage} />
-      {order.stage === "cancelled" ? <p className="text-[12px] text-ink-muted">Cancelled by {order.cancelledBy === "buyer" ? "the buyer" : "the shop"}</p> : null}
-      {/* the buyer has it: Product received makes it Done */}
-      {order.canConfirm ? (
-        <div className="space-y-1.5">
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void act(() => OrdersApi.confirm(order.id), "Thanks! The order is done.")}>{SHOP_ORDER_RECEIVED}</Button>
-          <p className="text-[12px] text-ink-muted">Tap it when the product arrives.</p>
-        </div>
-      ) : null}
-      {/* the shop's side of a sent order: the buyer confirms it; the shop may, 3 days on */}
-      {order.side === "shop" && order.stage === "sent" && !order.next.includes("done") && order.closesAt ? <p className="text-[12px] text-ink-muted">Waiting for the buyer to tap {SHOP_ORDER_RECEIVED}. If they don&apos;t, you can confirm it yourself from {new Date(order.closesAt).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })}.</p> : null}
-      {order.stage === "done" && order.doneBy ? <p className="text-[12px] text-ink-muted">{order.doneBy === "buyer" ? "The buyer received it" : order.doneBy === "auto" ? "Closed by itself 2 weeks after it was sent" : "Confirmed by the shop after 3 days with no answer"}</p> : null}
-      {order.next.length || order.canCancel ? (
-        <div className="flex flex-wrap gap-2 pt-0.5">
-          {order.next.slice(0, 1).map((s) => (
-            <Button key={s} size="sm" variant="primary" disabled={busy} onClick={() => void act(() => OrdersApi.stage(order.id, s), `Order #${order.number} is ${shopOrderStageName(s)}`)}>
-              {s === "done" ? "Confirm it arrived" : `Mark ${shopOrderStageName(s).toLowerCase()}`}
-            </Button>
-          ))}
-          {order.canCancel ? (
-            <Button size="sm" disabled={busy} onClick={() => window.confirm(`Cancel order #${order.number}?`) && void act(() => OrdersApi.cancel(order.id), `Order #${order.number} cancelled`)}>Cancel</Button>
-          ) : null}
-        </div>
-      ) : order.side === "buyer" && order.stage !== "done" && order.stage !== "cancelled" ? (
-        <p className="text-[12px] text-ink-muted">The shop has started on it. Message them to change or cancel it.</p>
-      ) : null}
-      {order.side === "buyer" ? (
-        <p className="text-[12px] text-ink-muted">
-          You pay the shop directly. Klique doesn&apos;t take the payment.{" "}
-          <button type="button" onClick={() => setProblem(true)} className="font-semibold text-ink underline">Problem with this order</button>
-        </p>
-      ) : null}
+      <ul className="mx-4 divide-y divide-line border-y border-line">
+        {order.lines.map((l, i) => (
+          <li key={i} className="flex items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold">{withChoice(l.name, l.choice)}</span>
+              <span className="block text-[13px] text-ink-muted">{l.qty} × {naira(l.price)}</span>
+            </span>
+            <span className="font-mono text-[15px] font-semibold">{naira(l.qty * l.price)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="space-y-3.5 p-4">
+        {order.note ? <p className="flex gap-2 rounded-[12px] bg-raised p-2.5 text-[14px]"><Icon name="edit" size={14} className="mt-0.5 shrink-0 text-ink-muted" /> {order.note}</p> : null}
+        <OrderTrack stage={order.stage} />
+        {main || more.length ? (
+          <div className="relative flex gap-2">
+            {main ? <Button variant="primary" className="h-12 flex-1 text-[15px]" loading={busy} onClick={main.run}>{main.label}</Button> : <span className="flex-1" />}
+            {more.length ? (
+              <>
+                <button type="button" aria-label={`More for order ${order.number}`} aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="grid size-12 shrink-0 place-items-center rounded-full border border-line hover:bg-raised"><Icon name="more" size={18} /></button>
+                {menu ? (
+                  <>
+                    <button type="button" aria-label="Close menu" className="fixed inset-0 z-30 cursor-default" onClick={() => setMenu(false)} />
+                    <ul className="absolute right-0 bottom-14 z-40 w-56 overflow-hidden rounded-[16px] bg-surface p-1.5 shadow-lg ring-1 ring-line">
+                      {more.map((m) => (
+                        <li key={m.label}><button type="button" onClick={() => (setMenu(false), m.run())} className={cx("w-full rounded-[10px] px-3 py-2 text-left text-[14px] font-semibold hover:bg-raised", m.danger && "text-danger")}>{m.label}</button></li>
+                      ))}
+                    </ul>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+        {hint ? <p className="text-[13px] text-ink-muted">{hint}</p> : null}
+        {order.side === "buyer" ? <p className="text-[12px] text-ink-muted">You pay the shop directly. Klique doesn&apos;t take the payment.</p> : null}
+      </div>
       {problem ? <OrderProblem order={order} onClose={() => setProblem(false)} /> : null}
     </div>
   );
@@ -305,17 +418,24 @@ export function ChatOrders({ orders, side, onClose, onChanged, onNew }: { orders
 /** The shop's Orders tab: by stage, searchable by buyer or #number, newest first, a page at a time. */
 export function ShopOrdersTab({ slug }: { slug: string }) {
   const router = useRouter();
-  const [stage, setStage] = useState<ShopOrderStageDTO | "all">("all");
+  // the filter (Dec 2026): stage, made or finished, and when, all in one pop-up
+  const [filter, setFilter] = useState<OrderFilter>(NO_FILTER);
+  const [filtering, setFiltering] = useState(false);
+  const stage = filter.by === "done" ? "all" : filter.stage;
+  const dates = { by: filter.by, ...orderPeriodDays(filter.period, { from: filter.from, to: filter.to }) };
+  const fkey = `${stage}:${dates.by}:${dates.from ?? ""}:${dates.to ?? ""}`;
   const [q, setQ] = useState("");
   const dq = useDebounced(q.trim());
-  const list = useApi(() => OrdersApi.list(slug, { stage, q: dq || undefined }), [slug, stage, dq], { key: `shop-orders:${slug}:${stage}:${dq}`, keepPrevious: true });
+  const list = useApi(() => OrdersApi.list(slug, { stage, q: dq || undefined, ...dates }), [slug, fkey, dq], { key: `shop-orders:${slug}:${fkey}:${dq}`, keepPrevious: true });
+  const on = filterWords(filter);
+  const csv = `/api/shop-inbox/${slug}/orders?${new URLSearchParams({ csv: "1", ...(stage !== "all" ? { stage } : {}), ...datesQuery(dates) }).toString()}`;
   // another of you (or the buyer) moved an order: the list follows (every order step is a chat line, so a "dm" event)
   useRealtimeEvent(() => void list.reload(), { filter: (e) => e.type === "dm", debounceMs: 800 });
   const [more, setMore] = useState<ShopOrderInfoDTO[]>([]);
   const [moreLeft, setMoreLeft] = useState<boolean | null>(null);
-  const [paged, setPaged] = useState(`${stage}:${dq}`);
-  if (paged !== `${stage}:${dq}`) {
-    setPaged(`${stage}:${dq}`);
+  const [paged, setPaged] = useState(`${fkey}:${dq}`);
+  if (paged !== `${fkey}:${dq}`) {
+    setPaged(`${fkey}:${dq}`);
     setMore([]);
     setMoreLeft(null);
   }
@@ -328,32 +448,30 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
   const loadMore = async () => {
     const last = items[items.length - 1];
     if (!last) return;
-    const r = await OrdersApi.list(slug, { stage, q: dq || undefined, before: last.createdAt });
+    const r = await OrdersApi.list(slug, { stage, q: dq || undefined, before: last.createdAt, ...dates });
     setMore((x) => [...x, ...r.data.items]);
     setMoreLeft(r.data.hasMore);
   };
-  const chip = (k: ShopOrderStageDTO | "all", label: string, n?: number) => (
-    <button key={k} type="button" onClick={() => setStage(k)} aria-pressed={stage === k} className={cx("h-8 shrink-0 rounded-full px-3 text-[13px] font-semibold", stage === k ? "bg-ink text-canvas" : "bg-raised text-ink hover:bg-line")}>
-      {label}{n ? ` ${n}` : ""}
-    </button>
-  );
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex gap-2 overflow-x-auto px-4 pt-3 sm:px-5">
-        {chip("all", "All")}
-        {chip("new", "New", d?.counts.new)}
-        {chip("packed", "Packed", d?.counts.packed)}
-        {chip("sent", "Sent", d?.counts.sent)}
-        {chip("done", "Done", d?.counts.done)}
-        {chip("cancelled", "Cancelled", d?.counts.cancelled)}
-      </div>
-      <div className="px-4 pt-3 sm:px-5">
+      <div className="space-y-2 px-4 pt-3 sm:px-5">
         <div className="flex gap-2">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by buyer or #number" aria-label="Search orders" className="h-9 min-w-0 flex-1 rounded-control bg-raised px-3 text-[15px] focus:outline-none focus:ring-1 focus:ring-accent-text" />
-          {/* every order, for accounting (Dec 2026) */}
-          <a href={`/api/shop-inbox/${slug}/orders?csv=1`} className="inline-flex h-9 shrink-0 items-center rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">Download CSV</a>
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by buyer or #number" aria-label="Search orders" className="h-10 min-w-0 flex-1 rounded-control bg-raised px-3 text-[15px] focus:outline-none focus:ring-1 focus:ring-accent-text" />
+          <button type="button" onClick={() => setFiltering(true)} aria-label={on ? `Filter: ${on}` : "Filter"} className={cx("relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-4 text-[14px] font-semibold", on ? "border-ink" : "border-line hover:bg-raised")}>
+            <Icon name="sliders" size={15} /> Filter
+            {on ? <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-ink ring-2 ring-canvas" /> : null}
+          </button>
+          {/* the orders shown, for accounting (Dec 2026) */}
+          <a href={csv} className="inline-flex h-10 shrink-0 items-center rounded-full border border-line px-3 text-[13px] font-semibold hover:bg-raised">CSV</a>
         </div>
+        {on ? (
+          <p className="flex items-center gap-2 text-[13px]">
+            <span className="font-semibold">{on}</span>
+            <button type="button" onClick={() => setFilter(NO_FILTER)} className="text-ink-muted underline hover:text-ink">Clear</button>
+          </p>
+        ) : null}
       </div>
+      {filtering ? <OrdersFilter value={filter} counts={d?.counts} onClose={() => setFiltering(false)} onApply={(f) => (setFilter(f), setFiltering(false))} /> : null}
       {list.loading && !d ? (
         <RowSkeleton rows={5} />
       ) : list.error && !d ? (

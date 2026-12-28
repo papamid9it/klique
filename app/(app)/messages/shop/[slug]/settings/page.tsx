@@ -17,7 +17,7 @@ import { useApi } from "@/lib/hooks/useApi";
 import { SHOP_INBOX_TEXT_MAX, SHOP_QUICK_LEN, SHOP_QUICK_MAX, shopAwayLine } from "@/lib/shop";
 import type { ShopInboxSettingsDTO } from "@/lib/types";
 
-type Draft = Pick<ShopInboxSettingsDTO, "autoReply" | "away" | "thanks" | "quick" | "runBy" | "runRoles">;
+type Draft = Pick<ShopInboxSettingsDTO, "autoReply" | "away" | "thanks" | "quick" | "runBy" | "runRoles" | "editRoles">;
 
 /**
  * The shop inbox's settings (⚙ on the shop's page, Dec 2026): the auto-reply (once per chat a day), away mode, the
@@ -32,7 +32,7 @@ export default function ShopInboxSettingsPage() {
   const [newQuick, setNewQuick] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (s.data) setD({ autoReply: s.data.autoReply, away: s.data.away, thanks: s.data.thanks, quick: s.data.quick, runBy: s.data.runBy, runRoles: s.data.runRoles });
+    if (s.data) setD({ autoReply: s.data.autoReply, away: s.data.away, thanks: s.data.thanks, quick: s.data.quick, runBy: s.data.runBy, runRoles: s.data.runRoles, editRoles: s.data.editRoles });
   }, [s.data]);
   if (s.loading && !s.data) return <div className="space-y-3 p-5"><Skeleton className="h-32" /><Skeleton className="h-32" /></div>;
   if (s.error || !s.data || !d) return <ErrorState message={s.error} onRetry={s.reload} />;
@@ -40,7 +40,7 @@ export default function ShopInboxSettingsPage() {
   const save = async () => {
     setBusy(true);
     try {
-      const res = await ShopInboxService.saveSettings(slug, { autoReply: d.autoReply, away: d.away, thanks: d.thanks, quick: d.quick, ...(data.canSetRunBy ? { runBy: d.runBy, runRoles: d.runBy === "roles" ? d.runRoles : [] } : {}) });
+      const res = await ShopInboxService.saveSettings(slug, { autoReply: d.autoReply, away: d.away, thanks: d.thanks, quick: d.quick, ...(data.canSetRunBy ? { runBy: d.runBy, runRoles: d.runBy === "roles" ? d.runRoles : [], editRoles: d.editRoles } : {}) });
       s.setData(res.data);
       toast("Saved", "success");
     } catch (e) {
@@ -150,7 +150,34 @@ export default function ShopInboxSettingsPage() {
                   {!data.roles.length ? <p className="w-full text-[13px] text-ink-muted">Make more roles in Roles to choose them here.</p> : null}
                 </div>
               ) : null}
-              <p className="text-[13px] text-ink-muted">They add and edit products and answer shop messages. Money is always yours alone: only you ask for a payout.{data.canSetRunBy ? "" : " Only the community's owner can change this."}</p>
+              <p className="text-[13px] text-ink-muted">They answer shop messages and make orders{d.editRoles ? "" : ", and add and edit products"}. Money is always yours alone: only you ask for a payout.{data.canSetRunBy ? "" : " Only the community's owner can change this."}</p>
+            </div>
+          </section>
+          {/* Dec 2026 (Jonah): products, the look and the shop's settings can be kept to the admins and roles you choose */}
+          <section className="space-y-2">
+            <h2 className={h}>Who changes products</h2>
+            <div className={card}>
+              <label className={cx("flex items-center gap-3 rounded-[12px] px-2 py-2", data.canSetRunBy ? "cursor-pointer hover:bg-raised" : "opacity-70")}>
+                <input type="checkbox" disabled={!data.canSetRunBy} checked={!!d.editRoles} onChange={(e) => setD({ ...d, editRoles: e.target.checked ? ["admin"] : null })} className="size-4" />
+                <span>
+                  <span className="block text-[15px] font-semibold">Only the admins and roles I choose</span>
+                  <span className="block text-[13px] text-ink-muted">Off: everyone who runs the shop can add and edit products.</span>
+                </span>
+              </label>
+              {d.editRoles ? (
+                <div className="flex flex-wrap gap-2" aria-label="Who changes products">
+                  {[{ id: "admin", name: "Admins" }, ...data.roles].map((r) => {
+                    const on = d.editRoles!.includes(r.id);
+                    return (
+                      <button key={r.id} type="button" disabled={!data.canSetRunBy} aria-pressed={on} onClick={() => setD({ ...d, editRoles: on ? d.editRoles!.filter((x) => x !== r.id) : [...d.editRoles!, r.id] })} className={cx("h-8 rounded-full border px-3 text-[13px] font-semibold transition", on ? "border-ink bg-ink text-canvas" : "border-line hover:bg-raised")}>
+                        {on ? "✓ " : ""}{r.name}
+                      </button>
+                    );
+                  })}
+                  {!d.editRoles.length ? <p className="w-full text-[13px] text-danger">Pick the admins or at least one role.</p> : null}
+                </div>
+              ) : null}
+              <p className="text-[13px] text-ink-muted">They add, edit and remove products and change the shop&apos;s look. You always can.</p>
             </div>
           </section>
           {data.blocked.length ? (

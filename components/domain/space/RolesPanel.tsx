@@ -212,7 +212,7 @@ export function RolesPanel({ slug }: { slug: string }) {
                       { label: "Edit", icon: "edit", onSelect: () => setEditing(r) },
                       ...(at > 0 ? ([{ label: "Move up", icon: "chevron-up", onSelect: () => void move(r, -1) }] as MenuEntry[]) : []),
                       ...(at >= 0 && at < movable.length - 1 ? ([{ label: "Move down", icon: "chevron-down", onSelect: () => void move(r, 1) }] as MenuEntry[]) : []),
-                      ...(!r.builtin ? ([{ type: "sep" }, { label: "Delete", icon: "trash", danger: true, onSelect: () => setRemoving(r) }] as MenuEntry[]) : []),
+                      ...(!r.builtin ? ([{ type: "sep" }, { label: "Delete", icon: "trash", danger: true, onSelect: () => (r.memberCount ? toast(`${r.memberCount} ${r.memberCount === 1 ? "person has" : "people have"} the ${r.name} role. Take it off ${r.memberCount === 1 ? "them" : "everyone"} first (Members), then delete it.`, "error") : setRemoving(r)) }] as MenuEntry[]) : []),
                     ]}
                   />
                 ) : (
@@ -240,7 +240,7 @@ export function RolesPanel({ slug }: { slug: string }) {
         open={!!removing}
         onClose={() => setRemoving(null)}
         title={`Delete ${removing?.name ?? "this role"}?`}
-        description="Everyone loses it, and channels stop treating it specially. This can't be undone."
+        description="Nobody has it now. Channels stop treating it specially. This can't be undone."
         confirmLabel="Delete role"
         onConfirm={async () => {
           await api.delete(`/api/communities/${slug}/roles/${removing!.id}`);

@@ -19,7 +19,7 @@ import { Event } from "../models/Event";
 import { Crew } from "../models/Crew";
 import { FeedPost } from "../models/FeedPost";
 import { ShopItem } from "../models/ShopItem";
-import { chatOn, eventsOn, kliquesOn } from "../policies/features";
+import { eventsOn, kliquesOn } from "../policies/features";
 import { Membership } from "../models/Membership";
 import { Subcommunity, type ISubcommunity } from "../models/Subcommunity";
 import { User, type IUser } from "../models/User";
@@ -289,7 +289,8 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
     if (refusal) throw forbidden(`Only ${input.audience} can start this kind of community. If that's you, set your gender in your profile settings first.`);
   }
   await assertCanCreateCommunity(viewer);
-  if (input.chatOn === false && input.eventsOn === false && input.kliquesOn === false && (input.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
+  // Chat always, and at least one of Events, Posts and Kliques (Dec 2026, Jonah: two tabs at least)
+  if (input.eventsOn === false && input.kliquesOn === false && (input.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Events, Posts and Kliques on, as well as Chat.", { code: "features_none" });
   await rateLimitShared(`community-create:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   const slug = await uniqueCommunitySlug(input.name);
   const doc = await Community.create({
@@ -305,7 +306,6 @@ export async function createCommunity(viewer: IUser, input: z.infer<typeof commu
     groupPolicy: input.groupPolicy,
     feedPolicy: input.feedPolicy,
     // what's in it (only what's switched off is stored)
-    ...(input.chatOn === false ? { chatOff: true } : {}),
     ...(input.eventsOn === false ? { eventsOff: true } : {}),
     ...(input.kliquesOn === false ? { kliquesOff: true } : {}),
     coverImage: input.coverImage || null,
@@ -362,12 +362,14 @@ export async function updateCommunity(viewer: IUser, slug: string, patch: z.infe
     set.postTags = patch.postTags.map((g) => ({ _id: g.id && had.has(g.id) ? new Types.ObjectId(g.id) : new Types.ObjectId(), name: g.name, color: g.color }));
   }
   if (patch.kliquesOn !== undefined) set.kliquesOff = !patch.kliquesOn;
-  if (patch.chatOn !== undefined) set.chatOff = !patch.chatOn;
+  // Chat can't be turned off (Dec 2026, Jonah); one saved off before comes back on
+  if (patch.chatOn === false) throw new ApiError(422, "Chat is always on in a community.", { code: "chat_always" });
+  if (patch.chatOn === true) set.chatOff = false;
   if (patch.eventsOn !== undefined) set.eventsOff = !patch.eventsOn;
-  // at least one of Chat, Events, Posts and Kliques stays on
-  if (patch.chatOn !== undefined || patch.eventsOn !== undefined || patch.kliquesOn !== undefined || patch.feedPolicy !== undefined) {
+  // Chat, and at least one of Events, Posts and Kliques: two tabs at least
+  if (patch.eventsOn !== undefined || patch.kliquesOn !== undefined || patch.feedPolicy !== undefined) {
     const next = { ...space.community, ...set };
-    if (!chatOn(next) && !eventsOn(next) && !kliquesOn(next) && (next.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Chat, Events, Posts and Kliques.", { code: "features_none" });
+    if (!eventsOn(next) && !kliquesOn(next) && (next.feedPolicy ?? "off") === "off") throw new ApiError(422, "Keep at least one of Events, Posts and Kliques on, as well as Chat.", { code: "features_none" });
   }
   if (patch.memberEvents !== undefined) set.memberEvents = patch.memberEvents;
   if (patch.eventAutoPause !== undefined) set.eventAutoPause = patch.eventAutoPause;

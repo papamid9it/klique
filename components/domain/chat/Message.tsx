@@ -336,7 +336,7 @@ export const Message = memo(function Message({
           {m.deleted ? (
             <div className="rounded-[20px] border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">Message deleted</div>
           ) : postCard && !text && !m.replyTo && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId ? null : (
-            <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-accent-ink" : m.mentionsMe ? "bg-accent/15 text-ink ring-1 ring-accent/50" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
+            <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-accent-ink" : m.mentionsMe ? "bg-[color-mix(in_srgb,var(--color-accent)_16%,var(--color-surface))] text-ink ring-2 ring-accent/70" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
               {m.replyTo && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
               {sticker}
               {words}
@@ -369,7 +369,7 @@ export const Message = memo(function Message({
     // each person's run, their name in their colour and the time over the first
     const color = mine ? "var(--color-accent-text)" : railColor(m.author.displayName);
     return (
-      <li {...liProps} className={cx("group relative px-4 outline-none hover:bg-raised/40 sm:px-6", showHead ? "mt-3" : "", pickClass, m.mentionsMe && "bg-accent/10")}>
+      <li {...liProps} className={cx("group relative px-4 outline-none hover:bg-raised/40 sm:px-6", showHead ? "mt-3" : "", pickClass, m.mentionsMe && "bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-canvas))]")}>
         {selecting && <SelectTick on={!!picked} className={cx("absolute left-1 top-2", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
         <div className="border-l-[3px] py-1 pl-3" style={{ borderLeftColor: mine ? "var(--color-accent)" : color }}>
           {showHead && (
@@ -404,7 +404,7 @@ export const Message = memo(function Message({
   return (
     // on a touch screen, press and hold for the actions sheet (the hover toolbar is for mice)
     <li id={`msg-${m.id}`} tabIndex={-1} {...(!selecting && !m.pending && !m.deleted && !editing ? sheet.press : {})}
-      onClickCapture={selecting ? (e) => { e.preventDefault(); e.stopPropagation(); if (m.canDelete && !m.deleted && !m.pending) onPick?.(m); } : undefined} className={cx(selecting && "cursor-pointer", picked && "!bg-accent/10", selecting && !(m.canDelete && !m.deleted && !m.pending) && "opacity-50", "group relative flex gap-3 px-4 outline-none hover:bg-raised/40 has-[:focus-visible]:bg-raised/40 has-[[data-hover-bar]_[aria-expanded=true]]:bg-raised/40 sm:px-6", showHead ? "mt-4 pt-0.5" : "", m.mentionsMe && "border-l-2 border-accent bg-accent/10 hover:bg-accent/15", m.pending && "opacity-60")}>
+      onClickCapture={selecting ? (e) => { e.preventDefault(); e.stopPropagation(); if (m.canDelete && !m.deleted && !m.pending) onPick?.(m); } : undefined} className={cx(selecting && "cursor-pointer", picked && "!bg-accent/10", selecting && !(m.canDelete && !m.deleted && !m.pending) && "opacity-50", "group relative flex gap-3 px-4 outline-none hover:bg-raised/40 has-[:focus-visible]:bg-raised/40 has-[[data-hover-bar]_[aria-expanded=true]]:bg-raised/40 sm:px-6", showHead ? "mt-4 pt-0.5" : "", m.mentionsMe && "border-l-2 border-accent bg-[color-mix(in_srgb,var(--color-accent)_12%,var(--color-canvas))] hover:bg-[color-mix(in_srgb,var(--color-accent)_18%,var(--color-canvas))]", m.pending && "opacity-60")}>
       {selecting && <SelectTick on={!!picked} className={cx("mt-2.5", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
       <div className="w-10 shrink-0 pt-0.5">
         {showHead ? (

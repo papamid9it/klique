@@ -28,15 +28,16 @@ export const NEW_TABS: Tabs = { chat: true, events: true, posts: false, kliques:
 
 export const tabsOf = (c: Pick<CommunityDTO, "chatOn" | "eventsOn" | "feedPolicy" | "kliquesOn">): Tabs => ({ chat: c.chatOn !== false, events: c.eventsOn !== false, posts: c.feedPolicy !== "off", kliques: c.kliquesOn });
 
-/** The four tabs as checks: the last one on can't be turned off. */
+/** The four tabs as checks: Chat is always on, and the last of the others on can't be turned off. */
 export function TabChecklist({ value, onChange, busy }: { value: Tabs; onChange: (id: TabId, on: boolean) => void; busy?: TabId | null }) {
-  const onCount = TABS.filter((t) => value[t.id]).length;
+  // Chat is always on, and one of the others stays on with it (Dec 2026, Jonah: two tabs at least)
+  const others = TABS.filter((t) => t.id !== "chat" && value[t.id]).length;
   return (
     <div>
       <ul className="divide-y divide-line overflow-hidden rounded-[10px] border border-line">
         {TABS.map((t) => {
-          const on = value[t.id];
-          const locked = on && onCount === 1;
+          const on = t.id === "chat" || value[t.id];
+          const locked = t.id === "chat" || (on && others === 1);
           return (
             <li key={t.id}>
               <button
@@ -44,7 +45,7 @@ export function TabChecklist({ value, onChange, busy }: { value: Tabs; onChange:
                 role="checkbox"
                 aria-checked={on}
                 disabled={locked || busy === t.id}
-                title={locked ? "Keep at least one" : undefined}
+                title={t.id === "chat" ? "Chat is always on" : locked ? "Keep at least one of Events, Posts and Kliques" : undefined}
                 onClick={() => onChange(t.id, !on)}
                 className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition hover:bg-raised/60 disabled:cursor-not-allowed"
               >
@@ -53,7 +54,7 @@ export function TabChecklist({ value, onChange, busy }: { value: Tabs; onChange:
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-[15px] font-semibold">{t.label}</span>
-                  <span className="block truncate text-[13px] text-ink-muted">{t.hint}</span>
+                  <span className="block truncate text-[13px] text-ink-muted">{t.id === "chat" ? `${t.hint} · always on` : t.hint}</span>
                 </span>
                 <span className={cx("inline-flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition", on ? "border-[#c8f560] bg-[#c8f560] text-[#0a0a0a]" : "border-line")}>
                   {on && <Icon name="check" size={14} />}
@@ -63,7 +64,7 @@ export function TabChecklist({ value, onChange, busy }: { value: Tabs; onChange:
           );
         })}
       </ul>
-      <p className="mt-2 font-mono text-[12px] tracking-[.08em] text-ink-muted uppercase">Keep at least one</p>
+      <p className="mt-2 text-[13px] text-ink-muted">Chat is always on. Keep at least one of Events, Posts and Kliques with it.</p>
     </div>
   );
 }

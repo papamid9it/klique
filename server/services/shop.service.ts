@@ -153,8 +153,9 @@ export async function loadShop(viewer: IUser | null, slug: string, opts: { buyer
   if (space.sub) throw notFound("The Shop lives in the community, not in a group.");
   const admin = !!viewer && isSiteAdmin(viewer);
   // "Who runs the shop" (Dec 2026): the owner; the owner and admins (the default); or those plus a role
-  const { runsShopFrom } = await import("./shop-inbox.service");
-  const canManage = runsShopFrom(space.community, a) || admin;
+  // and who changes the products (Dec 2026): everyone who runs it, or the admins and roles the owner chose
+  const { editsShopFrom } = await import("./shop-inbox.service");
+  const canManage = editsShopFrom(space.community, a) || admin;
   if (a.banned && !admin) throw forbidden("You can't use this community's shop.");
   if (!canManage && !a.isMember && !(opts.buyer && viewer)) {
     if (!a.canView && space.community.privacy !== "public") throw forbidden("Join this community to see its shop.");

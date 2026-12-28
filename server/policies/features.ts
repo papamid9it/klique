@@ -7,8 +7,13 @@
  */
 export const kliquesOn = (c: { kliquesOff?: boolean | null; official?: boolean | null }) => !(c.kliquesOff ?? !!c.official);
 export const boardsOn = (c: { boardsOff?: boolean | null }) => !c.boardsOff;
-/** Chat (its rooms) and Events (Dec 2026): on unless the owner switched them off */
-export const chatOn = (c: { chatOff?: boolean | null }) => !c.chatOff;
+/**
+ * Chat (its rooms) is always on (Dec 2026, Jonah: every community has Chat, plus at least one of Events, Posts and
+ * Kliques). A `chatOff` saved before then is no longer read, so those communities have their Chat back.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export const chatOn = (_c: { chatOff?: boolean | null }) => true;
+/** Events (Dec 2026): on unless the owner switched them off */
 export const eventsOn = (c: { eventsOff?: boolean | null }) => !c.eventsOff;
 
 

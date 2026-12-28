@@ -180,18 +180,36 @@ export async function cancelOrder(viewer: IUser, id: string): Promise<ShopOrderI
   return orderDto(fresh, c, side);
 }
 
+/**
+ * The Orders filter's dates (Dec 2026, Jonah): `from` and `to` (days, "YYYY-MM-DD", both included, in Lagos time) on
+ * when an order was made, or on when it was finished (`by: "done"`: done orders only, by the day they ended).
+ */
+export type OrderDates = { by?: "made" | "done"; from?: string; to?: string };
+const LAGOS = "+01:00";
+function datesFilter(q: OrderDates): Record<string, unknown> {
+  const day = (s: string | undefined, end: boolean) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(`${s}T${end ? "23:59:59.999" : "00:00:00"}${LAGOS}`) : null);
+  const from = day(q.from, false);
+  const to = day(q.to, true);
+  const range = from || to ? { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } : null;
+  // a done order isn't changed after it ends, so its updatedAt is when it finished (as the earnings count it)
+  if (q.by === "done") return { stage: "done", ...(range ? { updatedAt: range } : {}) };
+  return range ? { createdAt: range } : {};
+}
+
 /** The shop's Orders: by stage (or all), search by the buyer's name or the number, newest first, a page at a time. */
-export async function listShopOrders(viewer: IUser, slug: string, q: { stage?: ShopOrderStageDTO | "all"; q?: string; before?: string }): Promise<ShopOrderListDTO> {
+export async function listShopOrders(viewer: IUser, slug: string, q: { stage?: ShopOrderStageDTO | "all"; q?: string; before?: string } & OrderDates): Promise<ShopOrderListDTO> {
   const c = await shopBySlug(slug);
   if (!(await runsShop(viewer, c))) throw forbidden("Only the people who run this shop can see its orders.");
-  const filter: Record<string, unknown> = { communityId: c._id };
-  if (q.stage && q.stage !== "all") filter.stage = q.stage;
+  // the dates first (Dec 2026): the stage counts follow them
+  const dated: Record<string, unknown> = { communityId: c._id, ...datesFilter(q) };
+  const filter: Record<string, unknown> = { ...dated };
+  if (q.stage && q.stage !== "all") filter.stage = q.by === "done" ? "done" : q.stage;
   const words = q.q?.trim().replace(/^#/, "").slice(0, 60);
   if (words) filter.$or = [...(/^\d+$/.test(words) ? [{ number: Number(words) }] : []), { buyerName: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }];
   if (q.before && !Number.isNaN(Date.parse(q.before))) filter.createdAt = { $lt: new Date(q.before) };
   const [rows, counts] = await Promise.all([
     ShopOrder.find(filter).sort({ createdAt: -1 }).limit(PAGE + 1).lean<IShopOrder[]>(),
-    ShopOrder.aggregate<{ _id: ShopOrderStage; n: number }>([{ $match: { communityId: c._id } }, { $group: { _id: "$stage", n: { $sum: 1 } } }]),
+    ShopOrder.aggregate<{ _id: ShopOrderStage; n: number }>([{ $match: dated }, { $group: { _id: "$stage", n: { $sum: 1 } } }]),
   ]);
   const by = Object.fromEntries(counts.map((x) => [x._id, x.n])) as Partial<Record<ShopOrderStage, number>>;
   return { items: rows.slice(0, PAGE).map((o) => orderDto(o, c, "shop")), hasMore: rows.length > PAGE, counts: { new: by.new ?? 0, packed: by.packed ?? 0, sent: by.sent ?? 0, done: by.done ?? 0, cancelled: by.cancelled ?? 0 } };
@@ -331,11 +349,11 @@ const csvCell = (v: unknown) => {
   return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
-/** The shop's orders as a CSV (Dec 2026, for accounting): every order, newest first, its lines and how it ended. */
-export async function shopOrdersCsv(viewer: IUser, slug: string): Promise<string> {
+/** The shop's orders as a CSV (Dec 2026, for accounting): the orders the filter shows (every one without), newest first. */
+export async function shopOrdersCsv(viewer: IUser, slug: string, q: { stage?: ShopOrderStageDTO | "all" } & OrderDates = {}): Promise<string> {
   const c = await shopBySlug(slug);
   if (!(await runsShop(viewer, c))) throw forbidden("Only the people who run this shop can see its orders.");
-  const rows = await ShopOrder.find({ communityId: c._id }).sort({ createdAt: -1 }).limit(20_000).lean<IShopOrder[]>();
+  const rows = await ShopOrder.find({ communityId: c._id, ...datesFilter(q), ...(q.stage && q.stage !== "all" ? { stage: q.by === "done" ? "done" : q.stage } : {}) }).sort({ createdAt: -1 }).limit(20_000).lean<IShopOrder[]>();
   const head = ["Order", "Made", "Buyer", "Items", "Total (NGN)", "Stage", "Sent", "Finished", "How it finished", "Cancelled by", "Note"];
   const lines = rows.map((o) => {
     const doneAt = o.history.find((h) => h.stage === "done")?.at;

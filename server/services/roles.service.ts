@@ -162,6 +162,9 @@ export async function deleteRole(viewer: IUser, slug: string, id: string) {
   const r = await loadBelow(space.community._id, access, id);
   if (r.builtin) throw badRequest("The Admin role can't be deleted. Make admins members instead.");
   if (r.botAppId) throw badRequest("This is a bot's role. Remove the bot (Settings → Webhooks & bots) to remove it.");
+  // Jonah (Dec 2026): never taken off people by deleting it; it goes once nobody has it
+  const holders = await Membership.countDocuments({ communityId: space.community._id, subcommunityId: null, status: "active", roleIds: r._id });
+  if (holders) throw badRequest(`${holders} ${holders === 1 ? "person has" : "people have"} the ${r.name} role. Take it off ${holders === 1 ? "them" : "everyone"} first (Members), then delete it.`);
   await Promise.all([CommunityRole.deleteOne({ _id: r._id }), Membership.updateMany({ communityId: space.community._id, roleIds: r._id }, { $pull: { roleIds: r._id } })]);
   await (await import("../models/Channel")).Channel.updateMany({ communityId: space.community._id }, { $pull: { overrides: { roleId: r._id }, categoryOverrides: { roleId: r._id } } });
   await (await import("../models/Channel")).ChannelCategory.updateMany({ communityId: space.community._id }, { $pull: { overrides: { roleId: r._id } } });
