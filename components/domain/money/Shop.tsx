@@ -1357,7 +1357,7 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
       // attached, sent only when they send it (nothing goes by a click alone)
       const res = await ShopInboxService.message(slug);
       const item = shop.items.find((y) => y.id === id);
-      const words = `I'm interested in “${item?.name ?? "this"}”${choice?.length ? ` (${choice.join(", ")})` : ""}`;
+      const words = `Hi, I'm interested in “${item?.name ?? "this"}”${choice?.length ? ` (${choice.join(", ")})` : ""}`;
       router.push(`/messages/${res.data.conversationId}?${new URLSearchParams({ buyItem: id, buyName: item?.name ?? "This product", buyText: words })}`);
     } catch (e) {
       toast(errorMessage(e), "error");
