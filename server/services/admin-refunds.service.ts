@@ -104,7 +104,7 @@ async function refundGroupPayment(admin: IUser, userId: Types.ObjectId, payId: T
   const c = await Community.findById(pay.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
   const what = sub?.name ?? (pay.message || "a paid group");
   await logAction(admin, by === "owner" ? "owner.refund" : "group.refund", "community", pay.communityId, c?.name ?? "A community", `${hype.toLocaleString("en-NG")} Hype back for ${what}${by === "owner" ? ", by the owner" : ""}${leaveGroup ? " (taken out of the group)" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${why}`, c ? `/communities/${c.slug}?settings=payouts` : null, pay.communityId);
-  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${what}${by === "owner" && c ? ` by ${c.name}` : ""}. ${why}${leaveGroup ? " You're no longer in the group." : ""} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "admin", ref: `refund:${sid(pay._id)}` });
+  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${what}${by === "owner" && c ? ` by ${c.name}` : ""}. ${why}${leaveGroup ? " You're no longer in the group." : ""} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "points", ref: `refund:${sid(pay._id)}` });
   if (c && by === "klique") notify([c.ownerId], { title: `A payment for ${what} was refunded`, body: `${hype.toLocaleString("en-NG")} Hype went back to the member: ${why} Its share comes off ${c.name}'s earnings.`, data: { href: `/communities/${c.slug}?settings=payouts` } }, { category: "admin", ref: `money:${sid(c._id)}` });
   return { refunded: hype };
 }
@@ -141,7 +141,7 @@ async function refundLook(admin: IUser, userId: Types.ObjectId, entry: IHypeEntr
     await Community.updateOne({ _id: c._id }, { $pull: { "shop.look.owned": { $in: grants } }, $set: { ...off, ...less, "shop.lookRev": Date.now() } });
   }
   await logAction(admin, "look.refund", "community", c?._id ?? userId, c?.name ?? "A shop", `${hype.toLocaleString("en-NG")} Hype back for ${entry.note}. ${why}`, c ? `/communities/${c.slug}` : null, c?._id ?? null);
-  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${entry.note}. ${why} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "admin", ref: ref });
+  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${entry.note}. ${why} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "points", ref: ref });
   if (c && sid(c.ownerId) !== sid(userId)) notify([c.ownerId], { title: `A shop look for ${c.name} was refunded`, body: `${hype.toLocaleString("en-NG")} Hype went back: ${why} The shop no longer has it.`, data: { href: `/communities/${c.slug}` } }, { category: "admin", ref: ref });
   return { refunded: hype };
 }

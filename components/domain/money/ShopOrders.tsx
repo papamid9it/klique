@@ -550,12 +550,13 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
 }
 
 /** Your orders from every shop, with My purchases: each one's shop, what's in it, the amount and its stage. */
-export function MyOrders() {
+export function MyOrders({ empty }: { /** shown on its own (My purchases → Orders): say so when there are none */ empty?: boolean } = {}) {
   const list = useApi(() => OrdersApi.mine(), [], { key: "my-orders" });
   const [more, setMore] = useState<ShopOrderInfoDTO[]>([]);
   const [moreLeft, setMoreLeft] = useState<boolean | null>(null);
   const items = [...(list.data?.items ?? []), ...more];
-  if (!items.length) return null;
+  if (!items.length && empty && !list.data) return list.error ? <ErrorState message={list.error} onRetry={list.reload} /> : <RowSkeleton rows={3} />;
+  if (!items.length) return empty && list.data ? <EmptyState icon="bag" title="No orders yet">When a shop makes an order for you in its chat, it shows here with where it&apos;s up to.</EmptyState> : null;
   const replace = (o: ShopOrderInfoDTO) => {
     list.setData((x) => (x ? { ...x, items: x.items.map((y) => (y.id === o.id ? o : y)) } : x));
     setMore((x) => x.map((y) => (y.id === o.id ? o : y)));

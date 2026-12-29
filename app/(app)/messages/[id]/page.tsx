@@ -298,12 +298,18 @@ export default function ConversationPage() {
   // stay), and the product goes with the next message they send; ✕ takes it off
   const buyItem = sp.get("buyItem");
   const [product, setProduct] = useState<{ id: string; name: string } | null>(buyItem ? { id: buyItem, name: sp.get("buyName") ?? "This product" } : null);
+  const buyName = sp.get("buyName");
+  // a later Buy while this chat stays open (another product): its tag replaces the old one
+  useEffect(() => {
+    if (buyItem) setProduct({ id: buyItem, name: buyName ?? "This product" });
+  }, [buyItem, buyName]);
   const buyText = sp.get("buyText");
   const filledWith = useRef<string | null>(null);
   useEffect(() => {
     if (!buyText || !detail?.canSend || filledWith.current === buyText) return;
     filledWith.current = buyText;
-    setDraft((d) => d || buyText);
+    // an empty box, or one still holding an earlier unsent Buy line (asked about A, came back for B)
+    setDraft((d) => (!d || d.startsWith("Hi, I'm interested in “") ? buyText : d));
   }, [buyText, detail?.canSend]);
   const jumped = useRef<string | null>(null);
   useEffect(() => {

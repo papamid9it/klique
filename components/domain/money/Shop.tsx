@@ -1,7 +1,7 @@
 "use client";
 
 import { OwnerRefund } from "./OwnerRefund";
-import { MyOrders } from "./ShopOrders";
+import { MyOrders, OrdersApi } from "./ShopOrders";
 import { ComboStock, filledOptions, OptionPicker, OptionsEditor, PhotoViewer } from "./ShopOptions";
 import { Linkified } from "@/components/ui/Linkified";
 import { useMoney } from "@/lib/hooks/useMoney";
@@ -1342,6 +1342,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
   const moreLeft = found.length > n;
   // loading: the shop's own shape (header, search, chips, cards), not list rows
   // a shop with a look (known from the community page): its own skeleton, never the plain shop first
+  // Buy: one chat opening at a time (above the early returns: a hook)
+  const opening = useRef(false);
   if (loading && !data) return knownLook && hasLook(knownLook) ? <LookShopSkeleton look={knownLook} name={knownName ?? ""} /> : <ShopSkeleton />;
   if (error || !data) return <div className="p-4"><ErrorState message={error} onRetry={reload} /></div>;
   // never a moment of an older look: while the saved shop is behind the community's copy, it wears the newer look
@@ -1351,6 +1353,9 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
   // the categories with something buyers can see in them
   const cats = shop.categories.filter((name) => shop.items.some((x) => !x.hidden && (x.category ?? "").trim().toLowerCase() === name.toLowerCase()));
   const messageSeller = async (id: string, choice?: string[] | null) => {
+    // a second click while the chat is still opening: once
+    if (opening.current) return;
+    opening.current = true;
     void CommunityService.countShopItem(slug, id, "tap").catch(() => {});
     try {
       // Buy (Dec 2026, Jonah): the shop's chat opens with "I'm interested in …" written in the box and the product
@@ -1361,6 +1366,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
       router.push(`/messages/${res.data.conversationId}?${new URLSearchParams({ buyItem: id, buyName: item?.name ?? "This product", buyText: words })}`);
     } catch (e) {
       toast(errorMessage(e), "error");
+    } finally {
+      setTimeout(() => (opening.current = false), 600);
     }
   };
   // its shop look (Dec 2026): the page's colours, the cards and tags, and the front
@@ -2323,6 +2330,11 @@ export function MyPurchases() {
   useEffect(() => (setOlder([]), setEnd(false)), [first]);
   const data = first ? [...first, ...older] : null;
   const hasMore = !!first && first.length >= PURCHASES_PAGE && !end;
+  const [show, setShow] = useState<"all" | "orders" | "downloads">("all");
+  // the counts on the chips: once the whole list is loaded (one still paging shows none rather than a wrong one)
+  const orders = useApi(() => OrdersApi.mine(), [], { key: "my-orders" });
+  const orderCount = orders.data && !orders.data.hasMore ? orders.data.items.length : 0;
+  const downloadCount = data && !hasMore ? data.length : 0;
   const loadMore = async () => {
     const last = data?.[data.length - 1];
     if (!last || more) return;
@@ -2339,8 +2351,16 @@ export function MyPurchases() {
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4">
       <h1 className="text-[24px] font-extrabold">My purchases</h1>
+      {/* what shows (Dec 2026, Jonah): everything, just the orders shops made for you, or just what you unlocked */}
+      <div className="no-bar flex gap-2 overflow-x-auto">
+        <Chip on={show === "all"} onClick={() => setShow("all")}>All</Chip>
+        <Chip on={show === "orders"} onClick={() => setShow("orders")}>Orders{orderCount ? <span className="ml-1.5 font-mono text-[12px] opacity-75">{orderCount}</span> : null}</Chip>
+        <Chip on={show === "downloads"} onClick={() => setShow("downloads")}>Downloads{downloadCount ? <span className="ml-1.5 font-mono text-[12px] opacity-75">{downloadCount}</span> : null}</Chip>
+      </div>
       {/* orders shops made for you (Dec 2026): every shop, with their stage */}
-      <MyOrders />
+      {show !== "downloads" ? <MyOrders empty={show === "orders"} /> : null}
+      {show === "orders" ? null : <>
+      {data && data.length > 0 ? <h2 className="text-[17px] font-extrabold">Downloads</h2> : null}
       {loading && !data ? (
         <RowSkeleton rows={3} />
       ) : error || !data ? (
@@ -2388,6 +2408,7 @@ export function MyPurchases() {
         </ul>
       )}
       <MoreOnScroll hasMore={hasMore} loading={more} count={data?.length ?? 0} onLoad={loadMore} />
+      </>}
       {complaining ? (
         <Modal open onClose={() => setComplaining(null)} title="Problem with this purchase" size="sm">
           <div className="space-y-3">

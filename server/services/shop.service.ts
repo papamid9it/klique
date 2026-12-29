@@ -274,7 +274,7 @@ export async function getShop(viewer: IUser | null, slug: string): Promise<ShopD
     canManage,
     canToggle,
     // "Message the shop" (Dec 2026): its members only, and not the people who run it
-    canMessage: isMember && !canManage,
+    canMessage: isMember && !canManage && !(viewer && (await import("./shop-inbox.service").then((m) => m.runsShop(viewer, c)))),
     allowed: gate.allowed,
     trialEndsAt: gate.trialEndsAt?.toISOString() ?? null,
     needsPro: gate.needsPro,
