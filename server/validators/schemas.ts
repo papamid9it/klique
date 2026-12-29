@@ -583,6 +583,8 @@ const chatPayload = z
     poll: pollInput.optional(),
     /** the app's id for this message, so a resend on a slow connection isn't saved twice */
     clientKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
+    /** a buyer's message about one of the shop's products (Dec 2026: Buy fills the box and attaches it; sent by them) */
+    shopItemId: objectId.optional(),
   })
   .refine((v) => v.body.length > 0 || !!v.sticker || !!v.stickerUrl || v.images.length > 0 || !!v.poll, { message: "Write a message, add a picture or pick a sticker.", path: ["body"] });
 export const sendMessageSchema = chatPayload;

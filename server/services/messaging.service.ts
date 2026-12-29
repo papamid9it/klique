@@ -513,6 +513,13 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
   const { body: raw, sticker, images = [], replyToId } = typeof input === "string" ? { body: input, sticker: undefined, images: [], replyToId: undefined } : input;
   // custom emoji in DMs: Pro members' (from communities they're in)
   const body = await normalizeEmoji(viewer, null, raw);
+  // a product attached (the buyer's side of a shop chat): only one of that shop's own, still there
+  if (typeof input !== "string" && input.shopItemId) {
+    const { ShopItem } = await import("../models/ShopItem");
+    const c0 = await Conversation.findById(id).select("shop").lean<Pick<IConversation, "shop">>();
+    const ok = !!c0?.shop && Types.ObjectId.isValid(input.shopItemId) && !!(await ShopItem.exists({ _id: input.shopItemId, communityId: c0.shop.communityId, removedAt: null }));
+    if (!ok) input = { ...input, shopItemId: undefined };
+  }
   const stickerUrl = typeof input !== "string" && input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   assertVoiceNote(images, true);
   await rateLimitShared(`dm:${sid(viewer._id)}`, 40, 60_000);

@@ -28,7 +28,7 @@ export const MessageService = {
   /** delete the chat for yourself: the other person keeps theirs (Dec 2026) */
   deleteChat: (id: string) => api.delete<Envelope<{ deleted: boolean }>>(`/api/conversations/${id}`),
   open: (id: string, before?: string) => api.get<Envelope<ConversationDetailDTO>>(`/api/conversations/${id}`, { before }),
-  send: (id: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: PollInput }) => api.post<Envelope<MessageDTO>>(`/api/conversations/${id}/messages`, input),
+  send: (id: string, input: { body: string; sticker?: string; stickerUrl?: string; images?: string[]; replyToId?: string; poll?: PollInput; /** the shop product it's about (Buy) */ shopItemId?: string }) => api.post<Envelope<MessageDTO>>(`/api/conversations/${id}/messages`, input),
   edit: (id: string, messageId: string, body: string) => api.patch<Envelope<MessageDTO>>(`/api/conversations/${id}/messages/${messageId}`, { body }),
   /** Select mode: several of your messages at once (any that can't go are skipped) */
   removeMany: (id: string, ids: string[]) => api.post<Envelope<{ deleted: string[]; skipped: number }>>(`/api/conversations/${id}/messages/bulk-delete`, { ids }),

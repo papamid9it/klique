@@ -292,7 +292,19 @@ export default function ConversationPage() {
   };
 
   // ?m=<message id> (from message search): jump to it once it's on screen
-  const focusId = useSearchParams().get("m");
+  const sp = useSearchParams();
+  const focusId = sp.get("m");
+  // from a product's Buy (Dec 2026): "I'm interested in …" waits in the box (only an empty box: their own words
+  // stay), and the product goes with the next message they send; ✕ takes it off
+  const buyItem = sp.get("buyItem");
+  const [product, setProduct] = useState<{ id: string; name: string } | null>(buyItem ? { id: buyItem, name: sp.get("buyName") ?? "This product" } : null);
+  const buyText = sp.get("buyText");
+  const filledWith = useRef<string | null>(null);
+  useEffect(() => {
+    if (!buyText || !detail?.canSend || filledWith.current === buyText) return;
+    filledWith.current = buyText;
+    setDraft((d) => d || buyText);
+  }, [buyText, detail?.canSend]);
   const jumped = useRef<string | null>(null);
   useEffect(() => {
     if (!focusId || jumped.current === focusId || !messages.some((x) => x.id === focusId)) return;
@@ -473,7 +485,8 @@ export default function ConversationPage() {
     }
     setMessages((prev) => merge(prev.filter((m) => m.id !== tempId), [{ id: tempId, conversationId: id, senderId: user.id, body, sticker: chosen?.sticker ?? null, stickerUrl: chosen?.stickerUrl ?? null, images, replyTo: reply, reactions: [], createdAt: new Date().toISOString(), mine: true, editedAt: null, deleted: false, pending: true } as Local]));
     try {
-      const res = await MessageService.send(id, { body, images, replyToId: reply?.id, ...chosen });
+      const res = await MessageService.send(id, { body, images, replyToId: reply?.id, ...chosen, ...(product && !retry ? { shopItemId: product.id } : {}) });
+      if (product && !retry) setProduct(null);
       setMessages((prev) => merge(prev.filter((m) => m.id !== tempId), [res.data]));
     } catch (e) {
       setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, pending: false, failed: true } : m)));
@@ -848,6 +861,16 @@ export default function ConversationPage() {
           </p>
         ) : null}
         {makingOrder && shopChat ? <MakeOrder slug={shopChat.slug} conversationId={id} onClose={() => setMakingOrder(false)} onMade={() => (setMakingOrder(false), void load())} /> : null}
+        {product && detail.canSend ? (
+          // the product their message will be about (Buy): it goes with what they send next
+          <div className="mb-2 flex items-center gap-2 rounded-full border-[0.5px] border-line bg-surface py-1 pr-1 pl-3 text-[13px]">
+            <Icon name="bag" size={14} className="shrink-0 text-ink-muted" />
+            <span className="min-w-0 flex-1 truncate">About: {product.name}</span>
+            <button type="button" aria-label="Don't attach the product" onClick={() => setProduct(null)} className="grid size-7 place-items-center rounded-full text-ink-muted hover:bg-raised">
+              <Icon name="x" size={13} />
+            </button>
+          </div>
+        ) : null}
         {detail.canSend && shopSide && detail.quickReplies?.length && quickFor && quickUsed !== quickFor ? (
           <div className="mb-2 flex gap-2 overflow-x-auto pb-0.5" aria-label="Quick replies">
             {detail.quickReplies.map((qr) => (

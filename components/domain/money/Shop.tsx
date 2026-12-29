@@ -1353,9 +1353,12 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
   const messageSeller = async (id: string, choice?: string[] | null) => {
     void CommunityService.countShopItem(slug, id, "tap").catch(() => {});
     try {
-      // the "interested in" message goes once per item; after that it just opens the chat
-      const res = await CommunityService.askSeller(slug, id, choice);
-      router.push(`/messages/${res.data.conversationId}`);
+      // Buy (Dec 2026, Jonah): the shop's chat opens with "I'm interested in …" written in the box and the product
+      // attached, sent only when they send it (nothing goes by a click alone)
+      const res = await ShopInboxService.message(slug);
+      const item = shop.items.find((y) => y.id === id);
+      const words = `I'm interested in “${item?.name ?? "this"}”${choice?.length ? ` (${choice.join(", ")})` : ""}`;
+      router.push(`/messages/${res.data.conversationId}?${new URLSearchParams({ buyItem: id, buyName: item?.name ?? "This product", buyText: words })}`);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -2114,7 +2117,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
 /**
  * The product's bar, pinned to the bottom of the product pop-up and page (Dec 2026, Jonah); everything scrolls under it.
  * A physical item: Call on the left (with a phone number), Message to buy on the right, wider. A digital item: one
- * button across, Unlock for N Hype; short of Hype, Get Hype to unlock and how much more (the top-up for exactly that);
+ * button across, "N Hype to unlock", the same whatever their balance (short of Hype, tapping opens the top-up for exactly
+ * what's missing, then they unlock);
  * theirs, Download. Sold out: a line. Nothing to do (the shop's own product, nothing to buy): no bar. It wears the look.
  */
 function ProductBar({ shop, x, slug, canMessage, onMessage, onCall, onBought }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canMessage: boolean; onMessage: () => void; onCall: (e: React.MouseEvent) => void; onBought: (x: ShopItemDTO) => void }) {
@@ -2185,11 +2189,11 @@ function ProductBar({ shop, x, slug, canMessage, onMessage, onCall, onBought }: 
               Call
             </a>
           ) : null}
-          <button type="button" onClick={onMessage} className="flex-[1.5]">{main("Message to buy")}</button>
+          <button type="button" onClick={onMessage} className="flex-[1.5]">{main("Buy")}</button>
         </>
       ) : (
         <button type="button" disabled={busy || off} onClick={pressDigital} className="flex-1 disabled:opacity-60">
-          {owned ? main(x.files?.length ? "Download" : "Open the link") : off ? main("Unlocking with Hype is coming soon") : short > 0 ? main("Get Hype to unlock", `${short.toLocaleString("en-NG")} more needed`) : main(x.hype ? `Unlock for ${x.hype.toLocaleString("en-NG")} Hype` : "Get it free")}
+          {owned ? main(x.files?.length ? "Download" : "Open the link") : off ? main("Unlocking with Hype is coming soon") : main(x.hype ? `${x.hype.toLocaleString("en-NG")} Hype to unlock` : "Get it free")}
         </button>
       )}
     </div>
