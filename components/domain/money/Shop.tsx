@@ -1456,7 +1456,8 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
     }
   };
   const menu: MenuEntry[] = [
-    ...(shop.canManage ? [{ label: "Shop settings", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }, { label: "Shop messages", icon: "message" as const, onSelect: () => router.push(`/messages/shop/${slug}`) }] : []),
+    // using the shop: its staff's one way in to running it (products, sales, reports and settings are tabs there)
+    ...(shop.canManage ? [{ label: "Manage shop", icon: "cog" as const, onSelect: () => router.push(`/communities/${slug}?settings=shop&from=shop`) }, { label: "Shop messages", icon: "message" as const, onSelect: () => router.push(`/messages/shop/${slug}`) }] : []),
     // buyers message the shop itself (Dec 2026), not its owner
     ...(shop.canMessage ? [{ label: "Message the shop", icon: "message" as const, onSelect: () => void ShopInboxService.message(slug).then((r) => router.push(`/messages/${r.data.conversationId}`), (e) => toast(errorMessage(e), "error")) }] : []),
     { label: "Share the shop", icon: "share" as const, onSelect: () => void shareShop() },
