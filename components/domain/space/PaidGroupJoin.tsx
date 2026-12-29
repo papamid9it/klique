@@ -8,9 +8,11 @@ import { errorMessage } from "@/app/ApiCore";
 import { SubcommunityService } from "@/app/services/SubcommunityService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { Icon } from "@/components/ui/Icon";
 import type { SubcommunityDTO } from "@/lib/types";
 import { compactCount } from "@/lib/format";
+import { groupJoinTerms } from "@/lib/shop";
 
 /**
  * A paid group seen from outside (Dec 2026): what it is, how many are in, and Join for its price in Hype. Once paid,
@@ -20,7 +22,10 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [short, setShort] = useState(false);
+  // what they're agreeing to, before any Hype moves (Dec 2026): not for coming back to one they've paid for
+  const [confirm, setConfirm] = useState(false);
   const join = async () => {
+    setConfirm(false);
     setBusy(true);
     setShort(false);
     try {
@@ -50,7 +55,7 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
       <h1 className="mt-2 text-2xl font-semibold tracking-[-0.03em]">{group.name}</h1>
       {group.description && <p className="mx-auto mt-3 max-w-sm text-sm whitespace-pre-line text-ink-muted"><Linkified text={group.description} /></p>}
       {group.memberCount !== null && <p className="mt-3 text-sm text-ink-muted">{compactCount(group.memberCount)} {group.memberCount === 1 ? "member" : "members"}</p>}
-      <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => void join()}>
+      <Button variant="primary" className="mt-5 w-full" loading={busy} onClick={() => (group.paid ? void join() : setConfirm(true))}>
         {group.paid ? "Join again (already paid)" : `Join for ${group.price.toLocaleString("en-NG")} Hype${group.billing === "monthly" ? " a month" : ""}`}
       </Button>
       {short && (
@@ -61,7 +66,28 @@ export function PaidGroupJoin({ slug, group, onJoined }: { slug: string; group: 
           </Link>
         </p>
       )}
-      <p className="mt-4 text-xs text-ink-muted">{group.billing === "monthly" ? "Paid monthly from your Hype. It renews by itself; turn that off any time in the group's info and keep it to the end of the month. No refunds." : "Pay once: it's yours for as long as the group exists. Leaving and coming back is free. No refunds if you're removed."}</p>
+      <p className="mt-4 text-xs text-ink-muted">{group.billing === "monthly" ? "Paid monthly from your Hype. It renews by itself; turn that off any time in the group's info and keep it to the end of the month." : "Pay once: it's yours for as long as the group exists. Leaving and coming back is free."}</p>
+      <JoinTerms open={confirm} group={group} busy={busy} onClose={() => setConfirm(false)} onConfirm={() => void join()} />
     </section>
+  );
+}
+
+/** The plain terms of a paid group, confirmed before paying: what, how often, when, that it renews, how to stop or leave. */
+function JoinTerms({ open, group, busy, onClose, onConfirm }: { open: boolean; group: SubcommunityDTO; busy: boolean; onClose: () => void; onConfirm: () => void }) {
+  const price = `${group.price.toLocaleString("en-NG")} Hype`;
+  const monthly = group.billing === "monthly";
+  const lines = groupJoinTerms(group.price, group.billing);
+  return (
+    <Modal open={open} onClose={onClose} title={`Join ${group.name}?`} description={monthly ? `${price} a month` : `${price}, once`}>
+      <ul className="space-y-2 text-left text-sm">
+        {lines.map((l) => (
+          <li key={l} className="flex gap-2"><Icon name="check" size={16} className="mt-0.5 shrink-0 text-ink-muted" />{l}</li>
+        ))}
+      </ul>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button onClick={onClose}>Not now</Button>
+        <Button variant="primary" loading={busy} onClick={onConfirm}>{`Pay ${price} and join`}</Button>
+      </div>
+    </Modal>
   );
 }

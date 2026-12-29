@@ -10,7 +10,7 @@ import { LiveStream, type ILiveStream } from "../models/Live";
 import { Membership, type IMembership } from "../models/Membership";
 import { Rsvp } from "../models/Rsvp";
 import { User, type IUser } from "../models/User";
-import { can, type SpaceAccess } from "../policies/access";
+import { assertNotTimedOut, can, type SpaceAccess } from "../policies/access";
 import { isSiteAdmin } from "../policies/hosting";
 import { standingOf } from "../policies/standing";
 import { GHOST, loadBriefs } from "../serializers";
@@ -146,6 +146,8 @@ async function streamAttendMinutes(): Promise<number> {
 export async function loveStream(viewer: IUser, slug: string, input: { liveId: string; count?: number }) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (!access.canView || !Types.ObjectId.isValid(input.liveId)) throw notFound("We couldn't find that stream.");
+  // loves are reactions: not while timed out here
+  if (access.timedOutUntil) assertNotTimedOut(access);
   rateLimit(`live-love:${sid(viewer._id)}`, 200, 60_000);
   const n = Math.max(1, Math.min(20, Math.floor(input.count ?? 1)));
   const s = await LiveStream.findOneAndUpdate({ _id: new Types.ObjectId(input.liveId), communityId: space.community._id, status: "live", kickedIds: { $ne: viewer._id } }, { $inc: { loves: n } }, { returnDocument: "after" }).select("_id loves").lean<{ _id: Types.ObjectId; loves?: number }>();
@@ -375,6 +377,8 @@ async function tellMembers(s: ILiveStream, community: ICommunity, host: Pick<IUs
 export async function startLive(viewer: IUser, slug: string, input: { provider: "twitch" | "youtube"; link?: string; broadcastId?: string; title: string; eventId?: string | null }): Promise<LiveDTO> {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw badRequest("Go live in the community, not a group.");
+  // timed out here: no going live (the same as posting)
+  if (access.timedOutUntil && !isSiteAdmin(viewer)) assertNotTimedOut(access);
   const community = space.community;
   if (community.adult) throw forbidden("18+ communities can't go live on Klique.");
   const eventId = input.eventId && Types.ObjectId.isValid(input.eventId) ? new Types.ObjectId(input.eventId) : null;

@@ -7,7 +7,7 @@ import { Community, type ICommunity } from "../models/Community";
 import { Payment, Payout, type IPayment } from "../models/Money";
 import { Report } from "../models/Safety";
 import { ShopItem, ShopPurchase, type IShopItem, type IShopPurchase } from "../models/ShopItem";
-import type { IUser } from "../models/User";
+import { User, type IUser } from "../models/User";
 import { loadBriefs } from "../serializers";
 import { sid } from "./helpers";
 import { notify } from "./push.service";
@@ -54,6 +54,56 @@ export async function tellComplainers(purchaseId: Types.ObjectId, title: string,
 /* -------------------------------- refunds -------------------------------- */
 
 /**
+ * The part of a refund that was paid with free Hype (Hype Klique gave, a test purchase) goes back as free Hype again
+ * (Dec 2026: one rule for every refund), so buying and refunding never turns Hype Klique gave away into Hype that earns
+ * a community money. Worked out from the payment as it was paid: only the paid part became the community's `net`.
+ */
+export async function freeHypeBack(userId: Types.ObjectId, pay: Pick<IPayment, "amount" | "fee" | "net">, hypeBack: number) {
+  const base = pay.amount - (pay.fee ?? 0);
+  if (base <= 0 || hypeBack <= 0) return 0;
+  const free = Math.min(hypeBack, Math.max(0, Math.round(hypeBack * (1 - pay.net / base))));
+  if (free) await User.updateOne({ _id: userId }, { $inc: { freeHype: free } });
+  return free;
+}
+
+/**
+ * A refund's share comes back off the community's money (shop refunds, and a deleted paid group's: one rule for both):
+ *  - not in a payout (or in a turned-down one): off the payment itself (`full`: the caller marked it refunded, so it
+ *    leaves the balance; a part: its net is smaller);
+ *  - in a payout still waiting: that payout shrinks by the share (a crypto one's dollars too); a full refund's payment
+ *    leaves it. Shrunk to nothing: it's turned down, its payments wait for the next one, and the earlier refunds it was
+ *    taking out go back on the community;
+ *  - already paid out: Klique covers it now and it's taken from the community's next payout (moneyOwedBack).
+ * Returns the payout it was in, if any (its status as it was).
+ */
+export async function clawBackShare(pay: Pick<IPayment, "_id" | "communityId" | "payoutId">, share: number, full: boolean) {
+  const payout = pay.payoutId ? await Payout.findById(pay.payoutId).select("status amount clawback rate").lean<{ _id: Types.ObjectId; status: string; amount: number; clawback?: number; rate?: number | null }>() : null;
+  if (payout?.status === "requested") {
+    const left = payout.amount - share;
+    // only while it's still waiting: one sent at this very moment takes the share off the next payout instead
+    const changed =
+      left >= 1
+        ? await Payout.updateOne({ _id: payout._id, status: "requested" }, { $set: { amount: left, ...(payout.rate ? { usd: Math.floor((left / payout.rate) * 100) / 100 } : {}) } })
+        : await Payout.updateOne({ _id: payout._id, status: "requested" }, { $set: { status: "rejected", note: "A refund took it to nothing; what's left waits for the next payout." } });
+    if (!changed.modifiedCount) {
+      await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: share } });
+      return { ...payout, status: "paid" };
+    }
+    // the payout is smaller: this payment leaves it (all of it refunded) or is worth less in it (a part)
+    await Payment.updateOne({ _id: pay._id }, full ? { $set: { payoutId: null } } : { $inc: { net: -share } });
+    if (left < 1) {
+      await Payment.updateMany({ payoutId: payout._id }, { $set: { payoutId: null } });
+      if (payout.clawback) await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: payout.clawback } });
+    }
+  } else if (payout?.status === "paid") {
+    await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: share } });
+  } else if (!full) {
+    await Payment.updateOne({ _id: pay._id }, { $inc: { net: -share } });
+  }
+  return payout;
+}
+
+/**
  * Give a digital purchase's Hype back to the buyer: once per purchase. The community's share comes back off it:
  *  - not paid out yet (or in a turned-down payout): the payment is marked refunded, so it leaves the balance;
  *  - in a payout still waiting: the payout shrinks by its share (what's left of a too-small payout waits for more);
@@ -61,48 +111,39 @@ export async function tellComplainers(purchaseId: Types.ObjectId, title: string,
  *    (moneyOwedBack). If the community never earns again, Klique is out of pocket by that share.
  * The buyer loses the item (it was refunded).
  */
-export async function refundPurchase(admin: IUser, purchaseId: string, reason: string) {
+export async function refundPurchase(admin: IUser, purchaseId: string, reason: string, by: "klique" | "owner" = "klique") {
   const p = Types.ObjectId.isValid(purchaseId) ? await ShopPurchase.findById(purchaseId).lean<IShopPurchase>() : null;
   if (!p) throw notFound("We couldn't find that purchase.");
   if (!p.hype || !p.paymentId) throw badRequest("It was free: there's no Hype to give back.");
   // once: claim the payment (paid → refunded) before anything moves
-  let pay = await Payment.findOneAndUpdate({ _id: p.paymentId, status: "paid" }, { $set: { status: "refunded" } }, { returnDocument: "before" }).lean<IPayment>();
+  let pay = await Payment.findOneAndUpdate({ _id: p.paymentId, status: "paid", refundedAt: null }, { $set: { status: "refunded", refundedAt: new Date() } }, { returnDocument: "before" }).lean<IPayment>();
   // a refund that stopped halfway (the payment was claimed, but the buyer's Hype never went back): finish it, without
   // touching the money side again (the purchase is only removed at the very end)
   let resumed = false;
   if (!pay) {
     const was = await Payment.findOne({ _id: p.paymentId, status: "refunded" }).lean<IPayment>();
     const { HypeEntry } = await import("../models/Hype");
-    if (!was || (await HypeEntry.exists({ ref: `shop-refund:${sid(was._id)}` }))) throw conflict("It was already refunded.");
+    // only one that stopped a while ago: a refund claimed a moment ago is still going through (the owner and Klique
+    // pressing at once), and finishing it here too would give the Hype back twice
+    const fresh = !!was?.refundedAt && Date.now() - +was.refundedAt < 2 * 60_000;
+    if (!was || fresh || (await HypeEntry.exists({ ref: `shop-refund:${sid(was._id)}` }))) throw conflict("It was already refunded.");
     pay = was;
     resumed = true;
   }
   const share = pay.net;
-  const payout = pay.payoutId && !resumed ? await Payout.findById(pay.payoutId).select("status amount clawback rate").lean<{ _id: Types.ObjectId; status: string; amount: number; clawback?: number; rate?: number | null }>() : null;
-  if (payout?.status === "requested") {
-    // still waiting: the payout gets smaller by its share (a crypto one's dollars too)
-    await Payment.updateOne({ _id: pay._id }, { $set: { payoutId: null } });
-    const left = payout.amount - share;
-    if (left >= 1) await Payout.updateOne({ _id: payout._id }, { $set: { amount: left, ...(payout.rate ? { usd: Math.floor((left / payout.rate) * 100) / 100 } : {}) } });
-    else {
-      // nothing left to pay: it's turned down and its payments wait for the next one, and the earlier refunds it was
-      // taking out go back on the community (as turning a payout down does)
-      await Payout.updateOne({ _id: payout._id }, { $set: { status: "rejected", note: "A refund took it to nothing; what's left waits for the next payout." } });
-      await Payment.updateMany({ payoutId: payout._id }, { $set: { payoutId: null } });
-      if (payout.clawback) await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: payout.clawback } });
-    }
-  } else if (payout?.status === "paid") {
-    // already paid out: Klique covers the refund now and takes it from the next payout
-    await Community.updateOne({ _id: pay.communityId }, { $inc: { moneyOwedBack: share } });
-  }
+  const payout = resumed ? null : await clawBackShare(pay, share, true);
   const gifts = await import("./hype.service");
   await gifts.moveHype(p.userId, p.hype, "refund", `Refund: ${(pay.message || "a shop purchase").slice(0, 80)}`, `shop-refund:${sid(pay._id)}`, admin._id);
+  if (!resumed) await freeHypeBack(p.userId, pay, p.hype);
   await ShopPurchase.deleteOne({ _id: p._id });
   await ShopItem.updateOne({ _id: p.itemId }, { $inc: { sales: -1, hypeEarned: -p.hype } });
   const c = await Community.findById(p.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
-  await logAction(admin, "shop.refund", "community", p.communityId, c?.name ?? "A shop", `${p.hype.toLocaleString("en-NG")} Hype back to the buyer${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${reason}`.trim(), c ? ownerHref(c) : null, p.communityId);
-  await tellComplainers(p._id, "Your Hype is back", `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}. It's in your Hype history.`);
-  if (c) notify([c.ownerId], { title: `A purchase in ${c.name}'s shop was refunded`, body: `${p.hype.toLocaleString("en-NG")} Hype went back to the buyer${reason ? `: ${reason}` : ""}. Its share (${naira(share)}) comes off your earnings.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `refund:${sid(pay._id)}` });
+  // Klique's refunds and the owner's both land in the community's history in Admin (owner ones flagged by count there)
+  await logAction(admin, by === "owner" ? "owner.refund" : "shop.refund", "community", p.communityId, c?.name ?? "A shop", `${p.hype.toLocaleString("en-NG")} Hype back to the buyer${by === "owner" ? ", by the owner" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${reason}`.trim(), c ? ownerHref(c) : null, p.communityId);
+  // the buyer always hears (a refund from Admin → People has no complaint), and anyone else who complained about it
+  const complainers = (await Report.find({ targetType: "shopPurchase", targetId: p._id }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>()).map((r) => sid(r.reporterId));
+  notify([...new Set([sid(p.userId), ...complainers])], { title: "Your Hype is back", body: `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}${by === "owner" && c ? ` by ${c.name}` : ""}.${reason ? ` ${reason}` : ""} It's in your Hype history.`, data: { href: "/settings?tab=purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
+  if (c && by === "klique") notify([c.ownerId], { title: `A purchase in ${c.name}'s shop was refunded`, body: `${p.hype.toLocaleString("en-NG")} Hype went back to the buyer${reason ? `: ${reason}` : ""}. Its share (${naira(share)}) comes off your earnings.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `refund:${sid(pay._id)}` });
   return { refunded: p.hype, share };
 }
 
@@ -218,9 +259,11 @@ export async function communityHistory(communityId: string, before?: string | nu
   const scope = { $or: [{ communityId: cid }, { targetType: "community" as const, targetId: cid }] };
   const d = before ? new Date(before) : null;
   // reports people sent about anything in it (its posts, chat, products, the community itself), and complaints
-  const [reports, complaints] = await Promise.all([
+  const [reports, complaints, ownerRefunds] = await Promise.all([
     Report.countDocuments({ $or: [{ communityId: cid }, { targetType: "community", targetId: cid }] }),
     Report.countDocuments({ communityId: cid, targetType: "shopPurchase" }),
+    // the owner's own refunds in the last 30 days (Dec 2026): a lot of them stands out here
+    Payment.aggregate<{ n: number; hype: number }>([{ $match: { communityId: cid, refundedById: { $ne: null }, refundedAt: { $gte: new Date(Date.now() - 30 * 86_400_000) } } }, { $group: { _id: null, n: { $sum: 1 }, hype: { $sum: "$hype" } } }]),
   ]);
   const [rows, counts, appeals] = await Promise.all([
     AdminAction.find({ ...scope, ...(d && !Number.isNaN(+d) ? { createdAt: { $lt: d } } : {}) }).sort({ createdAt: -1 }).limit(31).lean(),
@@ -236,5 +279,7 @@ export async function communityHistory(communityId: string, before?: string | nu
     appeals,
     reports,
     complaints,
+    /** the owner's refunds in 30 days, and `unusual` from 5 (a pattern worth a look) */
+    ownerRefunds: { n: ownerRefunds[0]?.n ?? 0, hype: ownerRefunds[0]?.hype ?? 0, unusual: (ownerRefunds[0]?.n ?? 0) >= 5 },
   };
 }

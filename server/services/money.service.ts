@@ -198,15 +198,17 @@ export async function communityOwed(communityId: Types.ObjectId): Promise<{ avai
 }
 
 async function balanceOf(communityId: Types.ObjectId) {
-  const rows = await Payment.aggregate<{ _id: { status: string; kind: string }; net: number }>([
-    { $match: { communityId, status: "paid" } },
+  const rows = await Payment.aggregate<{ _id: { status: string; kind: string; refunded: boolean }; net: number }>([
+    // refunded ones too, for what was paid out: one refunded after its payout was sent was still paid out (the refund
+    // comes off the next payout, moneyOwedBack), so "Paid out" doesn't drop when it's refunded
+    { $match: { communityId, status: { $in: ["paid", "refunded"] } } },
     { $lookup: { from: "payouts", localField: "payoutId", foreignField: "_id", as: "payout" } },
-    { $group: { _id: { status: { $ifNull: [{ $arrayElemAt: ["$payout.status", 0] }, "none"] }, kind: "$kind" }, net: { $sum: "$net" } } },
+    { $group: { _id: { status: { $ifNull: [{ $arrayElemAt: ["$payout.status", 0] }, "none"] }, kind: "$kind", refunded: { $eq: ["$status", "refunded"] } }, net: { $sum: "$net" } } },
   ]);
-  const sum = (status: string) => rows.filter((r) => r._id.status === status).reduce((n, r) => n + r.net, 0);
+  const sum = (status: string) => rows.filter((r) => r._id.status === status && (status === "paid" || !r._id.refunded)).reduce((n, r) => n + r.net, 0);
   // one balance and one minimum for all of a community's money; the parts it came from, for the breakdown
   const availableBy = { donation: 0, shop: 0, group: 0 };
-  for (const r of rows) if ((r._id.status === "none" || r._id.status === "rejected") && r._id.kind in availableBy) availableBy[r._id.kind as keyof typeof availableBy] += r.net;
+  for (const r of rows) if (!r._id.refunded && (r._id.status === "none" || r._id.status === "rejected") && r._id.kind in availableBy) availableBy[r._id.kind as keyof typeof availableBy] += r.net;
   // refunds Klique made after an earlier payout (Dec 2026) come off what's available
   const owedBack = Math.max(0, (await Community.findById(communityId).select("moneyOwedBack").lean<{ moneyOwedBack?: number }>())?.moneyOwedBack ?? 0);
   return { available: sum("none") + sum("rejected") - owedBack, requested: sum("requested"), paidOut: sum("paid"), availableBy, owedBack };
@@ -377,7 +379,13 @@ export async function communityMoney(viewer: IUser, slug: string): Promise<Commu
     ...(community.moneyHold ? { held: { reason: community.moneyHold.reason } } : {}),
     totals: { donations: t.get("donation") ?? 0, last30: last30[0]?.n ?? 0, shop: t.get("shop") ?? 0, groups: t.get("group") ?? 0 },
     buttons: buttons.map(buttonDto),
-    recent: await paymentDtos(recent),
+    // each shop or group payment: whether the owner can refund it now (admin-refunds), for the owner only
+    recent: await (async () => {
+      const list = await paymentDtos(recent);
+      if (access.role !== "owner") return list;
+      const states = await (await import("./admin-refunds.service")).refundStates(community._id, recent);
+      return list.map((x) => (states.has(x.id) ? { ...x, refund: states.get(x.id)! } : x));
+    })(),
     payouts: await payoutDtos(payouts),
     bank: bank ? { bankName: bank.bankName, accountName: bank.accountName, bankCode: bank.bankCode, accountNumber: mask(bank.accountNumber) } : null,
     canTakePayments: await donationsOn(),
@@ -445,8 +453,9 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
   if (clawback) await Community.updateOne({ _id: community._id }, { $inc: { moneyOwedBack: -clawback } });
   // claim them, but only the ones still free (two requests at the same moment, from two devices: each payment goes to
   // one payout only, never both), then the payout is what it really claimed
-  await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) }, $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }, { $set: { payoutId: payout._id } });
-  const claimed = (await Payment.find({ payoutId: payout._id }).select("net").lean<Pick<IPayment, "net">[]>()).reduce((t, p) => t + p.net, 0) - clawback;
+  // ...and still paid: one refunded at this very moment (Dec 2026: owners can refund) isn't paid out
+  await Payment.updateMany({ _id: { $in: eligible.map((p) => p._id) }, status: "paid", $or: [{ payoutId: null }, { payoutId: { $in: releasable } }] }, { $set: { payoutId: payout._id } });
+  const claimed = (await Payment.find({ payoutId: payout._id, status: "paid" }).select("net").lean<Pick<IPayment, "net">[]>()).reduce((t, p) => t + p.net, 0) - clawback;
   if (claimed !== amount) {
     if (claimed < config.minPayout) {
       // the other request got them: this one goes away (and the refunds it took out go back on the community)

@@ -28,7 +28,7 @@ import { ChannelList, orderChannels, type GroupView, type WorkspaceView } from "
 import { ChatPane } from "@/components/domain/chat/ChatPane";
 import { CommunityInfo } from "@/components/domain/chat/CommunityInfo";
 import { GroupInfo } from "@/components/domain/chat/GroupInfo";
-import { GroupRenewal } from "@/components/domain/space/GroupRenewal";
+import { GroupPriceNotice, GroupRenewal, useGroupDeleteLine } from "@/components/domain/space/GroupRenewal";
 import { GroupSettings } from "@/components/domain/space/GroupSettings";
 import { PostsPanel } from "@/components/domain/space/PostsPanel";
 import { FeedPanel } from "@/components/domain/feed/FeedPanel";
@@ -58,6 +58,7 @@ import { SlideOver } from "@/components/ui/SlideOver";
 import { EmptyState, ErrorState } from "@/components/ui/States";
 
 import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { clearAutoModTimeout } from "@/components/domain/chat/AutoModNotice";
 import { communityAheadWeb } from "@/lib/instantWeb";
 import { mutateApi, useApi, warmApi } from "@/lib/hooks/useApi";
 import { fetchWelcome } from "@/components/domain/space/Welcome";
@@ -173,6 +174,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   // ?klique=<id> (old links: ?crew=<id>)
   const crewOpen = sp.get("klique") ?? sp.get("crew");
   const [deletingGroup, setDeletingGroup] = useState(false);
+  const groupDeleteLine = useGroupDeleteLine(slug, gSlug ?? null, deletingGroup, (g?.price ?? 0) > 0);
 
   const wide = useMediaQuery("(min-width: 80rem)");
   const [leftOpen, setLeftOpen] = useState(false);
@@ -219,6 +221,16 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   const communityId = c?.id;
   // its rooms' unread counts: at most every 8 seconds, so a busy chat doesn't make everyone here reload on each message
   useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "channel" && e.communityId === communityId, throttleMs: 8_000 });
+  // you were timed out here, or it was lifted: the box locks or unlocks without a refresh
+  const reloadGroupChannels = groupChannels.reload;
+  useRealtimeEvent(
+    () => {
+      clearAutoModTimeout();
+      void reloadChannels();
+      void reloadGroupChannels();
+    },
+    { filter: (e) => e.type === "notify" && !!communityId && e.ref === `timeout:${communityId}`, debounceMs: 300 },
+  );
   // someone went live here (or stopped): LIVE shows or goes without a refresh
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "live" && e.communityId === communityId, debounceMs: 500 });
   // its settings or its shop's look changed: the page (and its Shop button) loads it again
@@ -759,6 +771,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           <>
           {/* a monthly group that couldn't renew: what's needed, with Top up (it opens once by itself) */}
           {g?.pass?.short && g.pass.autoRenew ? <GroupRenewal g={g} prompt className="m-3 sm:mx-5" onChanged={() => void group.reload()} /> : null}
+          {g?.pass?.priceNotice ? <GroupPriceNotice key={`${g.id}:${g.pass.priceNotice.to}`} g={g} onChanged={() => void group.reload()} /> : null}
           <ChatPane
             key={`${gSlug ?? ""}/${activeChannel.slug}`}
             space={{ slug, sub: gSlug }}
@@ -920,7 +933,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
         open={deletingGroup}
         onClose={() => setDeletingGroup(false)}
         title="Delete this group?"
-        description="This can't be undone."
+        description={groupDeleteLine}
         confirmLabel="Delete group"
         onConfirm={async () => {
           await SubcommunityService.remove(slug, gSlug!);

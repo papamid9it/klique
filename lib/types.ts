@@ -419,11 +419,22 @@ export interface SubcommunityDTO {
   billing?: "once" | "monthly";
   /** a monthly group you're paying for: paid up to `until`, renewing on that day while `autoRenew` is on; `short`:
    *  the last renewal failed for lack of Hype, and access ends on `graceUntil` unless they top up and pay */
-  pass?: { until: ISODate; autoRenew: boolean; short: boolean; graceUntil: ISODate | null } | null;
+  pass?: {
+    until: ISODate;
+    autoRenew: boolean;
+    short: boolean;
+    graceUntil: ISODate | null;
+    /** what their next renewal costs (the old price for a while after a rise: 7 days' notice) */
+    price?: number;
+    /** the price changed: shown once as a pop-up in the group (Keep it / Turn off auto-renew) */
+    priceNotice?: { from: number; to: number; startsOn: ISODate } | null;
+  } | null;
   /** you muted it (its details page): no notifications from its rooms */
   muted?: boolean;
   /** for the community's owner: Hype taken for it so far, and how many paid */
   earnings?: { hype: number; sales: number };
+  /** for the community's owner, a monthly group: how many people pay for it each month now (a price change tells them) */
+  payers?: number;
   /** you're the community's owner: you can set its price */
   canPrice?: boolean;
 }
@@ -1663,6 +1674,8 @@ export interface PaymentDTO {
   /** what it was for */
   forTitle: string;
   eventId: Id | null;
+  /** the owner's Refund on it (shop and paid group payments, Dec 2026) */
+  refund?: OwnerRefundDTO;
 }
 
 export interface PayoutDTO {
@@ -3016,6 +3029,41 @@ export interface ShopOrderDTO {
   hype: number;
   /** naira to the community after Klique's share */
   earned: number;
+  /** the owner's Refund on it (Dec 2026), and the payment it refunds */
+  refund?: OwnerRefundDTO;
+  paymentId?: Id;
+}
+
+/** One digital sale in the shop's Sales list (Dec 2026, the owner only): refunded ones stay, marked. */
+export interface ShopSaleDTO {
+  id: Id;
+  at: ISODate;
+  buyer: UserBrief;
+  /** `id` null once a refunded sale's product is gone */
+  item: { id: Id | null; name: string; imageUrl: string | null };
+  hype: number;
+  /** naira to the community after Klique's share (0 once refunded) */
+  earned: number;
+  refunded: boolean;
+  refund: OwnerRefundDTO;
+}
+
+/**
+ * The community owner's Refund on one Hype payment (Dec 2026): "can" (within 30 days, not paid out, under the day's
+ * limit), "done" (refunded already), or "no" with why (paid out: Klique can still look at it if it's reported).
+ */
+export type OwnerRefundDTO = { state: "can" } | { state: "done" } | { state: "no"; why: string };
+
+/** Admin → People: one of a person's Hype spends, refundable once (shop, paid group, shop look) */
+export interface AdminSpendDTO {
+  id: Id;
+  kind: "shop" | "group" | "look";
+  note: string;
+  hype: number;
+  at: ISODate;
+  refunded: boolean;
+  /** a group payment: they're still in that group (the refund asks whether to take them out) */
+  inGroup?: boolean;
 }
 
 /** Admin → Shop looks: per look, shops wearing it now and shops that own some of it without wearing it */

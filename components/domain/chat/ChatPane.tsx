@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatNote } from "@/components/domain/chat/ChatNote";
 import { JumpToPresent } from "@/components/domain/chat/JumpToPresent";
 import { showAutoMod, useAutoModTimeout } from "./AutoModNotice";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
@@ -909,14 +910,8 @@ function Composer({
           ))}
         </ul>
       )}
-      {mass && !channel.canMassMention && (
-        <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] text-ink-muted" aria-live="polite">
-          <Icon name="info" size={13} className="shrink-0" /> You don&apos;t have permission to mention everyone. It will send without notifying anyone.
-        </p>
-      )}
       {slow.on && (
-        <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] text-ink-muted" aria-live="polite">
-          <Icon name="timer" size={13} className="shrink-0" />
+        <ChatNote icon="timer" className="mb-1.5">
           {slow.left > 0 ? (
             <>
               Slow mode is on. You can send again in <span className="font-mono font-semibold text-ink">{formatWait(slow.left)}</span>
@@ -924,7 +919,7 @@ function Composer({
           ) : (
             <>Slow mode is on: one message every {slowModeLabel(channel.slowModeSec)}{channel.slowModeExempt ? ". You're exempt as an owner or admin." : "."}</>
           )}
-        </p>
+        </ChatNote>
       )}
       {replyTo && <ReplyingTo name={replyTo.author.displayName} snippet={clipKeepingEmoji(replyTo.body, 80) || cardPreview(replyTo.cards).slice(0, 80) || (replyTo.sticker || replyTo.stickerUrl ? "Sticker" : replyTo.images[0] && isChatVoice(replyTo.images[0]) ? "Voice note" : "Photo")} onCancel={onClearReply} />}
       <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
@@ -935,9 +930,7 @@ function Composer({
       <>
       {/* @everyone typed by someone who can't ping everyone here: say so, before it goes as plain words */}
       {mass && !channel.canMassMention && channel.pingNote && (
-        <p role="status" className="mb-1.5 flex items-center gap-1.5 px-1 text-[13px] text-ink-muted">
-          <Icon name="info" size={14} className="shrink-0" /> {channel.pingNote}
-        </p>
+        <ChatNote icon="info" className="mb-1.5">{channel.pingNote}</ChatNote>
       )}
       {fold && toolsOpen && (
         // on the same solid panel as the box under it (Dec 2026, Jonah: on a chat background the bare icons were hard to see)

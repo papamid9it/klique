@@ -1397,6 +1397,8 @@ async function loadCrewMessage(crewId: Types.ObjectId, messageId: string): Promi
 /** Change the text of your own message. */
 export async function editCrewMessage(viewer: IUser, crewId: string, messageId: string, body: string): Promise<ChannelMessageDTO> {
   const { crew } = await assertInCrew(viewer, crewId);
+  // a community klique: not while timed out there (or stopped from its kliques), the same as sending
+  await assertKliquesAllowed(viewer._id, crew.communityId);
   rateLimit(`crew-edit:${sid(viewer._id)}`, 30, 60_000);
   const msg = await loadCrewMessage(crew._id, messageId);
   if (sid(msg.userId) !== sid(viewer._id)) throw forbidden("You can only edit your own messages.");
@@ -1452,6 +1454,7 @@ export async function deleteCrewMessages(viewer: IUser, crewId: string, ids: str
 
 export async function reactToCrewMessage(viewer: IUser, crewId: string, messageId: string, kind: ReactionKind): Promise<ReactionDTO[]> {
   const { crew } = await assertInCrew(viewer, crewId);
+  await assertKliquesAllowed(viewer._id, crew.communityId);
   rateLimit(`react:${sid(viewer._id)}`, 60, 30_000);
   const msg = await loadCrewMessage(crew._id, messageId);
   const out = await toggleReaction("crew", msg._id, viewer._id, kind);

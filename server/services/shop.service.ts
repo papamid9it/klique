@@ -4,7 +4,7 @@ import { getNairaPerUsd } from "./fx.service";
 import { Types } from "mongoose";
 import { HYPE_ENABLED } from "@/lib/hype";
 import { SHOP_SIGN_MAX, SHOP_MAX_PINS, SHOP_FEE_PERCENT, SHOP_FILE_BYTES, SHOP_FILES_PER_ITEM, SHOP_STORAGE_GRACE_DAYS, currencyOf, fileSize, isShopCurrency, money, hypeFor, SHOP_MAX_ITEMS, SHOP_MAX_PHOTOS, SHOP_REPORT_REASONS, discountPct, onSale, shopReportLabel, SHOP_MAX_CATEGORIES, SHOP_CATEGORY_MAX, sameCategory, shopCategories, cleanShopOptions, comboLeft, optionsStock, type ShopOptions, validChoice } from "@/lib/shop";
-import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
+import type { ShopDTO, ShopDecorShopDTO, ShopItemDTO, ShopItemInput, ShopPreviewDTO, ShopPurchaseDTO, ShopReportDTO, ShopSaleDTO, ShopSalesSum, ShopStatsDTO } from "@/lib/types";
 import { ApiError, badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { rateLimit, limitShared, rateLimitShared } from "../http/rate-limit";
 import type { ICommunity } from "../models/Community";
@@ -13,7 +13,7 @@ import { Membership } from "../models/Membership";
 import { ShopItem, ShopPurchase, ShopReport, ShopStat, type IShopItem, type IShopPurchase, type IShopReport } from "../models/ShopItem";
 import { User, type IUser } from "../models/User";
 import { isSiteAdmin } from "../policies/hosting";
-import { loadBriefs } from "../serializers";
+import { GHOST, loadBriefs } from "../serializers";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { notify } from "./push.service";
@@ -814,7 +814,7 @@ export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDT
   // the money: the owner only (as Payouts)
   if (canToggle) {
     const { Payment } = await import("../models/Money");
-    const pays = await Payment.find({ _id: { $in: bought.flatMap((b) => (b.paymentId ? [b.paymentId] : [])) }, status: "paid" }).select("net").lean<{ _id: Types.ObjectId; net: number }[]>();
+    const pays = await Payment.find({ _id: { $in: bought.flatMap((b) => (b.paymentId ? [b.paymentId] : [])) }, status: "paid" }).select("net kind status refundedAt hype paidAt createdAt payoutId").lean<import("../models/Money").IPayment[]>();
     const netOf = new Map(pays.map((p) => [sid(p._id), p.net]));
     const earnedOf = (b: IShopPurchase) => (b.paymentId ? (netOf.get(sid(b.paymentId)) ?? 0) : 0);
     const window = (from: number, to: number): ShopSalesSum => {
@@ -828,10 +828,13 @@ export async function getStats(viewer: IUser, slug: string): Promise<ShopStatsDT
       ShopItem.find({ _id: { $in: latest.map((b) => b.itemId) } }).select("name imageUrl images").lean<IShopItem[]>(),
     ]);
     const itemOf = new Map(things.map((x) => [sid(x._id), x]));
+    // the owner's Refund on each (admin-refunds: within 30 days, not paid out)
+    const refunds = await (await import("./admin-refunds.service")).refundStates(c._id, pays.filter((p) => latest.some((b) => b.paymentId && sid(b.paymentId) === sid(p._id))));
     out.orders = latest.flatMap((b) => {
       const buyer = buyers.get(sid(b.userId));
       const x = itemOf.get(sid(b.itemId));
-      return buyer ? [{ id: sid(b._id), at: b.createdAt.toISOString(), buyer, item: { id: sid(b.itemId), name: x?.name ?? "A removed item", imageUrl: x?.images?.[0] ?? x?.imageUrl ?? null }, hype: b.hype ?? 0, earned: earnedOf(b) }] : [];
+      const refund = b.paymentId ? refunds.get(sid(b.paymentId)) : undefined;
+      return buyer ? [{ id: sid(b._id), at: b.createdAt.toISOString(), buyer, item: { id: sid(b.itemId), name: x?.name ?? "A removed item", imageUrl: x?.images?.[0] ?? x?.imageUrl ?? null }, hype: b.hype ?? 0, earned: earnedOf(b), ...(refund ? { paymentId: sid(b.paymentId!), refund } : {}) }] : [];
     });
   }
   return out;
@@ -924,18 +927,25 @@ export async function setLook(viewer: IUser, slug: string, input: { parts: ShopL
     // what was paid towards each look is kept with the claim (and taken back with it if the charge fails)
     const paidInc: Record<string, number> = Object.fromEntries(Object.entries(admin ? {} : cost.byLook).map(([k, n]) => [`shop.look.paid.${k}`, n]));
     const names = [...new Set(cost.grants.map((g) => shopLook(g.split(":")[0])?.name ?? "Look"))].join(", ");
+    // the history line's ref: a site admin's refund finds the look by it (admin-refunds)
+    const lookRef = `shop-look:${sid(c._id)}:${[...cost.grants].sort().join(",")}`;
     const r = await claimThenCharge({
       // ...and only if what the shop has paid towards these looks is still what this price was worked out from (two
       // part purchases at the same moment can't both use the same "left to pay")
       claim: async () => (await Community.updateOne({ _id: c._id, "shop.look.owned": { $nin: cost.grants }, ...Object.fromEntries(Object.keys(cost.byLook).map((k) => [`shop.look.paid.${k}`, paidOf(c)[k] ? paidOf(c)[k] : { $in: [0, null] }])) }, { $addToSet: { "shop.look.owned": { $each: cost.grants } }, $set: set, ...(paidInc && Object.keys(paidInc).length ? { $inc: paidInc } : {}) })).modifiedCount > 0,
-      charge: async () => !gifts || (await gifts.moveHype(viewer._id, -total, "shop", `Shop look (${names}) for ${c.name}'s shop`, `shop-look:${sid(c._id)}:${[...cost.grants].sort().join(",")}`).catch(() => null)) !== null,
+      charge: async () => !gifts || (await gifts.moveHype(viewer._id, -total, "shop", `Shop look (${names}) for ${c.name}'s shop`, lookRef).catch(() => null)) !== null,
       // not paid: the shop doesn't keep them, and wears what it wore
       undo: async () => void (await Community.updateOne({ _id: c._id }, { $pull: { "shop.look.owned": { $in: cost.grants } }, $set: Object.fromEntries(LOOK_PARTS.map((p) => [`shop.look.on.${p}`, on[p] ?? null])), ...(paidInc && Object.keys(paidInc).length ? { $inc: Object.fromEntries(Object.entries(paidInc).map(([k, n]) => [k, -n])) } : {}) })),
     });
     if (r === "unpaid") throw conflict("You don't have enough Hype for this.");
     // something changed it a moment ago (another tap, another device): nothing was charged; look again
     if (r === "already") throw new ApiError(409, "Your shop just changed. Have a look and try again.", { code: "price_changed" });
-    if (r === "bought" && gifts) await gifts.spendFree(viewer._id, total);
+    if (r === "bought" && gifts) {
+      // how much of it was free Hype, kept on the history line: a refund gives that part back as free Hype
+      const free = await gifts.spendFree(viewer._id, total);
+      // ...and what each look was paid, so a refund takes back exactly that
+      await (await import("../models/Hype")).HypeEntry.updateOne({ userId: viewer._id, ref: lookRef, kind: "shop" }, { $set: { free, looks: cost.byLook } }).catch(() => {});
+    }
     // when the shop first got each look (Admin → Shop shows it): set once, never moved
     if (r === "bought") {
       for (const k of new Set(cost.grants.map((g) => g.split(":")[0]))) await Community.updateOne({ _id: c._id, [`shop.look.since.${k}`]: { $exists: false } }, { $set: { [`shop.look.since.${k}`]: new Date() } });
@@ -1264,3 +1274,48 @@ export async function askSeller(viewer: IUser, slug: string, id: string, choice?
   return openShopChat(viewer, c, { body: `Hi, I'm interested in “${item.name}”${picked ? ` (${picked.join(", ")})` : ""}.`, itemId: item._id });
 }
 
+
+/* ------------------------------ digital sales ------------------------------ */
+
+/**
+ * The shop's digital sales, for its owner (Dec 2026): every unlock paid in Hype, newest first, a page at a time, refunded
+ * ones too. Each row: the product, who bought it, when, what was paid, and the owner's Refund (admin-refunds: within 30
+ * days, not paid out). Only who bought it, nothing more about them. Free unlocks aren't sales.
+ */
+export async function shopSales(viewer: IUser, slug: string, before?: string | null): Promise<{ items: ShopSaleDTO[]; next: string | null }> {
+  const { community: c, canToggle } = await loadShop(viewer, slug);
+  if (!canToggle) throw forbidden("Only the community's owner sees its sales.");
+  const { Payment } = await import("../models/Money");
+  // by id (newest first): steady while new sales arrive, and two at the same moment are never skipped
+  const after = before && Types.ObjectId.isValid(before) ? new Types.ObjectId(before) : null;
+  const rows = await Payment.find({ communityId: c._id, kind: "shop", status: { $in: ["paid", "refunded"] }, ...(after ? { _id: { $lt: after } } : {}) })
+    .sort({ _id: -1 })
+    .limit(31)
+    .lean<import("../models/Money").IPayment[]>();
+  const page = rows.slice(0, 30);
+  const [buyers, purchases, refunds] = await Promise.all([
+    loadBriefs(page.map((p) => p.userId)),
+    ShopPurchase.find({ paymentId: { $in: page.map((p) => p._id) } }).select("paymentId itemId").lean<{ paymentId: Types.ObjectId; itemId: Types.ObjectId }[]>(),
+    (await import("./admin-refunds.service")).refundStates(c._id, page),
+  ]);
+  const itemOfPay = new Map(purchases.map((x) => [sid(x.paymentId), x.itemId]));
+  const items = new Map((await ShopItem.find({ _id: { $in: purchases.map((x) => x.itemId) } }).select("name imageUrl images").lean<IShopItem[]>()).map((x) => [sid(x._id), x]));
+  return {
+    items: page.map((p) => {
+      const itemId = itemOfPay.get(sid(p._id));
+      const x = itemId ? items.get(sid(itemId)) : undefined;
+      return {
+        id: sid(p._id),
+        at: (p.paidAt ?? p.createdAt).toISOString(),
+        buyer: buyers.get(sid(p.userId)) ?? GHOST,
+        // a refunded sale's purchase is gone: its name is kept on the payment
+        item: { id: itemId ? sid(itemId) : null, name: x?.name ?? (p.message || "A product"), imageUrl: x?.images?.[0] ?? x?.imageUrl ?? null },
+        hype: p.hype ?? 0,
+        earned: p.status === "refunded" ? 0 : p.net,
+        refunded: p.status === "refunded" || !!p.refundedAt,
+        refund: refunds.get(sid(p._id)) ?? { state: "no", why: "It can't be refunded." },
+      };
+    }),
+    next: rows.length > 30 ? sid(page[page.length - 1]._id) : null,
+  };
+}

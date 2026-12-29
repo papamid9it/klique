@@ -1,6 +1,6 @@
 import ApiClient from "@/app/ApiCore";
 import type { LookDesign } from "@/lib/look-design";
-import type { UserBrief, AdminAppealDTO, AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
+import type { AdminSpendDTO, UserBrief, AdminAppealDTO, AdminCommunityRow, AdminEventFilter, AdminEventRow, AdminOverviewDTO, AdminSummaryDTO, AdminUserDTO, AdminUserDetailDTO, AdminUserFilter, AuditEntryDTO, DraftBulkResult, DraftDTO, FinderQueryDTO, FinderRunDTO, SavedSearchDTO, DraftPatch, DraftStatus, Envelope, Paginated, ReportAction, ReportDTO, ReportStatus, SourceDTO, SystemStatusDTO, PaymentsSettingDTO, PayProvider, AdminShopDTO, AdminLookUsageDTO, AdminLookShopDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -51,13 +51,16 @@ export const AdminService = {
   /** take someone's Lite or Pro away (Free at once); `store`: bought in that store, cancel or refund it there too */
   removePlan: (userId: string, reason: string) => api.post<Envelope<{ store: "apple" | "google" | null }>>(`/api/admin/users/${userId}/plan`, { reason }),
   /** take someone's Hype away: a number, or "all"; says how much actually went (never below zero) */
+  /** their Hype spends (shop, paid groups, shop looks), each refundable once */
+  spends: (userId: string) => api.get<Envelope<AdminSpendDTO[]>>(`/api/admin/users/${userId}/spends`),
+  refundSpend: (userId: string, entryId: string, reason: string, leaveGroup?: boolean) => api.post<Envelope<{ refunded: number }>>(`/api/admin/users/${userId}/spends`, { entryId, reason, ...(leaveGroup ? { leaveGroup } : {}) }),
   removeHype: (userId: string, amount: number | "all", reason: string) => api.post<Envelope<{ removed: number; balance: number }>>(`/api/admin/users/${userId}/hype`, { amount, reason }),
   setExtra: (userId: string, kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin", n: number) => api.post<Envelope<{ kind: string; n: number; until: string | null }>>(`/api/admin/users/${userId}/extras`, { kind, n }),
   /** warn its owner, restrict, suspend (days, or none: until lifted) or lift; the owner sees the reason */
   /** Dec 2026: hold a community's money, close its shop, its moderation history, and owners' appeals */
   moneyHold: (id: string, hold: boolean, reason: string) => api.put<Envelope<{ held: boolean }>>(`/api/admin/communities/${id}/money-hold`, { hold, reason }),
   shopClose: (id: string, close: boolean, reason: string, until: string | null) => api.put<Envelope<{ closed: boolean }>>(`/api/admin/communities/${id}/shop`, { close, reason, until }),
-  history: (id: string, before?: string | null) => api.get<Envelope<{ items: { id: string; action: string; note: string; label: string; by: UserBrief | null; at: string }[]; next: string | null; counts: Record<string, number>; appeals: number; reports: number; complaints: number }>>(`/api/admin/communities/${id}/history`, before ? { before } : undefined),
+  history: (id: string, before?: string | null) => api.get<Envelope<{ items: { id: string; action: string; note: string; label: string; by: UserBrief | null; at: string }[]; next: string | null; counts: Record<string, number>; appeals: number; reports: number; complaints: number; ownerRefunds?: { n: number; hype: number; unusual: boolean } }>>(`/api/admin/communities/${id}/history`, before ? { before } : undefined),
   appeals: (status: "open" | "all", before?: string | null) => api.get<Envelope<{ items: AdminAppealDTO[]; next: string | null }>>("/api/admin/appeals", { status, ...(before ? { before } : {}) }),
   decideAppeal: (id: string, lift: boolean, reply: string) => api.post<Envelope<{ status: string }>>(`/api/admin/appeals/${id}`, { lift, reply }),
   communityStanding: (id: string, input: { action: "warn" | "restrict" | "suspend" | "lift"; days?: number | null; reason: string }) => api.post<Envelope<{ standing: AdminCommunityRow["standing"] }>>(`/api/admin/communities/${id}/standing`, input),

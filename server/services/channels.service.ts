@@ -70,6 +70,7 @@ import { eachFew, escapeRegex, sid, slugify } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { notify } from "./push.service";
 import { emitChannel, emitTopic, publish, rtChannel } from "./realtime";
+import { threadMentions } from "./thread-mentions";
 import { Notification } from "../models/Notification";
 import { Board, Topic, TopicComment, TopicFollow, type ITopic, type ITopicComment } from "../models/Topic";
 import { mentionBriefs, resolveMentions } from "./mentions";
@@ -188,7 +189,8 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
   const readId = ctx.readBy.get(sid(c._id))?.lastReadMessageId;
   const read = readId ? sid(readId) : null;
   const invited = ctx.invited.has(sid(c._id));
-  const mayPing = ctx.access.isMember && (!!ctx.siteAdmin || pingsInRoom(c, { manage: ctx.access.canManage, perms: ctx.access.perms ?? [], groupPerms: ctx.access.groupPerms, roleIds: ctx.access.roleIds ?? [], invited }, !!ctx.membersMass, !!c.subcommunityId));
+  // a board post's replies never ping everyone (the server leaves it as words there), so it's never offered either
+  const mayPing = !c.topicId && ctx.access.isMember && (!!ctx.siteAdmin || pingsInRoom(c, { manage: ctx.access.canManage, perms: ctx.access.perms ?? [], groupPerms: ctx.access.groupPerms, roleIds: ctx.access.roleIds ?? [], invited }, !!ctx.membersMass, !!c.subcommunityId));
   return {
     id: sid(c._id),
     slug: c.slug,
@@ -208,7 +210,9 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     unread: ctx.access.isMember && !!last && (!read || last > read),
     unreadCount: ctx.access.isMember && !!last && (!read || last > read) ? (ctx.unreadCounts?.get(sid(c._id)) ?? 1) : 0,
     ...(ctx.readBy.get(sid(c._id))?.muted ? { muted: true } : {}),
-    canPost: canPostInChannel(c, ctx.access, invited),
+    // apart from a running timeout: the apps lock the box from timedOutUntil and unlock it by themselves when it ends
+    // (counting it here left "You can't post in this channel" showing after the timeout ran out, until a reload)
+    canPost: canPostInChannel(c, ctx.access.timedOutUntil ? { ...ctx.access, canPost: ctx.access.role !== null && !ctx.access.needsRules } : ctx.access, invited),
     ...(ctx.access.timedOutUntil ? { timedOutUntil: ctx.access.timedOutUntil } : {}),
     ...(ctx.access.needsRules ? { needsRules: true } : {}),
     ...(ctx.access.perms?.includes("manageChannels") && c.overrides?.length ? { overrides: toOverrides(c.overrides) } : {}),
@@ -220,7 +224,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     // Discord's "Mention @everyone, @here and all roles"
     canMassMention: mayPing,
     // without it: who can, so the box can say so (an @everyone they type sends as plain words)
-    ...(ctx.access.isMember && !mayPing ? { pingNote: pingNoteOf(pingPolicyOf(c, !c.subcommunityId && !!ctx.membersMass)) } : {}),
+    ...(ctx.access.isMember && !mayPing ? { pingNote: c.topicId ? "Replies on the board can't ping everyone. Yours sends as plain words." : pingNoteOf(pingPolicyOf(c, !c.subcommunityId && !!ctx.membersMass)) } : {}),
     // how many can see it, for the "Notify N people?" check before @everyone: only to those who can send one (a
     // community's member count isn't everyone's to see, Dec 2026)
     audience: !mayPing ? 0 : c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
@@ -241,7 +245,8 @@ async function countMentions(viewerId: Types.ObjectId, channels: IChannel[], rea
     })
     .slice(0, 40);
   // what the room shows: not your own messages, and not those of someone blocked either way (the room hides them)
-  const notThem = { $nin: [viewerId, ...(unread.length ? await hiddenUserIds(viewerId) : [])] };
+  const rooms = channels.filter((c) => !c.parentChannelId && !c.topicId);
+  const notThem = { $nin: [viewerId, ...(unread.length || rooms.length ? await hiddenUserIds(viewerId) : [])] };
   await Promise.all(
     unread.map(async (c) => {
       const after = readBy.get(sid(c._id))?.lastReadMessageId ?? ZERO_ID;
@@ -254,6 +259,9 @@ async function countMentions(viewerId: Types.ObjectId, channels: IChannel[], rea
       if (unreadOut) unreadOut.set(sid(c._id), u);
     }),
   );
+  // ...and mentions in its threads you haven't read: they show on the room too (reading the thread clears them)
+  const inThreads = await threadMentions(viewerId, rooms, (id) => { const r = readBy.get(id)?.lastReadMessageId; return r ? sid(r) : null; }, notThem, () => suppressEveryone);
+  for (const [id, n] of inThreads) out.set(id, (out.get(id) ?? 0) + n);
   return out;
 }
 
@@ -1042,7 +1050,8 @@ async function massAudience(channel: IChannel, kind: "everyone" | "here"): Promi
  */
 async function assertSlowMode(viewer: IUser, access: SpaceAccess, channel: IChannel) {
   const wait = channel.slowModeSec ?? 0;
-  if (!wait || slowModeExempt(access, isSiteAdmin(viewer))) return;
+  // bots answer commands (Dec 2026): slow mode is for people, as on Discord
+  if (!wait || slowModeExempt(access, isSiteAdmin(viewer)) || (viewer as { bot?: unknown }).bot) return;
   const last = await ChannelMessage.findOne({ channelId: channel._id, authorId: viewer._id }).sort({ _id: -1 }).select("createdAt").lean<{ createdAt: Date }>();
   if (!last) return;
   const left = Math.ceil((last.createdAt.getTime() + wait * 1000 - Date.now()) / 1000);
@@ -1058,6 +1067,8 @@ export async function editMessage(viewer: IUser, space: Space, access: SpaceAcce
   if (msg.sticker || msg.stickerUrl) throw forbidden("Stickers can't be edited. Delete it and send another.");
   if (msg.pollId) throw forbidden("Polls can't be edited. Delete it and start another.");
   if (channel.topicId) assertNotPostBanned(access);
+  // timed out: the same pop-up as sending (not the plain "can't post here")
+  if (!access.canManage) assertNotTimedOut(access);
   if (!canPostInChannel(channel, access, invited)) throw forbidden("You can't post here any more, so you can't edit this.");
   rateLimit(`chat-edit:${sid(viewer._id)}`, 30, 60_000);
   const body = newBody ?? msg.body;
@@ -1250,9 +1261,16 @@ export async function reactionsFor(viewer: IUser | null, space: Space, access: S
 export async function markRead(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string) {
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
   if (!access.isMember) return { read: false };
-  await ChannelRead.updateOne({ userId: viewer._id, channelId: channel._id }, { $set: { lastReadMessageId: channel.lastMessageId, communityId: channel.communityId } }, { upsert: true });
+  const done = await ChannelRead.updateOne({ userId: viewer._id, channelId: channel._id }, { $set: { lastReadMessageId: channel.lastMessageId, communityId: channel.communityId } }, { upsert: true });
   await clearMentionLines(viewer, [sid(channel._id)]);
+  // read on one device: your others (Home, the rail, the room list) catch up live, not on their next reload
+  if (done.modifiedCount || done.upsertedCount) publishRead(viewer, channel.communityId, channel._id);
   return { read: true };
+}
+
+/** only to you: the same event as a new message, so whatever shows that room's unread on your other devices reloads */
+function publishRead(viewer: IUser, communityId: Types.ObjectId, channelId: Types.ObjectId) {
+  publish([rtChannel.user(sid(viewer._id))], { type: "channel", communityId: sid(communityId), channelId: sid(channelId) });
 }
 
 /** Read a chat room: its "mentioned you" lines are read too, and the bell catches up in every open tab and the app. */
@@ -1268,9 +1286,11 @@ export async function markCommunityRead(viewer: IUser, space: Space, access: Spa
   const data = await listChannels(viewer, space, access);
   const ids = [...data.channels, ...data.groups.flatMap((g) => g.channels)].filter((c) => c.unread || c.mentions > 0).map((c) => c.id);
   if (!ids.length) return { read: true };
-  const rows = await Channel.find({ _id: { $in: ids } }).select("_id communityId lastMessageId").lean<Pick<IChannel, "_id" | "communityId" | "lastMessageId">[]>();
+  // the rooms, and their threads (whose mentions show on the room): "Mark as read" clears both
+  const rows = await Channel.find({ $or: [{ _id: { $in: ids } }, { parentChannelId: { $in: ids }, lastMessageId: { $ne: null }, lastMessageAt: { $gte: new Date(Date.now() - 30 * 86_400_000) } }] }).limit(600).select("_id communityId lastMessageId").lean<Pick<IChannel, "_id" | "communityId" | "lastMessageId">[]>();
   await ChannelRead.bulkWrite(rows.map((c) => ({ updateOne: { filter: { userId: viewer._id, channelId: c._id }, update: { $set: { lastReadMessageId: c.lastMessageId, communityId: c.communityId } }, upsert: true } })));
   await clearMentionLines(viewer, rows.map((c) => sid(c._id)));
+  if (rows.length) publishRead(viewer, space.community._id, rows[0]._id);
   return { read: true };
 }
 

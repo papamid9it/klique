@@ -10,6 +10,8 @@ const api = new ApiClient();
 export const MoneyService = {
   verify: (reference: string) => api.post<Envelope<{ paid: boolean; kind: "donation"; amount: number }>>("/api/payments/verify", { reference }),
   money: (slug: string) => api.get<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/money`),
+  /** the community's owner refunds one of its Hype payments (a shop unlock or a paid group), with a reason the buyer sees */
+  refund: (slug: string, paymentId: string, reason: string, leaveGroup?: boolean) => api.post<Envelope<{ refunded: number }>>(`/api/communities/${slug}/money/refund`, { paymentId, reason, ...(leaveGroup ? { leaveGroup } : {}) }),
   banks: () => api.get<Envelope<{ code: string; name: string }[]>>("/api/banks"),
   /** your payout method for community money (one for all your communities) */
   payoutMethod: () => api.get<Envelope<PayoutMethodDTO>>("/api/me/payout-method"),

@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerRefund } from "./OwnerRefund";
 import { MyOrders } from "./ShopOrders";
 import { ComboStock, filledOptions, OptionPicker, OptionsEditor, PhotoViewer } from "./ShopOptions";
 import { Linkified } from "@/components/ui/Linkified";
@@ -571,7 +572,7 @@ function Overview({ slug, shop, owner, go }: { slug: string; shop: ShopDTO; owne
         </Panel>
         {owner && s.orders ? (
           <Panel title="Recent orders" action={s.orders.length ? <button type="button" onClick={() => go("sales")} className="text-[13px] font-semibold text-ink-muted hover:text-ink">See all</button> : undefined}>
-            {s.orders.length ? <OrderList orders={s.orders.slice(0, 5)} /> : <p className="p-4 text-sm text-ink-muted">Digital items people unlock show here. Physical ones are sold to you directly.</p>}
+            {s.orders.length ? <OrderList orders={s.orders.slice(0, 5)} slug={slug} onChanged={() => void stats.reload()} /> : <p className="p-4 text-sm text-ink-muted">Digital items people unlock show here. Physical ones are sold to you directly.</p>}
           </Panel>
         ) : null}
       </div>
@@ -579,7 +580,51 @@ function Overview({ slug, shop, owner, go }: { slug: string; shop: ShopDTO; owne
   );
 }
 
-function OrderList({ orders }: { orders: NonNullable<import("@/lib/types").ShopStatsDTO["orders"]> }) {
+/**
+ * The shop's digital sales (Dec 2026, the owner): newest first, See more for older ones, refunded ones marked, each
+ * with the owner's Refund (within 30 days and not paid out; it says why when it can't).
+ */
+function SalesList({ slug, onChanged }: { slug: string; onChanged: () => void }) {
+  const [items, setItems] = useState<import("@/lib/types").ShopSaleDTO[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const load = async (before?: string | null) => {
+    setBusy(true);
+    try {
+      const r = await CommunityService.shopSales(slug, before);
+      setItems((x) => (before ? [...(x ?? []), ...r.data.items] : r.data.items));
+      setNext(r.data.next);
+      setError(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  useEffect(() => void load(), [slug]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!items) return error ? <ErrorState message={error} onRetry={() => void load()} /> : <RowSkeleton rows={3} />;
+  if (!items.length) return <p className="p-4 text-sm text-ink-muted">No sales yet. When someone unlocks one of your digital products, it shows here. Physical items are in Orders.</p>;
+  return (
+    <>
+      <ul className="divide-y divide-line">
+        {items.map((o) => (
+          <li key={o.id} className="flex items-center gap-3 px-4 py-2.5">
+            <Avatar name={o.buyer.displayName} src={o.buyer.avatarUrl} size={36} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-semibold">{o.item.name}</span>
+              <span className="block truncate text-[12px] text-ink-muted">{o.buyer.displayName} · {new Date(o.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })} · {o.hype.toLocaleString("en-NG")} Hype</span>
+            </span>
+            <span className="text-[14px] font-bold">{o.refunded ? <s className="text-ink-muted">Refunded</s> : ngn(o.earned)}</span>
+            {o.refunded ? null : <OwnerRefund slug={slug} paymentId={o.id} refund={o.refund} buyer={o.buyer.displayName} what={`${o.item.name}, ${o.hype.toLocaleString("en-NG")} Hype`} onDone={() => (void load(), onChanged())} />}
+          </li>
+        ))}
+      </ul>
+      {next ? <div className="p-3"><Button size="sm" loading={busy} onClick={() => void load(next)}>See more</Button></div> : null}
+    </>
+  );
+}
+
+function OrderList({ orders, slug, onChanged }: { orders: NonNullable<import("@/lib/types").ShopStatsDTO["orders"]>; slug: string; onChanged: () => void }) {
   return (
     <ul className="divide-y divide-line">
       {orders.map((o) => (
@@ -590,6 +635,7 @@ function OrderList({ orders }: { orders: NonNullable<import("@/lib/types").ShopS
             <span className="block truncate text-[12px] text-ink-muted">{o.buyer.displayName} · {new Date(o.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</span>
           </span>
           <span className="text-[14px] font-bold">{o.hype ? ngn(o.earned) : "Free"}</span>
+          {o.refund && o.paymentId ? <OwnerRefund slug={slug} paymentId={o.paymentId} refund={o.refund} buyer={o.buyer.displayName} what={`${o.item.name}, ${o.hype.toLocaleString("en-NG")} Hype`} onDone={onChanged} /> : null}
         </li>
       ))}
     </ul>
@@ -635,8 +681,9 @@ function Sales({ slug }: { slug: string }) {
           <div className="rounded-[20px] bg-surface p-4"><p className="text-[13px] text-ink-muted">Orders, 30 days</p><p className="mt-1 text-[22px] font-bold">{s.sales.last30.orders.toLocaleString("en-NG")}</p></div>
         </div>
       ) : null}
-      <Panel title="Orders">
-        {s.orders?.length ? <OrderList orders={s.orders} /> : <p className="p-4 text-sm text-ink-muted">No orders yet. Digital items people unlock show here; physical ones are sold to you directly (Message, WhatsApp or Call).</p>}
+      {/* every digital sale, a page at a time (Dec 2026: this stopped at the latest 20); physical orders are in Orders */}
+      <Panel title="Digital sales">
+        <SalesList slug={slug} onChanged={() => void stats.reload()} />
       </Panel>
       <p className="text-xs text-ink-muted">Sales are after Klique&apos;s 10%.</p>
     </div>

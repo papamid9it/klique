@@ -4,7 +4,7 @@ import type { CityId, InterestId } from "@/lib/constants";
 
 /** a cause as its owner writes it: goal in Hype (null: no goal) */
 export type CauseInput = { label: string; verb?: string; title: string; description?: string; imageUrl?: string | null; goalHype?: number | null; main?: boolean };
-import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopDecorShopDTO, ShopProductPreviewDTO, ShopPreviewDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
+import type { CommunityCardDTO, CommunityDTO, CommunityPrivacy, Envelope, GroupPolicy, MyCommunityDTO, Paginated, SidebarDTO, CommunityDashboardDTO, CommunityReviewDTO, CauseDTO, CausesDTO, CauseSupporterDTO, GrowthStatsDTO, VerificationDTO, Move, ShopDTO, ShopItemDTO, ShopItemInput, ShopStatsDTO, ShopSaleDTO, ShopDecorShopDTO, ShopProductPreviewDTO, ShopPreviewDTO, ShopReportDTO, ShopPurchaseDTO, ShopReviewDTO, ShopReviewsDTO, ChatMediaKind, ChatMediaPageDTO } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -122,6 +122,8 @@ export const CommunityService = {
   updateShopItem: (slug: string, id: string, input: Partial<ShopItemInput>) => api.patch<Envelope<ShopItemDTO>>(`/api/communities/${slug}/shop/items/${id}`, input),
   removeShopItem: (slug: string, id: string) => api.delete<Envelope<{ removed: boolean }>>(`/api/communities/${slug}/shop/items/${id}`),
   shopStats: (slug: string) => api.get<Envelope<ShopStatsDTO>>(`/api/communities/${slug}/shop/stats`),
+  /** the shop's digital sales (owner): newest first, `before` for the next page */
+  shopSales: (slug: string, before?: string | null) => api.get<Envelope<{ items: ShopSaleDTO[]; next: string | null }>>(`/api/communities/${slug}/shop/sales`, before ? { before } : undefined),
   /** Decorate: the shop looks on sale, the owner's Hype, what the shop owns and wears */
   shopLooks: (slug: string) => api.get<Envelope<ShopDecorShopDTO>>(`/api/communities/${slug}/shop/decor`),
   /** shop looks: put parts on (a look's key) or take them off (null); bought once, kept forever. `expect`: the total shown */

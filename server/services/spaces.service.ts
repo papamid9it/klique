@@ -56,6 +56,7 @@ import { isSiteAdmin } from "../policies/hosting";
 import { isSuspended } from "../policies/standing";
 import { ADMIN_RANK, can } from "../policies/access";
 import { SpaceLeave } from "../models/SpaceLeave";
+import { HeldPenalty } from "../models/HeldPenalty";
 
 /* ------------------------------------------------------------------ */
 /* Resolving a space from URL params                                   */
@@ -105,12 +106,50 @@ const spaceLabel = (space: Space) => (space.sub ? space.sub.name : space.communi
 /* Joining & leaving                                                   */
 /* ------------------------------------------------------------------ */
 
+const running = (b: { until: Date | null } | null | undefined) => !!b && (b.until === null || +new Date(b.until) > Date.now());
+
+/**
+ * Leaving (or being removed from) a community deletes the membership, and with it any timeout or posts / kliques /
+ * events ban still running: leave-and-rejoin wiped them (Dec 2026). Kept aside here, put back by restoreHeld.
+ */
+async function holdPenalties(communityId: Types.ObjectId, userId: Types.ObjectId) {
+  const m = await Membership.findOne({ userId, communityId, subcommunityId: null }).select("timeoutUntil timeoutReason timeoutById postBan kliqueBan eventBan role status").lean<IMembership>();
+  if (!m || m.status !== "active" || m.role === "owner") return;
+  const timeout = m.timeoutUntil && +new Date(m.timeoutUntil) > Date.now() ? new Date(m.timeoutUntil) : null;
+  const bans = { postBan: running(m.postBan) ? m.postBan! : null, kliqueBan: running(m.kliqueBan) ? m.kliqueBan! : null, eventBan: running(m.eventBan) ? m.eventBan! : null };
+  const ends = [timeout, ...Object.values(bans).map((b) => (b ? (b.until ? new Date(b.until) : new Date(Date.now() + 365 * 86_400_000)) : null))].filter((d): d is Date => !!d);
+  if (!ends.length) {
+    await HeldPenalty.deleteOne({ communityId, userId });
+    return;
+  }
+  await HeldPenalty.updateOne(
+    { communityId, userId },
+    { $set: { timeoutUntil: timeout, timeoutReason: timeout ? (m.timeoutReason ?? null) : null, timeoutById: timeout ? (m.timeoutById ?? null) : null, ...bans, expiresAt: new Date(Math.max(...ends.map(Number))) } },
+    { upsert: true },
+  ).catch((e) => console.warn("[leave] couldn't keep their timeout:", (e as Error).message));
+}
+
+/** Back in the community: what was still running when they left comes back with them (holdPenalties). */
+async function restoreHeld(communityId: Types.ObjectId, userId: Types.ObjectId) {
+  const h = await HeldPenalty.findOneAndDelete({ communityId, userId }).lean<import("../models/HeldPenalty").IHeldPenalty>();
+  if (!h) return;
+  const timeout = h.timeoutUntil && +new Date(h.timeoutUntil) > Date.now();
+  const set = {
+    ...(timeout ? { timeoutUntil: h.timeoutUntil, timeoutReason: h.timeoutReason, timeoutById: h.timeoutById } : {}),
+    ...(running(h.postBan) ? { postBan: h.postBan } : {}),
+    ...(running(h.kliqueBan) ? { kliqueBan: h.kliqueBan } : {}),
+    ...(running(h.eventBan) ? { eventBan: h.eventBan } : {}),
+  };
+  if (Object.keys(set).length) await Membership.updateOne({ userId, communityId, subcommunityId: null, role: { $ne: "owner" } }, { $set: set });
+}
+
 async function addMember(space: Space, userId: Types.ObjectId, role: Role = "member") {
   const res = await Membership.updateOne(
     { userId, ...spaceFilter(space) },
     { $setOnInsert: { role }, $set: { status: "active" } },
     { upsert: true },
   );
+  if (!space.sub && res.upsertedCount) await restoreHeld(space.community._id, userId);
   // a new member of the community (or one coming back): the greeting in its chosen channel; its bots hear about it.
   // The greeting runs with after(): fired and forgotten, the post could be frozen with the function and never appear.
   if (!space.sub && (res.upsertedCount || res.modifiedCount)) {
@@ -249,7 +288,8 @@ async function requireParentSeat(viewer: IUser, space: Space, checkOnly = false)
   if (parent?.status === "banned") throw forbidden("You can't join this one.");
   if (space.community.privacy === "private") throw forbidden(`Join ${space.community.name} first, then use this invite.`);
   if (checkOnly) return;
-  await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null }, { $setOnInsert: { role: "member" }, $set: { status: "active" } }, { upsert: true });
+  const seat = await Membership.updateOne({ userId: viewer._id, communityId: space.community._id, subcommunityId: null }, { $setOnInsert: { role: "member" }, $set: { status: "active" } }, { upsert: true });
+  if (seat.upsertedCount) await restoreHeld(space.community._id, viewer._id);
   await recountMembers(space.community._id, null);
 }
 
@@ -273,6 +313,7 @@ export async function leaveSpace(viewer: IUser, space: Space, access: SpaceAcces
     { updateOne: { filter: { userId: viewer._id, communityId: space.community._id, subcommunityId: space.sub?._id ?? null }, update: { $set: { leftAt, how: "left" } }, upsert: true } },
     ...groupsToo.map((g) => ({ updateOne: { filter: { userId: viewer._id, communityId: space.community._id, subcommunityId: g.subcommunityId }, update: { $set: { leftAt, how: "left_community" as const } }, upsert: true } })),
   ]).catch((e) => console.warn("[leave] couldn't note it:", (e as Error).message));
+  if (!space.sub) await holdPenalties(space.community._id, viewer._id);
   await Membership.deleteOne({ userId: viewer._id, ...spaceFilter(space) });
   await ChannelMember.deleteMany({ userId: viewer._id, ...spaceFilter(space) });
   await stopGroupRenewals([viewer._id], space.community._id, space.sub?._id ?? null);
@@ -427,6 +468,8 @@ export async function changeRole(viewer: IUser, space: Space, access: SpaceAcces
   // in a group: its owner, and the community's owner and Klique's admins (canModerate there)
   if (!canSetRole(space.sub && access.canModerate ? "owner" : access.role, target.role, role)) throw forbidden("Only the owner can change roles.");
   await Membership.updateOne({ _id: target._id }, { role });
+  // a paid monthly group's admin back to a plain member: their month starts now (staff don't pay, Dec 2026)
+  if (space.sub && target.role !== "member" && role === "member") await (await import("./group-renewals.service")).restartGroupMonth(space.community._id, space.sub._id, [target.userId]);
   // the community's Admin role (custom roles) follows "admin"
   if (!space.sub) await (await import("./roles.service")).syncAdminRole(space.community._id, target.userId, role === "admin");
   if (role !== target.role) {
@@ -557,7 +600,10 @@ export async function answerGroupHandover(viewer: IUser, space: Space, access: S
 async function finishGroupHandover(space: Space, toId: Types.ObjectId, by: IUser | null) {
   const sub = space.sub!;
   const filter = { communityId: space.community._id, subcommunityId: sub._id };
+  const old = await Membership.find({ ...filter, role: "owner", userId: { $ne: toId } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
   await Membership.updateMany({ ...filter, role: "owner", userId: { $ne: toId } }, { $set: { role: "member" } });
+  // the old owner, now a plain member of a paid monthly group: their month starts now (staff don't pay, Dec 2026)
+  await (await import("./group-renewals.service")).restartGroupMonth(space.community._id, sub._id, old.map((m) => m.userId));
   const had = await Membership.findOne({ ...filter, userId: toId }).select("_id").lean<{ _id: Types.ObjectId }>();
   if (had) await Membership.updateOne({ _id: had._id }, { $set: { role: "owner", status: "active" } });
   else {
@@ -723,10 +769,14 @@ export async function removeMember(viewer: IUser, space: Space, access: SpaceAcc
   if (target.role === "owner" || (await rankOf(space, target.userId)) >= (access.rank ?? 0)) throw forbidden("You can't remove someone at or above your own rank.");
 
   void ModAction.create({ communityId: space.community._id, actorId: viewer._id, action: ban ? "ban" : "kick", targetType: "member", targetId: target.userId, label: (await User.findById(target.userId).select("displayName").lean<{ displayName: string }>())?.displayName ?? "Someone", authorId: target.userId }).catch(() => {});
-  if (ban) await Membership.updateOne({ _id: target._id }, { status: "banned", role: "member", roleIds: [], title: null, powers: [], postBan: null });
   // a group handover waiting for them ends with it (Dec 2026)
   if (space.sub?.handover && sid(space.sub.handover.toId) === sid(target.userId)) await Subcommunity.updateOne({ _id: space.sub._id }, { $set: { handover: null } });
-  else await Membership.deleteOne({ _id: target._id });
+  // banned: the row stays, marked banned (that's what keeps them out). Removed: it goes, keeping any running timeout
+  if (ban) await Membership.updateOne({ _id: target._id }, { status: "banned", role: "member", roleIds: [], title: null, powers: [], postBan: null });
+  else {
+    if (!space.sub) await holdPenalties(space.community._id, target.userId);
+    await Membership.deleteOne({ _id: target._id });
+  }
   await ChannelMember.deleteMany({ userId: target.userId, ...spaceFilter(space) });
   await stopGroupRenewals([target.userId], space.community._id, space.sub?._id ?? null);
   notify(

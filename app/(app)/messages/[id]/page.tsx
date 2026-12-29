@@ -1,5 +1,6 @@
 "use client";
 
+import { ChatNote } from "@/components/domain/chat/ChatNote";
 import { JumpToPresent } from "@/components/domain/chat/JumpToPresent";
 import { ComposerNote } from "@/components/domain/chat/ComposerNote";
 import { SharedPostCard } from "@/components/domain/chat/SharedPost";
@@ -1010,9 +1011,9 @@ export default function ConversationPage() {
           <ComposerNote icon="lock" text={detail.cannotSendReason ?? "You can't send messages in this conversation."} />
         )}
         {sendError && (
-          <p role="alert" className="mt-2 text-sm font-medium text-danger">
+          <ChatNote icon="info" tone="danger" className="mt-2">
             {sendError}
-          </p>
+          </ChatNote>
         )}
       </div>
 

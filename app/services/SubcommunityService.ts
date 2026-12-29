@@ -25,6 +25,10 @@ export const SubcommunityService = {
   update: (slug: string, subSlug: string, patch: Partial<SubcommunityInput>) =>
     api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}`, patch),
   /** a monthly paid group: your auto-renew on or off */
+  /** the price-change pop-up's "Keep it" */
+  seenPrice: (slug: string, subSlug: string) => api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/renew`, { seenPrice: true }),
+  /** before deleting a paid group: who gets Hype back, and how much */
+  deleteCheck: (slug: string, subSlug: string) => api.get<Envelope<{ people: number; hype: number; billing: "once" | "monthly" }>>(`/api/communities/${slug}/groups/${subSlug}/delete-check`),
   autoRenew: (slug: string, subSlug: string, on: boolean) => api.patch<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/renew`, { autoRenew: on }),
   /** join a paid group by paying its price in Hype (once: leaving and coming back is free) */
   buy: (slug: string, subSlug: string, price: number) => api.post<Envelope<SubcommunityDTO>>(`/api/communities/${slug}/groups/${subSlug}/buy`, { price }),
@@ -32,7 +36,7 @@ export const SubcommunityService = {
   mute: (slug: string, subSlug: string, muted: boolean) => api.put<Envelope<{ muted: boolean }>>(`/api/communities/${slug}/groups/${subSlug}/mute`, { muted }),
   /** who left (its owner): newest first, `before` for more */
   left: (slug: string, subSlug: string, before?: string | null) =>
-    api.get<Envelope<{ items: { user: UserBrief; leftAt: string; how: "left" | "left_community" }[]; next: string | null }>>(`/api/communities/${slug}/groups/${subSlug}/left`, before ? { before } : undefined),
+    api.get<Envelope<{ items: { user: UserBrief; leftAt: string; how: "left" | "left_community" | "lapsed" }[]; next: string | null }>>(`/api/communities/${slug}/groups/${subSlug}/left`, before ? { before } : undefined),
   /** the pictures or links shared in the group's own rooms */
   media: (slug: string, subSlug: string, q: { kind?: ChatMediaKind; before?: string | null } = {}) =>
     api.get<Envelope<ChatMediaPageDTO>>(`/api/communities/${slug}/groups/${subSlug}/media`, { ...(q.kind ? { kind: q.kind } : {}), ...(q.before ? { before: q.before } : {}) }),

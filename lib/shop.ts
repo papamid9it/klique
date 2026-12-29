@@ -481,3 +481,21 @@ export function orderPeriodDays(p: OrderPeriod, custom: { from?: string; to?: st
   if (p === "custom") return { from: custom.from || undefined, to: custom.to || undefined };
   return {};
 }
+
+/**
+ * A paid group's plain terms (Dec 2026), confirmed before paying on the website and in the app: what they pay, how
+ * often, when the first charge is, that it renews until they stop it, and how to leave.
+ */
+export function groupJoinTerms(price: number, billing: "once" | "monthly" | undefined, now = new Date()): string[] {
+  const hype = `${price.toLocaleString("en-NG")} Hype`;
+  if (billing !== "monthly")
+    return [`You pay ${hype} once, now, from your Hype balance. Nothing more after that.`, "It's yours while the group exists. Leave any time from the group's details; coming back is free.", "No refunds, unless the group is deleted within 30 days of paying: then you get it all back."];
+  const next = new Date(now);
+  next.setMonth(next.getMonth() + 1);
+  return [
+    `You pay ${hype} now, from your Hype balance.`,
+    `Then ${hype} every month, next on ${next.toLocaleDateString("en-GB", { day: "numeric", month: "long" })}. It renews by itself until you turn off auto-renew in the group's details.`,
+    "With auto-renew off you keep it to the end of the month you paid for. Leave any time from the group's details.",
+    "No refunds, unless the group is deleted: then you get back the days you hadn't used.",
+  ];
+}

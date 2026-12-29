@@ -79,6 +79,14 @@ export interface IGroupPass {
   warnedAt?: Date | null;
   /** monthly groups: the daily run already handled its lapse (took them out); cleared when they pay again */
   endedAt?: Date | null;
+  /**
+   * The group's price went up (Dec 2026): renewals due before `lockedUntil` (7 days after they were told) still pay
+   * `lockedPrice`, never more than the price now. A drop needs no lock: it's the price at the next renewal.
+   */
+  lockedPrice?: number | null;
+  lockedUntil?: Date | null;
+  /** the change they were told about, shown once as a pop-up in the group until they answer it */
+  priceNotice?: { from: number; to: number; startsOn: Date } | null;
   createdAt: Date;
 }
 const GroupPassSchema = new Schema<IGroupPass>(
@@ -92,6 +100,9 @@ const GroupPassSchema = new Schema<IGroupPass>(
     autoRenew: { type: Boolean, default: false },
     warnedAt: { type: Date, default: null },
     endedAt: { type: Date, default: null },
+    lockedPrice: { type: Number, default: null },
+    lockedUntil: { type: Date, default: null },
+    priceNotice: { type: { from: Number, to: Number, startsOn: Date, _id: false }, default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );

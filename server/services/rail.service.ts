@@ -15,6 +15,7 @@ import { sid } from "./helpers";
 import { isKlique } from "./klique-id";
 import { loadBriefs } from "../serializers";
 import { hiddenUserIds } from "./blocks";
+import { threadMentions } from "./thread-mentions";
 import { stripFormat } from "@/lib/textFormat";
 import { Event } from "../models/Event";
 import { Topic } from "../models/Topic";
@@ -72,6 +73,8 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
     const p = rolePowers(m.role, mine);
     return [sid(m.communityId), { perms: p.perms as string[], roleIds: p.roleIds }];
   }));
+  // the rooms you can see (their threads' mentions count too)
+  const seen: IChannel[] = [];
   const groupRow = new Map(memberships.filter((m) => m.subcommunityId).map((m) => [sid(m.subcommunityId!), m]));
   for (const ch of channels) {
     const role = ch.subcommunityId ? (groupRole.get(sid(ch.subcommunityId)) ?? null) : (parentRole.get(sid(ch.communityId)) ?? null);
@@ -86,6 +89,7 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
       // the room (of the main community) the latest message is in: its preview shows in your list
       if (!ch.subcommunityId && ch.lastMessageId) slot.lastChannel = ch;
     }
+    seen.push(ch);
     const last = ch.lastMessageId ? sid(ch.lastMessageId) : null;
     const read = readBy.get(sid(ch._id));
     if (last && (!read || last > read)) slot.unread.push(ch);
@@ -98,12 +102,14 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
   const add = (m: Map<string, number>, k: string, n: number) => n && m.set(k, (m.get(k) ?? 0) + n);
   const toCount = [...byCommunity.values()].flatMap((v) => v.unread).slice(0, 60);
   // what the rooms show: not your own messages, and not those of someone blocked either way (the rooms hide them)
-  const notThem = { $nin: [viewer._id, ...(toCount.length ? await hiddenUserIds(viewer._id) : [])] };
+  const notThem = { $nin: [viewer._id, ...(toCount.length || seen.length ? await hiddenUserIds(viewer._id) : [])] };
+  // @everyone counts as a mention, the same as inside the community (its rooms' @ counts), unless you suppress it there
+  const quietIn = new Set(memberships.filter((m) => !m.subcommunityId && m.suppressEveryone).map((m) => sid(m.communityId)));
   await Promise.all(
     toCount.map(async (ch) => {
       const after = readBy.get(sid(ch._id)) ?? ZERO;
       const [n, u] = await Promise.all([
-        ChannelMessage.countDocuments({ channelId: ch._id, mentions: viewer._id, authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
+        ChannelMessage.countDocuments({ channelId: ch._id, ...(quietIn.has(sid(ch.communityId)) ? { mentions: viewer._id } : { $or: [{ mentions: viewer._id }, { massMention: "everyone" }] }), authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
         ChannelMessage.countDocuments({ channelId: ch._id, authorId: notThem, deletedAt: null, _id: { $gt: after } }, { limit: 100 }),
       ]);
       add(mentionTotals, sid(ch.communityId), n);
@@ -113,6 +119,15 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
       if (!mutedChannels.has(sid(ch._id))) add(unreadTotals, sid(ch.communityId), u);
     }),
   );
+  // mentions in threads you haven't read, on their room's community (Dec 2026, like Discord)
+  const inThreads = await threadMentions(viewer._id, seen, (id) => readBy.get(id), notThem, (id) => quietIn.has(id));
+  const roomOf = new Map(seen.map((ch) => [sid(ch._id), ch]));
+  for (const [id, n] of inThreads) {
+    const ch = roomOf.get(id);
+    if (!ch) continue;
+    add(mentionTotals, sid(ch.communityId), n);
+    if (!mentionIn.has(sid(ch.communityId))) mentionIn.set(sid(ch.communityId), ch.name);
+  }
   // ...and your crews' chats there
   const inCrews = await CrewMember.find({ userId: viewer._id, status: "active" }).select("crewId").lean<{ crewId: Types.ObjectId }[]>();
   if (inCrews.length) {

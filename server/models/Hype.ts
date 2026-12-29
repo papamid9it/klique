@@ -20,6 +20,12 @@ export interface IHypeEntry {
   note: string;
   /** the top-up's reference, or the gift sent */
   ref: string | null;
+  /** a shop look's spend: how much of it was free Hype (a refund gives that part back as free) */
+  free?: number;
+  /** a shop look's spend: what was paid towards each look */
+  looks?: Record<string, number>;
+  /** a shop look's spend refunded by Klique (the claim: once) */
+  refundedAt?: Date;
   byId: Types.ObjectId | null;
   createdAt: Date;
 }
@@ -32,6 +38,10 @@ const HypeEntrySchema = new Schema<IHypeEntry>(
     kind: { type: String, enum: ["topup", "gift", "grant", "revoke", "refund", "cause", "shop", "group"], required: true },
     note: { type: String, default: "", maxlength: 300 },
     ref: { type: String, default: null },
+    /** a spend paid partly with free Hype, where the payment doesn't say (shop looks): how much was free */
+    free: { type: Number, default: undefined },
+    looks: { type: Schema.Types.Mixed, default: undefined },
+    refundedAt: { type: Date, default: undefined },
     byId: { type: Schema.Types.ObjectId, ref: "User", default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false }, collection: "hypeentries" },

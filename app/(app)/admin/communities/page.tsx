@@ -326,6 +326,7 @@ function ActModal({ c, onClose, onDone }: { c: AdminCommunityRow; onClose: () =>
 export function HistoryModal({ c, onClose }: { c: AdminCommunityRow; onClose: () => void }) {
   const [rows, setRows] = useState<{ id: string; action: string; note: string; by: { handle: string } | null; at: string }[]>([]);
   const [counts, setCounts] = useState<Record<string, number>>({});
+  const [refunds, setRefunds] = useState<{ n: number; hype: number; unusual: boolean } | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const load = async (before?: string | null) => {
@@ -335,13 +336,20 @@ export function HistoryModal({ c, onClose }: { c: AdminCommunityRow; onClose: ()
       setRows((x) => (before ? [...x, ...r.data.items] : r.data.items));
       setNext(r.data.next);
       if (!before) setCounts({ reports: r.data.reports, complaints: r.data.complaints, ...r.data.counts, appeals: r.data.appeals });
+      if (!before) setRefunds(r.data.ownerRefunds ?? null);
     }
     setBusy(false);
   };
   useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const word = (a: string) => ({ "community.warn": "Warned", "community.restrict": "Restricted", "community.suspend": "Suspended", "community.lift": "Lifted", "community.standing": "Standing changed", "money.hold": "Money held", "money.release": "Money let go", "shop.close": "Shop closed", "shop.reopen": "Shop reopened", "shop.takedown": "Take-down asked", "shop.refund": "Refund", "appeal.lift": "Appeal: lifted", "appeal.keep": "Appeal: kept", "report.dismiss": "Report dismissed", "content.delete": "Content removed" })[a] ?? a;
+  const word = (a: string) => ({ "community.warn": "Warned", "community.restrict": "Restricted", "community.suspend": "Suspended", "community.lift": "Lifted", "community.standing": "Standing changed", "owner.refund": "Owner refunded", "group.refund": "Refunded (paid group)", "look.refund": "Refunded (shop look)", "money.hold": "Money held", "money.release": "Money let go", "shop.close": "Shop closed", "shop.reopen": "Shop reopened", "shop.takedown": "Take-down asked", "shop.refund": "Refund", "appeal.lift": "Appeal: lifted", "appeal.keep": "Appeal: kept", "report.dismiss": "Report dismissed", "content.delete": "Content removed" })[a] ?? a;
   return (
     <Modal open onClose={onClose} title={`${c.name}: history`} description="Everything Klique did here, newest first." size="lg">
+      {/* the owner's own refunds (Dec 2026): many in a month is worth a look */}
+      {refunds && refunds.n > 0 ? (
+        <p role={refunds.unusual ? "alert" : undefined} className={`mb-3 rounded-control px-3 py-2 text-sm ${refunds.unusual ? "bg-danger/10 font-semibold text-danger" : "bg-raised"}`}>
+          The owner refunded {refunds.n} {refunds.n === 1 ? "payment" : "payments"} ({refunds.hype.toLocaleString("en-NG")} Hype) in the last 30 days{refunds.unusual ? ": more than usual, worth a look." : "."}
+        </p>
+      ) : null}
       <div className="mb-3 flex flex-wrap gap-1.5">
         {Object.entries(counts).filter(([, n]) => n > 0).map(([k, n]) => <span key={k} className="rounded-full bg-raised px-2.5 py-1 text-[12px] font-semibold">{k === "appeals" ? "Appeals" : k === "reports" ? "Reports received" : k === "complaints" ? "Purchase complaints" : word(k)} × {n}</span>)}
       </div>

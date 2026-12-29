@@ -9,7 +9,7 @@ import { useApi, useNow } from "@/lib/hooks/useApi";
 import type { Envelope, ModLogEntryDTO } from "@/lib/types";
 
 const api = new ApiClient();
-const ACTION: Record<string, string> = { kick: "removed", ban: "banned", "role.create": "made the role", "role.delete": "deleted the role" };
+const ACTION: Record<string, string> = { kick: "removed", ban: "banned", refund: "refunded", "role.create": "made the role", "role.delete": "deleted the role" };
 const WEBHOOK: Record<string, string> = { "webhook.create": "made", "webhook.delete": "deleted", "webhook.regenerate": "made a new link for", "webhook.edit": "edited" };
 const KIND: Record<string, string> = { feedPost: "post or comment", topic: "board post or comment", channelMessage: "chat message", event: "event", klique: "klique", kliqueMessage: "klique message" };
 

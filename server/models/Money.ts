@@ -86,6 +86,9 @@ export interface IPayment {
   refundedAt: Date | null;
   /** what went back to them (amount − fee) */
   refundAmount: number;
+  /** refunded by the community's owner (Dec 2026; not set when Klique did it), and why */
+  refundedById?: Types.ObjectId | null;
+  refundReason?: string | null;
   payoutId: Types.ObjectId | null;
   createdAt: Date;
 }
@@ -109,11 +112,15 @@ const PaymentSchema = new Schema<IPayment>(
     paidAt: { type: Date, default: null },
     refundedAt: { type: Date, default: null },
     refundAmount: { type: Number, default: 0 },
+    refundedById: { type: Schema.Types.ObjectId, default: null },
+    refundReason: { type: String, default: null, maxlength: 300 },
     payoutId: { type: Schema.Types.ObjectId, ref: "Payout", default: null },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 PaymentSchema.index({ communityId: 1, status: 1, payoutId: 1 });
+// a shop's Sales list (Dec 2026): its payments of one kind, newest first
+PaymentSchema.index({ communityId: 1, kind: 1, _id: -1 });
 PaymentSchema.index({ eventId: 1, status: 1 });
 PaymentSchema.index({ userId: 1, createdAt: -1 });
 PaymentSchema.index({ communityId: 1, createdAt: -1 });

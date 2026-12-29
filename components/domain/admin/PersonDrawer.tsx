@@ -18,7 +18,7 @@ import { ErrorState } from "@/components/ui/States";
 import { formatDateLong } from "@/lib/format";
 import { useApi } from "@/lib/hooks/useApi";
 import { placeShort } from "@/lib/places";
-import type { AdminUserDetailDTO, AdminUserDTO } from "@/lib/types";
+import type { AdminSpendDTO, AdminUserDetailDTO, AdminUserDTO } from "@/lib/types";
 import { AuditRow, Badge, ConfirmDialog } from "./AdminParts";
 
 const EXTRAS: { kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communityJoin"; label: string; hint: string }[] = [
@@ -67,6 +67,74 @@ function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; o
           </Button>
         </div>
       </div>
+    </section>
+  );
+}
+
+const SPEND_KIND: Record<AdminSpendDTO["kind"], string> = { shop: "Shop", group: "Paid group", look: "Shop look" };
+
+/**
+ * Their Hype spends (Dec 2026): a shop unlock, a paid group, a shop look, each with Refund (once, with a reason they
+ * see). A group payment asks whether to take them out of the group too. Top-ups, plans and ads are refunded where
+ * their money is (Paystack, the App Store, Google Play).
+ */
+function SpendsBlock({ userId, onChange }: { userId: string; onChange: () => void }) {
+  const toast = useToast();
+  const list = useApi(() => AdminService.spends(userId), [userId], { key: `admin-spends:${userId}` });
+  const [open, setOpen] = useState<AdminSpendDTO | null>(null);
+  const [reason, setReason] = useState("");
+  const [leave, setLeave] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const rows = list.data ?? [];
+  if (!rows.length) return null;
+  const go = async () => {
+    if (!open) return;
+    if (!reason.trim()) return toast("Say why: they see it.", "error");
+    setBusy(true);
+    try {
+      const r = await AdminService.refundSpend(userId, open.id, reason.trim(), open.kind === "group" && leave);
+      toast(`${r.data.refunded.toLocaleString("en-NG")} Hype went back`, "success");
+      setOpen(null);
+      setReason("");
+      setLeave(false);
+      void list.reload();
+      onChange();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  return (
+    <section>
+      <h3 className="eyebrow mb-2">Hype spent</h3>
+      <ul className="divide-y divide-line rounded-control border border-line">
+        {rows.map((x) => (
+          <li key={x.id} className="flex items-center gap-3 px-3 py-2">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-semibold">{x.note}</span>
+              <span className="block text-[12px] text-ink-muted">{SPEND_KIND[x.kind]} · {x.hype.toLocaleString("en-NG")} Hype · {formatDateLong(x.at)}</span>
+            </span>
+            {x.refunded ? <span className="text-[12px] font-semibold text-ink-muted">Refunded</span> : <Button size="sm" onClick={() => setOpen(x)}>Refund</Button>}
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1.5 text-[12px] text-ink-muted">Top-ups, plans and ads are refunded in Paystack, the App Store or Google Play.</p>
+      <Modal open={!!open} onClose={() => setOpen(null)} title="Refund this?" description={open ? `${open.hype.toLocaleString("en-NG")} Hype for ${open.note}` : ""}>
+        <div className="space-y-3">
+          <p className="text-sm text-ink-muted">{open?.kind === "look" ? "The Hype goes back and the shop no longer has the look (it was Klique's money)." : "The Hype goes back and its share comes off the community's earnings (off its next payout if it was paid out). They and the owner are told."}</p>
+          <TextArea label="Why" hint="They see this." value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} />
+          {open?.kind === "group" && open.inGroup ? (
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={leave} onChange={(e) => setLeave(e.target.checked)} className="size-4" />
+              Also take them out of the group
+            </label>
+          ) : null}
+        </div>
+        <div className="mt-5 flex justify-end gap-2">
+          <Button onClick={() => setOpen(null)}>Cancel</Button>
+          <Button variant="danger" loading={busy} onClick={() => void go()}>Refund</Button>
+        </div>
+      </Modal>
     </section>
   );
 }
@@ -337,6 +405,7 @@ export function PersonDrawer({ userId, onClose, onChange }: { userId: string | n
 
           {d.plan && <PlanBlock userId={u.id} plan={d.plan} onChange={() => void reload()} />}
           {d.hype > 0 && <HypeBlock userId={u.id} hype={d.hype} onChange={() => void reload()} />}
+          <SpendsBlock userId={u.id} onChange={() => void reload()} />
 
           <ExtraLimits u={u} onChange={() => void reload()} />
 

@@ -17,6 +17,7 @@ import { InvitesPanel } from "./InvitesPanel";
 import { MembersPanel } from "./MembersPanel";
 import { ConfirmModal } from "./parts";
 import { GroupPrice } from "./GroupPrice";
+import { useGroupDeleteLine } from "./GroupRenewal";
 
 export type GroupTab = "overview" | "members" | "invites" | "delete";
 const TITLES: Record<GroupTab, string> = { overview: "Name, picture and description", members: "Members", invites: "Invite links", delete: "Delete group" };
@@ -36,6 +37,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
   const [billing, setBilling] = useState<"once" | "monthly">(g.billing ?? "once");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const deleteLine = useGroupDeleteLine(parent, g.slug, deleting, (g.price ?? 0) > 0);
   const dirty = name !== g.name || description !== g.description || image !== (g.imageUrl ?? "") || (!!g.canPrice && (price !== (g.price ?? 0) || billing !== (g.billing ?? "once")));
   const active = ((Object.keys(TITLES) as GroupTab[]).includes(tab as GroupTab) ? tab : "overview") as GroupTab;
 
@@ -77,6 +79,14 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
               <Icon name="lock" size={12} /> Private group: only people you add from {g.parent.name} or send a link can see it, up to {LIMITS.groupMembers}.
             </p>
             {g.canPrice && <GroupPrice value={price} onChange={setPrice} billing={billing} onBilling={setBilling} />}
+            {/* who a new monthly price reaches, and when, before it's saved (Dec 2026) */}
+            {g.canPrice && g.billing === "monthly" && billing === "monthly" && price > 0 && (g.price ?? 0) > 0 && price !== g.price && (g.payers ?? 0) > 0 ? (
+              <p role="status" className="rounded-control bg-raised p-3 text-sm">
+                {price > (g.price ?? 0)
+                  ? `${g.payers === 1 ? "1 person pays" : `${g.payers!.toLocaleString("en-NG")} people pay`} monthly. They're told when you save, and the new price starts at each one's first renewal at least 7 days from now, so nobody pays more without a week's notice. Until then they pay ${(g.price ?? 0).toLocaleString("en-NG")}.`
+                  : `${g.payers === 1 ? "1 person pays" : `${g.payers!.toLocaleString("en-NG")} people pay`} monthly. They're told when you save, and pay the lower price from their next renewal.`}
+              </p>
+            ) : null}
             {g.canPrice && g.earnings && (
               <p className="text-sm text-ink-muted">
                 {g.earnings.sales.toLocaleString("en-NG")} {g.earnings.sales === 1 ? "person has" : "people have"} paid · {g.earnings.hype.toLocaleString("en-NG")} Hype so far
@@ -112,7 +122,7 @@ export function GroupSettings({ g, tab, onTab, onClose, onChanged }: { g: Subcom
         open={deleting}
         onClose={() => setDeleting(false)}
         title="Delete this group?"
-        description="This can't be undone."
+        description={deleteLine}
         confirmLabel="Delete group"
         requireText={g.name}
         onConfirm={async () => {

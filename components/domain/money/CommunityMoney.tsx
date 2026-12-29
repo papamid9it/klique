@@ -1,5 +1,6 @@
 "use client";
 
+import { OwnerRefund } from "./OwnerRefund";
 import { payoutDayFor, payoutDayLabel } from "@/lib/hype";
 import Link from "next/link";
 import { useState } from "react";
@@ -194,7 +195,7 @@ export function PayoutsSettings({ slug }: { slug: string }) {
 
 /** On the dashboard: what's come in, the balance, and the latest payments. */
 export function MoneySummary({ slug }: { slug: string }) {
-  const { data, loading } = useMoney(slug);
+  const { data, loading, reload } = useMoney(slug);
   const now = useNow();
   if (loading && !data) return <Skeleton className="h-40 w-full rounded-card" />;
   // the money is the owner's to see (admins get no figures: paidGroups only comes with them)
@@ -232,11 +233,12 @@ export function MoneySummary({ slug }: { slug: string }) {
               <Avatar name={p.user.displayName} src={p.user.avatarUrl} size={28} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px]">
-                  <span className="font-semibold">{p.user.displayName}</span> <span className="text-ink-muted">{p.kind === "donation" ? "gave to" : "chipped in for"}</span> {p.forTitle}
+                  <span className="font-semibold">{p.user.displayName}</span> <span className="text-ink-muted">{p.kind === "donation" ? "gave to" : "paid for"}</span> {p.forTitle}
                 </span>
                 <span className="block font-mono text-[12px] text-ink-muted">{now ? relativeStamp(p.createdAt, now) : ""}</span>
               </span>
               <span className="font-mono text-[13px] font-semibold">{p.status === "refunded" ? <s className="text-ink-muted">{naira(p.amount)}</s> : naira(p.net)}</span>
+              {p.refund ? <OwnerRefund slug={slug} paymentId={p.id} refund={p.refund} buyer={p.user.displayName} what={p.forTitle} group={p.kind === "group"} onDone={() => void reload()} /> : null}
             </li>
           ))}
         </ul>

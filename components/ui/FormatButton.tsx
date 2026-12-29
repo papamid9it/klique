@@ -55,7 +55,7 @@ export function FormatButton({ area, value, onChange, className }: { area: RefOb
   return (
     <span ref={box} className={cx("relative inline-flex shrink-0", className)}>
       {open && (
-        <span role="toolbar" aria-label="Text style" className="absolute bottom-full left-0 z-20 mb-2 flex items-center gap-0.5 rounded-control border border-line bg-surface p-1 shadow-lg">
+        <span role="toolbar" aria-label="Text style" className="absolute bottom-full left-0 z-20 mb-2 flex items-center gap-0.5 rounded-card border border-line bg-surface p-1 shadow-lg">
           {FORMAT_TOOLS.map((t) => (
             // keeps the selection in the box: the press never takes the focus away from it
             <button key={t.id} type="button" aria-label={t.label} title={t.label} onPointerDown={(e) => e.preventDefault()} onClick={() => apply(t.id)} className={cx("inline-flex size-9 items-center justify-center rounded-control text-[15px] text-ink transition hover:bg-raised", LOOK[t.id])}>

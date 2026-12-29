@@ -3,11 +3,13 @@ import type { Types } from "mongoose";
 import { ChannelMember } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import { Membership } from "../models/Membership";
+import { SpaceLeave } from "../models/SpaceLeave";
 import { GroupPass, Subcommunity, type IGroupPass, type ISubcommunity } from "../models/Subcommunity";
 import { User, type IUser } from "../models/User";
 import { recountMembers, sid } from "./helpers";
 import { notify } from "./push.service";
 import { chargeForGroup, GRACE_DAYS, periodKey } from "./subcommunities.service";
+import { priceFor } from "./group-billing.service";
 
 /*
  * Monthly paid groups (Dec 2026), run once a day (the daily cron):
@@ -40,8 +42,11 @@ async function loader() {
 
 const groupHref = (l: Loaded) => `/communities/${l.community.slug}?g=${l.sub.slug}`;
 
-/** still in the group (any role, not banned): only they renew */
-const inGroup = async (p: IGroupPass, l: Loaded) => !!(await Membership.exists({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id, status: "active" }));
+/** still in the group (not banned): only they renew. "staff": its owner or an admin, who runs it and doesn't pay (Dec 2026) */
+const inGroup = async (p: IGroupPass, l: Loaded): Promise<false | "member" | "staff"> => {
+  const m = await Membership.findOne({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id, status: "active" }).select("role").lean<{ role: string }>();
+  return !m ? false : m.role === "owner" || m.role === "admin" ? "staff" : "member";
+};
 /** not in the group any more: no more renewals (what they paid for runs out as usual) */
 const stopRenewing = (p: IGroupPass) => GroupPass.updateOne({ _id: p._id, autoRenew: true }, { $set: { autoRenew: false } });
 
@@ -61,15 +66,18 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
   for (const p of soon) {
     const l = await load(p.subcommunityId);
     if (!l) continue;
-    if (!(await inGroup(p, l))) {
+    const seat = await inGroup(p, l);
+    if (!seat) {
       await stopRenewing(p);
       continue;
     }
+    if (seat === "staff") continue;
     // the Hype groups are paid with (giftHype; the old `hype` field is the retired one)
     const u = await User.findById(p.userId).select("giftHype").lean<Pick<IUser, "giftHype">>();
-    if ((u?.giftHype ?? 0) >= (l.sub.price ?? 0)) continue;
+    const price = priceFor(p, l.sub);
+    if ((u?.giftHype ?? 0) >= price) continue;
     await GroupPass.updateOne({ _id: p._id }, { $set: { warnedAt: now } });
-    notify([p.userId], { title: `Top up to keep ${l.sub.name}`, body: `It renews on ${p.until!.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} for ${(l.sub.price ?? 0).toLocaleString("en-NG")} Hype, and you don't have enough yet.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
+    notify([p.userId], { title: `Top up to keep ${l.sub.name}`, body: `It renews on ${p.until!.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} for ${price.toLocaleString("en-NG")} Hype, and you don't have enough yet.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
     warned++;
   }
 
@@ -79,15 +87,20 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
     const l = await load(p.subcommunityId);
     if (!l) continue;
     // left, removed or banned since: never charged; their month ends as it would with auto-renew off
-    if (!(await inGroup(p, l))) {
+    const seat = await inGroup(p, l);
+    if (!seat) {
       await stopRenewing(p);
       continue;
     }
+    // the group's owner or an admin: not charged (and never told it couldn't renew); stepping down starts a new month
+    // from that day (restartGroupMonth)
+    if (seat === "staff") continue;
     const u = await User.findById(p.userId).select("displayName").lean<Pick<IUser, "_id" | "displayName">>();
     if (!u) continue;
     try {
       // the period is the day it was due, so the month runs on without a gap (and a second run that day pays nothing)
-      await chargeForGroup(u, l.community, l.sub, l.sub.price ?? 0, periodKey(p.until!), p.until!);
+      // the old price while a rise is still inside its 7 days' notice (group-billing)
+      await chargeForGroup(u, l.community, l.sub, priceFor(p, l.sub), periodKey(p.until!), p.until!);
       renewed++;
     } catch (e) {
       if ((e as { code?: string })?.code !== "not_enough_hype") {
@@ -98,7 +111,7 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
       if (!p.warnedAt || +p.warnedAt < +p.until!) {
         await GroupPass.updateOne({ _id: p._id }, { $set: { warnedAt: now } });
         const ends = new Date(+p.until! + GRACE_DAYS * DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-        notify([p.userId], { title: `${l.sub.name} couldn't renew`, body: `You need ${(l.sub.price ?? 0).toLocaleString("en-NG")} Hype. Top up by ${ends} to keep your place.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
+        notify([p.userId], { title: `${l.sub.name} couldn't renew`, body: `You need ${priceFor(p, l.sub).toLocaleString("en-NG")} Hype. Top up by ${ends} to keep your place.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
       }
       short++;
     }
@@ -134,10 +147,34 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
         continue;
       }
       if (!gone.deletedCount) continue;
+      // the group's owner sees them in Who left, as "month ended" (not left by themselves)
+      await SpaceLeave.updateOne({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id }, { $set: { leftAt: now, how: "lapsed" } }, { upsert: true }).catch((e) => console.warn("[group renew] who left:", (e as Error).message));
       notify([p.userId], { title: `Your month in ${l.sub.name} has ended`, body: `Join again for ${(l.sub.price ?? 0).toLocaleString("en-NG")} Hype a month whenever you like.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
       ended++;
     }
     if (over.length < LAPSE_PAGE) break;
   }
   return { warned, renewed, short, ended };
+}
+
+/**
+ * The group's owner or an admin stepped down to a plain member of a monthly group (Dec 2026): staff don't pay, so
+ * their month starts now. Due today, so the daily run charges it (with the usual 3 days' grace if they're short).
+ */
+export async function restartGroupMonth(communityId: Types.ObjectId, subId: Types.ObjectId, userIds: Types.ObjectId[]) {
+  if (!userIds.length) return;
+  const sub = await Subcommunity.findById(subId).select("billing price").lean<Pick<ISubcommunity, "billing" | "price">>();
+  if (!sub || sub.billing !== "monthly" || !(sub.price ?? 0)) return;
+  const now = new Date();
+  // a month they'd already paid for (before being made staff) runs to its end first; otherwise it's due now
+  const ahead = new Set((await GroupPass.find({ subcommunityId: subId, userId: { $in: userIds }, until: { $gt: now } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((p) => sid(p.userId)));
+  await GroupPass.bulkWrite(
+    userIds.map((userId) => ({
+      updateOne: {
+        filter: { subcommunityId: subId, userId },
+        update: { $set: { ...(ahead.has(sid(userId)) ? {} : { until: now }), autoRenew: true, warnedAt: null, endedAt: null }, $setOnInsert: { communityId, hype: 0, paymentId: null } },
+        upsert: true,
+      },
+    })),
+  );
 }

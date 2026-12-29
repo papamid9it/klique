@@ -32,7 +32,11 @@ export function autoModOf(e: unknown): AutoModInfo | null {
 
 type Shown = { info: AutoModInfo; text?: string; onEdit?: () => void };
 let show: ((s: Shown) => void) | null = null;
-const timedOut = new Set<(until: string) => void>();
+const timedOut = new Set<(until: string | null) => void>();
+/** the timeout was lifted early (or ended): unlock the box everywhere it's open */
+export function clearAutoModTimeout() {
+  for (const l of timedOut) l(null);
+}
 
 /**
  * The pop-up when the community's auto-filter stops your message (Dec 2026): "Message not sent" with the rule in plain
@@ -48,7 +52,7 @@ export function showAutoMod(info: AutoModInfo, opts: { text?: string; onEdit?: (
 export function useAutoModTimeout() {
   const [until, setUntil] = useState<string | null>(null);
   useEffect(() => {
-    const l = (u: string) => setUntil(u);
+    const l = (u: string | null) => setUntil(u);
     timedOut.add(l);
     return () => void timedOut.delete(l);
   }, []);

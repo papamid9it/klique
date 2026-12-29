@@ -260,7 +260,7 @@ function WhoLeft({ slug, sub }: { slug: string; sub: string }) {
               <Avatar name={x.user.displayName} src={x.user.avatarUrl} size={34} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{x.user.displayName}</span>
-                <span className="block truncate text-[12px] text-ink-muted">{x.how === "left_community" ? "Left the community" : "Left"} · {relativeStamp(x.leftAt)}</span>
+                <span className="block truncate text-[12px] text-ink-muted">{x.how === "left_community" ? "Left the community" : x.how === "lapsed" ? "Month ended" : "Left"} · {relativeStamp(x.leftAt)}</span>
               </span>
             </ProfileTrigger>
           </li>
