@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
+import { HypeService } from "@/app/services/HypeService";
+import { PointsService } from "@/app/services/PointsService";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { profileHref } from "@/components/providers/ProfileCardProvider";
@@ -28,18 +30,45 @@ const EXTRAS: { kind: "kliqueStart" | "kliqueIn" | "communityCreate" | "communit
   { kind: "communityJoin", label: "Communities to join", hint: "use within the month" },
 ];
 
-/** Their Hype, and "Remove Hype": a number or all of it, with a reason they see (never below zero). */
+/**
+ * Their Hype: give some (prizes, making something right; Hype Klique gives is free Hype, which earns nobody money) or
+ * take some away, a number or all of it (never below zero), with a reason they see. All in the audit log. (Dec 2026:
+ * giving moved here, where you'd look for someone, from the old Points page.)
+ */
 function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; onChange: () => void }) {
   const toast = useToast();
+  // one at a time: a double press never gives or takes twice
+  const going = useRef(false);
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  async function give() {
+    if (going.current) return;
+    const n = Math.floor(Number(amount) || 0);
+    if (n < 1) return toast("Enter how much Hype to give.", "error");
+    if (!reason.trim()) return toast("Say why: they see it.", "error");
+    setBusy(true);
+    try {
+      going.current = true;
+      await HypeService.adminGrant(userId, n, reason.trim());
+      toast(`Gave ${n.toLocaleString("en-NG")} Hype`, "success");
+      setAmount("");
+      setReason("");
+      onChange();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    going.current = false;
+    setBusy(false);
+  }
   async function remove(all: boolean) {
+    if (going.current) return;
     const n = Math.floor(Number(amount) || 0);
     if (!all && n < 1) return toast("Enter how much Hype to remove.", "error");
     if (!reason.trim()) return toast("Say why: they see it.", "error");
     setBusy(true);
     try {
+      going.current = true;
       const r = await AdminService.removeHype(userId, all ? "all" : n, reason.trim());
       toast(r.data.removed < (all ? hype : n) ? `Removed ${r.data.removed.toLocaleString("en-NG")} Hype (all they had left)` : `Removed ${r.data.removed.toLocaleString("en-NG")} Hype`, "success");
       setAmount("");
@@ -48,6 +77,7 @@ function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; o
     } catch (e) {
       toast(errorMessage(e), "error");
     }
+    going.current = false;
     setBusy(false);
   }
   return (
@@ -55,16 +85,63 @@ function HypeBlock({ userId, hype, onChange }: { userId: string; hype: number; o
       <h3 className="eyebrow mb-2">Hype · {hype.toLocaleString("en-NG")}</h3>
       <div className="space-y-2 rounded-control border border-line p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <input type="number" min={1} max={hype} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="How much" aria-label="Hype to remove" className="h-9 w-28 rounded-control border border-line bg-raised px-3 text-sm" />
+          <input type="number" min={1} max={hype} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="How much" aria-label="How much Hype" className="h-9 w-28 rounded-control border border-line bg-raised px-3 text-sm" />
           <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} placeholder="Reason (they see it)" aria-label="Reason" className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm" />
         </div>
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="ghost" className="text-danger" loading={busy} onClick={() => void remove(true)}>
-            Remove all
+          <Button size="sm" loading={busy} onClick={() => void give()}>
+            Give Hype
           </Button>
+          {hype > 0 ? (
+            <Button size="sm" variant="ghost" className="text-danger" loading={busy} onClick={() => void remove(true)}>
+              Remove all
+            </Button>
+          ) : null}
           <Button size="sm" variant="danger" loading={busy} onClick={() => void remove(false)}>
             Remove Hype
           </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Their points (earned reputation): give some (prizes) or take some (mistakes), with a note they see. In the audit log. */
+function PointsBlock({ handle, points, onChange }: { handle: string; points: number; onChange: () => void }) {
+  const toast = useToast();
+  const going = useRef(false);
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function adjust(sign: 1 | -1) {
+    if (going.current) return;
+    const n = Math.floor(Number(amount) || 0);
+    if (n < 1) return toast("Enter how many points.", "error");
+    going.current = true;
+    setBusy(true);
+    try {
+      await PointsService.adjust(handle, "points", sign * n, note.trim());
+      toast(sign > 0 ? `Gave ${n.toLocaleString("en-NG")} points` : `Took ${n.toLocaleString("en-NG")} points`, "success");
+      setAmount("");
+      setNote("");
+      onChange();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    going.current = false;
+    setBusy(false);
+  }
+  return (
+    <section>
+      <h3 className="eyebrow mb-2">Points · {points.toLocaleString("en-NG")}</h3>
+      <div className="space-y-2 rounded-control border border-line p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="number" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="How many" aria-label="How many points" className="h-9 w-28 rounded-control border border-line bg-raised px-3 text-sm" />
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} placeholder="Note (they see it)" aria-label="Note" className="h-9 min-w-0 flex-1 rounded-control border border-line bg-raised px-3 text-sm" />
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" loading={busy} onClick={() => void adjust(1)}>Give points</Button>
+          <Button size="sm" variant="danger" loading={busy} onClick={() => void adjust(-1)}>Take points</Button>
         </div>
       </div>
     </section>
@@ -404,7 +481,8 @@ export function PersonDrawer({ userId, onClose, onChange }: { userId: string | n
           )}
 
           {d.plan && <PlanBlock userId={u.id} plan={d.plan} onChange={() => void reload()} />}
-          {d.hype > 0 && <HypeBlock userId={u.id} hype={d.hype} onChange={() => void reload()} />}
+          <HypeBlock userId={u.id} hype={d.hype} onChange={() => void reload()} />
+          <PointsBlock handle={u.handle} points={d.points ?? 0} onChange={() => void reload()} />
           <SpendsBlock userId={u.id} onChange={() => void reload()} />
 
           <ExtraLimits u={u} onChange={() => void reload()} />

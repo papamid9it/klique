@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -44,7 +44,10 @@ const KIND: Record<ReportDTO["targetType"], string> = {
 };
 const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
 
-function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void }) {
+/** what the keys do on the report you're on (set by that card, used by the list's key handler) */
+type Keys = { dismiss: () => void; remove: (() => void) | null; suspend: (() => void) | null; reviewing: (() => void) | null; open: (() => void) | null; busy: boolean };
+
+function ReportCard({ r, onDone, active, keys, onPick }: { r: ReportDTO; onDone: (id: string) => void; /** the one the keys work on */ active?: boolean; keys?: MutableRefObject<Keys | null>; onPick?: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState<ReportAction | null>(null);
   const [suspendWith, setSuspendWith] = useState<"suspend" | "remove-and-suspend" | null>(null);
@@ -66,8 +69,25 @@ function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void 
     }
   }
 
+  // the keys work on this one while it's the one you're on (a decision only moves on once it has saved: onDone)
+  const removable = r.target.removable && !r.target.gone;
+  useEffect(() => {
+    if (!active || !keys || closed) return;
+    keys.current = {
+      busy: !!busy || !!suspendWith,
+      dismiss: () => void act("dismiss"),
+      remove: removable ? () => void act("remove") : null,
+      suspend: author ? () => setSuspendWith(removable ? "remove-and-suspend" : "suspend") : null,
+      reviewing: r.status === "open" ? () => void act("reviewing") : null,
+      open: r.target.href ? () => window.open(r.target.href!, "_blank", "noopener") : null,
+    };
+    return () => {
+      keys.current = null;
+    };
+  });
+
   return (
-    <article className="rounded-card border border-line bg-surface p-4 sm:p-5">
+    <article id={`report-${r.id}`} onClick={onPick} className={`rounded-card border bg-surface p-4 sm:p-5 ${active ? "border-ink ring-1 ring-ink" : "border-line"}`}>
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="eyebrow">
@@ -125,7 +145,9 @@ function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void 
       {r.details && <p className="mt-2 text-sm text-ink-muted">&ldquo;{r.details}&rdquo;</p>}
 
       {!closed && (
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {/* one plain question (Dec 2026 redesign); deciding closes every report about the same thing */}
+          <span className="w-full text-sm font-semibold">What should happen?</span>
           {r.target.href && (
             <Button size="sm" variant="ghost" href={r.target.href}>
               <Icon name="link" size={14} /> Open
@@ -186,8 +208,42 @@ function ReportCard({ r, onDone }: { r: ReportDTO; onDone: (id: string) => void 
   );
 }
 
+/** never while typing in a box, or with a pop-up open, or with Ctrl, Cmd or Alt held */
+const typing = (e: KeyboardEvent) => {
+  const el = e.target as HTMLElement | null;
+  return e.ctrlKey || e.metaKey || e.altKey || !!el?.closest("input, textarea, select, [contenteditable=true], [role=dialog], dialog[open]") || !!document.querySelector("dialog[open]");
+};
+
 function List({ status, onChanged }: { status: ReportStatus; onChanged: () => void }) {
   const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<ReportDTO>((page) => AdminService.reports(status, page), [status]);
+  // the report the keys work on (Dec 2026): J/K or ↓/↑ to move; D dismiss, R remove, S suspend, V reviewing, O open.
+  // A decision that saved takes it out of the list, so the next one is now the one you're on; one that failed stays
+  const [cur, setCur] = useState(0);
+  const keys = useRef<Keys | null>(null);
+  const at = Math.min(cur, Math.max(0, items.length - 1));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (typing(e) || !items.length) return;
+      const k = e.key.toLowerCase();
+      const move = (to: number) => {
+        e.preventDefault();
+        const n = Math.max(0, Math.min(items.length - 1, to));
+        setCur(n);
+        document.getElementById(`report-${items[n].id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      };
+      if (k === "j" || k === "arrowdown") return move(at + 1);
+      if (k === "k" || k === "arrowup") return move(at - 1);
+      const a = keys.current;
+      if (!a || a.busy) return;
+      const run = k === "d" ? a.dismiss : k === "r" ? a.remove : k === "s" ? a.suspend : k === "v" ? a.reviewing : k === "o" ? a.open : null;
+      if (run) {
+        e.preventDefault();
+        run();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [items, at]);
   if (loading) return <Skeleton className="h-48 w-full rounded-card" />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (items.length === 0) {
@@ -199,10 +255,18 @@ function List({ status, onChanged }: { status: ReportStatus; onChanged: () => vo
   }
   return (
     <div className="space-y-4">
-      {items.map((r) => (
+      {status === "open" || status === "reviewing" ? (
+        <p className="hidden text-[13px] text-ink-muted md:block">
+          Keys: <Kbd>J</Kbd>/<Kbd>K</Kbd> next and back · <Kbd>D</Kbd> dismiss · <Kbd>R</Kbd> remove it · <Kbd>S</Kbd> suspend the person · <Kbd>V</Kbd> mark reviewing · <Kbd>O</Kbd> open it. After a decision saves, the next one is ready.
+        </p>
+      ) : null}
+      {items.map((r, i) => (
         <ReportCard
           key={r.id}
           r={r}
+          active={i === at && (status === "open" || status === "reviewing")}
+          keys={keys}
+          onPick={() => setCur(i)}
           onDone={() => {
             onChanged();
             // acting closes every open report about the same thing
@@ -221,6 +285,8 @@ function List({ status, onChanged }: { status: ReportStatus; onChanged: () => vo
     </div>
   );
 }
+
+const Kbd = ({ children }: { children: string }) => <kbd className="rounded border border-line px-1 font-mono text-[11px]">{children}</kbd>;
 
 export function ReportsQueue({ counts, onChanged }: { counts: Record<ReportStatus, number> | null; onChanged: () => void }) {
   const [status, setStatus] = useState<ReportStatus>("open");

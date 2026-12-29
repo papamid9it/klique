@@ -220,7 +220,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
   // activity in this community: refresh unread badges and the channel list right away
   const communityId = c?.id;
   // its rooms' unread counts: at most every 8 seconds, so a busy chat doesn't make everyone here reload on each message
-  useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "channel" && e.communityId === communityId, throttleMs: 8_000 });
+  useRealtimeEvent(() => void reloadChannels(), { filter: (e) => e.type === "activity" && e.communityId === communityId, throttleMs: 8_000 });
   // you were timed out here, or it was lifted: the box locks or unlocks without a refresh
   const reloadGroupChannels = groupChannels.reload;
   useRealtimeEvent(

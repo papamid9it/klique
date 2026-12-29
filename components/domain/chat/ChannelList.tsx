@@ -445,7 +445,9 @@ export function ChannelList({
   const canAddGroup = c.canCreateGroup && data.groups.length < LIMITS.groupsPerCommunity;
   const groupsFolded = collapsed.has("your-groups");
   const myGroups = data.groups.filter((g) => !!g.role && !g.preview && g.slug !== activeGroup);
-  const groupSection = (myGroups.length > 0 || (canAddGroup && !activeGroup)) && (
+  // in a community room's slide-in on a phone (Dec 2026, Jonah): its rooms only, no Groups (the side panel on bigger
+  // screens keeps them; inside a group, "Your other groups" stays everywhere for moving between them)
+  const groupSection = (!!activeGroup || !onNavigate) && (myGroups.length > 0 || (canAddGroup && !activeGroup)) && (
     <section className="mt-3" aria-label="Groups">
       <div className="flex items-center pr-1">
         <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">

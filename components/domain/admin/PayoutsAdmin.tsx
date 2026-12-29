@@ -97,7 +97,9 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
             </Button>
           </div>
         ) : (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* one plain question, the usual answer first (Dec 2026 redesign) */}
+            <span className="w-full text-sm font-semibold">Have you sent this to their {p.bank.bankCode.startsWith("crypto:") ? "wallet" : "bank"}?</span>
             <Button variant="primary" size="sm" onClick={() => setMode("paid")}>
               I&apos;ve sent it
             </Button>

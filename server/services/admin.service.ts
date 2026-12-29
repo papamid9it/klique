@@ -36,7 +36,7 @@ import type {
   UserBrief,
 } from "@/lib/types";
 import { ablyKey, adminEmails, appUrl, cronSecret, googleConfig, isProd, livekitConfig, r2Config, smtpConfig, webPushConfig } from "../env";
-import { badRequest, forbidden, notFound } from "../http/errors";
+import { badRequest, conflict, forbidden, notFound } from "../http/errors";
 import { Channel, ChannelMessage, type IChannel, type IChannelMessage } from "../models/Channel";
 import { Community, type ICommunity } from "../models/Community";
 import { Event, type IEvent } from "../models/Event";
@@ -354,6 +354,8 @@ async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
 export async function actOnReport(admin: IUser, id: string, action: ReportAction, note = "") {
   const r = await Report.findById(id).lean<IReport>();
   if (!r) throw notFound("That report is gone.");
+  // two admins on the same queue (Dec 2026): the first decision stands; the second is told, and nothing is undone
+  if (r.status === "actioned" || r.status === "dismissed") throw conflict(`Another admin already ${r.status === "dismissed" ? "dismissed" : "acted on"} this one.`);
   const target = await describeTarget(r, new Map());
   const label = target.title.slice(0, 200);
   const mod = await import("./shop-moderation.service");
@@ -508,6 +510,8 @@ export async function userDetail(userId: string): Promise<AdminUserDetailDTO> {
     events: events.map((e) => ({ id: sid(e._id), title: e.title, startsAt: e.startsAt.toISOString(), cancelled: e.cancelled })),
     history: await toAudit(history),
     hype: u.giftHype ?? 0,
+    // their points (earned reputation), given or taken here too (Dec 2026: moved from Admin → Points)
+    points: u.points ?? 0,
     plan: await planOf(u),
   };
 }
@@ -744,8 +748,42 @@ export async function adminSummary(): Promise<AdminSummaryDTO> {
   // everything waiting on an admin: the account bar's badge (Dec 2026)
   // the event finder switched off: its waiting drafts aren't anyone's job (they stay in the database)
   const drafts = EVENT_FINDER_ON ? pendingDrafts : 0;
-  const total = (reports.open ?? 0) + drafts + pendingAds + pendingPayouts + pendingVerification;
-  return { reports, pendingDrafts: drafts, pendingAds, pendingPayouts, pendingVerification, total };
+  // the to-do list (Dec 2026, Home): feedback (child safety apart) and appeals counted too, each with how long the
+  // oldest has waited, and what the waiting payouts add up to
+  const { Feedback } = await import("../models/Feedback");
+  const { Appeal } = await import("../models/Appeal");
+  const oldest = async (q: Promise<{ at?: Date | null } | null>) => ((await q)?.at ? new Date((await q)!.at!).toISOString() : null);
+  const adWaiting: Record<string, unknown> = { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] };
+  const [feedback, safety, appeals, urgentReports, payoutSum, o] = await Promise.all([
+    Feedback.countDocuments({ doneAt: null, kind: { $ne: "safety" } }),
+    Feedback.countDocuments({ doneAt: null, kind: "safety" }),
+    Appeal.countDocuments({ status: "open" }),
+    Report.countDocuments({ status: "open", priority: { $gte: 2 } }),
+    Payout.aggregate<{ n: number }>([{ $match: { status: "requested" } }, { $group: { _id: null, n: { $sum: "$amount" } } }]),
+    Promise.all([
+      oldest(Report.findOne({ status: "open" }).sort({ createdAt: 1 }).select("createdAt").lean<{ createdAt: Date }>().then((r) => (r ? { at: r.createdAt } : null))),
+      oldest(Feedback.findOne({ doneAt: null }).sort({ createdAt: 1 }).select("createdAt").lean<{ createdAt: Date }>().then((r) => (r ? { at: r.createdAt } : null))),
+      oldest(Appeal.findOne({ status: "open" }).sort({ createdAt: 1 }).select("createdAt").lean<{ createdAt: Date }>().then((r) => (r ? { at: r.createdAt } : null))),
+      oldest(Community.findOne({ "verificationRequest.status": "pending" }).sort({ "verificationRequest.requestedAt": 1 }).select("verificationRequest").lean<{ verificationRequest?: { requestedAt?: Date } }>().then((r) => (r ? { at: r.verificationRequest?.requestedAt ?? null } : null))),
+      oldest(AdCampaign.findOne(adWaiting).sort({ updatedAt: 1 }).select("updatedAt").lean<{ updatedAt: Date }>().then((r) => (r ? { at: r.updatedAt } : null))),
+      oldest(Payout.findOne({ status: "requested" }).sort({ createdAt: 1 }).select("createdAt").lean<{ createdAt: Date }>().then((r) => (r ? { at: r.createdAt } : null))),
+    ]),
+  ]);
+  const total = (reports.open ?? 0) + drafts + pendingAds + pendingPayouts + pendingVerification + feedback + safety + appeals;
+  return {
+    reports,
+    pendingDrafts: drafts,
+    pendingAds,
+    pendingPayouts,
+    pendingVerification,
+    feedback,
+    safety,
+    appeals,
+    urgentReports,
+    payoutsWaiting: payoutSum[0]?.n ?? 0,
+    oldest: { reports: o[0], feedback: o[1], appeals: o[2], verification: o[3], ads: o[4], payouts: o[5] },
+    total,
+  };
 }
 
 /** an ObjectId for a moment: windows a collection by its _id index (an _id starts with its creation time) */

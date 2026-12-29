@@ -15,8 +15,10 @@ interface Ctx {
   connected: boolean;
   /** listen for events; returns the unsubscribe function */
   on: (h: Handler) => () => void;
+  /** a room open on screen (Dec 2026): its own channel is listened to while it's open; returns the "closed" function */
+  watchRoom: (id: string) => () => void;
 }
-const RealtimeCtx = createContext<Ctx>({ connected: false, on: () => () => undefined });
+const RealtimeCtx = createContext<Ctx>({ connected: false, on: () => () => undefined, watchRoom: () => () => undefined });
 
 /**
  * One Ably connection for the whole app (signed-in people only). The server sends small pings
@@ -29,6 +31,29 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   const handlers = useRef(new Set<Handler>());
   const [connected, setConnected] = useState(false);
   const resync = useRef<(() => Promise<void>) | null>(null);
+  // the rooms open on screen, each with how many screens have it open (a room and its thread list, say)
+  const rooms = useRef(new Map<string, number>());
+  const roomsKeyRef = useRef("");
+  const [roomsKey, setRoomsKey] = useState("");
+  // most recently opened last (the server keeps the newest few if there are ever more)
+  const roomList = () => [...rooms.current.keys()];
+  const watchRoom = useCallback((id: string) => {
+    const had = rooms.current.get(id) ?? 0;
+    rooms.current.delete(id);
+    rooms.current.set(id, had + 1);
+    const key = [...rooms.current.keys()].sort().join(",");
+    if (key !== roomsKeyRef.current) setRoomsKey((roomsKeyRef.current = key));
+    return () => {
+      const n = (rooms.current.get(id) ?? 1) - 1;
+      if (n > 0) rooms.current.set(id, n);
+      else rooms.current.delete(id);
+      // let go a moment later: moving between a room's screens doesn't drop it and take it again
+      setTimeout(() => {
+        const k = [...rooms.current.keys()].sort().join(",");
+        if (k !== roomsKeyRef.current) setRoomsKey((roomsKeyRef.current = k));
+      }, 1500);
+    };
+  }, []);
 
   const on = useCallback((h: Handler) => {
     handlers.current.add(h);
@@ -57,7 +82,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     (async () => {
       let first: RealtimeTokenDTO;
       try {
-        first = (await RealtimeService.token()).data;
+        first = (await RealtimeService.token(roomList())).data;
       } catch {
         return; // not configured (503) or offline: stay on polling
       }
@@ -70,7 +95,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         authCallback: (_params, cb) => {
           const use = pending;
           pending = null;
-          (use ? Promise.resolve(use) : RealtimeService.token().then((r) => r.data)).then(
+          (use ? Promise.resolve(use) : RealtimeService.token(roomList()).then((r) => r.data)).then(
             (t) => {
               wanted = t.channels;
               cb(null, t.tokenRequest as never);
@@ -124,6 +149,18 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void resync.current?.();
   }, [membershipKey]);
+  // a room opened (or closed): a new token with it, then whatever may have come in meanwhile is fetched (each open chat
+  // treats this like "something changed here")
+  useEffect(() => {
+    if (!roomsKey) return;
+    const t = setTimeout(() => {
+      void resync.current?.().then(() => {
+        for (const id of roomList()) emit({ type: "channel", communityId: "", channelId: id });
+      });
+    }, 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomsKey]);
 
   // a new DM or notification: refresh the unread counts in the sidebar
   const lastMe = useRef(0);
@@ -156,11 +193,17 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     return () => window.clearInterval(t);
   }, [authed, connected, refresh]);
 
-  const value = useMemo(() => ({ connected, on }), [connected, on]);
+  const value = useMemo(() => ({ connected, on, watchRoom }), [connected, on, watchRoom]);
   return <RealtimeCtx.Provider value={value}>{children}</RealtimeCtx.Provider>;
 }
 
 export const useRealtime = () => useContext(RealtimeCtx);
+
+/** Listen to a room's own channel while this is on screen (Dec 2026: only people looking at a room hear it). */
+export function useRoomLive(channelId: string | null | undefined) {
+  const { watchRoom } = useRealtime();
+  useEffect(() => (channelId ? watchRoom(channelId) : undefined), [channelId, watchRoom]);
+}
 
 /**
  * Run `fn` when a matching event arrives. `filter` picks the events you care about; `debounceMs` merges a burst

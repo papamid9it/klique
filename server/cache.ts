@@ -92,6 +92,16 @@ export async function cacheSet(key: string, value: unknown, ttlSec: number): Pro
   if (!out) memSet(k, raw, ttlSec);
 }
 
+/** Take a short-lived claim (SET NX): true for the first caller in `ms`, false for everyone else until it runs out. */
+export async function cacheClaim(key: string, ms: number): Promise<boolean> {
+  const k = PREFIX + key;
+  const out = await pipeline([["SET", k, "1", "PX", ms, "NX"]]);
+  if (out) return out[0] === "OK";
+  if (memGet(k)) return false;
+  memSet(k, "1", Math.max(1, Math.ceil(ms / 1000)));
+  return true;
+}
+
 export async function cacheDel(...keys: string[]): Promise<void> {
   const out = await pipeline(keys.map((k) => ["DEL", PREFIX + k]));
   if (!out) for (const k of keys) mem.delete(PREFIX + k);

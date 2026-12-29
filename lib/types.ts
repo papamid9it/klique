@@ -1966,7 +1966,9 @@ export interface UploadedFileDTO {
  * through the normal API, so every permission check still applies.
  */
 export type RealtimeEvent =
-  | { type: "channel"; communityId: Id; channelId: Id }
+  | { type: "channel"; communityId: Id; channelId: Id; /** only a new message (fetch what's after; nothing else changed) */ messageId?: Id }
+  /** something's new in a community's rooms (Dec 2026, at most about every 8 seconds): its lists, unread dots and rail */
+  | { type: "activity"; communityId: Id; channelId?: Id }
   | { type: "dm"; conversationId: Id; /** a new message, carried along so open chats show it at once (`mine`: work it out from senderId) */ message?: MessageDTO }
   | { type: "topic"; communityId: Id; topicId: Id }
   /** something was sent to you (see lib/notifications); `ref` says what changed ("crew:<id>"…) so open pages refresh */
@@ -2195,7 +2197,18 @@ export interface AdminSummaryDTO {
   pendingVerification: number;
   /** community payouts waiting to be sent */
   pendingPayouts: number;
-  /** all of the above that waits on an admin (open reports, events to check, ads, payouts, verification) */
+  /** Help & feedback not dealt with yet; `safety`: child safety ones, kept apart (always first, Dec 2026) */
+  feedback: number;
+  safety: number;
+  /** owners' appeals waiting for an answer */
+  appeals: number;
+  /** open reports marked urgent (already hidden) */
+  urgentReports: number;
+  /** what the payouts waiting to be sent add up to, naira */
+  payoutsWaiting: number;
+  /** when the oldest one in each list started waiting (null: none waiting) */
+  oldest: { reports: ISODate | null; feedback: ISODate | null; appeals: ISODate | null; verification: ISODate | null; ads: ISODate | null; payouts: ISODate | null };
+  /** all of the above that waits on an admin (open reports, events to check, ads, payouts, verification, feedback, appeals) */
   total: number;
 }
 
@@ -2246,6 +2259,8 @@ export interface AdminUserDetailDTO {
   /** their plan now (Lite or Pro) and how they got it, for "Remove plan" (Dec 2026); null on Free */
   /** their Hype balance now (Admin → People, "Remove Hype") */
   hype: number;
+  /** points earned (reputation) */
+  points: number;
   plan: { id: "lite" | "pro"; until: ISODate | null; source: "paystack" | "hype" | "grant" | "store" | "flutterwave" | "opay" | null; store: "apple" | "google" | null; renews: boolean } | null;
 }
 

@@ -4,8 +4,8 @@ import { setAdminAlerts } from "@/lib/hooks/useAdminAlerts";
 import { EVENT_FINDER_ON, PROFILE_DESIGNS_ENABLED } from "@/lib/constants";
 import { HYPE_ENABLED } from "@/lib/hype";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { createContext, Suspense, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { AdminService } from "@/app/services/AdminService";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -20,47 +20,56 @@ import type { AdminSummaryDTO } from "@/lib/types";
 
 /* The admin console: a full-screen surface with its own menu (like Settings), for site admins only. */
 
-type Item = { href: string; label: string; icon: IconName; count?: (s: AdminSummaryDTO) => number };
+type Item = { href: string; label: string; icon: IconName; count?: (s: AdminSummaryDTO) => number; red?: (s: AdminSummaryDTO) => boolean };
+/**
+ * The menu (Dec 2026 redesign): Home first (the to-do list), then four headings by what you're doing: To do (anything
+ * waiting on you, with counts), Find (look something up and act on it), Money (what came in and went out) and
+ * Settings (rules set now and then). History, the audit log, sits at the bottom by "Back to Klique".
+ */
 const MENU: { title: string | null; items: Item[] }[] = [
-  { title: null, items: [{ href: "/admin", label: "Overview", icon: "home" }] },
+  { title: null, items: [{ href: "/admin", label: "Home", icon: "home" }] },
   {
-    title: "Moderation",
+    title: "To do",
     items: [
-      { href: "/admin/reports", label: "Reports", icon: "flag", count: (s) => s.reports.open },
-      { href: "/admin/feedback", label: "Feedback", icon: "message" },
+      { href: "/admin/reports", label: "Reports", icon: "flag", count: (s) => s.reports.open, red: (s) => s.urgentReports > 0 },
+      { href: "/admin/feedback", label: "Feedback", icon: "message", count: (s) => s.feedback + s.safety, red: (s) => s.safety > 0 },
       // owners asking Klique to think again (Dec 2026)
-      { href: "/admin/appeals", label: "Appeals", icon: "flag" },
+      { href: "/admin/appeals", label: "Appeals", icon: "flag", count: (s) => s.appeals },
+      { href: "/admin/communities?view=verification", label: "Verification", icon: "check", count: (s) => s.pendingVerification },
+      { href: "/admin/ads?view=requests", label: "Ad requests", icon: "megaphone", count: (s) => s.pendingAds },
+      { href: "/admin/payouts", label: "Payouts", icon: "coin", count: (s) => s.pendingPayouts },
       // the event finder is switched off (lib/constants EVENT_FINDER_ON)
       ...(EVENT_FINDER_ON ? [{ href: "/admin/inbox", label: "Event finder", icon: "ticket" as const, count: (s: AdminSummaryDTO) => s.pendingDrafts }] : []),
     ],
   },
   {
-    title: "Directory",
+    title: "Find",
     items: [
       { href: "/admin/people", label: "People", icon: "users" },
+      { href: "/admin/communities", label: "Communities", icon: "hash" },
       { href: "/admin/events", label: "Events", icon: "calendar" },
-      { href: "/admin/communities", label: "Communities", icon: "hash", count: (s) => s.pendingVerification },
-      { href: "/admin/categories", label: "Categories", icon: "folder" },
     ],
   },
   {
-    title: "Revenue",
+    title: "Money",
     items: [
-      { href: "/admin/ads", label: "Ads", icon: "megaphone", count: (s) => s.pendingAds },
-      { href: "/admin/plans", label: "Plans", icon: "ticket" },
+      { href: "/admin/earnings", label: "Earnings", icon: "coin" },
+      ...(HYPE_ENABLED ? [{ href: "/admin/hype", label: "Hype", icon: "coin" as const }] : []),
+      { href: "/admin/ads?view=ads", label: "Ads", icon: "megaphone" },
+      { href: "/admin/payouts?view=paid", label: "Payouts sent", icon: "ticket" },
+    ],
+  },
+  {
+    title: "Settings",
+    items: [
+      { href: "/admin/plans", label: "Plans & prices", icon: "ticket" },
       { href: "/admin/shop", label: "Shop", icon: "bag" },
       { href: "/admin/points", label: "Points", icon: "coin" },
+      { href: "/admin/payouts?view=fees", label: "Fees", icon: "sliders" },
+      { href: "/admin/categories", label: "Categories", icon: "folder" },
       // profile designs are off for now (lib/constants PROFILE_DESIGNS_ENABLED)
       ...(PROFILE_DESIGNS_ENABLED ? [{ href: "/admin/effects", label: "Profile effects", icon: "asterisk" as const }] : []),
-      ...(HYPE_ENABLED ? [{ href: "/admin/hype", label: "Hype", icon: "coin" as const }] : []),
-      { href: "/admin/payouts", label: "Payouts", icon: "ticket", count: (s) => s.pendingPayouts },
-    ],
-  },
-  {
-    title: "Records",
-    items: [
-      { href: "/admin/audit", label: "Audit log", icon: "clock" },
-      { href: "/admin/system", label: "System", icon: "sliders" },
+      { href: "/admin/system", label: "Features", icon: "sliders" },
     ],
   },
 ];
@@ -69,10 +78,36 @@ const AdminCtx = createContext<{ summary: AdminSummaryDTO | null; refresh: () =>
 /** Menu counts, and a way to refresh them after acting on something. */
 export const useAdmin = () => useContext(AdminCtx);
 
-const isActive = (path: string, href: string) => (href === "/admin" ? path === "/admin" || path === "/admin/" : path.startsWith(href));
+const ALL = MENU.flatMap((g) => g.items);
+/**
+ * The one item for where you are: a page and its view (?view=…), so Payouts (waiting), Payouts sent and Fees, which
+ * share a page, each light up on their own; a view no item names lights up the page's plain item.
+ */
+function activeHref(path: string, view: string | null): string | null {
+  if (path === "/admin" || path === "/admin/") return "/admin";
+  const here = ALL.filter((it) => it.href !== "/admin" && path.startsWith(it.href.split("?")[0]));
+  // views no item names, lit as the item they belong with: ad prices with Ads, turned-down payouts with Payouts sent
+  const alias: Record<string, string> = { "/admin/ads:pricing": "ads", "/admin/payouts:rejected": "paid" };
+  const want = (view && alias[`${path.replace(/\/$/, "")}:${view}`]) || view;
+  const exact = here.find((it) => new URLSearchParams(it.href.split("?")[1] ?? "").get("view") === want && it.href.includes("?"));
+  if (exact) return exact.href;
+  return (here.find((it) => !it.href.includes("?")) ?? here[0])?.href ?? null;
+}
 
-function Menu({ summary, onNavigate }: { summary: AdminSummaryDTO | null; onNavigate?: () => void }) {
+function Menu(props: { summary: AdminSummaryDTO | null; onNavigate?: () => void }) {
+  // the page's view is read from the address (inside Suspense, as Next asks for useSearchParams)
+  return (
+    <Suspense fallback={<MenuList {...props} view={null} />}>
+      <MenuWithView {...props} />
+    </Suspense>
+  );
+}
+function MenuWithView(props: { summary: AdminSummaryDTO | null; onNavigate?: () => void }) {
+  return <MenuList {...props} view={useSearchParams().get("view")} />;
+}
+function MenuList({ summary, onNavigate, view }: { summary: AdminSummaryDTO | null; onNavigate?: () => void; view: string | null }) {
   const path = usePathname();
+  const current = activeHref(path, view);
   return (
     <nav aria-label="Admin" className="space-y-5">
       {MENU.map((g, i) => (
@@ -80,8 +115,9 @@ function Menu({ summary, onNavigate }: { summary: AdminSummaryDTO | null; onNavi
           {g.title && <p className="eyebrow mb-1.5 px-3">{g.title}</p>}
           <ul className="space-y-0.5">
             {g.items.map((it) => {
-              const on = isActive(path, it.href);
+              const on = current === it.href;
               const n = summary && it.count ? it.count(summary) : 0;
+              const red = !!summary && !!it.red?.(summary);
               return (
                 <li key={it.href}>
                   <Link
@@ -92,7 +128,7 @@ function Menu({ summary, onNavigate }: { summary: AdminSummaryDTO | null; onNavi
                   >
                     <Icon name={it.icon} size={16} />
                     <span className="flex-1">{it.label}</span>
-                    {n > 0 && <span className="min-w-5 rounded-full bg-accent px-1.5 text-center font-mono text-[12px] leading-5 font-semibold text-accent-ink">{n > 99 ? "99+" : n}</span>}
+                    {n > 0 && <span className={cx("min-w-5 rounded-full px-1.5 text-center font-mono text-[12px] leading-5 font-semibold", red ? "bg-danger text-white" : "bg-accent text-accent-ink")}>{n > 99 ? "99+" : n}</span>}
                   </Link>
                 </li>
               );
@@ -123,6 +159,19 @@ function Console({ children }: { children: ReactNode }) {
   const { data: summary, reload } = useApi(() => AdminService.summary(), []);
   const [menuOpen, setMenuOpen] = useState(false);
   const refresh = useCallback(() => void reload(), [reload]);
+  // the counts stay true (Dec 2026, Home leads with them): checked again on every page change, when the window comes
+  // back into view, and every 30 seconds, so a decision here or by another admin shows without a reload
+  const path = usePathname();
+  useEffect(() => void reload(), [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const back = () => document.visibilityState === "visible" && void reload();
+    const t = window.setInterval(back, 30_000);
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener("visibilitychange", back);
+    };
+  }, [reload]);
   // the account bar's badge follows what the console counts
   useEffect(() => {
     if (summary) setAdminAlerts(summary.total);
@@ -148,6 +197,10 @@ function Console({ children }: { children: ReactNode }) {
                 </div>
               </div>
             )}
+            {/* History: everything admins did (the audit log), next to the way out */}
+            <Link href="/admin/audit" className="flex h-9 items-center gap-3 rounded-control px-3 text-sm text-ink-muted hover:bg-raised/60 hover:text-ink">
+              <Icon name="clock" size={16} /> History
+            </Link>
             <Link href="/" className="flex h-9 items-center gap-3 rounded-control px-3 text-sm text-ink-muted hover:bg-raised/60 hover:text-ink">
               <Icon name="logout" size={16} /> Back to Klique
             </Link>
@@ -172,7 +225,10 @@ function Console({ children }: { children: ReactNode }) {
           <div className="mt-6">
             <Menu summary={summary} onNavigate={() => setMenuOpen(false)} />
           </div>
-          <Link href="/" className="mt-6 flex h-9 items-center gap-3 rounded-control border-t border-line px-3 pt-4 text-sm text-ink-muted hover:text-ink">
+          <Link href="/admin/audit" onClick={() => setMenuOpen(false)} className="mt-6 flex h-9 items-center gap-3 rounded-control border-t border-line px-3 pt-4 text-sm text-ink-muted hover:text-ink">
+            <Icon name="clock" size={16} /> History
+          </Link>
+          <Link href="/" className="flex h-9 items-center gap-3 rounded-control px-3 text-sm text-ink-muted hover:text-ink">
             <Icon name="logout" size={16} /> Back to Klique
           </Link>
         </div>

@@ -131,12 +131,18 @@ export function useChat(source: ChatSource) {
     let running = false;
     let again = false;
     let n = 0;
-    async function tick() {
+    // a ping that's only a new message (Dec 2026, big rooms): just what's after the newest here, one small request;
+    // anything else (an edit, a deletion, reactions, the timer) also refreshes what's on screen
+    let full = true;
+    async function tick(lite = false) {
+      if (!lite) full = true;
       if (stopped || document.visibilityState !== "visible") return;
       if (running) {
         again = true; // a ping arrived mid-fetch: go round once more so nothing is missed
         return;
       }
+      const whole = full;
+      full = false;
       const newest = [...itemsRef.current].reverse().find(isReal);
       if (!newest) return;
       running = true;
@@ -148,6 +154,10 @@ export function useChat(source: ChatSource) {
         const have = new Set(itemsRef.current.map((m) => m.id));
         const fresh = res.data.items.filter((m) => !have.has(m.id));
         if (fresh.length) commit((prev) => [...prev, ...fresh]);
+        // more than a page came in (back from sleep, a busy room): go round again for the rest, in order
+        if (res.data.hasMore) again = true;
+        // only a new message: done (edits, reactions and threads come with their own pings, and the timer)
+        if (!whole) return;
         // Every few ticks, pick up edits and deletions made by other people in the newest page.
         if (n++ % 3 === 0) {
           const latest = await src.messages();
@@ -193,15 +203,16 @@ export function useChat(source: ChatSource) {
         running = false;
         if (again && !stopped) {
           again = false;
-          void tick();
+          void tick(!full);
         }
       }
     }
     // With the live connection up, pings trigger the fetch and the timer is only a safety net.
     const off = on((e) => {
       if (e.type === "resync" || src.isLive(e)) {
-        n = 0; // also pick up edits, deletions and reactions
-        void tick();
+        const lite = e.type === "channel" && !!e.messageId;
+        if (!lite) n = 0; // also pick up edits, deletions and reactions
+        void tick(lite);
       }
     });
     const t = setInterval(tick, connected ? (saver ? 60_000 : 30_000) : saver ? SAVER_POLL_MS : POLL_MS);

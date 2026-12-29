@@ -1,5 +1,7 @@
 "use client";
 
+import { useRoomLive } from "@/components/providers/RealtimeProvider";
+import { readThrottle } from "@/lib/readThrottle";
 import { ChatNote } from "@/components/domain/chat/ChatNote";
 import { JumpToPresent } from "@/components/domain/chat/JumpToPresent";
 import { showAutoMod, useAutoModTimeout } from "./AutoModNotice";
@@ -121,6 +123,8 @@ export function ChatPane({
   const { user } = useAuth();
   const toast = useToast();
   const [src] = useState(() => source ?? channelSource(space!, channel.slug, channel.id));
+  // a community room (not a klique's chat): its own live channel while it's open (Dec 2026)
+  useRoomLive(src.key.startsWith("chat:") ? channel.id : null);
   const chat = useChat(src);
   // Select mode (like WhatsApp): messages ticked to delete together; null when not selecting
   const [picked, setPicked] = useState<Set<string> | null>(null);
@@ -241,6 +245,19 @@ export function ChatPane({
     return () => ro.disconnect();
   }, [loading]);
 
+  // the server's read mark: at most every 10 seconds in a busy room, and once more on leaving (lib/readThrottle)
+  const reads = useMemo(() => readThrottle(() => void src.markRead().catch(() => undefined)), [src]);
+  useEffect(() => {
+    // the tab hidden or closed mid-wait: what's owed goes now, so a room read and left ends at zero
+    const hide = () => document.visibilityState === "hidden" && reads.flush();
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", reads.flush);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", reads.flush);
+      reads.flush();
+    };
+  }, [reads]);
   // Mark read when the conversation is on screen and the tab is visible.
   const newestId = items.length ? items[items.length - 1].id : null;
   const lastMarked = useRef<string | null>(null);
@@ -251,8 +268,8 @@ export function ChatPane({
     // the counts here and on the rail drop as soon as it's on screen, not when the server answers (the rail's next
     // refresh corrects it if saving the read failed)
     onRead();
-    void src.markRead().catch(() => undefined);
-  }, [newestId, loading, isMember, src, onRead]);
+    reads.mark();
+  }, [newestId, loading, isMember, src, onRead, reads]);
 
   const onScroll = useCallback(() => {
     const el = scroller.current;

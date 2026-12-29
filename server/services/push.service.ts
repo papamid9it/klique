@@ -319,9 +319,34 @@ export function pushBundleRead(groupKey: string, userId: Types.ObjectId | string
   return cacheDel(`buzzed:${groupKey}:${sid(userId)}`).catch(() => {});
 }
 
+/** from this many people at once, the lines are written in bulk (an @everyone in a big community) */
+const BULK_FROM = 25;
+
 async function toInbox(ids: string[], p: PushPayload, meta: NotifyMeta) {
   const href = urlFor(p.data);
   const expiresAt = new Date(Date.now() + INBOX_DAYS * 24 * 60 * 60 * 1000);
+  // many at once (Dec 2026, @everyone to thousands): one read for whose bundle is open, then one bulk write a thousand
+  // lines at a time, instead of a read and a write per person all at once. The same lines as one by one below.
+  if (!meta.reaction && ids.length >= BULK_FROM) {
+    const open = meta.groupKey ? await Notification.find({ userId: { $in: ids }, groupKey: meta.groupKey, read: false }).select("userId count actorIds").lean<{ _id: Types.ObjectId; userId: Types.ObjectId; count: number; actorIds?: Types.ObjectId[] }[]>() : [];
+    const openBy = new Map(open.map((o) => [sid(o.userId), o]));
+    const ops = ids.map((userId) => {
+      const o = openBy.get(userId);
+      if (!o) return { insertOne: { document: { userId, category: meta.category, title: p.title, body: p.body, href, groupKey: meta.groupKey ?? null, expiresAt, actorIds: meta.actorId ? [meta.actorId] : [], image: meta.image ?? null, action: meta.action ?? null } } };
+      const count = o.count + 1;
+      const actorIds = meta.actorId ? [String(meta.actorId), ...(o.actorIds ?? []).map(String).filter((a) => a !== String(meta.actorId))].slice(0, 3) : o.actorIds;
+      return { updateOne: { filter: { _id: o._id }, update: { $set: { title: meta.many?.(count) ?? p.title, body: p.body, href, expiresAt, actorIds, ...(meta.image !== undefined ? { image: meta.image } : {}), action: count > 1 && meta.action?.kind !== "event" ? null : (meta.action ?? null) }, $inc: { count: 1 } } } };
+    });
+    // unordered: one bad line never stops the rest (each chunk is tried whatever happened to the one before)
+    for (let i = 0; i < ops.length; i += 1000) {
+      try {
+        await Notification.bulkWrite(ops.slice(i, i + 1000) as never, { ordered: false });
+      } catch (e) {
+        console.warn("[notify] some bell lines didn't save:", (e as Error)?.message);
+      }
+    }
+    return;
+  }
   await Promise.all(
     ids.map(async (userId) => {
       if (meta.reaction && meta.groupKey && meta.actorId) {

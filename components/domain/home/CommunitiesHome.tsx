@@ -76,7 +76,7 @@ export function CommunitiesHome() {
   // an event deleted anywhere it's from leaves the For you row at once (Dec 2026: it stayed until the page reloaded)
   useRealtimeEvent(() => void discover.reload(), { filter: (e) => e.type === "removed" && (e as { what?: string }).what === "event", debounceMs: 300 });
   // unread counts: at most every 15 seconds, so a busy chat doesn't make everyone on Home reload on each message
-  useRealtimeEvent(() => void mine.reload(), { filter: (e) => e.type === "channel" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && e.category === "community"), throttleMs: 15_000 });
+  useRealtimeEvent(() => void mine.reload(), { filter: (e) => e.type === "activity" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && (e.category === "community" || e.category === "mentions")), throttleMs: 15_000 });
 
   const places = rankMyCommunities(mine.data ?? []);
   const next = (going.data?.items ?? []).find((e) => !e.isPast);

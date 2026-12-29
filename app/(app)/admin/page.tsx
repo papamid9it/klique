@@ -1,214 +1,131 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
 import { AdminService } from "@/app/services/AdminService";
-import { AdminHeader, AuditRow, groupAudit, Panel, Segmented, StatCard, Trend } from "@/components/domain/admin/AdminParts";
-import { AdminGate } from "@/components/domain/admin/AdminShell";
-import { TrendChart } from "@/components/domain/admin/TrendChart";
-import { Button } from "@/components/ui/Button";
-import { Icon, type IconName } from "@/components/ui/Icon";
+import { AdminHeader } from "@/components/domain/admin/AdminParts";
+import { AdminGate, useAdmin } from "@/components/domain/admin/AdminShell";
+import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
-import { pluralize } from "@/lib/format";
-import { useApi } from "@/lib/hooks/useApi";
 import { EVENT_FINDER_ON } from "@/lib/constants";
+import { useApi } from "@/lib/hooks/useApi";
+import type { AdminSummaryDTO } from "@/lib/types";
 
-/** whole naira (formatNaira says "Free" for 0, which reads wrong for money earned) */
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
-type Series = "signups" | "posts" | "messages";
-const SERIES: { id: Series; label: string; unit: string }[] = [
-  { id: "signups", label: "Sign-ups", unit: "sign-ups" },
-  { id: "posts", label: "Posts", unit: "posts" },
-  { id: "messages", label: "Messages", unit: "messages" },
-];
-const RANGES = [
-  { id: "7", label: "7d" },
-  { id: "30", label: "30d" },
-  { id: "90", label: "90d" },
-];
-
-/** One queue that needs an admin: its count, and a link to it. Quiet when it's empty. */
-function QueueCard({ label, count, href, icon, hint, urgent }: { label: string; count: number; href: string; icon: IconName; hint: string; urgent?: number }) {
-  const waiting = count > 0;
-  return (
-    <Link
-      href={href}
-      className={cx(
-        "group flex items-start gap-3 rounded-card border p-4 transition",
-        urgent ? "border-danger/50 bg-danger/[0.06] hover:bg-danger/10" : waiting ? "border-line bg-surface hover:border-ink-muted/40 hover:bg-raised/40" : "border-line/70 bg-surface/50 hover:bg-surface",
-      )}
-    >
-      <span className={cx("inline-flex size-9 shrink-0 items-center justify-center rounded-full", urgent ? "bg-danger text-white" : waiting ? "bg-accent text-accent-ink" : "bg-raised text-ink-muted")}>
-        <Icon name={icon} size={16} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-baseline justify-between gap-2">
-          <span className={cx("text-sm font-semibold", !waiting && "text-ink-muted")}>{label}</span>
-          <span className={cx("font-mono text-xl leading-none font-semibold tabular-nums", !waiting && "text-ink-muted/60")}>{count}</span>
-        </span>
-        <span className="mt-1 block text-xs text-ink-muted">{urgent ? <span className="font-semibold text-danger">{urgent} urgent · </span> : null}{waiting ? hint : "Nothing waiting"}</span>
-      </span>
-    </Link>
-  );
+/** "40 min", "5 h", "3 days": how long the oldest has waited */
+function waited(iso: string | null): { text: string; late: boolean } | null {
+  if (!iso) return null;
+  const min = Math.max(1, Math.round((Date.now() - +new Date(iso)) / 60_000));
+  if (min < 60) return { text: `${min} min`, late: min >= 30 };
+  const h = Math.round(min / 60);
+  if (h < 24) return { text: `${h} h`, late: h >= 6 };
+  const d = Math.round(h / 24);
+  return { text: `${d} ${d === 1 ? "day" : "days"}`, late: true };
 }
 
-function AdminOverviewPageContent() {
-  const [days, setDays] = useState("30");
-  const [series, setSeries] = useState<Series>("signups");
-  const { data: o, loading, error, reload } = useApi(() => AdminService.overview(Number(days)), [days], { keepPrevious: true });
+type Todo = { key: string; n: number; title: string; what: string; href: string; oldest: string | null; urgent?: boolean; action: string };
 
-  if (!o) {
-    return (
-      <>
-        <AdminHeader title="Overview">How Klique is doing, and what needs your attention.</AdminHeader>
-        {loading ? (
-          <div className="space-y-6">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {Array.from({ length: 4 }, (_, i) => (
-                <Skeleton key={i} className="h-[76px] rounded-card" />
-              ))}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-              {Array.from({ length: 5 }, (_, i) => (
-                <Skeleton key={i} className="h-[118px] rounded-card" />
-              ))}
-            </div>
-            <Skeleton className="h-80 rounded-card" />
-          </div>
-        ) : (
-          <ErrorState message={error} onRetry={reload} />
-        )}
-      </>
-    );
-  }
+/** Everything waiting on an admin, most urgent first: child safety, then urgent reports, then the rest oldest first. */
+function todos(s: AdminSummaryDTO): Todo[] {
+  const list: Todo[] = [];
+  if (s.safety) list.push({ key: "safety", n: s.safety, title: s.safety === 1 ? "Child safety feedback" : "Child safety feedback", what: "Act on this first.", href: "/admin/feedback", oldest: s.oldest.feedback, urgent: true, action: "Open" });
+  if (s.reports.open) list.push({ key: "reports", n: s.reports.open, title: "Reports", what: s.urgentReports ? `${s.urgentReports} urgent and already hidden · ${s.reports.open - s.urgentReports} others` : "Things people flagged, oldest first", href: "/admin/reports", oldest: s.oldest.reports, urgent: s.urgentReports > 0, action: "Review" });
+  if (s.pendingPayouts) list.push({ key: "payouts", n: s.pendingPayouts, title: "Payouts to send", what: `${naira(s.payoutsWaiting)} in all`, href: "/admin/payouts", oldest: s.oldest.payouts, action: "Review" });
+  if (s.pendingAds) list.push({ key: "ads", n: s.pendingAds, title: "Ad requests", what: "Waiting for your yes", href: "/admin/ads?view=requests", oldest: s.oldest.ads, action: "Review" });
+  if (s.pendingVerification) list.push({ key: "verify", n: s.pendingVerification, title: "Communities asking for Verified", what: "Check them and say yes or no", href: "/admin/communities?view=verification", oldest: s.oldest.verification, action: "Review" });
+  if (s.appeals) list.push({ key: "appeals", n: s.appeals, title: s.appeals === 1 ? "Appeal" : "Appeals", what: "Owners asking you to think again", href: "/admin/appeals", oldest: s.oldest.appeals, action: "Review" });
+  if (s.feedback) list.push({ key: "feedback", n: s.feedback, title: "Feedback", what: "From Help & feedback", href: "/admin/feedback", oldest: s.oldest.feedback, action: "Read" });
+  if (EVENT_FINDER_ON && s.pendingDrafts) list.push({ key: "drafts", n: s.pendingDrafts, title: "Events found", what: "From the event finder", href: "/admin/inbox", oldest: null, action: "Review" });
+  return list;
+}
 
-  const q = o.queue;
-  const waiting = q.openReports + q.pendingAds + q.pendingPayouts + q.pendingDrafts;
-  const s = SERIES.find((x) => x.id === series)!;
-  const points = o.series.map((d) => ({ day: d.day, value: d[series] }));
-  const periodTotal = points.reduce((n, d) => n + d.value, 0);
-  const r = o.revenue;
-  const recent = groupAudit(o.recent).slice(0, 8);
-
+/**
+ * Admin → Home (Dec 2026 redesign): what needs you, most urgent first, each with how many and how long the oldest has
+ * waited; then this week's few numbers. The chart, home styles and admin activity are in Money → Earnings and History.
+ */
+function AdminHomeContent() {
+  const { summary: s } = useAdmin();
+  const { data: o } = useApi(() => AdminService.overview(7), [], { key: "admin-overview-7" });
+  const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" });
+  const list = s ? todos(s) : [];
+  const total = list.reduce((n, t) => n + t.n, 0);
+  const urgent = list.filter((t) => t.urgent).reduce((n, t) => n + (t.key === "reports" ? s!.urgentReports : t.n), 0);
   return (
     <>
-      <AdminHeader title="Overview" actions={<Button size="sm" onClick={() => void reload()}>Refresh</Button>}>
-        How Klique is doing, and what needs your attention.
+      <AdminHeader title={!s ? "Home" : total ? `${total} ${total === 1 ? "thing needs" : "things need"} you` : "You're all caught up"}>
+        {today}
+        {s && total ? ` · ${urgent ? `${urgent} urgent. ` : ""}${s.pendingPayouts ? `Payouts waiting add up to ${naira(s.payoutsWaiting)}.` : ""}` : ""}
       </AdminHeader>
-
       <div className="space-y-8">
-        <section aria-labelledby="attention">
-          <h2 id="attention" className="eyebrow mb-3">
-            Needs your attention
-          </h2>
-          {waiting === 0 ? (
-            <div className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3.5 text-sm">
-              <span className="inline-flex size-8 items-center justify-center rounded-full bg-raised text-success">
-                <Icon name="check" size={15} />
-              </span>
-              <span>
-                <span className="font-semibold">All clear.</span> <span className="text-ink-muted">{EVENT_FINDER_ON ? "No reports, ad requests, payouts or imported events are waiting." : "No reports, ad requests or payouts are waiting."}</span>
-              </span>
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <QueueCard label="Reports" count={q.openReports} urgent={q.urgentReports} href="/admin/reports" icon="flag" hint="Oldest first" />
-              <QueueCard label="Ad requests" count={q.pendingAds} href="/admin/ads?view=requests" icon="megaphone" hint="Waiting for review" />
-              <QueueCard label="Payouts" count={q.pendingPayouts} href="/admin/payouts" icon="coin" hint="Requested by communities" />
-              {EVENT_FINDER_ON ? <QueueCard label="Event inbox" count={q.pendingDrafts} href="/admin/inbox" icon="ticket" hint="Found by the event finder" /> : null}
-            </div>
-          )}
-        </section>
-
-        <section aria-labelledby="numbers">
-          <h2 id="numbers" className="eyebrow mb-3">
-            At a glance
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-            <StatCard icon="users" label="People" value={o.people.total} href="/admin/people" hint={<>{o.people.new7d} joined this week · <Trend now={o.people.new7d} before={o.people.newPrev7d} unit="" /></>} />
-            <StatCard icon="message" label="Active this week" value={o.people.active7d} hint={<Trend now={o.people.active7d} before={o.people.activePrev7d} />} />
-            <StatCard icon="hash" label="Communities" value={o.communities.total} href="/admin/communities" hint={`${o.communities.new7d} new this week · ${o.communities.large} with ${o.hostMinMembers}+ members`} />
-            <StatCard icon="calendar" label="Upcoming events" value={o.events.upcoming} href="/admin/events" hint={`${o.events.thisWeek} in the next 7 days · ${o.events.created7d} posted this week`} />
-            {/* two wide where the row would otherwise leave it on its own */}
-            <StatCard
-              className="sm:col-span-2 2xl:col-span-1"
-              icon="coin"
-              label="Revenue this month"
-              value={naira(r.total)}
-              hint={
-                <>
-                  <span className="block">
-                    Hype {naira(r.hype)} · Ads {naira(r.ads)} · Fees {naira(r.fees)}
-                  </span>
-                  <Trend now={r.total} before={r.prevTotal} unit="vs this point last month" />
-                </>
-              }
-            />
-          </div>
-          <div className="mt-3 rounded-card border border-line bg-surface p-4">
-            <p className="text-sm font-semibold">Home style · last 30 days</p>
-            <p className="mt-1 text-sm text-ink-muted">
-              Casual {o.homeStyles.casual} · Communities {o.homeStyles.communities}
-              {o.homeStyles.casual + o.homeStyles.communities ? ` (${Math.round((o.homeStyles.communities / (o.homeStyles.casual + o.homeStyles.communities)) * 100)}% Communities)` : ""}
-            </p>
-            <p className="mt-1 text-xs text-ink-muted">{o.homeStyles.byPlatform.map((p) => `${p.platform[0].toUpperCase()}${p.platform.slice(1)}: ${p.casual} Casual, ${p.communities} Communities`).join(" · ")}</p>
-          </div>
-          <p className="mt-3 text-xs text-ink-muted">
-            <Link href="/admin/people?filter=suspended" className="hover:text-ink hover:underline">
-              {pluralize(o.people.suspended, "suspended account")}
-            </Link>{" "}
-            ·{" "}
-            <Link href="/admin/people?filter=unverified" className="hover:text-ink hover:underline">
-              {pluralize(o.people.unverified, "unverified email")}
-            </Link>{" "}
-            {EVENT_FINDER_ON ? <> · {pluralize(o.events.imported, "imported event")}</> : null}
+        {!s ? (
+          <Skeleton className="h-64 rounded-card" />
+        ) : list.length ? (
+          <ul className="overflow-hidden rounded-card border border-line bg-surface">
+            {list.map((t) => {
+              const age = waited(t.oldest);
+              return (
+                <li key={t.key} className={cx("border-b border-line last:border-b-0", t.urgent && "bg-danger/[0.06]")}>
+                  <Link href={t.href} className="grid grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-4 px-4 py-3.5 hover:bg-raised/40 sm:grid-cols-[2.5rem_minmax(0,1fr)_auto_auto]">
+                    <span className={cx("text-right font-mono text-[22px] leading-none font-bold tabular-nums", t.urgent && "text-danger")}>{t.n}</span>
+                    <span className="min-w-0">
+                      <span className="block text-[15px] font-semibold">{t.title}</span>
+                      <span className="block truncate text-[13px] text-ink-muted">{t.what}</span>
+                    </span>
+                    <span className={cx("hidden text-[12px] whitespace-nowrap sm:block", age?.late ? "font-semibold text-ink" : "text-ink-muted")}>{age ? (t.n > 1 ? `Oldest ${age.text}` : `${age.text} ago`) : ""}</span>
+                    <span className={cx("rounded-full border px-3 py-1 text-[13px] font-semibold whitespace-nowrap", t.urgent ? "border-accent bg-accent text-accent-ink" : "border-line")}>{t.action}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="flex items-center gap-3 rounded-card border border-line bg-surface px-4 py-3.5 text-sm">
+            <span className="inline-flex size-8 items-center justify-center rounded-full bg-raised text-success">
+              <Icon name="check" size={15} />
+            </span>
+            Nothing is waiting on you.
           </p>
-        </section>
+        )}
 
-        <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-          <Panel
-            title="Activity"
-            action={<span className="font-mono text-xs text-ink-muted">{`${periodTotal.toLocaleString()} ${s.unit} · ${o.days} days`}</span>}
-          >
-            <div className={cx("space-y-5 p-4 transition-opacity", loading && "opacity-60")}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Segmented label="What to chart" value={series} onChange={setSeries} options={SERIES} />
-                <Segmented label="Period" value={days} onChange={setDays} options={RANGES} />
-              </div>
-              <TrendChart data={points} unit={s.unit} />
-            </div>
-          </Panel>
-          <Panel
-            title="Recent admin activity"
-            action={
-              <Button size="sm" variant="ghost" href="/admin/audit">
-                View all <Icon name="chevron-right" size={13} />
-              </Button>
-            }
-          >
-            {recent.length ? (
-              <ul className="divide-y divide-line">
-                {recent.map(({ e, count }) => (
-                  <AuditRow key={e.id} e={e} count={count} compact />
-                ))}
-              </ul>
+        <section aria-labelledby="week">
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 id="week" className="eyebrow">This week</h2>
+            <Link href="/admin/earnings" className="text-[13px] font-semibold text-ink-muted hover:text-ink">More in Earnings</Link>
+          </div>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {o ? (
+              <>
+                <Stat label="New people" value={o.people.new7d.toLocaleString("en-NG")} now={o.people.new7d} before={o.people.newPrev7d} />
+                <Stat label="Active people" value={o.people.active7d.toLocaleString("en-NG")} now={o.people.active7d} before={o.people.activePrev7d} />
+                <Stat label="New communities" value={o.communities.new7d.toLocaleString("en-NG")} />
+                <Stat label="Earned this month" value={naira(o.revenue.total)} now={o.revenue.total} before={o.revenue.prevTotal} />
+              </>
             ) : (
-              <p className="px-4 py-8 text-center text-sm text-ink-muted">Nothing yet. Everything admins do shows up here.</p>
+              Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[84px] rounded-card" />)
             )}
-          </Panel>
-        </div>
+          </div>
+        </section>
       </div>
     </>
   );
 }
 
-export default function AdminOverviewPage() {
+function Stat({ label, value, now, before }: { label: string; value: string; now?: number; before?: number }) {
+  const pct = now !== undefined && before ? Math.round(((now - before) / before) * 100) : null;
+  return (
+    <div className="rounded-card border border-line bg-surface px-4 py-3">
+      <span className="text-[13px] text-ink-muted">{label}</span>
+      <b className="block font-mono text-[24px] leading-tight font-bold tabular-nums">{value}</b>
+      {pct !== null ? <span className={cx("text-[12px] font-semibold", pct >= 0 ? "text-success" : "text-danger")}>{pct >= 0 ? "↑" : "↓"} {Math.abs(pct)}% on last week</span> : null}
+    </div>
+  );
+}
+
+export default function AdminHomePage() {
   return (
     <AdminGate>
-      <AdminOverviewPageContent />
+      <AdminHomeContent />
     </AdminGate>
   );
 }

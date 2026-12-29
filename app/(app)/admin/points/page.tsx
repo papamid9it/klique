@@ -10,7 +10,7 @@ type View = "earning" | "people";
 
 const INTRO: Record<View, string> = {
   earning: "Points are earned reputation, never bought. People earn them when others come to their events, love their posts, upvote their board posts, and react well to their messages in community and group chats. Each action has its own daily cap.",
-  people: "Look someone up to see their points, or give and take some (prizes, mistakes). Every change is in the audit log. (Hype, the old bought currency, is gone: leftover Hype became Lite days. Plans are under Admin → Plans.)",
+  people: "Look someone up to see their points, or give and take some (prizes, mistakes). Every change is in the audit log. Their Hype (bought, and spent on shop looks, causes, digital unlocks and paid groups) is on their page in People, where you can give or take it too.",
 };
 
 /** Admin → Points: what earns points, and one person's points. */

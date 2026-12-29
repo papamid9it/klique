@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdmin } from "@/components/domain/admin/AdminShell";
 import Link from "next/link";
 import { useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
@@ -24,11 +25,13 @@ function AppealsContent() {
   const { data, loading, error, reload, setData } = useApi(() => AdminService.appeals(all ? "all" : "open"), [all]);
   const [reply, setReply] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const { refresh: refreshCounts } = useAdmin();
   async function decide(a: AdminAppealDTO, lift: boolean) {
     setBusy(a.id);
     try {
       await AdminService.decideAppeal(a.id, lift, reply[a.id] ?? "");
       toast(lift ? "Lifted: the owner is told" : "Kept: the owner is told", "success");
+      refreshCounts();
       setData((d) => (d ? { ...d, items: d.items.filter((x) => x.id !== a.id) } : d));
     } catch (e) {
       toast(errorMessage(e), "error");

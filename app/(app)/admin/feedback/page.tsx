@@ -1,5 +1,6 @@
 "use client";
 
+import { useAdmin } from "@/components/domain/admin/AdminShell";
 import { useState } from "react";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { AdminHeader } from "@/components/domain/admin/AdminParts";
@@ -23,11 +24,13 @@ const KIND = { feedback: "Feedback", problem: "Problem", safety: "Child safety" 
 function FeedbackContent() {
   const toast = useToast();
   const [done, setDone] = useState(false);
+  const { refresh: refreshCounts } = useAdmin();
   const { data, loading, error, reload, setData } = useApi(() => api.get<Envelope<FeedbackDTO[]>>("/api/admin/feedback", { done: done ? "1" : "0" }), [done]);
   async function mark(f: FeedbackDTO) {
     try {
       await api.post(`/api/admin/feedback/${f.id}`, { done: !f.done });
       setData((list) => (list ?? []).filter((x) => x.id !== f.id));
+      refreshCounts();
     } catch (e) {
       toast(errorMessage(e), "error");
     }

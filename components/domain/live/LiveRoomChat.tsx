@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/app/ApiCore";
 import { ChannelService } from "@/app/services/ChannelService";
 import { ReportDialog } from "@/components/domain/ReportDialog";
-import { useRealtime, useRealtimeEvent } from "@/components/providers/RealtimeProvider";
+import { useRealtime, useRealtimeEvent, useRoomLive } from "@/components/providers/RealtimeProvider";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -124,6 +124,8 @@ export function LiveRoomChat({ slug, channel, isMember, communityName, canModera
   const fetchRef = useRef(fetchNew);
   fetchRef.current = fetchNew;
 
+  // the live's chat has its own channel (Dec 2026): listened to while it's open
+  useRoomLive(channel?.id);
   // something new here: fetch it now; without live updates, check every few seconds
   useRealtimeEvent(
     () => {

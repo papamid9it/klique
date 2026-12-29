@@ -55,7 +55,7 @@ export function CommunityRail({ activeSlug, horizontal, onNavigate }: { activeSl
   }, [authed, reload, connected]);
   // activity in any of your communities: refresh the unread dots
   // the rail is on nearly every page: its unread dots catch up at most every 15 seconds, however busy the chats are
-  useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "channel" || (e.type === "crew" && !!e.chat), throttleMs: 15_000 });
+  useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "activity" || (e.type === "crew" && !!e.chat) || (e.type === "notify" && e.category === "mentions"), throttleMs: 15_000 });
   // someone went live in one of yours (or stopped): the red ring comes or goes at once
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "live", debounceMs: 800 });
   // you joined or left one in this tab: its icon appears or goes at once

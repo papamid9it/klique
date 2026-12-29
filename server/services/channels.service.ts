@@ -69,7 +69,7 @@ import { hiddenUserIds } from "./blocks";
 import { eachFew, escapeRegex, sid, slugify } from "./helpers";
 import { awardPointsLater } from "./points.service";
 import { notify } from "./push.service";
-import { emitChannel, emitTopic, publish, rtChannel } from "./realtime";
+import { emitChannel, emitRooms, emitTopic, publish, rtChannel } from "./realtime";
 import { threadMentions } from "./thread-mentions";
 import { Notification } from "../models/Notification";
 import { Board, Topic, TopicComment, TopicFollow, type ITopic, type ITopicComment } from "../models/Topic";
@@ -557,12 +557,12 @@ export async function renameCategory(space: Space, access: SpaceAccess, category
     const siblings = await ChannelCategory.find({ communityId: space.community._id }).sort({ position: 1, createdAt: 1 }).select("_id").lean<{ _id: Types.ObjectId }[]>();
     await moveAmong(ChannelCategory as never, siblings, cat._id, input.move);
     cat = (await ChannelCategory.findById(cat._id).lean<IChannelCategory>()) ?? cat;
-    emitChannel(space.community._id, cat._id);
+    emitRooms(space.community._id);
   }
   // its channels carry a copy, so checks don't need the category
   if (input.overrides) {
     await Channel.updateMany({ communityId: space.community._id, categoryId: cat._id }, { $set: { categoryOverrides: cat.overrides ?? [] } });
-    emitChannel(space.community._id, cat._id);
+    emitRooms(space.community._id);
   }
   return toCategory(cat);
 }
@@ -870,7 +870,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     Channel.updateOne({ _id: channel._id }, { lastMessageId: doc._id, lastMessageAt: doc.createdAt }),
     ChannelRead.updateOne({ userId: viewer._id, channelId: channel._id }, { $set: { lastReadMessageId: doc._id, communityId: channel.communityId } }, { upsert: true }),
   ]);
-  emitChannel(channel.communityId, channel._id);
+  emitChannel(channel.communityId, channel._id, doc._id);
   const post = channel.topicId ? await Topic.findById(channel.topicId).select("_id title boardId communityId").lean<Pick<ITopic, "_id" | "title" | "boardId" | "communityId">>() : null;
   const href = post ? `${await postHref(space, post)}&m=${sid(doc._id)}` : null;
   // a reply in a thread: the message it hangs off counts it, and its channel's chat updates
@@ -921,7 +921,7 @@ export async function postWebhookMessage(hook: { _id: Types.ObjectId; name: stri
   const doc = await ChannelMessage.create({ channelId: channel._id, communityId: channel.communityId, authorId: owner._id, body, images: [], mentions, massMention, webhook: shown, ...(cards?.length ? { cards } : {}) , ...(previewLinks(body).length ? { embedsPending: true } : {}) });
   fetchEmbedsLater(doc._id, body, channel);
   await Channel.updateOne({ _id: channel._id }, { lastMessageId: doc._id, lastMessageAt: doc.createdAt });
-  emitChannel(channel.communityId, channel._id);
+  emitChannel(channel.communityId, channel._id, doc._id);
   const targets = await notMuted([...new Map([...mentions, ...massIds].map((id) => [sid(id), id])).values()], channel);
   if (targets.length) {
     const community = await Community.findById(channel.communityId).select("slug").lean<{ slug: string }>();

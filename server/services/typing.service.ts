@@ -34,8 +34,9 @@ async function resolve(viewer: IUser, t: TypingTarget): Promise<{ where: string;
   if (t.kind === "channel") {
     const { space, access } = await resolveSpaceFor(viewer, t.slug, t.sub ?? undefined);
     const channel = await typingChannel(viewer, space, access, t.channel);
-    // a group's room: only the group hears who's typing (the whole community would learn who's in a private group)
-    return { where: `ch:${sid(channel._id)}`, channels: [space.sub ? rtChannel.group(space.sub._id) : rtChannel.community(space.community._id)] };
+    // only the people looking at that room hear who's typing (Dec 2026): its own channel, not the whole community (or
+    // group), so a busy community isn't told about every room, and nobody hears who's typing in a room they can't see
+    return { where: `ch:${sid(channel._id)}`, channels: [rtChannel.room(channel._id)] };
   }
   if (t.kind === "dm") {
     if (!Types.ObjectId.isValid(t.id)) throw notFound("We couldn't find that conversation.");
