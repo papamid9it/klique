@@ -187,14 +187,18 @@ export function ChannelSettings({
   const [name, setName] = useState(channel.name);
   const [topic, setTopic] = useState(channel.topic ?? "");
   const [type, setType] = useState<ChannelType>(channel.type);
-  const [visibility, setVisibility] = useState<ChannelVisibility>(channel.visibility);
+  // a staff room some roles were let into (older rooms, through the Roles block): that's "Roles I choose"
+  const allows = (what: "view" | "post") => (channel.overrides ?? []).some((o) => o[what] === "allow");
+  const visNow: ChannelVisibility = channel.visibility === "managers" && allows("view") ? "roles" : channel.visibility;
+  const [visibility, setVisibility] = useState<ChannelVisibility>(visNow);
   const [categoryId, setCategoryId] = useState<string>(channel.categoryId ?? "");
   const [slowModeSec, setSlowModeSec] = useState(channel.slowModeSec ?? 0);
   const [voiceNotes, setVoiceNotes] = useState(!!channel.voiceNotes);
   const [guests, setGuests] = useState<UserBrief[]>([]);
   const [overrides, setOverrides] = useState<RoleOverrideDTO[]>(channel.overrides ?? []);
   // who writes and who pings everyone (as they work now: the room's own choice, or its usual rule)
-  const postNow: ChannelPostPolicy = channel.postPolicy ?? (channel.type === "announcement" ? "managers" : "all");
+  const postWas: ChannelPostPolicy = channel.postPolicy ?? (channel.type === "announcement" ? "managers" : "all");
+  const postNow: ChannelPostPolicy = postWas === "managers" && allows("post") ? "roles" : postWas;
   const pingNow: ChannelPostPolicy = channel.pingPolicy ?? "managers";
   const [postPolicy, setPostPolicy] = useState<ChannelPostPolicy>(postNow);
   const [pingPolicy, setPingPolicy] = useState<ChannelPostPolicy>(pingNow);
@@ -202,7 +206,7 @@ export function ChannelSettings({
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
 
-  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || postPolicy !== postNow || pingPolicy !== pingNow || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
+  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== visNow || postPolicy !== postNow || pingPolicy !== pingNow || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
   // its own page has no Save bar at the bottom: leaving with changes still asks first
   useUnsavedGuard(!!page && dirty);
 
@@ -247,7 +251,7 @@ export function ChannelSettings({
     setName(channel.name);
     setTopic(channel.topic ?? "");
     setType(channel.type);
-    setVisibility(channel.visibility);
+    setVisibility(visNow);
     setCategoryId(channel.categoryId ?? "");
     setSlowModeSec(channel.slowModeSec ?? 0);
     setVoiceNotes(!!channel.voiceNotes);
@@ -263,7 +267,7 @@ export function ChannelSettings({
     try {
       // who writes: "Everyone" is a normal room; anything narrower is an announcement room (its megaphone), with the choice
       const postType: ChannelType = type === "voice" ? type : postPolicy === "all" ? "text" : "announcement";
-      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type: postType, visibility, categoryId: inGroup ? null : categoryId || null, slowModeSec, voiceNotes, ...(inGroup ? {} : { overrides }), ...(postPolicy !== postNow ? { postPolicy } : {}), ...(pingPolicy !== pingNow ? { pingPolicy } : {}) });
+      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type: postType, ...(visibility !== visNow ? { visibility } : {}), categoryId: inGroup ? null : categoryId || null, slowModeSec, voiceNotes, ...(inGroup ? {} : { overrides }), ...(postPolicy !== postNow ? { postPolicy } : {}), ...(pingPolicy !== pingNow ? { pingPolicy } : {}) });
       // Switching a channel to private: add whoever was picked.
       if (visibility === "invite" && channel.visibility !== "invite") {
         for (const g of guests) await ChannelService.addGuest(space, res.data.slug, g.id);

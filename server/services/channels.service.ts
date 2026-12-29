@@ -419,6 +419,10 @@ export async function createChannel(viewer: IUser, space: Space, access: SpaceAc
   if ((await Channel.countDocuments(scope)) >= MAX_CHANNELS) throw badRequest(`This space can have up to ${MAX_CHANNELS} channels.`);
 
   const categoryId = await assertCategory(space, input.categoryId);
+  // "Roles I choose" with none picked would leave it to owners and admins only: say so instead
+  if (input.visibility === "roles" && !input.viewRoles?.length) throw badRequest("Pick at least one role that can see this room.");
+  if (input.postPolicy === "roles" && !input.postRoles?.length) throw badRequest("Pick at least one role that can post here.");
+  if (input.pingPolicy === "roles" && !input.pingRoles?.length) throw badRequest("Pick at least one role that can ping everyone here.");
   const guests = input.visibility === "invite" ? await assertSpaceMembers(space, input.memberIds ?? []) : [];
   const position = await Channel.countDocuments({ ...scope, categoryId });
   const doc = await Channel.create({

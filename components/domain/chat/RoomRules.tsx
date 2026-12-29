@@ -17,7 +17,7 @@ const BASE: { id: ChannelPostPolicy; icon: IconName; title: (group: boolean) => 
 ];
 const HINT: Record<"see" | "post" | "ping", Partial<Record<Choice, string>>> = {
   see: { all: "Anyone who can see the space can see this room.", managers: "Hidden from everyone else: a staff room.", staff: "Moderators are people whose roles let them delete messages, time out, remove or ban.", roles: "Owners, admins and the roles you tick.", invite: "Only the people you pick, plus owners and admins." },
-  post: { all: "Everyone who can see the room can write in it.", managers: "Everyone else reads (an announcement room).", staff: "Moderators are people whose roles let them delete messages, time out, remove or ban.", roles: "Owners, admins and the roles you tick." },
+  post: { all: "Everyone who can see the room can write in it.", managers: "Everyone else reads (an announcement room).", staff: "Moderators are people whose roles let them delete messages, time out, remove or ban.", roles: "Owners, admins and the roles you tick. They need to be able to see the room too." },
   ping: { all: "Anyone who can post here can use @everyone and @here.", managers: "Plus anyone whose role has Mention @everyone.", staff: "Plus anyone whose role has Mention @everyone.", roles: "Owners, admins, the roles you tick, and anyone whose role has Mention @everyone." },
 };
 
@@ -50,7 +50,17 @@ export function RoomRule({ kind, slug, group, value, onChange, overrides, onOver
             <span className="block text-sm font-semibold">{o.title}</span>
             {HINT[kind][o.id] && <span className="block text-xs text-ink-muted">{HINT[kind][o.id]}</span>}
           </span>
-          <input type="radio" name={`room-${kind}`} checked={value === o.id} onChange={() => onChange(o.id)} className="size-4 accent-[var(--accent-text)]" />
+          <input
+            type="radio"
+            name={`room-${kind}`}
+            checked={value === o.id}
+            onChange={() => {
+              // away from "Roles I choose": its ticks go too, so they can't quietly let those roles in later
+              if (value === "roles" && o.id !== "roles") onOverrides(overrides.map((x) => (x[field] === "allow" ? { ...x, [field]: null } : x)).filter((x) => x.view || x.post || x.ping));
+              onChange(o.id);
+            }}
+            className="size-4 accent-[var(--accent-text)]"
+          />
         </label>
       ))}
       {value === "roles" && (
