@@ -1824,29 +1824,10 @@ export function ShopPage({ slug, embedded, full, knownLook, knownRev, knownName,
  * A digital item in Klique: "Unlock for N Hype" (or free), then its files to download. Bought once, yours for good, no
  * refunds. The seller and admins download theirs from here too.
  */
-function Unlock({ shop, x, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO; slug: string; /** the shop look's button: every button here follows the look (Dec 2026, Jonah) */ btn?: string | null; dressed?: boolean }) {
+function Unlock({ shop, x: item, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO; slug: string; /** the shop look's button: every button here follows the look (Dec 2026, Jonah) */ btn?: string | null; dressed?: boolean }) {
   const toast = useToast();
-  const { user, requireAuth } = useAuth();
-  const [item, setItem] = useState(x);
-  const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
   const files = item.files ?? [];
-  const [topUp, setTopUp] = useState<number | null>(null);
-  const unlock = async () => {
-    if (!requireAuth()) return;
-    if (item.hype && !window.confirm(`Unlock ${item.name} for ${item.hype.toLocaleString("en-NG")} Hype? It's yours for good. Hype isn't refunded.`)) return;
-    setBusy(true);
-    try {
-      setItem((await CommunityService.unlockShopItem(slug, item.id)).data);
-      toast("Unlocked: it's in My purchases too", "success");
-    } catch (e) {
-      // not enough Hype: what's missing, and the packs to get it
-      if ((e as { code?: string })?.code === "not_enough_hype" && item.hype) {
-        const w = await HypeService.wallet().catch(() => null);
-        setTopUp(Math.max(1, item.hype - (w?.data.balance ?? 0)));
-      } else toast(errorMessage(e), "error");
-    }
-    setBusy(false);
-  };
   if (item.bought || (shop.canManage && (files.length || item.unlockUrl))) {
     return (
       <div className={cx("space-y-2 rounded-[20px] p-4", dressed ? "border-[1.5px] border-ink" : "bg-raised")}>
@@ -1872,20 +1853,10 @@ function Unlock({ shop, x, slug, btn, dressed }: { shop: ShopDTO; x: ShopItemDTO
       </div>
     );
   }
+  // not theirs yet: what they get, here; the button is in the bar at the bottom (Dec 2026, ProductBar)
   if (!user || item.soldOut) return null;
-  const off = !!item.hype && !shop.hypeOn;
   return (
     <div className="space-y-1.5">
-      {topUp !== null ? <HypeTopUp need={topUp} what={`to unlock ${item.name}`} onClose={() => setTopUp(null)} /> : null}
-      {btn ? (
-        <button type="button" disabled={busy || off} onClick={() => void unlock()} className={cx("lk-sb !grid w-full !h-[54px] disabled:opacity-50", `lkb-${btn}`)}>
-          <span>{off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}</span>
-        </button>
-      ) : (
-        <button type="button" disabled={busy || off} onClick={() => void unlock()} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-[15px] font-extrabold text-accent-ink disabled:opacity-50">
-          <Icon name="download" size={16} /> {off ? "Unlocking with Hype is coming soon" : item.hype ? `Unlock for ${item.hype.toLocaleString("en-NG")} Hype` : "Get it free"}
-        </button>
-      )}
       <p className="text-center text-[12px] text-ink-muted">{[item.hasUnlockLink ? "A link" : null, item.fileCount ? `${item.fileCount} ${item.fileCount === 1 ? "file" : "files"} to download` : null].filter(Boolean).join(" and ")}. Yours for good; Hype isn&apos;t refunded.</p>
     </div>
   );
@@ -1956,6 +1927,9 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
     }
     setSending(false);
   };
+  // unlocked from the bar: it's theirs now, and the page shows what they got
+  const [own, setOwn] = useState<ShopItemDTO | null>(null);
+  const item = own ?? x;
   const photo = x.images[i] ?? x.imageUrl;
   const items: { label: string; onClick: () => void; danger?: boolean }[] = shop.canManage
     ? [
@@ -2078,17 +2052,8 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
         </div>
       ) : null}
       {/* a digital item is unlocked right here, and that's all: no messaging, calling or links out (Dec 2026) */}
-      {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={x} slug={slug} btn={look?.btn} dressed={dressed} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
-      {x.kind !== "digital" ? <div className="flex flex-wrap gap-2">
-        {canMessage && look?.btn ? (x.links?.length ? <button type="button" onClick={message} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-ink text-[15px] font-bold hover:bg-raised"><Icon name="message" size={16} /> Message to buy</button> : <button type="button" onClick={message} className={cx("lk-sb !grid w-full !h-[54px]", `lkb-${look.btn}`)}><span>Message to buy</span></button>) : null}
-        {canMessage && !look?.btn ? <button type="button" onClick={message} className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-ink px-5 text-[15px] font-extrabold text-canvas"><Icon name="message" size={16} /> Message to buy</button> : null}
-        {shop.phone ? (
-          <>
-            {/* WhatsApp taken out (Dec 2026, Jonah): call, the buy link, or message on Klique */}
-            <a href={`tel:${shop.phone}`} onClick={(e) => (need ? (e.preventDefault(), setAskPick(true)) : onLead())} className={cx("inline-flex h-11 items-center gap-2 px-5 text-[15px] font-bold", dressed ? "h-12 flex-1 justify-center rounded-[14px] border-[1.5px] border-ink hover:bg-raised" : "rounded-full bg-raised")}>Call</a>
-          </>
-        ) : null}
-      </div> : null}
+      {x.kind === "digital" ? (x.hype != null ? <Unlock shop={shop} x={item} slug={slug} btn={look?.btn} dressed={dressed} /> : <p className="text-[14px] text-ink-muted">The seller hasn&apos;t added what you get yet.</p>) : null}
+      {/* Message to buy and Call are in the bar at the bottom now (Dec 2026, ProductBar) */}
       {/* sold directly: said here, on the product */}
       {x.kind !== "digital" ? (
         <p className={cx("flex gap-2 bg-raised p-3 text-[13px] leading-snug text-ink-muted", dressed ? "rounded-[14px]" : "rounded-[18px]")}>
@@ -2141,6 +2106,92 @@ function ItemView({ shop, x, slug, canReport, canMessage, onMessage, onLead, onO
           </ul>
         </div>
       ) : null}
+      <ProductBar shop={shop} x={item} slug={slug} canMessage={canMessage} onMessage={message} onCall={(e) => (need ? (e.preventDefault(), setAskPick(true)) : onLead())} onBought={setOwn} />
+    </div>
+  );
+}
+
+/**
+ * The product's bar, pinned to the bottom of the product pop-up and page (Dec 2026, Jonah); everything scrolls under it.
+ * A physical item: Call on the left (with a phone number), Message to buy on the right, wider. A digital item: one
+ * button across, Unlock for N Hype; short of Hype, Get Hype to unlock and how much more (the top-up for exactly that);
+ * theirs, Download. Sold out: a line. Nothing to do (the shop's own product, nothing to buy): no bar. It wears the look.
+ */
+function ProductBar({ shop, x, slug, canMessage, onMessage, onCall, onBought }: { shop: ShopDTO; x: ShopItemDTO; slug: string; canMessage: boolean; onMessage: () => void; onCall: (e: React.MouseEvent) => void; onBought: (x: ShopItemDTO) => void }) {
+  const toast = useToast();
+  const { user, requireAuth } = useAuth();
+  const look = shop.look ?? null;
+  const dressed = hasLook(look);
+  const btn = look?.btn ?? null;
+  const digital = x.kind === "digital";
+  const owned = digital && (x.bought || (shop.canManage && ((x.files ?? []).length > 0 || !!x.unlockUrl)));
+  const wantsHype = digital && !owned && !!x.hype && !!user && !x.soldOut;
+  const wallet = useApi(wantsHype ? () => HypeService.wallet() : null, [wantsHype, x.id], { key: "hype-wallet" });
+  const balance = wallet.data?.balance ?? null;
+  const short = wantsHype && balance !== null && x.hype ? Math.max(0, x.hype - balance) : 0;
+  const [busy, setBusy] = useState(false);
+  const [topUp, setTopUp] = useState<number | null>(null);
+  const off = digital && !!x.hype && !shop.hypeOn;
+  const unlock = async () => {
+    if (!requireAuth()) return;
+    if (x.hype && !window.confirm(`Unlock ${x.name} for ${x.hype.toLocaleString("en-NG")} Hype? It's yours for good. Hype isn't refunded.`)) return;
+    setBusy(true);
+    try {
+      onBought((await CommunityService.unlockShopItem(slug, x.id)).data);
+      toast("Unlocked: it's in My purchases too", "success");
+    } catch (e) {
+      if ((e as { code?: string })?.code === "not_enough_hype" && x.hype) {
+        const w = await HypeService.wallet().catch(() => null);
+        setTopUp(Math.max(1, x.hype - (w?.data.balance ?? 0)));
+      } else toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  const pressDigital = () => {
+    if (owned) {
+      const f = x.files?.[0];
+      if (f) return void downloadFile(slug, x.id, f.key, toast);
+      if (x.unlockUrl) window.open(x.unlockUrl, "_blank", "noopener");
+      return;
+    }
+    if (short > 0) return setTopUp(short);
+    void unlock();
+  };
+  const physical = !digital && canMessage && !x.soldOut;
+  const showDigital = digital && x.hype != null && !!user && !x.soldOut && !(shop.canManage && !owned);
+  if (!physical && !showDigital && !x.soldOut) return null;
+  // the main button: the look's own button, else Klique's ink one; words wrap to two lines, never cut
+  const main = (label: string, sub?: string) =>
+    btn ? (
+      <span className={cx("lk-sb !grid w-full !h-auto min-h-[54px] py-1.5 text-center", `lkb-${btn}`)}>
+        <span className="whitespace-normal">{label}{sub ? <span className="block text-[12px] opacity-80">{sub}</span> : null}</span>
+      </span>
+    ) : (
+      <span className="flex min-h-[54px] w-full flex-col items-center justify-center rounded-full bg-ink px-5 py-1.5 text-center text-[15px] leading-tight font-extrabold text-canvas">
+        <span>{label}</span>
+        {sub ? <span className="text-[12px] font-bold opacity-80">{sub}</span> : null}
+      </span>
+    );
+  return (
+    // pinned to the bottom of the pop-up or page it's in; on the look's card paper when it wears one
+    <div className={cx("sticky bottom-0 z-20 -mx-1 flex items-center gap-2.5 border-t border-line px-1 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]", dressed ? "rounded-t-[18px]" : "bg-canvas")} style={dressed ? { ...CARD_VARS, background: "var(--cb, var(--canvas))" } : undefined}>
+      {topUp !== null ? <HypeTopUp need={topUp} what={`to unlock ${x.name}`} onClose={() => (setTopUp(null), void wallet.reload())} /> : null}
+      {x.soldOut ? (
+        <p aria-disabled className={cx("grid h-[54px] flex-1 place-items-center rounded-full text-[15px] font-extrabold", dressed ? "bg-[color-mix(in_srgb,var(--ci)_10%,transparent)] opacity-80" : "bg-raised text-ink-muted")}>Sold out</p>
+      ) : physical ? (
+        <>
+          {shop.phone ? (
+            <a href={`tel:${shop.phone}`} onClick={onCall} className={cx("inline-flex h-[54px] flex-1 items-center justify-center gap-2 border-[1.5px] px-4 text-[15px] font-bold", dressed ? "rounded-[14px] border-ink hover:bg-raised" : "rounded-full border-line hover:bg-raised")}>
+              Call
+            </a>
+          ) : null}
+          <button type="button" onClick={onMessage} className="flex-[1.5]">{main("Message to buy")}</button>
+        </>
+      ) : (
+        <button type="button" disabled={busy || off} onClick={pressDigital} className="flex-1 disabled:opacity-60">
+          {owned ? main(x.files?.length ? "Download" : "Open the link") : off ? main("Unlocking with Hype is coming soon") : short > 0 ? main("Get Hype to unlock", `${short.toLocaleString("en-NG")} more needed`) : main(x.hype ? `Unlock for ${x.hype.toLocaleString("en-NG")} Hype` : "Get it free")}
+        </button>
+      )}
     </div>
   );
 }
