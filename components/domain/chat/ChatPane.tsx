@@ -1,5 +1,6 @@
 "use client";
 
+import { PopGlide } from "./Glide";
 import { useRoomLive } from "@/components/providers/RealtimeProvider";
 import { readThrottle } from "@/lib/readThrottle";
 import { ChatNote } from "@/components/domain/chat/ChatNote";
@@ -863,7 +864,7 @@ function Composer({
           ))}
         </div>
       )}
-      {!open && slashOptions.length > 0 && (
+      <PopGlide open={!open && slashOptions.length > 0}>
         <ul ref={slashList} role="listbox" aria-label="Commands" className="absolute right-4 bottom-full left-4 z-20 mb-1 max-h-[292px] overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
           {slashOptions.map((c, i) => (
             <li
@@ -876,26 +877,26 @@ function Composer({
                 e.preventDefault();
                 pickSlash(c.name);
               }}
-              className={cx("flex cursor-pointer items-center gap-3 rounded-control px-2.5 py-2", i === slashActive ? "bg-raised" : "hover:bg-raised")}
+              className={cx("flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5", i === slashActive ? "bg-raised" : "hover:bg-raised")}
             >
-              <Avatar name={c.bot} src={c.avatarUrl} size={26} />
+              <Avatar name={c.bot} src={c.avatarUrl} size={24} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">
+                <span className="block truncate text-[13px]">
                   <span className="font-mono font-semibold">/{c.name}</span>
                   {c.options.map((o) => (
-                    <span key={o.name} className="ml-1.5 font-mono text-[12px] text-ink-muted">
+                    <span key={o.name} className="ml-1.5 font-mono text-[11px] text-ink-muted">
                       {o.required ? `<${o.name}>` : `[${o.name}]`}
                     </span>
                   ))}
                 </span>
-                <span className="block truncate text-xs text-ink-muted">{c.description || c.bot}</span>
+                <span className="block truncate text-[12px] text-ink-muted">{c.description || c.bot}</span>
               </span>
-              <span className="shrink-0 text-[12px] text-ink-muted">{c.bot}</span>
+              <span className="shrink-0 text-[11px] text-ink-muted">{c.bot}</span>
             </li>
           ))}
         </ul>
-      )}
-      {open && (
+      </PopGlide>
+      <PopGlide open={open}>
         <ul id="mention-list" role="listbox" aria-label="Tag someone" className="absolute right-4 bottom-full left-4 z-20 mb-1 max-h-64 overflow-y-auto rounded-card border border-line bg-surface p-1.5 shadow-2xl sm:right-6 sm:left-6">
           {options.map((o, i) => (
             <li
@@ -908,25 +909,25 @@ function Composer({
                 pick(o);
               }}
               onMouseEnter={() => setActive(i)}
-              className={cx("flex cursor-pointer items-center gap-3 rounded-control px-2.5 py-2", i === active ? "bg-raised" : "")}
+              className={cx("flex cursor-pointer items-center gap-2.5 rounded-control px-2.5 py-1.5", i === active ? "bg-raised" : "")}
             >
               {o.id.startsWith("@") ? (
                 <>
-                  <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-raised font-mono text-sm font-bold">@</span>
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">@{o.handle}</span>
-                  <span className="truncate text-[12px] text-ink-muted">{o.displayName}</span>
+                  <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-raised font-mono text-[13px] font-bold">@</span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">@{o.handle}</span>
+                  <span className="truncate text-[11px] text-ink-muted">{o.displayName}</span>
                 </>
               ) : (
                 <>
-                  <Avatar name={o.displayName} src={o.avatarUrl} frame={o.avatarFrame} size={28} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">{o.displayName}</span>
-                  <span className="font-mono text-[12px] text-ink-muted">@{o.handle}</span>
+                  <Avatar name={o.displayName} src={o.avatarUrl} frame={o.avatarFrame} size={24} />
+                  <span className="min-w-0 flex-1 truncate text-[13px] font-semibold">{o.displayName}</span>
+                  <span className="font-mono text-[11px] text-ink-muted">@{o.handle}</span>
                 </>
               )}
             </li>
           ))}
         </ul>
-      )}
+      </PopGlide>
       {slow.on && (
         <ChatNote icon="timer" className="mb-1.5">
           {slow.left > 0 ? (
