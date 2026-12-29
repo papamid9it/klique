@@ -19,7 +19,16 @@ async function main() {
   // load every model file so each schema (and its indexes) is registered
   const dir = path.join(process.cwd(), "server/models");
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".ts") && x !== "define.ts")) await import(path.join(dir, f));
-  await mongoose.connect(uri, { autoIndex: false, serverSelectionTimeoutMS: 15_000 });
+  // a slow connection (Dec 2026: from Lagos each address lookup can take ~5s, ~20s in all): up to a minute, saying so
+  console.log("Connecting to the database (this can take up to a minute on a slow connection)…");
+  const started = Date.now();
+  const ticker = setInterval(() => console.log(`  still connecting… ${Math.round((Date.now() - started) / 1000)}s`), 10_000);
+  try {
+    await mongoose.connect(uri, { autoIndex: false, serverSelectionTimeoutMS: 60_000 });
+  } finally {
+    clearInterval(ticker);
+  }
+  console.log(`Connected in ${Math.round((Date.now() - started) / 1000)}s.`);
   const db = mongoose.connection.db!;
   console.log(`Database: ${db.databaseName}`);
   let added = 0;
