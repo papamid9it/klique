@@ -895,6 +895,16 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     data: href ? { href } : channel.parentChannelId ? { href: `/communities/${space.community.slug}?th=${channel.slug}&m=${sid(doc._id)}` } : { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(doc._id), ...(space.sub ? { subSlug: space.sub.slug } : {}), ...(asText.length <= 2000 ? { message: asText } : {}) },
   }, { actorId: viewer._id, category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions and replies in ${where}`, ref: `channel:${sid(channel._id)}`, pushOnce: true });
   if (post && href) await onPostReply(viewer, post, href, said, targets);
+  // a room waking up after a quiet day: its people hear once (Dec 2026, Jonah)
+  // (after the answer has gone, and kept alive until it's done: serverless can freeze a bare promise)
+  if (!post && !channel.parentChannelId && !channel.topicId) {
+    const wake = () => wakeQuietRoom(viewer, space, channel, doc._id, said, [...targets]).catch((err) => console.warn("[wake]", (err as Error)?.message));
+    try {
+      after(wake);
+    } catch {
+      void wake();
+    }
+  }
   // bots in the community hear about it (not the bot that sent it)
   void import("./bots.service").then((b) => b.emitBotEvent(channel.communityId, "message.create", { channel: { id: sid(channel._id), slug: channel.slug, name: channel.name, threadOf: channel.parentChannelId ? sid(channel.parentChannelId) : null }, message: { id: out.id, body: out.body, author: out.author, replyTo: out.replyTo?.id ?? null, mentions: out.mentions, ...(out.cards ? { cards: out.cards } : {}) } }, { except: viewer._id, channel, content: true }));
   return out;
@@ -1257,10 +1267,59 @@ export async function reactionsFor(viewer: IUser | null, space: Space, access: S
   return Object.fromEntries(valid.map((v) => [sid(v._id), map.get(sid(v._id)) ?? []]));
 }
 
+/** a room counts as quiet after this long with nothing said in it */
+const QUIET_MS = 24 * 60 * 60_000;
+/** someone who read the room this recently has it open (or just had): they see the message come in, no push */
+const IN_ROOM_MS = 10 * 60_000;
+const inRoomKey = (channelId: Types.ObjectId | string) => `in-room:${sid(channelId)}`;
+
+/**
+ * A room that had nothing said in it for a day, and someone writes (Dec 2026, Jonah): one phone alert to the people who
+ * can see it, shown like any chat message ("Lagos Runners · #general" / "Ada: let's run on Saturday"). At most once a day per room (claimed in the cache).
+ * Not for a brand-new room (no history), and not to: the writer, anyone this message already tagged or answered, anyone
+ * who muted the room or its community or group, or anyone who had the room open in the last few minutes. It follows the
+ * room's other chat notices ("Mentions and replies in chat"), and is push only: nothing in the notifications page.
+ * And at most one a day per audience: the community's open rooms share one, a group's share one, a restricted room has its own.
+ */
+async function wakeQuietRoom(viewer: IUser, space: Space, channel: IChannel, messageId: Types.ObjectId, said: string, told: Types.ObjectId[]) {
+  const before = channel.lastMessageAt ? +new Date(channel.lastMessageAt) : 0;
+  if (!before || Date.now() - before < QUIET_MS) return;
+  const { cacheClaim, cacheMarkedSince } = await import("../cache");
+  if (!(await cacheClaim(`room-awake:${sid(channel._id)}`, QUIET_MS))) return;
+  const [readers, here] = await Promise.all([roomReaders(channel), cacheMarkedSince(inRoomKey(channel._id), Date.now() - IN_ROOM_MS)]);
+  const skip = new Set([sid(viewer._id), ...told.map(sid), ...here]);
+  // people who blocked the writer aren't told it was them
+  const { Block } = await import("../models/Safety");
+  const blockers = await Block.find({ blockerId: { $in: readers }, blockedId: viewer._id }).select("blockerId").lean<{ blockerId: Types.ObjectId }[]>();
+  for (const b of blockers) skip.add(sid(b.blockerId));
+  const targets = await notMuted(readers.filter((id) => !skip.has(sid(id))), channel);
+  // one a day for the people who can see it (Dec 2026), one cache claim, never one per person: the rooms everyone in the
+  // community sees share the community's day; a group's open rooms share the group's; a room only some can see (roles,
+  // invite) has its own (its room claim above). So a private group or a staff room waking never uses up anyone else's day
+  if (!targets.length) return;
+  const scope = !openRoom(channel) ? null : channel.subcommunityId ? `g:${sid(channel.subcommunityId)}` : `c:${sid(channel.communityId)}`;
+  if (scope && !(await cacheClaim(`awake:${scope}`, QUIET_MS))) return;
+  // taken back already (deleted a moment after sending): no alert quoting it
+  if (!(await ChannelMessage.exists({ _id: messageId, deletedAt: null }))) return;
+  const place = space.sub?.name ?? space.community.name;
+  // an ordinary chat alert (Dec 2026): where, then "Ada: what they said", worded like any other message (a photo, a
+  // sticker, a poll, a shared post: previewOf); push.service cuts it to length, hides spoilers and 18+ communities' words
+  notify(targets, {
+    title: `${place} · #${channel.name}`,
+    body: `${viewer.displayName}: ${said}`,
+    data: { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(messageId), ...(space.sub ? { subSlug: space.sub.slug } : {}) },
+  }, { actorId: viewer._id, category: "mentions", ref: `channel:${sid(channel._id)}`, noInbox: true });
+}
+
 /** Mark the channel read up to its latest message (members only; a no-op otherwise). */
 export async function markRead(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string) {
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
   if (!access.isMember) return { read: false };
+  // in the room just now (a quiet room waking up doesn't buzz them: wakeQuietRoom). Only for a room that's nearly quiet
+  // enough to wake (the only time it's read back), so a busy room's reads cost the cache nothing
+  if (channel.lastMessageAt && Date.now() - +new Date(channel.lastMessageAt) >= QUIET_MS - IN_ROOM_MS) {
+    void import("../cache").then((c) => c.cacheMark(inRoomKey(channel._id), sid(viewer._id), Math.ceil(IN_ROOM_MS / 1000))).catch(() => {});
+  }
   const done = await ChannelRead.updateOne({ userId: viewer._id, channelId: channel._id }, { $set: { lastReadMessageId: channel.lastMessageId, communityId: channel.communityId } }, { upsert: true });
   await clearMentionLines(viewer, [sid(channel._id)]);
   // read on one device: your others (Home, the rail, the room list) catch up live, not on their next reload
@@ -1350,7 +1409,7 @@ async function onPostReply(viewer: IUser, post: Pick<ITopic, "_id" | "title" | "
   const told = new Set([sid(viewer._id), ...alreadyTold.map(sid)]);
   const followers = (await TopicFollow.find({ topicId: post._id }).select("userId").limit(2000).lean<{ userId: Types.ObjectId }[]>()).map((f) => f.userId).filter((u) => !told.has(sid(u)));
   if (!followers.length) return;
-  notify(followers, { title: `${viewer.displayName} replied in "${post.title}"`, body: said, data: { href } }, { actorId: viewer._id, category: "replies", groupKey: `topic:${sid(post._id)}`, many: (n) => `${n} new replies in "${post.title}"`, ref: `topic:${sid(post._id)}` });
+  notify(followers, { title: `${viewer.displayName} replied in "${post.title}"`, body: said, data: { href } }, { actorId: viewer._id, category: "replies", groupKey: `topic:${sid(post._id)}`, many: (n) => `${n} new replies in "${post.title}"`, ref: `topic:${sid(post._id)}`, pushOnce: true, rebuzzAfter: 15 * 60 });
 }
 
 /**

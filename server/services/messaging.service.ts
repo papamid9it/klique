@@ -30,7 +30,7 @@ import { eachFew, sid } from "./helpers";
 import { areFriends } from "./friends.service";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { type ReactionKind } from "@/lib/reactions";
-import { notify } from "./push.service";
+import { notify, pushBundleRead } from "./push.service";
 import { previewOf, toReplyRef } from "./replies";
 import { assertVoiceNote } from "./voice-notes";
 import type { ReactionDTO, ReplyRefDTO } from "@/lib/types";
@@ -459,8 +459,13 @@ export async function getConversation(viewer: IUser, id: string, before?: string
  * Mark a chat read. With `upTo` (archiving it from a list, Dec 2026): only when nothing newer has come since, so a
  * message that arrives at that moment is never marked read unseen (the chat comes back with it unread instead).
  */
+/** a group chat's "buzzed once" bundle (push.service pushOnce + noInbox), forgotten when it's read */
+const groupChatKey = (id: Types.ObjectId | string) => `group-chat:${sid(id)}`;
+
 export async function markRead(viewer: IUser, id: string, upTo?: Date) {
   const convo = await loadMyConversation(viewer, id);
+  // read: the next message in a group chat buzzes again
+  if (convo.group) void pushBundleRead(groupChatKey(convo._id), viewer._id);
   const key = unreadKey(convo, viewer._id);
   const was = Number(convo.unread?.[key] ?? 0);
   if (upTo && +convo.lastMessageAt > +upTo) return { read: false };
@@ -631,7 +636,9 @@ export async function sendMessage(viewer: IUser, id: string, input: string | { b
     const tagPeople = reach.filter((p) => tagged.has(sid(p)));
     const rest = reach.filter((p) => !tagged.has(sid(p)));
     if (tagPeople.length) notify(tagPeople, { title: convo.group.name, body: `${viewer.displayName} mentioned you: ${preview}`, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
-    if (rest.length) notify(rest, { title: convo.group.name, body: `${viewer.displayName}: ${preview}`, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });
+    // a busy group chat (Dec 2026): one buzz per chat, then quiet until they read it (or 15 minutes pass), the way a
+    // klique chat works; tags above still buzz each time
+    if (rest.length) notify(rest, { title: convo.group.name, body: `${viewer.displayName}: ${preview}`, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}`, groupKey: groupChatKey(convo._id), pushOnce: true, noInbox: true });
   } else if (!pendingRequest) {
     // muted it: no buzz (the unread count still goes up)
     if (!mutedFor(convo, otherId).muted) notify([otherId], { title: viewer.displayName, body: preview, data: dmData }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(convo._id)}` });

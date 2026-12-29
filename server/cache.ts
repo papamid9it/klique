@@ -151,3 +151,28 @@ export async function hitWindow(key: string, windowMs: number): Promise<{ count:
   }
   return { count, resetMs: ttl };
 }
+
+/** the in-memory stand-in for marked sets (no Redis): key → member → when */
+const marks = new Map<string, Map<string, number>>();
+
+/**
+ * "This person was here just now" (Dec 2026, a quiet room waking up): `member` is marked in the set `key` with the time,
+ * and the set lives `ttlSec` after its last mark. Read back with cacheMarkedSince.
+ */
+export async function cacheMark(key: string, member: string, ttlSec: number): Promise<void> {
+  const k = PREFIX + key;
+  const now = Date.now();
+  const out = await pipeline([["ZADD", k, now, member], ["EXPIRE", k, ttlSec], ["ZREMRANGEBYSCORE", k, "-inf", now - ttlSec * 1000]]);
+  if (out) return;
+  const m = marks.get(k) ?? new Map<string, number>();
+  m.set(member, now);
+  marks.set(k, m);
+}
+
+/** who was marked in `key` at or after `sinceMs` (an epoch time) */
+export async function cacheMarkedSince(key: string, sinceMs: number): Promise<string[]> {
+  const k = PREFIX + key;
+  const out = await pipeline([["ZRANGEBYSCORE", k, sinceMs, "+inf"]]);
+  if (out) return Array.isArray(out[0]) ? (out[0] as string[]) : [];
+  return [...(marks.get(k) ?? new Map<string, number>())].filter(([, at]) => at >= sinceMs).map(([id]) => id);
+}

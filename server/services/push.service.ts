@@ -292,6 +292,12 @@ export interface NotifyMeta {
    * inbox line). For chatty things like crew chat.
    */
   pushOnce?: boolean;
+  /**
+   * With `pushOnce`: buzz again once this many seconds have passed since the bundle's last buzz, even if it's still
+   * unread (Dec 2026, board comments: nothing reliably reads their line when the post is opened, so it can't stay
+   * quiet for ever). Without it a bundle stays quiet until it's read.
+   */
+  rebuzzAfter?: number;
   /** who did it: their face shows on the inbox line ("Ngozi and 2 others") */
   actorId?: Types.ObjectId | string;
   /** a picture for the inbox line (an event's cover) */
@@ -410,9 +416,13 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
   }
   if (meta.pushOnce && meta.groupKey && push.length) {
     // already buzzed for this bundle and they haven't looked yet: don't buzz again
-    const open = await Notification.find({ userId: { $in: push }, groupKey: meta.groupKey, read: false }).select("userId").lean<{ userId: Types.ObjectId }[]>();
-    const skip = new Set(open.map((o) => sid(o.userId)));
+    const open = await Notification.find({ userId: { $in: push }, groupKey: meta.groupKey, read: false }).select("userId pushedAt createdAt").lean<{ _id: Types.ObjectId; userId: Types.ObjectId; pushedAt?: Date | null; createdAt: Date }[]>();
+    const cutoff = meta.rebuzzAfter ? Date.now() - meta.rebuzzAfter * 1000 : null;
+    const skip = new Set(open.filter((o) => cutoff === null || +new Date(o.pushedAt ?? o.createdAt) > cutoff).map((o) => sid(o.userId)));
     push = push.filter((id) => !skip.has(id));
+    // buzzing again on a line still unread: remember when, so the next one waits its turn
+    const again = open.filter((o) => !skip.has(sid(o.userId))).map((o) => o._id);
+    if (again.length) await Notification.updateMany({ _id: { $in: again } }, { $set: { pushedAt: new Date() } });
   }
   if (meta.noInbox && meta.pushOnce && meta.groupKey && push.length) {
     // chat that isn't saved (klique chat): one buzz per chat until they read it, as with a saved bundle. Remembered

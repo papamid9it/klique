@@ -23,6 +23,8 @@ export interface INotification {
   /** where tapping it goes */
   href: string;
   groupKey: string | null;
+  /** a bundle's last phone buzz (push.service rebuzzAfter); none: when it was made */
+  pushedAt?: Date | null;
   count: number;
   /** who did it (the newest few of a bundle), for the faces on the line */
   actorIds?: Types.ObjectId[];
@@ -46,6 +48,7 @@ const NotificationSchema = new Schema<INotification>(
     body: { type: String, default: "", maxlength: 400 },
     href: { type: String, default: "/" },
     groupKey: { type: String, default: null },
+    pushedAt: { type: Date, default: null },
     count: { type: Number, default: 1 },
     actorIds: { type: [Schema.Types.ObjectId], default: [] },
     seenIds: { type: [Schema.Types.ObjectId], default: undefined },
