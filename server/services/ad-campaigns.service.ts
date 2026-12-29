@@ -117,6 +117,7 @@ async function toDtos(rows: IAdCampaign[], withUser = false): Promise<AdCampaign
       ...(c.paymentCharge ? { paidUsd: c.paymentCharge.minor / 100 } : {}),
       reviewNote: c.reviewNote,
       revision: c.revision ? { advertiser: c.revision.advertiser, title: c.revision.title, body: c.revision.body, imageUrl: c.revision.imageUrl, videoUrl: c.revision.videoUrl, ctaLabel: c.revision.ctaLabel, url: c.revision.url, interests: c.revision.interests, anyone: c.revision.anyone, at: new Date(c.revision.at).toISOString() } : null,
+      ...(c.stoppedEarly ? { stoppedEarly: { at: new Date(c.stoppedEarly.at).toISOString(), cause: c.stoppedEarly.cause, reason: c.stoppedEarly.reason, unusedDays: c.stoppedEarly.unusedDays, refund: c.stoppedEarly.refund } } : {}),
       latePayment: c.latePayment ? { reference: c.latePayment.reference, amount: c.latePayment.amount, at: new Date(c.latePayment.at).toISOString(), currency: c.latePayment.currency === "USD" ? "USD" : "NGN" } : null,
       paymentMethod: c.paymentMethod,
       paidAt: c.paidAt?.toISOString() ?? null,
@@ -384,7 +385,9 @@ export async function updateCampaign(viewer: IUser, id: string, input: z.infer<t
   }
   const amount = adPrice(pricing, fields.placements!, fields.reach!, fields.days!, fields.interests?.length || 1);
   // a changed ad can cost something else, so the next payment starts a fresh checkout
-  await AdCampaign.updateOne({ _id: c._id }, { $set: { ...fields, amount, status: "pending", reviewNote: "", reviewedBy: null, reviewedAt: null, paymentRef: null, paymentUrl: null } });
+  // only while it's still as we read it: a payment landing this very moment (the webhook) wins, and the change is refused
+  const changed = await AdCampaign.updateOne({ _id: c._id, status: c.status }, { $set: { ...fields, amount, status: "pending", reviewNote: "", reviewedBy: null, reviewedAt: null, paymentRef: null, paymentUrl: null } });
+  if (!changed.modifiedCount) throw conflict("This ad just changed (it may have been paid for). Open it again.");
   tellAdmins(viewer, { title: fields.title ?? c.title, amount });
   return getMyCampaign(viewer, id);
 }
@@ -398,7 +401,9 @@ export async function cancelCampaign(viewer: IUser, id: string): Promise<AdCampa
     throw conflict("Payment in progress. If you closed the payment page without paying, you can cancel an hour after you opened it.");
   }
   await settleOpenCheckout(c);
-  await AdCampaign.updateOne({ _id: c._id }, { $set: { status: "cancelled" } });
+  // the same: never over a payment that landed meanwhile
+  const done = await AdCampaign.updateOne({ _id: c._id, status: c.status }, { $set: { status: "cancelled" } });
+  if (!done.modifiedCount) throw conflict("This ad just changed (it may have been paid for). Open it again.");
   return getMyCampaign(viewer, id);
 }
 
@@ -602,19 +607,20 @@ export async function adminListCampaigns(status: "review" | "approved" | "runnin
   const want: Record<string, IAdCampaign["status"] | undefined> = { review: "pending", approved: "approved", running: "paid" };
   // waiting for review: new ads, and changes to running ones (Dec 2026)
   // waiting for review also takes money to refund (a payment that couldn't start its ad)
-  const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] } : want[status] ? { status: want[status] } : {};
+  const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }, { "stoppedEarly.refund": { $ne: null } }] } : want[status] ? { status: want[status] } : {};
   return toDtos(await AdCampaign.find(filter).sort({ createdAt: status === "review" ? 1 : -1 }).limit(200).lean<IAdCampaign[]>(), true);
 }
 
-export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }] });
+export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }, { "stoppedEarly.refund": { $ne: null } }] });
 
 export async function reviewCampaign(admin: IUser, id: string, action: "approve" | "changes" | "reject" | "mark-paid" | "refunded", note = ""): Promise<AdCampaignDTO> {
   const c = Types.ObjectId.isValid(id) ? await AdCampaign.findById(id).lean<IAdCampaign>() : null;
   if (!c) throw notFound("That ad request is gone.");
   // money that couldn't start its ad, refunded by hand at the payment company: the flag goes
   if (action === "refunded") {
-    if (!c.latePayment) throw conflict("There's no payment waiting for a refund on this ad.");
-    await AdCampaign.updateOne({ _id: c._id }, { $set: { latePayment: null } });
+    // a payment that couldn't start it, or (Dec 2026) the days left of one Klique stopped early
+    if (!c.latePayment && !c.stoppedEarly?.refund) throw conflict("There's no payment waiting for a refund on this ad.");
+    await AdCampaign.updateOne({ _id: c._id }, { $set: c.latePayment ? { latePayment: null } : { "stoppedEarly.refund": null } });
     return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
   }
   const ref = `ad:${sid(c._id)}`;
@@ -686,4 +692,53 @@ export async function runAdLifecycle(now = new Date()): Promise<number> {
     sent++;
   }
   return sent;
+}
+
+/* ------------------------------ stopped early ------------------------------ */
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Ads that can't run any more because what they promote went (Dec 2026, Jonah): the advertiser is always told it
+ * stopped and why. Only when Klique caused it (a restriction or suspension, or Klique removing the event or community)
+ * are the days left flagged for a refund, which the admins see with the other refunds; never when the host or the
+ * community did it themselves (cancelling or deleting their own event or community). Each ad is stopped once.
+ */
+export async function stopAdsFor(what: { eventIds?: Types.ObjectId[]; communityId?: Types.ObjectId }, cause: "klique" | "owner", reason: string) {
+  const now = new Date();
+  const or: Record<string, unknown>[] = [];
+  if (what.eventIds?.length) or.push({ eventId: { $in: what.eventIds } });
+  if (what.communityId) {
+    or.push({ communityId: what.communityId });
+    // its events' ads too
+    const evs = await Event.find({ communityId: what.communityId }).select("_id").lean<{ _id: Types.ObjectId }[]>();
+    if (evs.length) or.push({ eventId: { $in: evs.map((e) => e._id) } });
+  }
+  if (!or.length) return 0;
+  const running = await AdCampaign.find({ status: "paid", endsAt: { $gt: now }, stoppedEarly: null, $or: or }).lean<IAdCampaign[]>();
+  let n = 0;
+  for (const c of running) {
+    const unusedDays = Math.max(0, Math.min(c.days, Math.ceil((+new Date(c.endsAt!) - +now) / DAY)));
+    const usd = !!c.paymentCharge;
+    const paid = usd ? c.paymentCharge!.minor / 100 : c.amount;
+    const share = c.days ? unusedDays / c.days : 0;
+    const refund = cause === "klique" && unusedDays > 0 && paid > 0 ? { amount: usd ? Math.round(paid * share * 100) / 100 : Math.round(paid * share), currency: (usd ? "USD" : "NGN") as "USD" | "NGN" } : null;
+    // claimed once: two causes at the same moment stop it once
+    const done = await AdCampaign.updateOne({ _id: c._id, stoppedEarly: null }, { $set: { stoppedEarly: { at: now, cause, reason, unusedDays, refund }, endsAt: now } });
+    if (!done.modifiedCount) continue;
+    if (c.adId) await Ad.updateOne({ _id: c.adId }, { $set: { status: "paused" } });
+    n++;
+    const money = refund ? (refund.currency === "USD" ? `$${refund.amount.toFixed(2)}` : `₦${refund.amount.toLocaleString("en-NG")}`) : "";
+    notify(
+      [c.userId],
+      {
+        title: `Your ad stopped early: ${c.title}`,
+        body: refund ? `${reason} That was Klique's doing, so you'll get back ${money} for the ${unusedDays} ${unusedDays === 1 ? "day" : "days"} it couldn't run.` : `${reason} Ads aren't refunded when what they promote is cancelled or deleted by its own host or community.`,
+        data: { href: adHref(c._id) },
+      },
+      { category: "ads", ref: `ad:${sid(c._id)}` },
+    );
+    if (refund) void siteAdminIds().then((ids) => notify(ids, { title: "Ad refund due", body: `${money} for "${c.title}" (${unusedDays} unused days): ${reason}`, data: { href: "/admin/ads?view=requests" } }, { category: "admin", ref: `ad:${sid(c._id)}` }));
+  }
+  return n;
 }

@@ -714,6 +714,8 @@ export function ChannelList({
           <div role="status" className="mx-1 mb-3 rounded-control border border-danger/50 bg-danger/5 px-3 py-2.5 text-[12.5px] leading-relaxed">
             <p className="font-semibold text-danger">{c.standing.state === "suspended" ? "Suspended by Klique" : "Restricted by Klique"}{c.standing.until ? ` until ${new Date(c.standing.until).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</p>
             <p className="mt-0.5 text-ink-muted">{c.standing.state === "suspended" ? "Read only for now: nobody can post or join." : "Out of Discover and search, and causes are paused."} {c.standing.reason}</p>
+            {/* its owner can ask Klique to think again (Dec 2026), once at a time */}
+            {c.viewer.role === "owner" ? <StandingAppeal slug={c.slug} sent={!!c.standing.appealed} /> : null}
           </div>
         )}
         {/* the community's main cause (and "All causes"), when it has any */}
@@ -902,4 +904,30 @@ function moveEntries(index: number, count: number, onMove: (m: Move) => void, wh
     { label: `Move${w} down`, icon: "chevron-down", disabled: last, onSelect: () => onMove("down") },
     { label: `Move${w} to bottom`, icon: "chevron-down", disabled: last, onSelect: () => onMove("bottom") },
   ];
+}
+
+/** "Appeal" on Klique's restriction or suspension of a community (its owner): a reason, then "Appeal sent". */
+function StandingAppeal({ slug, sent: sentBefore }: { slug: string; sent: boolean }) {
+  const toast = useToast();
+  const [sent, setSent] = useState(sentBefore);
+  const [busy, setBusy] = useState(false);
+  if (sent) return <p className="mt-1.5 font-semibold">Appeal sent: Klique will reply.</p>;
+  const go = async () => {
+    const message = window.prompt("Tell Klique why it should think again:")?.trim();
+    if (!message) return;
+    setBusy(true);
+    try {
+      await CommunityService.appeal(slug, { kind: "standing", message });
+      toast("Appeal sent. You'll hear back.", "success");
+      setSent(true);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  return (
+    <button type="button" disabled={busy} onClick={() => void go()} className="mt-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[12.5px] font-semibold hover:bg-raised">
+      {busy ? "Sending…" : "Appeal"}
+    </button>
+  );
 }

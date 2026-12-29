@@ -29,6 +29,8 @@ export interface IDonationButton {
   imageUrl?: string | null;
   goalHype?: number | null;
   raisedHype?: number;
+  /** the goal whose reaching was announced (causes.service goalReached): a new, higher goal is announced afresh */
+  goalReachedFor?: number | null;
   /** the one word on its button ("Give", "Donate", "Support"…) */
   verb?: string;
 }
@@ -48,6 +50,7 @@ const DonationButtonSchema = new Schema<IDonationButton>(
     imageUrl: { type: String, default: null },
     goalHype: { type: Number, default: null, min: 1 },
     raisedHype: { type: Number, default: 0, min: 0 },
+    goalReachedFor: { type: Number, default: null },
     verb: { type: String, default: "Give", maxlength: 12 },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
@@ -122,6 +125,8 @@ PaymentSchema.index({ communityId: 1, status: 1, payoutId: 1 });
 // a shop's Sales list (Dec 2026): its payments of one kind, newest first
 PaymentSchema.index({ communityId: 1, kind: 1, _id: -1 });
 PaymentSchema.index({ eventId: 1, status: 1 });
+// a cause's gifts (Dec 2026): its supporters list newest first, who gave, a refund's "another gift of theirs"
+PaymentSchema.index({ buttonId: 1, status: 1, _id: -1 }, { partialFilterExpression: { buttonId: { $type: "objectId" } } });
 PaymentSchema.index({ userId: 1, createdAt: -1 });
 PaymentSchema.index({ communityId: 1, createdAt: -1 });
 

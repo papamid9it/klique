@@ -148,7 +148,7 @@ function PointsBlock({ handle, points, onChange }: { handle: string; points: num
   );
 }
 
-const SPEND_KIND: Record<AdminSpendDTO["kind"], string> = { shop: "Shop", group: "Paid group", look: "Shop look" };
+const SPEND_KIND: Record<AdminSpendDTO["kind"], string> = { shop: "Shop", group: "Paid group", look: "Shop look", cause: "Contribution to a cause" };
 
 /**
  * Their Hype spends (Dec 2026): a shop unlock, a paid group, a shop look, each with Refund (once, with a reason they
@@ -445,6 +445,9 @@ export function PersonDrawer({ userId, onClose, onChange }: { userId: string | n
             </div>
           </section>
 
+          {/* suspended (Dec 2026): everything they run, to hand over or act on */}
+          {d.runs ? <WhatTheyRun runs={d.runs} onChanged={() => void reload()} /> : null}
+
           {(d.communities.length > 0 || d.events.length > 0) && (
             <section className={`grid gap-4 ${d.communities.length && d.events.length ? "sm:grid-cols-2" : ""}`}>
               {d.communities.length > 0 && (
@@ -525,5 +528,50 @@ export function PersonDrawer({ userId, onClose, onChange }: { userId: string | n
         </div>
       )}
     </SlideOver>
+  );
+}
+
+const nairaOf = (n: number) => `₦${n.toLocaleString("en-NG")}`;
+
+/** A suspended person's communities (money waiting, shop, admins), upcoming events and kliques, with Hand over. */
+function WhatTheyRun({ runs, onChanged }: { runs: NonNullable<AdminUserDetailDTO["runs"]>; onChanged: () => void }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<string | null>(null);
+  const handOver = async (slug: string, name: string, suggested?: string) => {
+    const handle = window.prompt(`Hand ${name} over to which member? Their handle:`, suggested ?? "")?.trim();
+    if (!handle) return;
+    setBusy(slug);
+    try {
+      const r = await AdminService.handOverCommunity(slug, handle);
+      toast(`${name} now belongs to @${r.data.owner}`, "success");
+      onChanged();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(null);
+  };
+  if (!runs.communities.length && !runs.upcomingEvents.length && !runs.kliques.length) return null;
+  return (
+    <section className="rounded-control border border-danger/40 bg-danger/5 p-3">
+      <h3 className="eyebrow mb-2">What they run (suspended)</h3>
+      {runs.communities.length ? (
+        <ul className="space-y-2 text-sm">
+          {runs.communities.map((c) => (
+            <li key={c.slug} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="min-w-0">
+                <Link href={`/communities/${c.slug}`} className="font-semibold hover:underline">{c.name}</Link>
+                <span className="block text-[12px] text-ink-muted">
+                  {c.memberCount} members{c.shopOpen ? " · shop open" : ""}{c.available ? ` · ${nairaOf(c.available)} waiting` : ""}{c.requested ? ` · ${nairaOf(c.requested)} payout asked for (decide it in Payouts)` : ""}
+                  {c.admins.length ? ` · admins: ${c.admins.map((a) => `@${a.handle}`).join(", ")}` : " · no admins"}
+                </span>
+              </span>
+              <Button size="sm" loading={busy === c.slug} onClick={() => void handOver(c.slug, c.name, c.admins[0]?.handle)}>Hand over</Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {runs.upcomingEvents.length ? <p className="mt-2 text-[13px] text-ink-muted">Upcoming events they host: {runs.upcomingEvents.map((e) => e.title).join(", ")}</p> : null}
+      {runs.kliques.length ? <p className="mt-1 text-[13px] text-ink-muted">Kliques they host: {runs.kliques.map((k) => `${k.title} (${k.memberCount})`).join(", ")}</p> : null}
+    </section>
   );
 }

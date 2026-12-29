@@ -52,6 +52,8 @@ export const AdminService = {
   removePlan: (userId: string, reason: string) => api.post<Envelope<{ store: "apple" | "google" | null }>>(`/api/admin/users/${userId}/plan`, { reason }),
   /** take someone's Hype away: a number, or "all"; says how much actually went (never below zero) */
   /** their Hype spends (shop, paid groups, shop looks), each refundable once */
+  handOverCommunity: (slug: string, handle: string) => api.post<Envelope<{ owner: string }>>(`/api/admin/communities/${slug}/owner`, { handle }),
+  refundCauseGift: (paymentId: string, reason: string) => api.post<Envelope<{ refunded: number }>>(`/api/admin/cause-gifts/${paymentId}/refund`, { reason }),
   spends: (userId: string) => api.get<Envelope<AdminSpendDTO[]>>(`/api/admin/users/${userId}/spends`),
   refundSpend: (userId: string, entryId: string, reason: string, leaveGroup?: boolean) => api.post<Envelope<{ refunded: number }>>(`/api/admin/users/${userId}/spends`, { entryId, reason, ...(leaveGroup ? { leaveGroup } : {}) }),
   removeHype: (userId: string, amount: number | "all", reason: string) => api.post<Envelope<{ removed: number; balance: number }>>(`/api/admin/users/${userId}/hype`, { amount, reason }),

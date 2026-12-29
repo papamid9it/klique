@@ -72,6 +72,8 @@ export interface IAdCampaign {
   /** money that came in for this ad when it couldn't start it (cancelled, changed, a different amount): refund it */
   /** `currency`: "USD" for a dollar payment (amount in dollars); older ones without it were naira */
   latePayment?: { reference: string; amount: number; at: Date; currency?: "NGN" | "USD" } | null;
+  /** it stopped before its days ran out (Dec 2026): why, and (Klique's doing only) what's owed back for the days left */
+  stoppedEarly?: { at: Date; cause: "klique" | "owner"; reason: string; unusedDays: number; refund: { amount: number; currency: "NGN" | "USD" } | null } | null;
   /** the Paystack checkout for paymentRef, reused if they press Pay again */
   paymentUrl: string | null;
   paymentMethod: "paystack" | "flutterwave" | "opay" | "manual" | "apple" | "google" | null;
@@ -120,6 +122,7 @@ const AdCampaignSchema = new Schema<IAdCampaign>(
     paymentStartedAt: { type: Date, default: null },
     paymentCharge: { type: new Schema({ currency: { type: String, enum: ["USD"], required: true }, minor: { type: Number, required: true, min: 1 } }, { _id: false }), default: null },
     latePayment: { type: Schema.Types.Mixed, default: null },
+    stoppedEarly: { type: Schema.Types.Mixed, default: null },
     paymentUrl: { type: String, default: null },
     paymentMethod: { type: String, enum: ["paystack", "flutterwave", "opay", "manual", "apple", "google", null], default: null },
     paymentProvider: { type: String, enum: ["paystack", "flutterwave", "opay", null], default: null },

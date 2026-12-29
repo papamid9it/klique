@@ -38,7 +38,7 @@ export const FeedService = {
   byId: (id: string) => api.get<Envelope<FeedPostDTO>>(`/api/posts/${id}`),
   /** Klique posts shared in chats, as you may see them (the ones a live message brought) */
   sharedCards: (ids: string[]) => api.post<Envelope<Record<string, SharedPostDTO>>>("/api/shared-posts", { ids }),
-  comments: (slug: string, postId: string) => api.get<Envelope<FeedCommentDTO[]>>(`${base(slug)}/${postId}/comments`),
+  comments: (slug: string, postId: string, before?: string) => api.get<Envelope<FeedCommentDTO[]>>(`${base(slug)}/${postId}/comments${before ? `?before=${before}` : ""}`),
   /** text, a sticker (built-in or saved), or both */
   comment: (slug: string, postId: string, input: { body: string; sticker?: string; stickerUrl?: string; parentId?: string; clientKey?: string }) => api.post<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments`, input),
   /** change your own comment's text */

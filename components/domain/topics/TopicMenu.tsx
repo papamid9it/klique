@@ -12,6 +12,8 @@ import { cx } from "@/components/ui/cx";
 import { whatsappShareUrl } from "@/lib/format";
 import type { TopicDTO } from "@/lib/types";
 import { TopicFormModal } from "./TopicFormModal";
+import { ReportDialog } from "@/components/domain/ReportDialog";
+import { useAuth } from "@/components/providers/AuthProvider";
 
 export const topicHref = (t: Pick<TopicDTO, "id" | "community" | "board">) => `/communities/${t.community.slug}?view=topics&b=${t.board.slug}&t=${t.id}`;
 
@@ -24,6 +26,8 @@ export function TopicMenu({ topic, onChange, onRemoved, className }: { topic: To
   const slug = topic.community.slug;
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const { user } = useAuth();
 
   async function patch(p: { pinned?: boolean; locked?: boolean }, done: string) {
     try {
@@ -59,6 +63,8 @@ export function TopicMenu({ topic, onChange, onRemoved, className }: { topic: To
         );
       },
     },
+    // someone else's post: report it to Klique (Dec 2026)
+    ...(user && topic.author && topic.author.id !== user.id ? ([{ label: "Report post", icon: "flag", onSelect: () => setReporting(true) }] as MenuEntry[]) : []),
     ...(topic.canDelete ? ([{ type: "sep" }, { label: "Delete post", icon: "trash", danger: true, onSelect: () => setDeleting(true) }] as MenuEntry[]) : []),
   ];
 
@@ -86,6 +92,7 @@ export function TopicMenu({ topic, onChange, onRemoved, className }: { topic: To
           }}
         />
       )}
+      {reporting && <ReportDialog open onClose={() => setReporting(false)} targetType="topic" targetId={topic.id} subject="this post" />}
       <ConfirmModal
         open={deleting}
         onClose={() => setDeleting(false)}

@@ -9,7 +9,9 @@ import { errorMessage } from "@/app/ApiCore";
 import { HypeService } from "@/app/services/HypeService";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button } from "@/components/ui/Button";
-import { TextField } from "@/components/ui/Field";
+import { TextArea, TextField } from "@/components/ui/Field";
+import { Modal } from "@/components/ui/Modal";
+import { CommunityService } from "@/app/services/CommunityService";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
 import { cx } from "@/components/ui/cx";
@@ -44,6 +46,8 @@ export function HypeTab() {
   const [busy, setBusy] = useState<number | null>(null);
   const payWith = usePayWith();
   const payNames = usePayNames();
+  // "Problem with this gift?" (a gift's id): Klique looks at it in Admin → Reports
+  const [complaint, setComplaint] = useState<string | null>(null);
 
   // back from Paystack: check the payment and show the new balance
   useEffect(() => {
@@ -154,7 +158,11 @@ export function HypeTab() {
           <ul className="divide-y divide-line rounded-card border border-line bg-surface">
             {data.history.map((h) => (
               <li key={h.id} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
-                <span className="min-w-0 flex-1 truncate">{h.note}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{h.note}</span>
+                  {/* a gift to a cause (Dec 2026): tell Klique about a problem with it (Admin → Reports, refundable there) */}
+                  {h.giftId ? <button type="button" onClick={() => setComplaint(h.giftId!)} className="text-[12px] text-ink-muted underline-offset-2 hover:text-ink hover:underline">Problem with this contribution?</button> : null}
+                </span>
                 <span className={cx("font-mono tabular-nums", h.amount > 0 ? "text-success" : "text-ink-muted")}>
                   {h.amount > 0 ? "+" : ""}
                   {h.amount.toLocaleString("en-NG")}
@@ -170,6 +178,51 @@ export function HypeTab() {
           </Button>
         )}
       </section>
+      {complaint ? <GiftComplaint giftId={complaint} onClose={() => setComplaint(null)} /> : null}
     </div>
+  );
+}
+
+const GIFT_REASONS = [
+  { id: "mistake", label: "I contributed by mistake, or the wrong amount" },
+  { id: "not_me", label: "I didn't make this contribution" },
+  { id: "misleading", label: "The cause isn't what it said" },
+  { id: "other", label: "Something else" },
+];
+
+/** "Problem with this gift?": what went wrong, to Klique (Admin → Reports); they hear how it goes. Like a purchase's. */
+function GiftComplaint({ giftId, onClose }: { giftId: string; onClose: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = useState("");
+  const [details, setDetails] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async () => {
+    if (!reason || busy) return;
+    setBusy(true);
+    try {
+      await CommunityService.complainGift(giftId, { reason, details: details.trim() || undefined });
+      toast("Sent. Klique will look at it and tell you what happens.", "success");
+      onClose();
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setBusy(false);
+  };
+  return (
+    <Modal open onClose={onClose} title="Problem with this contribution" description="Klique looks at it. Contributions are only refunded for mistakes and fraud." size="sm">
+      <div className="space-y-2">
+        {GIFT_REASONS.map((r) => (
+          <label key={r.id} className="flex items-center gap-2.5 text-sm">
+            <input type="radio" name="gift-reason" checked={reason === r.id} onChange={() => setReason(r.id)} className="size-4 accent-[var(--color-accent-text)]" />
+            {r.label}
+          </label>
+        ))}
+        <TextArea label="Anything else (optional)" value={details} maxLength={1000} onChange={(e) => setDetails(e.target.value)} />
+      </div>
+      <div className="mt-5 flex justify-end gap-2">
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" loading={busy} disabled={!reason} onClick={() => void send()}>Send</Button>
+      </div>
+    </Modal>
   );
 }

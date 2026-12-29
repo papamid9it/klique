@@ -75,7 +75,7 @@ export async function spendFree(userId: Types.ObjectId, hype: number): Promise<n
   return Math.min(before?.freeHype ?? 0, hype);
 }
 
-const entryDto = (e: IHypeEntry): HypeEntryDTO => ({ id: sid(e._id), amount: e.amount, balanceAfter: e.balanceAfter, kind: e.kind, note: e.note, createdAt: e.createdAt.toISOString() });
+const entryDto = (e: IHypeEntry): HypeEntryDTO => ({ id: sid(e._id), amount: e.amount, balanceAfter: e.balanceAfter, kind: e.kind, note: e.note, createdAt: e.createdAt.toISOString(), ...(e.kind === "cause" && e.amount < 0 && e.ref?.startsWith("cause:") ? { giftId: e.ref.slice(6) } : {}) });
 
 /** Ties an in-app Hype purchase to one person (a UUID: the only shape Apple accepts). */
 export function hypeStoreToken(userId: string): string {
@@ -101,9 +101,17 @@ export async function getHypeWallet(viewer: IUser, before?: string): Promise<Hyp
     customMax: TOPUP_MAX,
     canBuyWeb: await webPaymentsOn(),
     store: { apple: store.apple, google: store.google, accountToken: hypeStoreToken(sid(viewer._id)), packs: config.storePacks },
-    history: rows.slice(0, HYPE_PAGE).map(entryDto),
+    history: await withRefunds(viewer._id, rows.slice(0, HYPE_PAGE).map(entryDto)),
     hasMore: rows.length > HYPE_PAGE,
   };
+}
+
+/** a gift already refunded: no "Problem with this gift?" on it (one look for the page) */
+async function withRefunds(userId: Types.ObjectId, list: HypeEntryDTO[]): Promise<HypeEntryDTO[]> {
+  const gifts = list.flatMap((h) => (h.giftId ? [`cause-refund:${h.giftId}`] : []));
+  if (!gifts.length) return list;
+  const back = new Set((await HypeEntry.find({ userId, ref: { $in: gifts } }).select("ref").lean<{ ref: string }[]>()).map((r) => r.ref.slice("cause-refund:".length)));
+  return back.size ? list.map((h) => (h.giftId && back.has(h.giftId) ? { ...h, giftId: undefined } : h)) : list;
 }
 
 /* ------------------------------- top-ups ------------------------------- */

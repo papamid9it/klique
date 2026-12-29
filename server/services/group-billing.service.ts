@@ -145,7 +145,7 @@ export async function refundOnDelete(sub: ISubcommunity, community: Pick<ICommun
     await (await import("./shop-moderation.service")).freeHypeBack(r.userId, pay, r.hype);
     notify(
       [r.userId],
-      { title: `${sub.name} was deleted`, body: `${hype(r.hype)} is back in your balance${r.part ? " for the days you hadn't used" : ""}. It's in your Hype history.`, data: { href: "/settings/hype" } },
+      { title: `${sub.name} was deleted`, body: `${hype(r.hype)} is back in your balance${r.part ? " for the days you hadn't used" : ""}. It's in your Hype history.`, data: { href: "/settings?tab=hype" } },
       { category: "community", ref: `group-refund:${sid(sub._id)}` },
     );
     people++;

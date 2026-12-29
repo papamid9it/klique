@@ -28,7 +28,7 @@ const STATUSES: { id: ReportStatus; label: string }[] = [
   { id: "dismissed", label: "Dismissed" },
 ];
 const KIND: Record<ReportDTO["targetType"], string> = {
-  shopPurchase: "Purchase complaint", shopOrder: "Order complaint", shopItem: "Shop product",
+  shopPurchase: "Purchase complaint", causeGift: "Contribution complaint", topic: "Board post", feedComment: "Post comment", crewMessage: "Klique message", shopOrder: "Order complaint", shopItem: "Shop product",
   shopReview: "Shop review",
   live: "Live stream",
   user: "Person",
@@ -42,7 +42,9 @@ const KIND: Record<ReportDTO["targetType"], string> = {
   ad: "Ad",
   klique: "Klique",
 };
-const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? id;
+/** complaints (a shop purchase, a gift to a cause) have their own reasons */
+const COMPLAINT_REASON: Record<string, string> = { not_received: "Paid and got nothing", broken: "File or link doesn't work", not_as_described: "Not what was described", mistake: "Contributed by mistake or the wrong amount", not_me: "Didn't make this contribution", misleading: "The cause isn't what it said", other: "Something else" };
+const reasonLabel = (id: string) => REPORT_REASONS.find((r) => r.id === id)?.label ?? COMPLAINT_REASON[id] ?? id;
 
 /** what the keys do on the report you're on (set by that card, used by the list's key handler) */
 type Keys = { dismiss: () => void; remove: (() => void) | null; suspend: (() => void) | null; reviewing: (() => void) | null; open: (() => void) | null; busy: boolean };
@@ -163,7 +165,7 @@ function ReportCard({ r, onDone, active, keys, onPick }: { r: ReportDTO; onDone:
           )}
           {/* shop (Dec 2026): give a purchase's Hype back; ask the owner to take the product down (hidden at once) */}
           {r.target.refundable && (
-            <Button size="sm" variant="primary" onClick={() => { const why = window.prompt("Refund the Hype. A line for the buyer and the shop's owner (optional):") ?? null; if (why !== null) void act("refund", why.trim()); }} loading={busy === "refund"} disabled={!!busy}>
+            <Button size="sm" variant="primary" onClick={() => { const why = window.prompt(r.targetType === "causeGift" ? "Refund the contribution. A line for the contributor (they see it):" : "Refund the Hype. A line for the buyer and the shop's owner (optional):") ?? null; if (why !== null) void act("refund", why.trim()); }} loading={busy === "refund"} disabled={!!busy}>
               <Icon name="coin" size={14} /> Refund Hype
             </Button>
           )}

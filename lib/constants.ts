@@ -17,6 +17,8 @@ export const PROFILE_DESIGNS_ENABLED = false;
 
 /** Where people can reach you about their data or the rules (shown on /terms and /privacy). Set NEXT_PUBLIC_SUPPORT_EMAIL. */
 export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL?.trim() || "";
+/** what a suspended account is told (Dec 2026): how to reach Klique, since they can't sign in to ask */
+export const suspendedText = () => `This account has been suspended. ${SUPPORT_EMAIL ? `If you think that's a mistake, email ${SUPPORT_EMAIL}.` : "Contact support if you think that's a mistake."}`;
 /**
  * Where to report abuse and safety problems (anything involving a minor, content shared without consent, law
  * enforcement requests): on /terms, /privacy and the Report dialog. Set NEXT_PUBLIC_REPORT_EMAIL (e.g.

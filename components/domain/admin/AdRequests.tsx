@@ -111,6 +111,17 @@ export function AdRequests() {
                     </Button>
                   </div>
                 )}
+                {/* stopped early by Klique (Dec 2026): the days left are owed back; refund it, then clear */}
+                {c.stoppedEarly?.refund && (
+                  <div className="flex flex-wrap items-center gap-2 rounded-card border border-danger/40 bg-danger/10 p-3">
+                    <p className="min-w-0 flex-1 text-sm">
+                      <span className="font-semibold text-danger">Stopped early by Klique: refund needed.</span> {c.stoppedEarly.refund.currency === "USD" ? `$${c.stoppedEarly.refund.amount.toFixed(2)}` : formatPrice(c.stoppedEarly.refund.amount, c.currency)} for {c.stoppedEarly.unusedDays} unused {c.stoppedEarly.unusedDays === 1 ? "day" : "days"} · {c.stoppedEarly.reason}
+                    </p>
+                    <Button size="sm" loading={busy === c.id} onClick={() => void act(c, "refunded")}>
+                      Mark refunded
+                    </Button>
+                  </div>
+                )}
                 {/* a change to a running ad (Dec 2026): no new payment; it shows as it was until approved */}
                 {c.revision && (
                   <div className="space-y-2 rounded-card border border-line bg-canvas p-3">

@@ -202,7 +202,11 @@ export async function getCommunity(viewer: IUser | null, slug: string): Promise<
     const { SpaceLeave } = await import("../models/SpaceLeave");
     if (await SpaceLeave.exists({ communityId: space.community._id, subcommunityId: null, userId: viewer._id, leftAt: { $gte: space.community.leaversSince } })) dto.leftBefore = true;
   }
-  if (standing && (standing.state === "suspended" || access.canManage)) dto.standing = { state: standing.state, until: standing.until ? new Date(standing.until).toISOString() : null, reason: standing.reason };
+  if (standing && (standing.state === "suspended" || access.canManage)) {
+    // its owner's appeal still waiting (Dec 2026): the Appeal button says so instead
+    const appealed = access.role === "owner" ? !!(await (await import("../models/Appeal")).Appeal.exists({ communityId: space.community._id, kind: "standing", status: "open" })) : false;
+    dto.standing = { state: standing.state, until: standing.until ? new Date(standing.until).toISOString() : null, reason: standing.reason, ...(appealed ? { appealed: true } : {}) };
+  }
   return dto;
 }
 
@@ -484,12 +488,18 @@ export async function deleteCommunity(viewer: IUser, slug: string) {
       ? `A payout of ${n(owed.requested)} is on its way to you. You can delete the community once it's paid.`
       : `${space.community.name} is still owed ${n(owed.available + owed.requested)}${owed.requested > 0 ? ` (${n(owed.requested)} of it already asked for)` : ""}. Ask for a payout in Money and wait until it's paid, then you can delete it.`, { code: "money_owed" });
   }
+  // its ads (and its events' ads) stop, their advertisers told: the owner's doing, so no refund (Dec 2026)
+  await (await import("./ad-campaigns.service")).stopAdsFor({ communityId: space.community._id }, "owner", `${space.community.name} was deleted by its owner.`).catch(() => 0);
   await purgeCommunity(space.community);
   return { deleted: true };
 }
 
 /** Delete a community with its groups and everything in them (no permission check: callers do that). */
 export async function purgeCommunity(community: Pick<ICommunity, "_id" | "coverImage">) {
+  // people going to its events still to come hear they're off (Dec 2026: they just vanished from their plans)
+  await tellGoingItsOff(community._id).catch((e) => console.warn("[community delete] events:", (e as Error).message));
+  // its own kliques (not tied to an event) go too, and the people in them hear so (they were left behind before)
+  await (await import("./crews.service")).callOffCommunityKliques(community._id).catch((e) => console.warn("[community delete] kliques:", (e as Error).message));
   const subs = await Subcommunity.find({ communityId: community._id }).select("_id").lean<Pick<ISubcommunity, "_id">[]>();
   await purgeSpaceData(community._id, null);
   for (const s of subs) await purgeSpaceData(community._id, s._id);
@@ -501,4 +511,16 @@ export async function purgeCommunity(community: Pick<ICommunity, "_id" | "coverI
   await (await import("../models/Subcommunity")).GroupPass.deleteMany({ communityId: community._id });
   await Community.deleteOne({ _id: community._id });
   deleteUploads([community.coverImage]);
+}
+
+/** Before a community goes: everyone going to one of its events still to come (not the host) is told it's off. */
+async function tellGoingItsOff(communityId: Types.ObjectId) {
+  const { Event } = await import("../models/Event");
+  const { Rsvp } = await import("../models/Rsvp");
+  const c = await Community.findById(communityId).select("name").lean<{ name: string }>();
+  const events = await Event.find({ communityId, cancelled: false, review: null, startsAt: { $gt: new Date() } }).select("_id title hostId").limit(200).lean<{ _id: Types.ObjectId; title: string; hostId: Types.ObjectId }[]>();
+  for (const e of events) {
+    const going = await Rsvp.find({ eventId: e._id, status: "going", userId: { $ne: e.hostId } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+    if (going.length) (await import("./push.service")).notify(going.map((g) => g.userId), { title: "Event cancelled", body: `${e.title} is off: ${c?.name ?? "its community"} was deleted.`, data: { href: "/events" } }, { category: "events", ref: `event:${String(e._id)}` });
+  }
 }

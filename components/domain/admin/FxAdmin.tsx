@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/Field";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ErrorState } from "@/components/ui/States";
-import { useApi } from "@/lib/hooks/useApi";
+import { useApi, useNow } from "@/lib/hooks/useApi";
 import { cleanUsd, FX_CREDIT, hypeUsd, type FxConfig } from "@/lib/fx";
 import type { Envelope } from "@/lib/types";
 
@@ -18,18 +18,25 @@ const api = new ApiClient();
  * Admin → Plans → Dollar prices (Dec 2026, lib/fx): people outside Nigeria see and pay US dollars. The rate is fetched
  * every day (or the admin types their own), and Lite, Pro and Hype have fixed dollar prices so they come out clean.
  */
+/** the live rate counts as out of date after this many days (the daily fetch has failed since) */
+const STALE_DAYS = 2;
+
 export function FxAdmin() {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => api.get<Envelope<FxConfig>>("/api/admin/fx"), [], { key: "admin-fx" });
   const plans = useApi(() => SubscriptionService.adminConfig(), [], { key: "admin-plans" });
   const [draft, setDraft] = useState<{ override: string; lite: string; pro: string; hype100: string } | null>(null);
   const [busy, setBusy] = useState<"save" | "fetch" | null>(null);
+  const nowAt = useNow();
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-card" />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   const d = draft ?? { override: data.override ? String(data.override) : "", lite: String(data.usd.lite), pro: String(data.usd.pro), hype100: String(data.usd.hype100) };
   const set = (k: keyof typeof d, v: string) => setDraft({ ...d, [k]: v.replace(/[^\d.]/g, "").slice(0, 10) });
   const overrideBad = !!d.override && !(Number(d.override) >= 100 && Number(d.override) <= 100_000);
   const rate = (!overrideBad && Number(d.override)) || data.live?.rate || data.nairaPerUsd;
+  // how old the live rate in use is, in whole days, once it's over 2 (null: fresh, or an admin's own rate in use)
+  const ageDays = data.source === "live" && data.live ? Math.floor(((nowAt ? +nowAt : +new Date(data.live.at)) - +new Date(data.live.at)) / 86_400_000) : null;
+  const stale = ageDays !== null && ageDays >= STALE_DAYS ? ageDays : null;
   // the plans' naira prices (Admin → Plans above), for the suggestions
   const lite = plans.data?.prices.lite ?? 2000;
   const pro = plans.data?.prices.pro ?? 5000;
@@ -74,6 +81,12 @@ export function FxAdmin() {
           <p className="text-xs text-ink-muted">
             {data.source === "admin" ? "Your own rate" : data.source === "live" ? `Live, from ${data.live?.from}, ${new Date(data.live!.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}` : "Not fetched yet: the starting rate"}
           </p>
+          {/* the live sources failing for days (Dec 2026): the last good rate goes on being used, so say how old it is */}
+          {stale !== null ? (
+            <p className="mt-2 rounded-control bg-danger/10 px-2 py-1.5 text-xs font-semibold text-danger">
+              This rate is {stale} days old: the daily fetch hasn&apos;t worked since. Everyone abroad is still being charged at ₦{data.nairaPerUsd.toLocaleString("en-NG")} = $1. Set your own rate below if it&apos;s moved.
+            </p>
+          ) : null}
         </div>
         <TextField label="Your own rate (₦ for $1)" hint="Empty: use the live rate, fetched every day." error={overrideBad ? "Between ₦100 and ₦100,000" : undefined} value={d.override} onChange={(e) => set("override", e.target.value)} inputMode="decimal" placeholder={data.live ? String(data.live.rate) : "1400"} />
         <Button onClick={() => void fetchNow()} loading={busy === "fetch"}>

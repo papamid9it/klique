@@ -49,13 +49,13 @@ export async function setMoneyConfig(input: z.infer<typeof moneyConfigSchema>): 
 
 /* ------------------------------ who may ------------------------------ */
 
-const NO_MONEY_EXPLICIT = "Communities with explicit content can't take donations or payouts on Klique.";
+const NO_MONEY_EXPLICIT = "Communities with explicit content can't take contributions or payouts on Klique.";
 
 async function managedCommunity(viewer: IUser, slug: string) {
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (space.sub) throw notFound("Money lives in the community, not in a group.");
   if (!access.canManage && !isSiteAdmin(viewer)) throw forbidden("Only this community's owner and admins can do that.");
-  if (isKlique(space.community)) throw forbidden("Klique itself doesn't take donations.");
+  if (isKlique(space.community)) throw forbidden("Klique itself doesn't take contributions.");
   if (space.community.explicit) throw forbidden(NO_MONEY_EXPLICIT);
   return { community: space.community, access };
 }
@@ -65,13 +65,15 @@ async function managedCommunity(viewer: IUser, slug: string) {
 const buttonDto = (b: IDonationButton): DonationButtonDTO => ({ id: sid(b._id), title: b.title, description: b.description, goal: b.goal ?? null, raised: b.raised, donors: b.donors, active: b.active });
 
 async function paymentDtos(rows: IPayment[]): Promise<PaymentDTO[]> {
-  const people = await loadBriefs(rows.map((r) => r.userId));
+  const people = await loadBriefs(rows.filter((r) => !(r.kind === "donation" && r.message === "anonymous")).map((r) => r.userId));
   const events = new Map((await Event.find({ _id: { $in: rows.map((r) => r.eventId).filter(Boolean) } }).select("title").lean<Pick<IEvent, "_id" | "title">[]>()).map((e) => [sid(e._id), e.title]));
   const buttons = new Map((await DonationButton.find({ _id: { $in: rows.map((r) => r.buttonId).filter(Boolean) } }).select("title").lean<Pick<IDonationButton, "_id" | "title">[]>()).map((b) => [sid(b._id), b.title]));
+  // a gift given anonymously: nobody here sees who (Dec 2026: the money page showed the giver's name)
+  const hidden = (r: IPayment) => r.kind === "donation" && r.message === "anonymous";
   return rows.map((r) => ({
     id: sid(r._id),
     kind: r.kind,
-    user: people.get(sid(r.userId)) ?? GHOST,
+    user: hidden(r) ? { ...GHOST, handle: "someone", displayName: "Someone" } : (people.get(sid(r.userId)) ?? GHOST),
     amount: r.amount,
     fee: r.fee,
     net: r.net,
@@ -108,7 +110,7 @@ async function payoutDtos(rows: IPayout[], full = false): Promise<PayoutDTO[]> {
 
 /* ------------------------------ receipts ------------------------------ */
 
-const PART_NAME: Record<string, string> = { shop: "Shop sales", group: "Paid groups", donation: "Causes and donations" };
+const PART_NAME: Record<string, string> = { shop: "Shop sales", group: "Paid groups", donation: "Causes" };
 
 /**
  * A paid payout's receipt (Dec 2026): for the community's owner and admins, and Klique's admins. What it was made of
@@ -271,7 +273,7 @@ export async function communityEarnings(viewer: IUser, slug: string, period: Ear
       return { kind: "group", id: g ?? null, name: (g && groupName.get(g)) || p.message.replace(/ \(monthly\)$/, "") || "A group" };
     }
     if (p.buttonId) return { kind: "cause", id: sid(p.buttonId), name: causeName.get(sid(p.buttonId)) ?? "A cause" };
-    return { kind: "other", id: null, name: p.eventId ? "Gifts at events" : "Other gifts" };
+    return { kind: "other", id: null, name: p.eventId ? "Contributions at events" : "Other contributions" };
   };
 
   const thisStart = monthStart(0);

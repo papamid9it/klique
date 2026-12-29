@@ -87,8 +87,19 @@ export async function deleteAccount(viewer: IUser, input: { password?: string; c
   }
 
   await removeUserFromCrews(user._id);
-  const hosted = await Event.find({ hostId: user._id }).select("_id coverImage").lean<Pick<IEvent, "_id" | "coverImage">[]>();
-  for (const e of hosted) await purgeEvent(e);
+  // their posts, comments, loves and board likes (Dec 2026): gone, and the counts put right
+  await (await import("./feed.service")).purgeUserPosts(user._id);
+  // their board posts too (Dec 2026, Jonah), with what hangs on them, and their board comments
+  await (await import("./topics.service")).purgeUserTopics(user._id);
+  const hosted = await Event.find({ hostId: user._id }).select("_id coverImage title startsAt cancelled review").lean<Pick<IEvent, "_id" | "coverImage" | "title" | "startsAt" | "cancelled" | "review">[]>();
+  for (const e of hosted) {
+    // people going to one still to come hear it's off (Dec 2026: it just vanished)
+    if (!e.cancelled && !e.review && +e.startsAt > Date.now()) {
+      const going = await Rsvp.find({ eventId: e._id, status: "going", userId: { $ne: user._id } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+      if (going.length) (await import("./push.service")).notify(going.map((g) => g.userId), { title: "Event cancelled", body: `${e.title} is off: its host left Klique.`, data: { href: "/events" } }, { category: "events", ref: `event:${String(e._id)}` });
+    }
+    await purgeEvent(e);
+  }
 
   const [memberships, rsvps] = await Promise.all([
     Membership.find({ userId: user._id }).select("communityId subcommunityId").lean<Pick<IMembership, "communityId" | "subcommunityId">[]>(),

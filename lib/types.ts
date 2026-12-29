@@ -363,7 +363,7 @@ export interface CommunityDTO extends CommunityCardDTO {
   /** how many of its members are online now: the invite card (like Discord's) and a chat room's header (hidden by its owner: none) */
   onlineCount?: number;
   /** set by Klique for breaking the rules: everyone sees a suspension; only its owner and admins see a restriction */
-  standing?: { state: "restricted" | "suspended"; until: ISODate | null; reason: string } | null;
+  standing?: { state: "restricted" | "suspended"; until: ISODate | null; reason: string; /** the owner sent an appeal Klique hasn't answered */ appealed?: boolean } | null;
   /** its live stream now (absent: nobody's live), and whether the viewer may go live here */
   live?: LiveDTO | null;
   canGoLive?: boolean;
@@ -1233,7 +1233,7 @@ export interface ConversationDetailDTO {
 
 /* ------------------------------ safety ------------------------------ */
 
-export type ReportTargetType = "shopOrder" | "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase";
+export type ReportTargetType = "shopOrder" | "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase" | "causeGift" | "topic" | "feedComment" | "crewMessage";
 
 export interface ReportInput {
   targetType: ReportTargetType;
@@ -2028,6 +2028,18 @@ export interface AuthConfigDTO {
 export type ReportStatus = "open" | "reviewing" | "actioned" | "dismissed";
 export type ReportAction = "dismiss" | "reviewing" | "remove" | "suspend" | "remove-and-suspend" | "refund" | "takedown";
 
+/** A report about something inside a community, for its owner and admins (Dec 2026): never who reported. */
+export interface CommunityReportDTO {
+  id: Id;
+  targetType: ReportTargetType;
+  reason: string;
+  details: string;
+  /** how many people reported this same thing (still open) */
+  count: number;
+  createdAt: ISODate;
+  target: ReportTargetDTO;
+}
+
 export interface ReportTargetDTO {
   /** what was reported, in a line */
   title: string;
@@ -2262,6 +2274,16 @@ export interface AdminUserDetailDTO {
   /** points earned (reputation) */
   points: number;
   plan: { id: "lite" | "pro"; until: ISODate | null; source: "paystack" | "hype" | "grant" | "store" | "flutterwave" | "opay" | null; store: "apple" | "google" | null; renews: boolean } | null;
+  /**
+   * A suspended person (Dec 2026): everything they run, so Klique can hand it over or act. Read from the records:
+   * each community with its open shop, money waiting and a payout they'd asked for, their upcoming events, their
+   * kliques still on. Null when they aren't suspended.
+   */
+  runs?: {
+    communities: { slug: string; name: string; memberCount: number; shopOpen: boolean; available: number; requested: number; admins: { handle: string; displayName: string }[] }[];
+    upcomingEvents: { id: Id; title: string; startsAt: ISODate }[];
+    kliques: { id: Id; title: string; meetupAt: ISODate; memberCount: number }[];
+  } | null;
 }
 
 export type AdminEventFilter = "upcoming" | "past" | "cancelled" | "imported";
@@ -2488,6 +2510,8 @@ export interface AdCampaignDTO {
   /** admins: money that came in but couldn't start this ad (cancelled or changed meanwhile): refund it */
   /** `currency` "USD": the amount is in dollars (older ones: naira) */
   latePayment?: { reference: string; amount: number; at: ISODate; currency?: "NGN" | "USD" } | null;
+  /** stopped before its days ran out: why, and what Klique owes back (only when Klique caused it) */
+  stoppedEarly?: { at: ISODate; cause: "klique" | "owner"; reason: string; unusedDays: number; refund: { amount: number; currency: "NGN" | "USD" } | null } | null;
   reviewNote: string;
   /** a change to the running ad, waiting for an admin (no new payment); the ad shows as it was until then */
   revision?: { advertiser: string; title: string; body: string; imageUrl: string | null; videoUrl: string | null; ctaLabel: string; url: string; interests: string[]; anyone: boolean; at: ISODate } | null;
@@ -2622,6 +2646,8 @@ export interface HypeEntryDTO {
   kind: "topup" | "gift" | "grant" | "revoke" | "refund" | "cause" | "shop" | "group";
   note: string;
   createdAt: ISODate;
+  /** a gift to a cause: its id, for "Problem with this gift?" (Dec 2026) */
+  giftId?: Id;
 }
 
 /** Your Hype: the balance, ways to top up (website checkout, or Apple or Google in the app), and history. */
@@ -2696,6 +2722,10 @@ export interface CauseSupporterDTO {
   anonymous: boolean;
   hype: number;
   at: ISODate;
+  /** a site admin is looking: this gift can be refunded (Admin; once) */
+  canRefund?: boolean;
+  /** the community's owner is looking: whether they can refund it now (the owner refund, as for shop and group payments) */
+  refund?: OwnerRefundDTO;
 }
 
 /** A community's live stream (one at a time): on Twitch (its channel) or YouTube (its video). */
@@ -3072,7 +3102,7 @@ export type OwnerRefundDTO = { state: "can" } | { state: "done" } | { state: "no
 /** Admin → People: one of a person's Hype spends, refundable once (shop, paid group, shop look) */
 export interface AdminSpendDTO {
   id: Id;
-  kind: "shop" | "group" | "look";
+  kind: "shop" | "group" | "look" | "cause";
   note: string;
   hype: number;
   at: ISODate;
@@ -3168,7 +3198,7 @@ export interface SharedPostDTO {
 export interface AdminAppealDTO {
   id: Id;
   community: { id: Id; slug: string; name: string };
-  kind: "shop_closed" | "takedown" | "money_hold";
+  kind: "shop_closed" | "takedown" | "money_hold" | "standing";
   item: { id: Id; name: string } | null;
   by: UserBrief | null;
   message: string;

@@ -367,8 +367,11 @@ async function tellMembers(s: ILiveStream, community: ICommunity, host: Pick<IUs
   }
   const told = new Set(going.map(sid));
   const members = (await Membership.find({ communityId: community._id, subcommunityId: null, status: "active", userId: { $ne: host._id }, muted: { $ne: true }, liveMuted: { $ne: true } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).filter((m) => !told.has(sid(m.userId)));
+  // never to someone the host blocked or who blocked the host (Dec 2026)
+  const { hiddenUserIds } = await import("./blocks");
+  const apart = new Set((await hiddenUserIds(host._id)).map(sid));
   notify(
-    members.map((m) => m.userId),
+    members.map((m) => m.userId).filter((id) => !apart.has(sid(id)) && !told.has(sid(id))),
     { title: `${host.displayName} is live in ${community.name}`, body: s.title || "Come and watch.", data: { href: `/communities/${community.slug}?live=1` } },
     { actorId: host._id, category: "community", groupKey: `live:${sid(community._id)}`, ref: `live:${sid(s._id)}`, noInbox: true },
   );
@@ -469,7 +472,9 @@ export async function liveNow(viewer: IUser): Promise<LiveNowDTO[]> {
   const mine = await Membership.find({ userId: viewer._id, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>();
   if (!mine.length) return [];
   // not your own stream (you're the one streaming it)
-  const rows = await LiveStream.find({ communityId: { $in: mine.map((m) => m.communityId) }, status: "live", hostId: { $ne: viewer._id } }).sort({ startedAt: -1 }).limit(20).lean<ILiveStream[]>();
+  // (not a host you blocked or who blocked you)
+  const { hiddenUserIds } = await import("./blocks");
+  const rows = await LiveStream.find({ communityId: { $in: mine.map((m) => m.communityId) }, status: "live", hostId: { $nin: [viewer._id, ...(await hiddenUserIds(viewer._id))] } }).sort({ startedAt: -1 }).limit(20).lean<ILiveStream[]>();
   const fresh: ILiveStream[] = [];
   for (const r of rows) if (!(await stale(r))) fresh.push(r);
   if (!fresh.length) return [];

@@ -431,6 +431,9 @@ export async function reviewEvent(viewer: IUser, id: string, decision: "approve"
   if (event.review !== "pending") throw conflict(event.review === "rejected" ? "This event was already turned down." : "This event is already posted.");
   const why = reason.trim();
   if (decision === "reject" && !why) throw new ApiError(422, "Say why, so the host can fix it.", { errors: { reason: "Required" } });
+  // posting it now would announce something already off or past (Dec 2026): turn it down instead
+  if (decision === "approve" && event.cancelled) throw conflict("The host cancelled this event. Turn it down instead.");
+  if (decision === "approve" && eventEnded(event)) throw conflict("This event has already ended. Turn it down instead.");
   const claimed = await Event.updateOne({ _id: event._id, review: "pending" }, { $set: { review: decision === "approve" ? null : "rejected", reviewReason: decision === "approve" ? "" : why, reviewedById: viewer._id, reviewedAt: new Date() } });
   if (!claimed.modifiedCount) throw conflict("Someone else just decided on this event.");
 
@@ -614,6 +617,15 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
 
   // a turned-down event the host has fixed goes back to the owners and admins
   const resubmit = event.review === "rejected" && patch.cancelled !== true;
+  // paused from suggesting events there: fixing a turned-down one can't send it in again until the pause ends
+  if (resubmit && event.communityId) {
+    const row = await Membership.findOne({ userId: viewer._id, communityId: event.communityId, subcommunityId: null }).select("eventBan role status").lean<Pick<IMembership, "eventBan" | "role" | "status">>();
+    const ban = eventBanOf(row);
+    if (ban) {
+      const c = await Community.findById(event.communityId).select("name").lean<{ name: string }>();
+      throw new ApiError(403, eventBanMessage(ban, c?.name ?? "this community"), { code: "event_ban" });
+    }
+  }
   if (resubmit) Object.assign(set, { review: "pending", reviewReason: "" });
   await Event.updateOne({ _id: event._id }, set);
   if (resubmit && event.communityId) {
@@ -627,6 +639,8 @@ export async function updateEvent(viewer: IUser, id: string, patch: z.infer<type
 
   // People who said they're going hear about a cancellation, a new time or place, or anything else that changed for them.
   const cancelledNow = patch.cancelled === true && !event.cancelled;
+  // its ads stop, and their advertisers are told (the host's doing: no refund) (Dec 2026)
+  if (cancelledNow) await (await import("./ad-campaigns.service")).stopAdsFor({ eventIds: [event._id] }, "owner", `"${event.title}" was cancelled by its host.`).catch(() => 0);
   const movedNow = !cancelledNow && patch.startsAt !== undefined && +patch.startsAt !== +event.startsAt;
   const placeNow = !cancelledNow && !movedNow && patch.venue !== undefined && patch.venue.trim() !== (event.venue ?? "").trim() && !!patch.venue.trim();
   const placeMoved = movedNow && patch.venue !== undefined && patch.venue.trim() !== (event.venue ?? "").trim() && !!patch.venue.trim();
@@ -690,6 +704,9 @@ export async function deleteEvent(viewer: IUser, id: string) {
   const going = event.cancelled || +event.startsAt < Date.now() ? [] : await Rsvp.find({ eventId: event._id, status: "going", userId: { $ne: viewer._id } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
   // its kliques go with it: their people hear so too (before they're deleted, while we can still find them)
   const inKliques = event.cancelled || +event.startsAt < Date.now() ? [] : await kliquePeopleNotGoing(event._id, going.map((g) => g.userId), viewer._id);
+  // its ads stop and their advertisers are told: Klique's doing (a site admin) owes the days left back; the host's or the
+  // community's own doesn't (Dec 2026)
+  await (await import("./ad-campaigns.service")).stopAdsFor({ eventIds: [event._id] }, asAdmin ? "klique" : "owner", asAdmin ? `Klique removed "${event.title}".` : `"${event.title}" was deleted by its host or community.`).catch(() => 0);
   await purgeEvent(event);
   if (inKliques.length) notify(inKliques, { title: "Klique called off", body: `${event.title} was taken down, so your klique for it is off too.`, data: { href: "/kliques" } }, { category: "crews", ref: `event:${sid(event._id)}` });
   emitRemoved(event.communityId, "event", event._id);
@@ -729,6 +746,17 @@ export async function setRsvp(viewer: IUser, id: string, status: "going" | "inte
 
   await Rsvp.updateOne({ eventId: event._id, userId: viewer._id }, { status }, { upsert: true });
   await recountRsvps(event._id);
+  // two people taking the last spot at the same moment: the check above passed for both, so the one over the line
+  // goes back to how they were and hears it's full (the count is put right again)
+  if (status === "going" && existing?.status !== "going" && event.capacity !== null) {
+    const now = await Event.findById(event._id).select("goingCount").lean<{ goingCount: number }>();
+    if (now && now.goingCount > event.capacity) {
+      if (existing) await Rsvp.updateOne({ eventId: event._id, userId: viewer._id }, { status: existing.status });
+      else await Rsvp.deleteOne({ eventId: event._id, userId: viewer._id });
+      await recountRsvps(event._id);
+      throw conflict("This event is full.");
+    }
+  }
   return getEvent(viewer, id);
 }
 

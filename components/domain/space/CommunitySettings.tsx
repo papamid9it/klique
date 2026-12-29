@@ -26,6 +26,7 @@ import { ShopSettings } from "@/components/domain/money/Shop";
 import { RequestsPanel } from "./RequestsPanel";
 import { ConfirmModal } from "./parts";
 import { ModLogPanel } from "./ModLogPanel";
+import { ReportsPanel } from "./ReportsPanel";
 import { ScreeningPanel } from "./ScreeningPanel";
 import { WebhooksPanel } from "./WebhooksPanel";
 import { CommunityNotifySettings } from "./CommunityNotifySettings";
@@ -44,10 +45,10 @@ import { Row, Rows, SubPage } from "./SettingsList";
 import { GroupsPanel } from "./GroupsPanel";
 import { BoardsManager } from "@/components/domain/topics/BoardsManager";
 
-export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board" | "rooms" | "tags" | "teams";
+export type CommunityTab = "shop" | "overview" | "joining" | "events" | "kliques" | "mentions" | "groups" | "posts" | "donations" | "payouts" | "members" | "requests" | "invites" | "screening" | "roles" | "automod" | "welcome" | "emoji" | "modlog" | "webhooks" | "notifications" | "privacy" | "delete" | "sections" | "board" | "rooms" | "tags" | "teams" | "reports";
 const TITLES: Record<CommunityTab, string> = {
   overview: "Profile", joining: "Who can join", welcome: "Welcome message", posts: "Posts", board: "Board", events: "Events", kliques: "Tabs", rooms: "Chat rooms", tags: "Tags", teams: "Groups",
-  members: "Members", roles: "Roles", automod: "Auto-filters", mentions: "Who can ping everyone", modlog: "Mod log", emoji: "Custom emoji",
+  members: "Members", roles: "Roles", automod: "Auto-filters", reports: "Reports", mentions: "Who can ping everyone", modlog: "Mod log", emoji: "Custom emoji",
   shop: "Shop", webhooks: "Bots and apps", donations: "Causes", payouts: "Payouts", requests: "Join requests", delete: "Delete community",
   // older links still open
   groups: "Events and mentions", sections: "Board and kliques", privacy: "Privacy", invites: "Invite links", screening: "Questions for new members", notifications: "Your notifications",
@@ -163,6 +164,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
     {
       title: "Safety",
       items: [
+        { id: "reports", label: "Reports", icon: "flag", hint: "What people reported here", hidden: !admin },
         { id: "automod", label: "Auto-filters", icon: "ban", hint: "Links, words, spam", hidden: !admin },
         { id: "mentions", label: "Who can ping everyone", icon: "megaphone", hint: "@everyone and @here", hidden: !admin },
         { id: "modlog", label: "Mod log", icon: "topics", hint: "What was removed", hidden: !may("viewModLog") },
@@ -333,6 +335,7 @@ export function CommunitySettings({ c, tab, onTab, onClose, onChanged }: { c: Co
       {/* who runs the shop, with the rest of who-can-do-what (Dec 2026, Jonah): one place it's set */}
       {active === "roles" && c.shop ? <ShopRunners slug={c.slug} /> : null}
       {active === "automod" && <AutoModPanel slug={c.slug} />}
+      {active === "reports" && <ReportsPanel slug={c.slug} />}
       {active === "welcome" && <WelcomePanel slug={c.slug} name={c.name} />}
       {active === "emoji" && <EmojiPanel slug={c.slug} />}
       {active === "notifications" && (

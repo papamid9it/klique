@@ -370,11 +370,24 @@ export async function chargeForGroup(viewer: Pick<IUser, "_id" | "displayName">,
         { title: `Renewed ${sub.name}`, body: `${paid.toLocaleString("en-NG")} Hype for another month, to ${addMonth(from).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Lagos" })}.`, data: { href: `/communities/${community.slug}?g=${sub.slug}` } },
         { category: "community", groupKey: `group-renewed:${sid(viewer._id)}`, many: (n) => `${n} groups renewed`, ref: `community:${sid(community._id)}` },
       );
+    // the community's owner and admins (Dec 2026, Jonah): who paid and how much, to its payouts. The money is the
+    // community's, so only they see amounts
+    const runners = (await Membership.find({ communityId: community._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => m.userId);
+    const money = [...new Map([community.ownerId, ...runners].map((id) => [sid(id), id])).values()].filter((id) => sid(id) !== sid(viewer._id));
     notify(
-      [community.ownerId],
+      money,
       { title: from ? `${viewer.displayName} renewed ${sub.name}` : `${viewer.displayName} joined ${sub.name}`, body: `${paid.toLocaleString("en-NG")} Hype${period ? " for a month" : ""}, in ${community.name}.`, data: { href: `/communities/${community.slug}?settings=payouts` } },
-      { actorId: viewer._id, category: "admin", groupKey: `group-sales:${sid(sub._id)}`, many: (n) => `${n} people joined ${sub.name}`, ref: `money:${sid(community._id)}` },
+      { actorId: viewer._id, category: "admin", groupKey: `group-sales:${sid(sub._id)}`, many: (n) => `${n} people joined or renewed ${sub.name}`, ref: `money:${sid(community._id)}`, pushOnce: true, rebuzzAfter: 60 * 60 },
     );
+    // the group's own owner, when they aren't one of those: who's coming in, no money (Dec 2026, Jonah)
+    // (still in the community: a group owner who left hears nothing)
+    if (sub.ownerId && sid(sub.ownerId) !== sid(viewer._id) && !money.some((id) => sid(id) === sid(sub.ownerId)) && (await Membership.exists({ userId: sub.ownerId, communityId: community._id, subcommunityId: null, status: "active" }))) {
+      notify(
+        [sub.ownerId],
+        { title: from ? `${viewer.displayName} renewed ${sub.name}` : `${viewer.displayName} joined ${sub.name}`, body: from ? "They're staying another month." : "A new member of your group.", data: { href: `/communities/${community.slug}?g=${sub.slug}` } },
+        { actorId: viewer._id, category: "admin", groupKey: `group-joins:${sid(sub._id)}`, many: (n) => `${n} people joined or renewed ${sub.name}`, ref: `community:${sid(community._id)}`, pushOnce: true, rebuzzAfter: 60 * 60 },
+      );
+    }
   };
   // one left behind by an earlier try that stopped half way (a minute or more old): paid for (its Hype was taken), it's
   // finished now; not paid, it's cleared so this try can go ahead. A fresh one is a tap still going through.

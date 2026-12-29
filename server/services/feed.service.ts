@@ -17,11 +17,11 @@ import { FeedComment, FeedPost, FeedVote, type IFeedComment, type IFeedPost } fr
 import { Membership, type IMembership } from "../models/Membership";
 import type { IUser } from "../models/User";
 import { assertNotPostBanned, assertCanView, outranks, spaceAccess, type Space, type SpaceAccess } from "../policies/access";
-import { loadBriefs } from "../serializers";
+import { GHOST, loadBriefs } from "../serializers";
 import { removableBy, standings } from "./roles.service";
 import { listedFilter } from "../policies/standing";
 import type { feedCommentSchema, feedPostSchema } from "../validators/schemas";
-import { hiddenUserIds } from "./blocks";
+import { blockedEitherWay, hiddenUserIds } from "./blocks";
 import { adultGate } from "../policies/adult";
 import { sid } from "./helpers";
 import { awardPointsLater } from "./points.service";
@@ -142,8 +142,8 @@ async function toComments(rows: IFeedComment[], viewer: IUser | null, managerRol
   const removable = await removableBy(rows[0].communityId, viewer?._id, rows.map((r) => r.authorId));
   const me = viewer ? sid(viewer._id) : "";
   return rows.flatMap((c) => {
-    const author = authors.get(sid(c.authorId));
-    if (!author) return [];
+    // a deleted account's comment stays as "Deleted user" (dropping it left its replies hanging and the count wrong)
+    const author = authors.get(sid(c.authorId)) ?? GHOST;
     const gone = !!c.deletedAt;
     const target = roleOf.get(sid(c.authorId));
     return [
@@ -180,7 +180,7 @@ export async function listPosts(viewer: IUser | null, space: Space, access: Spac
   const now = at && at <= Date.now() && at > Date.now() - 24 * HOUR ? at : Date.now();
   // how far back: today, the last 7, 30 or 365 days, or all of it
   const back = { any: 0, today: 1, week: 7, month: 30, year: 365 }[since] * 86_400_000;
-  const match = { communityId: space.community._id, ...(tag ? { tagId: new Types.ObjectId(tag) } : {}), createdAt: { $lte: new Date(now), ...(back ? { $gte: new Date(now - back) } : {}) }, hiddenAt: null, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) };
+  const match = { communityId: space.community._id, ...(tag ? { tagId: Types.ObjectId.isValid(tag) ? new Types.ObjectId(tag) : null } : {}), createdAt: { $lte: new Date(now), ...(back ? { $gte: new Date(now - back) } : {}) }, hiddenAt: null, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) };
   const rows =
     order === "popular"
       ? // most love and comments (a comment counts twice), then newest
@@ -188,13 +188,14 @@ export async function listPosts(viewer: IUser | null, space: Space, access: Spac
           await FeedPost.aggregate<Pick<IFeedPost, "_id">>([
             { $match: match },
             { $addFields: { popular: { $add: ["$upCount", { $multiply: [2, "$commentCount"] }] } } },
-            { $sort: { popular: -1, createdAt: -1 } },
+            { $sort: { popular: -1, createdAt: -1, _id: -1 } },
             { $skip: (page - 1) * PAGE },
             { $limit: PAGE + 1 },
             { $project: { _id: 1 } },
           ]),
         )
-      : await FeedPost.find(match).sort({ createdAt: -1 }).skip((page - 1) * PAGE).limit(PAGE + 1).lean<IFeedPost[]>();
+      : // (_id breaks ties: two posts in the same millisecond could show twice, or not at all, across a page edge)
+        await FeedPost.find(match).sort({ createdAt: -1, _id: -1 }).skip((page - 1) * PAGE).limit(PAGE + 1).lean<IFeedPost[]>();
   return { items: await toPosts(rows.slice(0, PAGE), viewer), page, hasMore: rows.length > PAGE, at: now };
 }
 
@@ -229,6 +230,10 @@ export async function createPost(viewer: IUser, space: Space, access: SpaceAcces
   await rateLimitShared(`feed-post:${sid(viewer._id)}`, 15, 60 * 60_000);
   // posts are pictures and videos (Dec 2026): no words-only posts
   if (!input.media?.length) throw badRequest("Add a photo or video. Posts are pictures and videos.");
+  // only what was uploaded here (Dec 2026): a link to another site would skip the size and safety checks every upload
+  // gets, could change or vanish after posting, and is never cleaned up (as ads do; no storage set up: anything goes)
+  const [{ r2Config }, { keyFromUrl }] = await Promise.all([import("../env"), import("./r2")]);
+  if (r2Config() && input.media.some((m) => !keyFromUrl(m.url) || (m.poster && !keyFromUrl(m.poster)))) throw badRequest("Upload the picture or video here. Links to other sites can't be posted.");
   await checkAutoMod(space, viewer, access, { text: `${input.title ?? ""} ${input.caption}`.trim(), where: "Posts" });
   // a title and a card colour only mean something on a post without pictures or a video
   const style = textStyleOf(input);
@@ -394,6 +399,8 @@ export async function vote(viewer: IUser, space: Space, access: SpaceAccess, pos
   if (access.banned || (!access.isMember && space.community.privacy !== "public")) throw forbidden("Join this community to vote.");
   rateLimit(`feed-vote:${sid(viewer._id)}`, 120, 60_000);
   const p = await loadPost(space, postId);
+  // no new love across a block (taking one back is always fine)
+  if (value !== 0 && (await blockedEitherWay(viewer._id, p.authorId))) throw forbidden("You can't love this post.");
   // read the old vote and write the new one in one step, so two quick clicks can't both count
   const who = { postId: p._id, userId: viewer._id };
   const before =
@@ -437,12 +444,22 @@ export async function feedSidebar(viewer: IUser | null, space: Space, access: Sp
 /* Comments                                                            */
 /* ------------------------------------------------------------------ */
 
-export async function listComments(viewer: IUser | null, space: Space, access: SpaceAccess, postId: string): Promise<FeedCommentDTO[]> {
+/** "See older comments" (Dec 2026): this many more each time, above the ones already shown */
+export const OLDER_COMMENTS_PAGE = 100;
+
+export async function listComments(viewer: IUser | null, space: Space, access: SpaceAccess, postId: string, before?: string | null): Promise<FeedCommentDTO[]> {
   assertFeed(space);
   assertCanView(access, "this post");
   const p = await loadPost(space, postId);
   const hidden = await hiddenUserIds(viewer?._id ?? null);
-  const rows = await FeedComment.find({ postId: p._id, gone: { $ne: true }, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) }).sort({ _id: 1 }).limit(COMMENT_CAP).lean<IFeedComment[]>();
+  // older ones (`before`: the oldest comment already shown): the next page up, oldest first, as they were made
+  if (before !== undefined && before !== null) {
+    if (!Types.ObjectId.isValid(before)) return [];
+    const older = (await FeedComment.find({ postId: p._id, _id: { $lt: new Types.ObjectId(before) }, gone: { $ne: true }, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) }).sort({ _id: -1 }).limit(OLDER_COMMENTS_PAGE).lean<IFeedComment[]>()).reverse();
+    return toComments(older, viewer, access.role);
+  }
+  // the newest COMMENT_CAP, oldest first (a post with more used to stop at its first 500: new comments never showed)
+  const rows = (await FeedComment.find({ postId: p._id, gone: { $ne: true }, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) }).sort({ _id: -1 }).limit(COMMENT_CAP).lean<IFeedComment[]>()).reverse();
   const list = await toComments(rows, viewer, access.role);
   // Lite and Pro members' comments come first; replies stay with what they answer
   const paid = (c: FeedCommentDTO) => (!c.parentId && c.author.badge ? 1 : 0);
@@ -461,10 +478,14 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   const sticker = input.sticker ?? null;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
   const p = await loadPost(space, postId);
+  // a block either way with whoever posted it (Dec 2026, Jonah): no comment, said plainly (never who blocked whom)
+  if (await blockedEitherWay(viewer._id, p.authorId)) throw forbidden("You can't comment on this post.");
   let parent: Pick<IFeedComment, "_id" | "authorId" | "deletedAt"> | null = null;
   if (input.parentId) {
-    parent = await FeedComment.findOne({ _id: input.parentId, postId: p._id }).select("_id authorId deletedAt").lean<Pick<IFeedComment, "_id" | "authorId" | "deletedAt">>();
+    // (a comment taken away altogether can't be answered: the reply would hang under nothing)
+    parent = Types.ObjectId.isValid(input.parentId) ? await FeedComment.findOne({ _id: input.parentId, postId: p._id, gone: { $ne: true } }).select("_id authorId deletedAt").lean<Pick<IFeedComment, "_id" | "authorId" | "deletedAt">>() : null;
     if (!parent) throw badRequest("The comment you're replying to is gone.");
+    if (!parent.deletedAt && (await blockedEitherWay(viewer._id, parent.authorId))) throw forbidden("You can't reply to this comment.");
   }
   const refs = await resolveText(viewer, input.body);
   let doc;
@@ -547,6 +568,7 @@ export async function reactToComment(viewer: IUser, space: Space, access: SpaceA
   rateLimit(`react:${sid(viewer._id)}`, 60, 30_000);
   const p = await loadPost(space, postId);
   const c = await loadComment(sid(p._id), commentId);
+  if (await blockedEitherWay(viewer._id, c.authorId)) throw forbidden("You can't react to this comment.");
   const out = await toggleReaction("feedComment", c._id, viewer._id, kind);
   emitPost(p.communityId, p._id);
   // a reaction added (not taken off) to someone else's comment: they hear about it, bundled per comment
@@ -907,4 +929,59 @@ export async function savedPosts(viewer: IUser, page: number): Promise<Paginated
     return p && !hiddenSet.has(sid(p.authorId)) && !gated.has(sid(p.communityId)) && (mineSet.has(sid(p.communityId)) || open.has(sid(p.communityId))) ? [p] : [];
   });
   return { items: await toPosts(visible, viewer), page, hasMore: rows.length > size };
+}
+
+/**
+ * Someone deleting their account (Dec 2026, Jonah: "clean"): their posts go (with their comments, loves and files),
+ * their comments on others' posts go (or stay as "Comment deleted" where replies hang under them), and their loves
+ * and board likes come off the counts. Run before the account itself is removed.
+ */
+/** how many posts or comments are cleared at once */
+const PURGE_BATCH = 20;
+
+export async function purgeUserPosts(userId: Types.ObjectId) {
+  // their posts, whole
+  const posts = await FeedPost.find({ authorId: userId }).select("_id communityId media").lean<Pick<IFeedPost, "_id" | "communityId" | "media">[]>();
+  // (a few at a time, so someone with thousands of posts never runs into the request's time limit)
+  for (let i = 0; i < posts.length; i += PURGE_BATCH) {
+    await Promise.all(
+      posts.slice(i, i + PURGE_BATCH).map(async (p) => {
+        const comments = await FeedComment.find({ postId: p._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
+        await Promise.all([purgeReactions("feedComment", comments.map((c) => c._id)), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id }), SavedPost.deleteMany({ postId: p._id })]);
+        // its files, by their own keys (deleteUploads: only ours, never by listing)
+        deleteUploads(fileUrls(p));
+        emitRemoved(p.communityId, "post", p._id);
+      }),
+    );
+  }
+  // their comments on other people's posts: as deleteComment does, one count off each
+  const mine = await FeedComment.find({ authorId: userId, deletedAt: null }).select("_id postId parentId").lean<Pick<IFeedComment, "_id" | "postId" | "parentId">[]>();
+  for (let i = 0; i < mine.length; i += PURGE_BATCH) {
+    await Promise.all(
+      mine.slice(i, i + PURGE_BATCH).map(async (c) => {
+        const hasReplies = !!(await FeedComment.exists({ postId: c.postId, parentId: c._id, gone: { $ne: true }, authorId: { $ne: userId } }));
+        await Promise.all([
+          FeedComment.updateOne({ _id: c._id }, { $set: { body: "", sticker: null, stickerUrl: null, deletedAt: new Date(), ...(hasReplies ? {} : { gone: true }) } }),
+          FeedPost.updateOne({ _id: c.postId, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } }),
+          purgeReactions("feedComment", [c._id]),
+        ]);
+      }),
+    );
+  }
+  // their loves: off each post's count
+  const votes = await FeedVote.find({ userId }).select("postId value").lean<{ postId: Types.ObjectId; value: 1 | -1 }[]>();
+  if (votes.length) {
+    await FeedPost.bulkWrite(votes.map((v) => ({ updateOne: { filter: { _id: v.postId, [v.value === 1 ? "upCount" : "downCount"]: { $gt: 0 } }, update: { $inc: v.value === 1 ? { upCount: -1 } : { downCount: -1 } } } })), { ordered: false }).catch(() => undefined);
+    await FeedVote.deleteMany({ userId });
+  }
+  // their board likes: off each post's or comment's count
+  const { Topic, TopicComment, TopicLike } = await import("../models/Topic");
+  const likes = await TopicLike.find({ userId }).select("targetType targetId").lean<{ targetType: "topic" | "comment"; targetId: Types.ObjectId }[]>();
+  const onTopics = likes.filter((l) => l.targetType === "topic").map((l) => l.targetId);
+  const onComments = likes.filter((l) => l.targetType === "comment").map((l) => l.targetId);
+  await Promise.all([
+    onTopics.length ? Topic.updateMany({ _id: { $in: onTopics }, likeCount: { $gt: 0 } }, { $inc: { likeCount: -1 } }) : null,
+    onComments.length ? TopicComment.updateMany({ _id: { $in: onComments }, likeCount: { $gt: 0 } }, { $inc: { likeCount: -1 } }) : null,
+  ]);
+  await TopicLike.deleteMany({ userId });
 }

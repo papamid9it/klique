@@ -90,6 +90,7 @@ export function ChatPane({
   fromTop = false,
   placeholder,
   closedNote,
+  reportAs,
   focus,
   onOpenThread,
   look = "rows",
@@ -116,6 +117,8 @@ export function ChatPane({
   intro?: (empty: boolean, count: number) => ReactNode;
   /** composer hint (default "Message #channel") */
   placeholder?: string;
+  /** what a message here is when it's reported (a klique's chat: "crewMessage"; default: a room's "channelMessage") */
+  reportAs?: "channelMessage" | "crewMessage";
   /** what a member who can't post here is told (default: the announcement / no-posting line) */
   closedNote?: string;
 }) {
@@ -452,7 +455,7 @@ export function ChatPane({
           void chat.remove(deleting.id).then((err) => err && toast(err, "error"));
         }}
       />
-      {reporting && <ReportDialog open onClose={() => setReporting(null)} targetType="channelMessage" targetId={reporting.id} subject={`this message from ${reporting.author.displayName}`} />}
+      {reporting && <ReportDialog open onClose={() => setReporting(null)} targetType={reportAs ?? "channelMessage"} targetId={reporting.id} subject={`this message from ${reporting.author.displayName}`} />}
       {chat.error && items.length > 0 && (
         <p role="alert" className="sr-only">
           {chat.error}

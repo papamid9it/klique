@@ -16,7 +16,7 @@ import { cx } from "@/components/ui/cx";
 import { useApi } from "@/lib/hooks/useApi";
 import type { AdminAppealDTO } from "@/lib/types";
 
-const KIND: Record<AdminAppealDTO["kind"], string> = { shop_closed: "Shop closed", takedown: "Product take-down", money_hold: "Money held" };
+const KIND: Record<AdminAppealDTO["kind"], string> = { shop_closed: "Shop closed", takedown: "Product take-down", money_hold: "Money held", standing: "Community restricted or suspended" };
 
 /** Admin → Appeals (Dec 2026): owners asking Klique to think again. Lift undoes the decision; Keep leaves it. */
 function AppealsContent() {

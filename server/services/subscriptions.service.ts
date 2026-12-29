@@ -282,6 +282,10 @@ export async function applyPlanPurchase(userId: Types.ObjectId, ref: string, bou
   }
   await User.updateOne({ _id: userId }, { $set: { plan: next.plan, planUntil: next.until } });
   accountChanged(userId);
+  // a Paystack plan that renews on the website (Dec 2026): stopped first, so they aren't charged on the card as well as
+  // in the store (a web purchase by Flutterwave or OPay already does this: fulfilCheckout). Its paid month still adds up
+  const before = await Subscription.findOne({ userId }).lean<ISubscription>();
+  if (before?.source === "paystack" && (before.status === "active" || before.status === "attention")) await stopPaystackRenewal(before).catch((e) => console.warn("[plans] couldn't stop the web renewal:", (e as Error)?.message));
   await Subscription.updateOne({ userId }, { $set: { plan: next.plan, status: "non_renewing", source: "store", currentPeriodEnd: next.until, cancelledAt: null } }, { upsert: true });
   notify([userId], { title: `You're on ${PLAN_NAMES[next.plan]}`, body: "Thanks! It lasts 30 days and doesn't renew by itself.", data: { href: "/settings?tab=plan" } });
 }

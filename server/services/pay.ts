@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { PayProvider } from "@/lib/types";
 import { appUrl, flutterwaveConfig, opayConfig } from "../env";
 import { ApiError } from "../http/errors";
@@ -86,7 +86,11 @@ async function flutterwaveCheck(reference: string): Promise<Charged> {
 /** A Flutterwave webhook is theirs when it carries the secret hash typed in their dashboard. */
 export function flutterwaveWebhookOk(header: string | null): boolean {
   const cfg = flutterwaveConfig();
-  return !!cfg?.webhookHash && !!header && header === cfg.webhookHash;
+  if (!cfg?.webhookHash || !header) return false;
+  // compared in constant time, so the hash can't be guessed a character at a time from how long the answer takes
+  const a = Buffer.from(header);
+  const b = Buffer.from(cfg.webhookHash);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /* --------------------------------- OPay --------------------------------- */

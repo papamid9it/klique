@@ -2,7 +2,7 @@ import { parseScope, scopeFilter } from "@/lib/places";
 import type { Types } from "mongoose";
 import type { z } from "zod";
 import type { EventDTO, Paginated, ProfileView, UserBrief, UserMe } from "@/lib/types";
-import { ApiError, forbidden, notFound } from "../http/errors";
+import { ApiError, badRequest, forbidden, notFound } from "../http/errors";
 import { Community, type ICommunity } from "../models/Community";
 import { Membership } from "../models/Membership";
 import { Rsvp } from "../models/Rsvp";
@@ -60,6 +60,13 @@ export async function updateMe(viewer: IUser, patch: z.infer<typeof profileUpdat
   if ((patch.avatarUrl !== undefined && newGif(patch.avatarUrl, viewer.avatarUrl)) || (patch.bannerUrl !== undefined && newGif(patch.bannerUrl, viewer.bannerUrl))) {
     const { planOf } = await import("./subscriptions.service");
     if (planOf(viewer) === "free" && !isSiteAdmin(viewer)) throw new ApiError(403, "Animated (GIF) profile pictures and banners come with Lite and Pro. Pick a still photo, or upgrade.", { code: "plan_limit" });
+  }
+  // a NEW picture or banner is one uploaded here (Dec 2026, as the gallery and posts already require): a link to another
+  // site would skip the checks every upload gets and could change after. One already set (a Google picture) can stay
+  {
+    const [{ r2Config }, { keyFromUrl }] = await Promise.all([import("../env"), import("./r2")]);
+    const foreign = (next: string | null | undefined, now: string | null | undefined) => !!next && !sameFile(next, now ?? "") && !keyFromUrl(next);
+    if (r2Config() && ((patch.avatarUrl !== undefined && foreign(patch.avatarUrl, viewer.avatarUrl)) || (patch.bannerUrl !== undefined && foreign(patch.bannerUrl, viewer.bannerUrl)))) throw badRequest("Upload the picture here.");
   }
   if (patch.avatarUrl !== undefined) set.avatarUrl = patch.avatarUrl || null;
   if (patch.bannerUrl !== undefined) set.bannerUrl = patch.bannerUrl || null;

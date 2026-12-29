@@ -37,4 +37,5 @@ export function extractMassMention(body: string): "everyone" | "here" | null {
 }
 
 /** Handles nobody can have: they're the mass mentions. */
-export const RESERVED_HANDLES = new Set(Object.keys(MASS_WORDS));
+/** never anyone's handle: the @everyone words, and the stand-ins shown for a deleted account or an anonymous giver */
+export const RESERVED_HANDLES = new Set([...Object.keys(MASS_WORDS), "deleted", "someone"]);

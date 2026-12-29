@@ -816,7 +816,11 @@ export async function decideMessageRequest(viewer: IUser, id: string, action: "a
     emitDm([viewer._id, otherId], convo._id);
     return { accepted: true };
   }
-  if (action === "block") await Block.updateOne({ blockerId: viewer._id, blockedId: otherId }, {}, { upsert: true });
+  if (action === "block") {
+    await Block.updateOne({ blockerId: viewer._id, blockedId: otherId }, {}, { upsert: true });
+    // the same as blocking from a profile (safety.service): a friend request between them goes too
+    await (await import("./friends.service")).dropFriendship(viewer._id, otherId);
+  }
   // deleted: they can't start another request to this person for a while (waves and shop questions), so "delete"
   // really ends it rather than inviting the next one
   else await cacheSet(requestDeletedKey(otherId, viewer._id), 1, 30 * 24 * 60 * 60).catch(() => {});

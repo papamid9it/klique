@@ -1068,6 +1068,11 @@ export async function joinCrew(viewer: IUser, crewId: string, message: string): 
   if (await CrewMember.exists({ crewId: crew._id, userId: viewer._id })) return getCrew(viewer, crewId);
   // stopped from this community's kliques (or timed out there)
   await assertKliquesAllowed(viewer._id, crew.communityId);
+  // a klique is meeting in person (Dec 2026, safety): nobody joins or asks into one with someone they blocked, or who
+  // blocked them, the host or anyone already in it (said plainly, without saying who)
+  const people = (await CrewMember.find({ crewId: crew._id, status: "active" }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => m.userId);
+  const hidden = new Set((await hiddenUserIds(viewer._id)).map(sid));
+  if ([crew.hostId, ...people].some((id) => hidden.has(sid(id)))) throw forbidden("You can't join this klique.");
   const blocked = await joinBlock(viewer, crew, event, { closed: isClosed(crew, event), isFull: crew.memberCount >= crew.maxMembers });
   if (blocked) throw new ApiError(403, blocked, (await kliqueJoinBlock(viewer)) === blocked ? { code: "plan_limit" } : {});
   await limitShared(`crew-join:${sid(viewer._id)}`, 30, 60 * 60_000, "You've joined a lot of kliques in the last hour. Try again later.");
@@ -1129,6 +1134,9 @@ export async function decideRequest(viewer: IUser, crewId: string, userId: strin
     return getCrew(viewer, crewId);
   }
   if (isClosed(crew, event)) throw conflict(closedMessage(event));
+  // someone in it now blocked them, or they blocked someone in it (Dec 2026, safety): not let in
+  const inIt = (await CrewMember.find({ crewId: crew._id, status: "active" }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId));
+  if ((await hiddenUserIds(row.userId)).some((id) => inIt.includes(sid(id)))) throw conflict("They can't join this klique.");
   // there has to be a spot for them under the klique's rules
   const gender = (await User.findById(row.userId).select("gender").lean<Pick<IUser, "gender">>())?.gender;
   const slot = slotFor(crew, gender, (await slotCounts([crew._id])).get(sid(crew._id)));
@@ -1168,8 +1176,12 @@ export async function decideAll(viewer: IUser, crewId: string, accept: boolean):
   const genders = new Map((await User.find({ _id: { $in: pending.map((p) => p.userId) } }).select("gender").lean<{ _id: Types.ObjectId; gender?: IUser["gender"] }[]>()).map((u) => [sid(u._id), u.gender]));
   const take: (ICrewMember & { slot: Slot })[] = [];
   let used = 0;
+  // (anyone blocked either way with someone already in it keeps waiting: Dec 2026, safety)
+  const inIt = (await CrewMember.find({ crewId: crew._id, status: "active" }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId));
+  const clash = new Set((await Promise.all(pending.map(async (p) => ((await hiddenUserIds(p.userId)).some((id) => inIt.includes(sid(id))) ? sid(p.userId) : null)))).filter(Boolean) as string[]);
   for (const p of pending) {
     if (take.length >= room) break;
+    if (clash.has(sid(p.userId))) continue;
     const s = slotFor({ ...crew, memberCount: crew.memberCount + used }, genders.get(sid(p.userId)), counts);
     if (s !== "woman" && s !== "man" && s !== "any") continue;
     counts[s]++;
@@ -1536,6 +1548,13 @@ export async function leaveSpaceCrews(userId: Types.ObjectId, communityId: Types
 
 /** Someone deleted their account: their kliques are called off, and they leave the others. */
 export async function removeUserFromCrews(userId: Types.ObjectId) {
+  // the kliques they host are called off: the people in them hear so (Dec 2026: they just vanished)
+  const hosted = await Crew.find({ hostId: userId }).select("_id title eventId").lean<Pick<ICrew, "_id" | "title" | "eventId">[]>();
+  for (const crew of hosted) {
+    const others = await CrewMember.find({ crewId: crew._id, userId: { $ne: userId } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+    await pingCrew(crew._id);
+    if (others.length) notify(others.map((m) => m.userId), { title: "Klique called off", body: `The host left Klique, so ${quote(crew.title, 50)} is off. You can join or start another one.`, data: offData(crew) }, { category: "crews", ref: `crew:${sid(crew._id)}` });
+  }
   await purgeCrews({ hostId: userId });
   const rows = await CrewMember.find({ userId }).lean<ICrewMember[]>();
   for (const r of rows) {
@@ -1560,3 +1579,13 @@ export async function runCrewReminders(now = new Date()): Promise<number> {
   return notified;
 }
 
+/** A community being deleted (Dec 2026): its kliques are called off, everyone in them told, and their chats go. */
+export async function callOffCommunityKliques(communityId: Types.ObjectId) {
+  const crews = await Crew.find({ communityId }).select("_id title eventId").lean<Pick<ICrew, "_id" | "title" | "eventId">[]>();
+  for (const crew of crews) {
+    const people = await CrewMember.find({ crewId: crew._id }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+    await pingCrew(crew._id);
+    if (people.length) notify(people.map((m) => m.userId), { title: "Klique called off", body: `Its community was deleted, so ${quote(crew.title, 50)} is off.`, data: { href: "/kliques" } }, { category: "crews", ref: `crew:${sid(crew._id)}` });
+  }
+  if (crews.length) await purgeCrews({ communityId });
+}

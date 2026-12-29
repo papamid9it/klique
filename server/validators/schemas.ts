@@ -599,7 +599,7 @@ export const messageListQuery = z.object({
 /* -------------------------------- safety ---------------------------- */
 
 export const reportSchema = z.object({
-  targetType: z.enum(["user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem", "shopReview"]),
+  targetType: z.enum(["user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem", "shopReview", "topic", "feedComment", "crewMessage"]),
   targetId: objectId,
   reason: z.enum(REPORT_REASONS.map((r) => r.id) as [string, ...string[]]),
   details: optText(LIMITS.reportDetails),
@@ -1138,7 +1138,7 @@ export const causeGiveSchema = z.object({
   hype: z.number().int().min(1, "Give at least 1 Hype").max(MAX_CAUSE_GIFT, `Up to ${MAX_CAUSE_GIFT.toLocaleString("en-NG")} Hype at once`),
   clientKey: z.string().trim().min(8).max(64),
   anonymous: z.boolean().optional(),
-  agree: z.literal(true, { message: "Tick that you understand gifts can't be refunded." }),
+  agree: z.literal(true, { message: "Tick that you understand contributions can't be refunded." }),
 });
 export const payVerifySchema = z.object({ reference: z.string().trim().regex(/^kdn_[a-f0-9]{18}$/, "That isn't a payment reference.") });
 export const payoutRequestSchema = z.object({

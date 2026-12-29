@@ -298,6 +298,11 @@ export interface NotifyMeta {
    * quiet for ever). Without it a bundle stays quiet until it's read.
    */
   rebuzzAfter?: number;
+  /**
+   * Sent whatever the person's notification switches say (Dec 2026): only for what they must act on to keep something
+   * they paid for (a paid group about to lapse, or lapsed). Never for anything social.
+   */
+  always?: boolean;
   /** who did it: their face shows on the inbox line ("Ngozi and 2 others") */
   actorId?: Types.ObjectId | string;
   /** a picture for the inbox line (an event's cover) */
@@ -315,6 +320,9 @@ export interface NotifyMeta {
    */
   reaction?: boolean;
 }
+
+/** notices that are one person reaching another: a block stops them (fanOut) */
+const SOCIAL = new Set<string>(["mentions", "likes", "replies", "crews", "friends", "messages"]);
 
 const INBOX_DAYS = 60;
 /** a push-only chat buzzes once, then stays quiet this long unless the chat is read in between */
@@ -389,8 +397,21 @@ async function toInbox(ids: string[], p: PushPayload, meta: NotifyMeta) {
  * they're looking at refreshes itself. Without `meta` it's a plain push (kept for old callers).
  */
 async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload, metaIn?: NotifyMeta) {
-  const ids = [...new Set(userIds.map(sid))];
+  let ids = [...new Set(userIds.map(sid))];
   if (!ids.length) return;
+  // something someone did to you socially (a reply, a mention, a comment, a love, a klique, a message): never to a
+  // person they blocked or who blocked them (Dec 2026: one check here, so no feature can forget it). Not for decisions
+  // that concern you (a timeout, a request answered, a payout, a refund): those reach you whoever made them
+  if (metaIn?.actorId && SOCIAL.has(metaIn.category)) {
+    const actor = sid(metaIn.actorId);
+    const { Block } = await import("../models/Safety");
+    const rows = await Block.find({ $or: [{ blockerId: { $in: ids }, blockedId: actor }, { blockerId: actor, blockedId: { $in: ids } }] }).select("blockerId blockedId").lean<{ blockerId: Types.ObjectId; blockedId: Types.ObjectId }[]>();
+    if (rows.length) {
+      const off = new Set(rows.map((r) => (sid(r.blockerId) === actor ? sid(r.blockedId) : sid(r.blockerId))));
+      ids = ids.filter((id) => !off.has(id));
+      if (!ids.length) return;
+    }
+  }
   // a community with explicit content: the notification says nothing of it (no text, no picture), on any screen
   // a ||spoiler|| never shows in a notification (it can't be tapped open there)
   // custom emoji read :name: (a notification can't show the picture, and its code is gibberish)
@@ -410,7 +431,8 @@ async function fanOut(userIds: (Types.ObjectId | string)[], payload: PushPayload
   const inApp: string[] = [];
   let push: string[] = [];
   for (const u of rows) {
-    const pref = notifyPrefsOf(u.notifyPrefs)[meta.category];
+    // something they have to act on to keep what they paid for (Dec 2026): always, whatever their switches say
+    const pref = meta.always ? { inApp: true, push: true } : notifyPrefsOf(u.notifyPrefs)[meta.category];
     if (pref.inApp) inApp.push(sid(u._id));
     if (pref.push) push.push(sid(u._id));
   }
@@ -484,6 +506,8 @@ type ReactionWords = { one: (name: string) => string; many: (n: number) => strin
  */
 export async function notifyReaction(ownerId: Types.ObjectId | string, actor: Pick<IUser, "_id" | "displayName">, groupKey: string, payload: PushPayload, words: ReactionWords, meta: Omit<NotifyMeta, "groupKey" | "many" | "actorId" | "reaction">) {
   if (sid(ownerId) === sid(actor._id)) return;
+  // blocked either way: no "loved your post" from them
+  if (await (await import("./blocks")).blockedEitherWay(ownerId, actor._id)) return;
   if (await Notification.exists({ userId: ownerId, groupKey, seenIds: actor._id })) return;
   if (!(await firstTime(`${groupKey}:${sid(actor._id)}`))) {
     // told before, took it off, put it back: counted on the line again, quietly

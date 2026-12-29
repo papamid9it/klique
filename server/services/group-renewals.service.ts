@@ -77,7 +77,7 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
     const price = priceFor(p, l.sub);
     if ((u?.giftHype ?? 0) >= price) continue;
     await GroupPass.updateOne({ _id: p._id }, { $set: { warnedAt: now } });
-    notify([p.userId], { title: `Top up to keep ${l.sub.name}`, body: `It renews on ${p.until!.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} for ${price.toLocaleString("en-NG")} Hype, and you don't have enough yet.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
+    notify([p.userId], { title: `Top up to keep ${l.sub.name}`, body: `It renews on ${p.until!.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} for ${price.toLocaleString("en-NG")} Hype, and you don't have enough yet.`, data: { href: groupHref(l) } }, { category: "community", always: true, ref: `community:${sid(l.community._id)}` });
     warned++;
   }
 
@@ -111,7 +111,7 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
       if (!p.warnedAt || +p.warnedAt < +p.until!) {
         await GroupPass.updateOne({ _id: p._id }, { $set: { warnedAt: now } });
         const ends = new Date(+p.until! + GRACE_DAYS * DAY_MS).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-        notify([p.userId], { title: `${l.sub.name} couldn't renew`, body: `You need ${priceFor(p, l.sub).toLocaleString("en-NG")} Hype. Top up by ${ends} to keep your place.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
+        notify([p.userId], { title: `${l.sub.name} couldn't renew`, body: `You need ${priceFor(p, l.sub).toLocaleString("en-NG")} Hype. Top up by ${ends} to keep your place.`, data: { href: groupHref(l) } }, { category: "community", always: true, ref: `community:${sid(l.community._id)}` });
       }
       short++;
     }
@@ -135,7 +135,8 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
       // the group's owner and admins stay (they run it); members leave. Stopped half way: handed back for the next run
       let gone: { deletedCount?: number };
       try {
-        gone = await Membership.deleteOne({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id, role: "member" });
+        // only an active member: a banned one stays banned (deleting their row would lift the ban), and isn't "lapsed"
+        gone = await Membership.deleteOne({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id, role: "member", status: "active" });
         if (gone.deletedCount) {
           await ChannelMember.deleteMany({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id });
           await recountMembers(l.community._id, l.sub._id);
@@ -149,7 +150,12 @@ export async function renewGroupPasses(now = new Date()): Promise<{ warned: numb
       if (!gone.deletedCount) continue;
       // the group's owner sees them in Who left, as "month ended" (not left by themselves)
       await SpaceLeave.updateOne({ userId: p.userId, communityId: l.community._id, subcommunityId: l.sub._id }, { $set: { leftAt: now, how: "lapsed" } }, { upsert: true }).catch((e) => console.warn("[group renew] who left:", (e as Error).message));
-      notify([p.userId], { title: `Your month in ${l.sub.name} has ended`, body: `Join again for ${(l.sub.price ?? 0).toLocaleString("en-NG")} Hype a month whenever you like.`, data: { href: groupHref(l) } }, { category: "community", ref: `community:${sid(l.community._id)}` });
+      notify([p.userId], { title: `Your month in ${l.sub.name} has ended`, body: `Join again for ${(l.sub.price ?? 0).toLocaleString("en-NG")} Hype a month whenever you like.`, data: { href: groupHref(l) } }, { category: "community", always: true, ref: `community:${sid(l.community._id)}` });
+      // the group's owner hears who lapsed out (Dec 2026, Jonah): no money, bundled per group
+      if (l.sub.ownerId && sid(l.sub.ownerId) !== sid(p.userId) && (await Membership.exists({ userId: l.sub.ownerId, communityId: l.community._id, subcommunityId: null, status: "active" }))) {
+        const who = (await User.findById(p.userId).select("displayName").lean<Pick<IUser, "_id" | "displayName">>())?.displayName ?? "Someone";
+        notify([l.sub.ownerId], { title: `${who}'s month in ${l.sub.name} ended`, body: "They didn't renew, so they left the group. They're under Who left.", data: { href: groupHref(l) } }, { category: "admin", groupKey: `group-lapsed:${sid(l.sub._id)}`, many: (n) => `${n} people's months in ${l.sub.name} ended`, ref: `community:${sid(l.community._id)}`, pushOnce: true, rebuzzAfter: 60 * 60 });
+      }
       ended++;
     }
     if (over.length < LAPSE_PAGE) break;

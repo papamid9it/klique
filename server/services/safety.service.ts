@@ -171,6 +171,36 @@ export async function createReport(viewer: IUser, input: z.infer<typeof reportSc
       communityId = channel.communityId;
       break;
     }
+    case "topic": {
+      // a board post (Dec 2026): anyone who can see inside its community, not its own author
+      const { Topic } = await import("../models/Topic");
+      const t = await Topic.findById(input.targetId).select("communityId authorId").lean<{ communityId: Types.ObjectId; authorId: Types.ObjectId }>();
+      if (!t) throw notFound();
+      if (!(await spaceAccess(await loadSpace(t.communityId, null), viewer)).canView) throw notFound();
+      if (sid(t.authorId) === sid(viewer._id)) throw badRequest("You can't report yourself.");
+      communityId = t.communityId;
+      break;
+    }
+    case "feedComment": {
+      // a comment on a photo or video post (Dec 2026)
+      const { FeedComment } = await import("../models/FeedPost");
+      const cm = await FeedComment.findById(input.targetId).select("communityId authorId deletedAt").lean<{ communityId: Types.ObjectId; authorId: Types.ObjectId; deletedAt?: Date | null }>();
+      if (!cm || cm.deletedAt) throw notFound();
+      if (!(await spaceAccess(await loadSpace(cm.communityId, null), viewer)).canView) throw notFound();
+      if (sid(cm.authorId) === sid(viewer._id)) throw badRequest("You can't report yourself.");
+      communityId = cm.communityId;
+      break;
+    }
+    case "crewMessage": {
+      // a message in a klique's chat (Dec 2026): only someone in that klique
+      const { CrewMessage, CrewMember, Crew: CrewModel } = await import("../models/Crew");
+      const m = await CrewMessage.findById(input.targetId).select("crewId userId deletedAt").lean<{ crewId: Types.ObjectId; userId: Types.ObjectId; deletedAt?: Date | null }>();
+      if (!m || m.deletedAt) throw notFound();
+      if (!(await CrewMember.exists({ crewId: m.crewId, userId: viewer._id, status: "active" }))) throw notFound();
+      if (sid(m.userId) === sid(viewer._id)) throw badRequest("You can't report yourself.");
+      communityId = (await CrewModel.findById(m.crewId).select("communityId").lean<{ communityId: Types.ObjectId | null }>())?.communityId ?? null;
+      break;
+    }
     case "message": {
       const msg = await Message.findById(input.targetId).lean<IMessage>();
       if (!msg) throw notFound();

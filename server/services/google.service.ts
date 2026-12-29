@@ -1,4 +1,5 @@
 import { joinKlique } from "./klique.service";
+import { RESERVED_HANDLES } from "@/lib/mentions";
 import { randomBytes } from "node:crypto";
 import { SignJWT, decodeJwt, jwtVerify } from "jose";
 import { LIMITS } from "@/lib/constants";
@@ -127,7 +128,8 @@ async function freeHandle(seed: string): Promise<string> {
   if (base.length < LIMITS.handleMin) base = (base + "member").slice(0, 10);
   for (let i = 0; i < 8; i++) {
     const candidate = i === 0 ? base : `${base}${Math.floor(1000 + Math.random() * 9000)}`;
-    if (!(await User.exists({ handle: candidate }))) return candidate;
+    // (never one of the reserved words: an email like everyone@… would otherwise become @everyone)
+    if (!RESERVED_HANDLES.has(candidate) && !(await User.exists({ handle: candidate }))) return candidate;
   }
   return `${base}${randomBytes(3).toString("hex")}`.slice(0, LIMITS.handleMax);
 }

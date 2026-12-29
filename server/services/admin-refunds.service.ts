@@ -27,7 +27,7 @@ import { clawBackShare, freeHypeBack, refundPurchase } from "./shop-moderation.s
 type SpendKind = AdminSpendDTO["kind"];
 
 const LIMIT = 40;
-const kindOf = (ref: string | null): SpendKind | null => (ref?.startsWith("shop-look:") ? "look" : ref?.startsWith("shop:") ? "shop" : ref?.startsWith("group:") ? "group" : null);
+const kindOf = (ref: string | null): SpendKind | null => (ref?.startsWith("shop-look:") ? "look" : ref?.startsWith("shop:") ? "shop" : ref?.startsWith("group:") ? "group" : ref?.startsWith("cause:") ? "cause" : null);
 const payIdOf = (ref: string) => {
   const id = ref.slice(ref.indexOf(":") + 1);
   return Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
@@ -40,7 +40,7 @@ const groupOf = (reference: string) => {
 
 /** Their recent Hype spends that can be refunded here, newest first, each saying whether it already was. */
 export async function listSpends(userId: Types.ObjectId): Promise<AdminSpendDTO[]> {
-  const rows = await HypeEntry.find({ userId, amount: { $lt: 0 }, kind: { $in: ["shop", "group"] } }).sort({ createdAt: -1 }).limit(LIMIT).lean<IHypeEntry[]>();
+  const rows = await HypeEntry.find({ userId, amount: { $lt: 0 }, kind: { $in: ["shop", "group", "cause"] } }).sort({ createdAt: -1 }).limit(LIMIT).lean<IHypeEntry[]>();
   const spends = rows.flatMap((r) => (kindOf(r.ref) ? [{ r, kind: kindOf(r.ref)! }] : []));
   const payIds = spends.filter((x) => x.kind !== "look").flatMap((x) => (payIdOf(x.r.ref!) ? [payIdOf(x.r.ref!)!] : []));
   const [pays, refundLines] = await Promise.all([
@@ -73,7 +73,51 @@ export async function refundSpend(admin: IUser, userId: Types.ObjectId, entryId:
     return { refunded: (await refundPurchase(admin, sid(purchase._id), why)).refunded };
   }
   if (kind === "group") return refundGroupPayment(admin, userId, payIdOf(entry.ref!), why, leaveGroup);
+  if (kind === "cause") return refundCauseGift(admin, payIdOf(entry.ref!), why, userId);
   return refundLook(admin, userId, entry, why);
+}
+
+/**
+ * A gift to a cause, taken back by Klique (Dec 2026, Jonah: site admins only, for mistakes and fraud; gifts are
+ * otherwise never refunded). The same money path as a group payment's: claimed once (paid → refunded) before anything
+ * moves, so two admins at once refund it once; the community's share comes off its earnings, or its next payout if it
+ * was paid out; the free-Hype part goes back as free Hype. It leaves the cause's total, and its supporters when it was
+ * their only gift. Its goal isn't announced again if the total drops below and climbs back (goalReachedFor stays).
+ * The owner is told a gift was refunded, never who gave it when it was anonymous.
+ */
+export async function refundCauseGift(admin: IUser, payId: Types.ObjectId | null, why: string, userId?: Types.ObjectId, by: "klique" | "owner" = "klique") {
+  // a deleted account: nobody to give the Hype back to, so nothing moves (the community keeps its share)
+  const giver = payId ? await Payment.findById(payId).select("userId").lean<{ userId: Types.ObjectId }>() : null;
+  const { User } = await import("../models/User");
+  if (giver && !(await User.exists({ _id: giver.userId }))) throw forbidden("That person's account is gone, so there's no one to give the Hype back to.");
+  const pay = payId ? await Payment.findOneAndUpdate({ _id: payId, kind: "donation", status: "paid", refundedAt: null, ...(userId ? { userId } : {}) }, { $set: { status: "refunded", refundedAt: new Date() } }, { returnDocument: "before" }).lean<IPayment>() : null;
+  if (!pay) throw conflict("It was already refunded.");
+  const hype = pay.hype ?? 0;
+  if (!hype) throw badRequest("There's no Hype to give back.");
+  await Payment.updateOne({ _id: pay._id }, { $set: { refundAmount: pay.amount } });
+  const payout = await clawBackShare(pay, pay.net, true);
+  const gifts = await import("./hype.service");
+  const { DonationButton } = await import("../models/Money");
+  const cause = pay.buttonId ? await DonationButton.findById(pay.buttonId).select("title label").lean<{ title: string; label?: string }>() : null;
+  const what = cause ? cause.label || cause.title : "a cause";
+  await gifts.moveHype(pay.userId, hype, "refund", `Refund: contribution to ${what}`.slice(0, 100), `cause-refund:${sid(pay._id)}`, admin._id);
+  await freeHypeBack(pay.userId, pay, hype);
+  if (pay.buttonId) {
+    // still a supporter while another gift of theirs stands
+    const another = await Payment.exists({ buttonId: pay.buttonId, userId: pay.userId, status: "paid", _id: { $ne: pay._id } });
+    // never below nothing, whatever the counts were
+    await DonationButton.updateOne({ _id: pay.buttonId }, [{ $set: { raisedHype: { $max: [0, { $subtract: [{ $ifNull: ["$raisedHype", 0] }, hype] }] }, raised: { $max: [0, { $subtract: [{ $ifNull: ["$raised", 0] }, pay.amount] }] }, ...(another ? {} : { donors: { $max: [0, { $subtract: [{ $ifNull: ["$donors", 0] }, 1] }] } }) } }], { updatePipeline: true });
+  }
+  // any open complaint about it is settled by this refund (the giver hears "Your Hype is back" below)
+  const { Report } = await import("../models/Safety");
+  await Report.updateMany({ targetType: "causeGift", targetId: pay._id, status: { $in: ["open", "reviewing"] } }, { $set: { status: "actioned" } });
+  const anonymous = pay.message === "anonymous";
+  const c = await Community.findById(pay.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
+  await logAction(admin, by === "owner" ? "owner.refund" : "cause.refund", "community", pay.communityId, c?.name ?? "A community", `${hype.toLocaleString("en-NG")} Hype back for a contribution to ${what}${anonymous ? " (given anonymously)" : ""}${by === "owner" ? ", by the owner" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${why}`, c ? `/communities/${c.slug}?settings=payouts` : null, pay.communityId);
+  notify([pay.userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for your contribution to ${what}${by === "owner" && c ? ` by ${c.name}` : ""}. ${why} It's in your Hype history.`, data: { href: "/settings?tab=hype" } }, { category: "points", ref: `refund:${sid(pay._id)}` });
+  // the owner (when Klique did it): that a gift was refunded, never who gave it
+  if (c && by === "klique") notify([c.ownerId], { title: `A contribution to ${what} was refunded`, body: `${hype.toLocaleString("en-NG")} Hype went back to the contributor. Its share comes off ${c.name}'s earnings.`, data: { href: `/communities/${c.slug}?settings=payouts` } }, { category: "admin", ref: `money:${sid(c._id)}` });
+  return { refunded: hype };
 }
 
 async function refundGroupPayment(admin: IUser, userId: Types.ObjectId, payId: Types.ObjectId | null, why: string, leaveGroup: boolean, by: "klique" | "owner" = "klique") {
@@ -104,7 +148,7 @@ async function refundGroupPayment(admin: IUser, userId: Types.ObjectId, payId: T
   const c = await Community.findById(pay.communityId).select("slug name ownerId").lean<Pick<ICommunity, "_id" | "slug" | "name" | "ownerId">>();
   const what = sub?.name ?? (pay.message || "a paid group");
   await logAction(admin, by === "owner" ? "owner.refund" : "group.refund", "community", pay.communityId, c?.name ?? "A community", `${hype.toLocaleString("en-NG")} Hype back for ${what}${by === "owner" ? ", by the owner" : ""}${leaveGroup ? " (taken out of the group)" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${why}`, c ? `/communities/${c.slug}?settings=payouts` : null, pay.communityId);
-  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${what}${by === "owner" && c ? ` by ${c.name}` : ""}. ${why}${leaveGroup ? " You're no longer in the group." : ""} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "points", ref: `refund:${sid(pay._id)}` });
+  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${what}${by === "owner" && c ? ` by ${c.name}` : ""}. ${why}${leaveGroup ? " You're no longer in the group." : ""} It's in your Hype history.`, data: { href: "/settings?tab=hype" } }, { category: "points", ref: `refund:${sid(pay._id)}` });
   if (c && by === "klique") notify([c.ownerId], { title: `A payment for ${what} was refunded`, body: `${hype.toLocaleString("en-NG")} Hype went back to the member: ${why} Its share comes off ${c.name}'s earnings.`, data: { href: `/communities/${c.slug}?settings=payouts` } }, { category: "admin", ref: `money:${sid(c._id)}` });
   return { refunded: hype };
 }
@@ -141,7 +185,7 @@ async function refundLook(admin: IUser, userId: Types.ObjectId, entry: IHypeEntr
     await Community.updateOne({ _id: c._id }, { $pull: { "shop.look.owned": { $in: grants } }, $set: { ...off, ...less, "shop.lookRev": Date.now() } });
   }
   await logAction(admin, "look.refund", "community", c?._id ?? userId, c?.name ?? "A shop", `${hype.toLocaleString("en-NG")} Hype back for ${entry.note}. ${why}`, c ? `/communities/${c.slug}` : null, c?._id ?? null);
-  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${entry.note}. ${why} It's in your Hype history.`, data: { href: "/settings/hype" } }, { category: "points", ref: ref });
+  notify([userId], { title: "Your Hype is back", body: `${hype.toLocaleString("en-NG")} Hype was refunded for ${entry.note}. ${why} It's in your Hype history.`, data: { href: "/settings?tab=hype" } }, { category: "points", ref: ref });
   if (c && sid(c.ownerId) !== sid(userId)) notify([c.ownerId], { title: `A shop look for ${c.name} was refunded`, body: `${hype.toLocaleString("en-NG")} Hype went back: ${why} The shop no longer has it.`, data: { href: `/communities/${c.slug}` } }, { category: "admin", ref: ref });
   return { refunded: hype };
 }
@@ -160,7 +204,7 @@ const PAID_OUT_WHY = "Paid out to you already, so it can't be refunded here. The
  */
 export async function refundStates(communityId: Types.ObjectId, pays: Pick<IPayment, "_id" | "kind" | "status" | "refundedAt" | "hype" | "paidAt" | "createdAt" | "payoutId">[]): Promise<Map<string, OwnerRefundDTO>> {
   const out = new Map<string, OwnerRefundDTO>();
-  const mine = pays.filter((p) => p.kind === "shop" || p.kind === "group");
+  const mine = pays.filter((p) => p.kind === "shop" || p.kind === "group" || p.kind === "donation");
   if (!mine.length) return out;
   const { Payout } = await import("../models/Money");
   const paidOut = new Set((await Payout.find({ _id: { $in: mine.flatMap((p) => (p.payoutId ? [p.payoutId] : [])) }, status: "paid" }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((x) => sid(x._id)));
@@ -197,7 +241,7 @@ export async function ownerRefund(viewer: IUser, slug: string, paymentId: string
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (access.role !== "owner") throw forbidden("Only the community's owner can refund.");
   const c = space.community;
-  const pay = Types.ObjectId.isValid(paymentId) ? await Payment.findOne({ _id: paymentId, communityId: c._id, kind: { $in: ["shop", "group"] } }).lean<IPayment>() : null;
+  const pay = Types.ObjectId.isValid(paymentId) ? await Payment.findOne({ _id: paymentId, communityId: c._id, kind: { $in: ["shop", "group", "donation"] } }).lean<IPayment>() : null;
   if (!pay) throw notFound("We couldn't find that payment.");
   const state = (await refundStates(c._id, [pay])).get(sid(pay._id));
   if (state?.state === "done") throw conflict("It was already refunded.");
@@ -215,9 +259,13 @@ export async function ownerRefund(viewer: IUser, slug: string, paymentId: string
     const purchase = await ShopPurchase.findOne({ paymentId: pay._id }).select("_id").lean<{ _id: Types.ObjectId }>();
     if (!purchase) throw conflict("It was already refunded.");
     refunded = (await refundPurchase(viewer, sid(purchase._id), why, "owner")).refunded;
-  } else refunded = (await refundGroupPayment(viewer, pay.userId, pay._id, why, leaveGroup, "owner")).refunded;
+  } else if (pay.kind === "donation") refunded = (await refundCauseGift(viewer, pay._id, why, undefined, "owner")).refunded;
+  else refunded = (await refundGroupPayment(viewer, pay.userId, pay._id, why, leaveGroup, "owner")).refunded;
   await Payment.updateOne({ _id: pay._id }, { $set: { refundedById: viewer._id, refundReason: why.slice(0, 300), ...(pay.refundedAt ? {} : { refundedAt: new Date() }) } });
   const { ModAction } = await import("../models/ModAction");
-  await ModAction.create({ communityId: c._id, actorId: viewer._id, action: "refund", targetType: "member", targetId: pay.userId, label: `${refunded.toLocaleString("en-NG")} Hype to ${buyer?.displayName ?? "someone"} for ${pay.message || "a payment"}: ${why}`.slice(0, 240), authorId: pay.userId }).catch(() => {});
+  // a gift given anonymously stays so in the community's own log: no name, no person (Dec 2026)
+  const hidden = pay.kind === "donation" && pay.message === "anonymous";
+  const forWhat = pay.kind === "donation" ? "a contribution to a cause" : pay.message || "a payment";
+  await ModAction.create({ communityId: c._id, actorId: viewer._id, action: "refund", targetType: hidden ? "cause" : "member", targetId: hidden ? (pay.buttonId ?? null) : pay.userId, label: `${refunded.toLocaleString("en-NG")} Hype to ${hidden ? "an anonymous contributor" : (buyer?.displayName ?? "someone")} for ${forWhat}: ${why}`.slice(0, 240), authorId: hidden ? null : pay.userId }).catch(() => {});
   return { refunded };
 }

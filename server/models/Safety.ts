@@ -22,7 +22,7 @@ export const Block: Model<IBlock> = (models.Block as Model<IBlock>) || model<IBl
 export interface IReport {
   _id: Types.ObjectId;
   reporterId: Types.ObjectId;
-  targetType: "shopOrder" | "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase";
+  targetType: "shopOrder" | "user" | "post" | "event" | "community" | "subcommunity" | "message" | "channelMessage" | "ad" | "feedPost" | "klique" | "live" | "shopItem" | "shopReview" | "shopPurchase" | "causeGift" | "topic" | "feedComment" | "crewMessage";
   targetId: Types.ObjectId;
   /** extra routing context so a moderator knows where the target lives */
   communityId: Types.ObjectId | null;
@@ -39,7 +39,7 @@ const ReportSchema = new Schema<IReport>(
     reporterId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     targetType: {
       type: String,
-      enum: ["shopOrder", "user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem", "shopReview", "shopPurchase"],
+      enum: ["shopOrder", "user", "post", "event", "community", "subcommunity", "message", "channelMessage", "ad", "feedPost", "klique", "live", "shopItem", "shopReview", "shopPurchase", "causeGift", "topic", "feedComment", "crewMessage"],
       required: true,
     },
     targetId: { type: Schema.Types.ObjectId, required: true },
@@ -52,6 +52,8 @@ const ReportSchema = new Schema<IReport>(
   { timestamps: { createdAt: true, updatedAt: false } },
 );
 ReportSchema.index({ status: 1, createdAt: -1 });
+// a community's own Reports tab (Dec 2026): its open ones, newest first
+ReportSchema.index({ communityId: 1, status: 1, createdAt: -1 });
 // One open report per reporter per target — stops accidental double-submits.
 ReportSchema.index(
   { reporterId: 1, targetType: 1, targetId: 1 },

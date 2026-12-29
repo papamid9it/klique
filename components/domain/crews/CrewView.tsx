@@ -489,6 +489,8 @@ function Crew({ crew, tab, embedded, onChange, onGone, onRead, onMenu, reload }:
           gate={null}
           gateText="Join this klique to chat."
           onRead={read}
+          // its messages are reported as a klique's (Dec 2026)
+          reportAs="crewMessage"
           // the Bubbles look, like group chats (Dec 2026)
           look="bubbles"
           placeholder="Message"

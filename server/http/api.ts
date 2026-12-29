@@ -1,3 +1,4 @@
+import { suspendedText } from "@/lib/constants";
 import { unstable_rethrow } from "next/navigation";
 import { after, NextResponse, type NextRequest } from "next/server";
 import { ZodError, type ZodType } from "zod";
@@ -6,7 +7,10 @@ import { allowedOrigins, r2Config, r2PreviousPublicUrls } from "../env";
 import { tokenFromRequest, verifySession } from "../auth/session";
 import { User, type IUser } from "../models/User";
 import { ApiError, unauthorized } from "./errors";
-import { rateLimitShared } from "./rate-limit";
+import { rateLimit, rateLimitShared } from "./rate-limit";
+
+/** signed-out requests a minute from one address (see withApi) */
+const ANON_PER_MINUTE = 300;
 import { maybeRunReminders } from "../services/reminders.service";
 import { getCategories } from "../services/categories.service";
 import { isAdult } from "../policies/adult";
@@ -186,7 +190,7 @@ export function withApi<P = Record<string, never>, A extends AuthMode = "optiona
               void seen();
             }
           }
-          if (viewer?.suspendedAt) throw new ApiError(403, "This account has been suspended. Contact support if you think that's a mistake.", { code: "suspended" });
+          if (viewer?.suspendedAt) throw new ApiError(403, suspendedText(), { code: "suspended" });
           // no date of birth yet (a Google sign-up, or an account from before it was asked): nothing else until it's
           // given, so age rules (18+ communities, kliques) always have it. The site and app show "When's your birthday?"
           if (viewer && !viewer.dob && !DOB_FREE(req)) throw new ApiError(428, "Add your date of birth to carry on.", { code: "dob_required" });
@@ -196,6 +200,10 @@ export function withApi<P = Record<string, never>, A extends AuthMode = "optiona
         }
       }
       if (opts.auth === "required" && !viewer) throw unauthorized();
+      // signed-out visitors (Dec 2026, Jonah): at most 300 requests a minute from one address, a backstop beside Vercel's
+      // firewall. Kept on each server (no trip to Redis per visit). Never a signed-in person (they're counted by their
+      // own limits), and never a webhook or cron (those don't come through here)
+      if (!viewer) rateLimit(`anon:${ip}`, ANON_PER_MINUTE, 60_000);
       await categories;
       if (limited) await limited;
 

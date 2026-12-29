@@ -52,6 +52,7 @@ import type { CommunityCardDTO, CommunityDTO, ShopDTO, ShopFileDTO, ShopItemDTO,
 import { JoinButton } from "@/components/domain/JoinButton";
 import { goBack } from "@/lib/nav";
 import { compactCount } from "@/lib/format";
+import { usePayNames } from "@/components/domain/payments/PayWith";
 
 /*
  * A community's Shop on the website (Dec 2026; server/services/shop.service, rules in lib/shop): the seller's
@@ -1220,6 +1221,8 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
   const toast = useToast();
   const { data: w } = useApi(() => HypeService.wallet(), [], { key: "hype-wallet" });
   const [busy, setBusy] = useState<number | null>(null);
+  // the payment companies switched on now (Dec 2026: it always said Paystack, which may not be the one used)
+  const payNames = usePayNames();
   const exact = w ? Math.max(w.customMin, Math.ceil(need) * w.hypeNaira) : 0;
   const packs = w ? [...w.webPacks.filter((p) => p.hype >= need).slice(0, 4), ...(w.webPacks.some((p) => p.hype === need) ? [] : [{ naira: exact, hype: Math.floor(exact / w.hypeNaira) }])].sort((a, b) => a.naira - b.naira) : [];
   const best = packs.find((p) => p.hype >= need) ?? null;
@@ -1253,7 +1256,7 @@ export function HypeTopUp({ need, what, onClose }: { need: number; what?: string
             ))}
           </ul>
         )}
-        <p className="text-center text-[12px] text-ink-muted">Paid with Paystack. Hype can&apos;t be refunded or swapped for cash.</p>
+        <p className="text-center text-[12px] text-ink-muted">Paid with {payNames}. Hype can&apos;t be refunded or swapped for cash.</p>
       </div>
     </Modal>
   );

@@ -5,18 +5,18 @@
  */
 
 export const NOTIFY_CATEGORIES = [
-  { id: "mentions", label: "Mentions and replies in chat", hint: "Someone @mentions you, or replies to one of your messages, in a channel or your klique's chat." },
+  { id: "mentions", label: "Mentions and replies in chat", hint: "Someone @mentions you, or replies to one of your messages, in a channel or your klique's chat. And a room you're in waking up after a quiet day (at most one of those a day)." },
   { id: "likes", label: "Likes and reactions", hint: "Someone loves your post, likes your board post or comment, or reacts to your comment. Several on one arrive as one notification." },
-  { id: "replies", label: "Topic comments", hint: "New comments on your topics, and replies to your comments. Several on one topic arrive as one notification." },
+  { id: "replies", label: "Topic comments", hint: "New comments on your topics and posts you follow, and replies to your comments. Several on one arrive as one notification, and your phone buzzes once for them." },
   { id: "crews", label: "Kliques", hint: "Requests to join your klique, being let in or not, changes to the meetup, and a reminder an hour before you meet. New messages in your klique chats buzz your phone once (they show in the klique's chat, not here)." },
-  { id: "admin", label: "Communities you run", hint: "People asking to join your private communities (one notification per community, however many ask). Site admins: ads waiting for review." },
-  { id: "community", label: "Your communities", hint: "Your request to join was approved, you were added to a group, made (or no longer) an admin, a timeout, someone going live, and paid groups: renewals, price changes and refunds when a group is deleted." },
+  { id: "admin", label: "Communities you run", hint: "People asking to join your private communities, sales in your shop, contributions to your causes and a cause reaching its goal, and people joining, renewing or leaving your paid groups (group owners too). Several arrive as one notification. Site admins: ads waiting for review." },
+  { id: "community", label: "Your communities", hint: "Your request to join was approved, you were added to a group, made (or no longer) an admin, a timeout, someone going live, paid groups: renewals, price changes and refunds when a group is deleted (a warning that you're about to lose a group you paid for always comes, even with this off), and a cause you contributed to reaching its goal." },
   { id: "events", label: "Events", hint: "New events in your communities and groups, events you're going to changing time or place, being cancelled or removed, and \"starting soon\"." },
   { id: "shop", label: "Shops", hint: "New items and sales in the shops of communities you're in (at most one a day from each shop)." },
   { id: "ads", label: "Your ads", hint: "Your ad was approved, needs changes, started, ends tomorrow, or ended (with its results)." },
   { id: "points", label: "Hype and styles", hint: "Hype you bought, were given, had refunded or had taken back, and a frame or name style ending in 3 days, renewed, or ended." },
   { id: "friends", label: "Friends and message requests", hint: "Friend requests, when someone accepts yours, and someone you're not friends with messaging you first." },
-  { id: "messages", label: "Direct messages", hint: "New DMs and shop chats (orders too). These already show in Messages, so this is push only.", pushOnly: true },
+  { id: "messages", label: "Direct messages", hint: "New DMs and shop chats (orders too). A busy group chat buzzes once until you read it. These already show in Messages, so this is push only.", pushOnly: true },
 ] as const;
 
 /** the categories people see in settings and filters */

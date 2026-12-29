@@ -29,6 +29,11 @@ import { RichText } from "./RichText";
 import { useTagSuggest } from "./TagSuggest";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { shiftHeld } from "@/lib/shiftKey";
+import { ReportDialog } from "@/components/domain/ReportDialog";
+
+/** the newest this many come first; "See older comments" adds OLDER_COMMENTS at a time (server: feed.service) */
+const FIRST_COMMENTS = 500;
+const OLDER_COMMENTS = 100;
 
 /** Replies shown each time you open a thread a bit further. */
 const BATCH = 3;
@@ -179,7 +184,35 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   // own reaction sets off a live reload mid-save, which used to flash the old state back), and the next fast tap
   // builds on them, not on a screen that hasn't redrawn yet
   const held = useRef(new Map<string, ReactionDTO[]>());
-  const list = useMemo(() => (data ?? []).map((x) => (held.current.has(x.id) ? { ...x, reactions: held.current.get(x.id)! } : x)), [data]);
+  // older comments (Dec 2026): the newest 500 come first; "See older comments" adds 100 at a time above them, kept
+  // across live reloads (which only bring the newest again)
+  const [older, setOlder] = useState<FeedCommentDTO[]>([]);
+  const [olderMore, setOlderMore] = useState<boolean | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  useEffect(() => (setOlder([]), setOlderMore(null)), [slug, post.id]);
+  const list = useMemo(() => {
+    const have = new Set((data ?? []).map((x) => x.id));
+    return [...older.filter((x) => !have.has(x.id)), ...(data ?? [])].map((x) => (held.current.has(x.id) ? { ...x, reactions: held.current.get(x.id)! } : x));
+  }, [data, older]);
+  const hasOlder = olderMore ?? (data?.length ?? 0) >= FIRST_COMMENTS;
+  async function loadOlder() {
+    const oldest = [...older, ...(data ?? [])].reduce<string | null>((m, x) => (!m || x.id < m ? x.id : m), null);
+    if (!oldest || loadingOlder) return;
+    setLoadingOlder(true);
+    try {
+      const r = (await FeedService.comments(slug, post.id, oldest)).data;
+      setOlder((o) => [...r.filter((x) => !o.some((y) => y.id === x.id)), ...o]);
+      setOlderMore(r.length >= OLDER_COMMENTS);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setLoadingOlder(false);
+  }
+  // a change to one comment: wherever it is, the newest ones or the older ones
+  const patch = (f: (list: FeedCommentDTO[]) => FeedCommentDTO[]) => {
+    setData((d) => f(d ?? []));
+    setOlder((o) => f(o));
+  };
   // your comments on their way: shown at once, sent behind (a failed one waits for "Not sent · Resend")
   type Outgoing = { c: FeedCommentDTO; input: Draft & { parentId?: string; clientKey: string }; state: "sending" | "failed" };
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
@@ -189,6 +222,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   }, [list, outbox]);
   const stateOf = (id: string) => outbox.find((o) => o.c.id === id)?.state;
   const [editing, setEditing] = useState<string | null>(null);
+  const [reportingComment, setReportingComment] = useState<string | null>(null);
   // "Who?" on a comment's reactions
   const [whoFor, setWhoFor] = useState<string | null>(null);
   // how many replies each thread shows (none until opened)
@@ -269,12 +303,12 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   async function saveEdit(c: FeedCommentDTO, body: string): Promise<string | null> {
     const text = body.trim();
     if (!text && !c.sticker && !c.stickerUrl) return "Write something, or delete the comment.";
-    setData((d) => (d ?? []).map((x) => (x.id === c.id ? { ...x, body: text, editedAt: new Date().toISOString() } : x)));
+    patch((d) => d.map((x) => (x.id === c.id ? { ...x, body: text, editedAt: new Date().toISOString() } : x)));
     setEditing(null);
     try {
       await FeedService.editComment(slug, post.id, c.id, text);
     } catch (e) {
-      setData((d) => (d ?? []).map((x) => (x.id === c.id ? c : x)));
+      patch((d) => d.map((x) => (x.id === c.id ? c : x)));
       if (!autoModPopup(e, text)) toast(errorMessage(e), "error");
     }
     return null;
@@ -286,13 +320,15 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
     if (!shiftHeld() && !(await confirm({ title: "Delete comment?" }))) return;
     // with replies under it, it stays as "Comment deleted"; with none, it goes altogether (as the server keeps it)
     const before = data ?? [];
-    const hasReplies = before.some((x) => x.parentId === c.id && !x.deleted);
-    setData((d) => (hasReplies ? (d ?? []).map((x) => (x.id === c.id ? { ...x, body: "", sticker: null, stickerUrl: null, deleted: true, reactions: [], canDelete: false } : x)) : (d ?? []).filter((x) => x.id !== c.id)));
+    const olderBefore = older;
+    const hasReplies = [...older, ...before].some((x) => x.parentId === c.id && !x.deleted);
+    patch((d) => (hasReplies ? d.map((x) => (x.id === c.id ? { ...x, body: "", sticker: null, stickerUrl: null, deleted: true, reactions: [], canDelete: false } : x)) : d.filter((x) => x.id !== c.id)));
     onCount(Math.max(0, post.commentCount - 1));
     try {
       await FeedService.removeComment(slug, post.id, c.id);
     } catch (e) {
       setData(before);
+      setOlder(olderBefore);
       onCount(post.commentCount);
       toast(errorMessage(e), "error");
     }
@@ -301,7 +337,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   /** Shown at once; the server's counts land when the last request for this comment answers (rolled back on failure). */
   async function react(c: FeedCommentDTO, kind: ReactionKind) {
     if (!requireAuth()) return;
-    const set = (reactions: ReactionDTO[]) => setData((d) => (d ?? []).map((x) => (x.id === c.id ? { ...x, reactions } : x)));
+    const set = (reactions: ReactionDTO[]) => patch((d) => d.map((x) => (x.id === c.id ? { ...x, reactions } : x)));
     // the answer (or the put-back on failure) is the truth again: nothing held any more
     const settle = (reactions: ReactionDTO[]) => {
       held.current.delete(c.id);
@@ -376,6 +412,12 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
               <Icon name="trash" size={13} /> Delete
             </button>
           )}
+          {/* someone else's comment: report it to Klique (Dec 2026) */}
+          {user && !c.deleted && c.author.id !== user.id && !c.id.startsWith("local-") && (
+            <button type="button" onClick={() => setReportingComment(c.id)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 opacity-0 transition group-hover:opacity-100 hover:bg-raised hover:text-ink focus:opacity-100 [@media(pointer:coarse)]:opacity-100">
+              <Icon name="flag" size={13} /> Report
+            </button>
+          )}
         </div>}
       </div>
     </li>
@@ -429,7 +471,13 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
       <span className="font-semibold text-ink">Log in</span>
     </button>
   ) : <p className="rounded-control border border-line bg-raised/50 px-3 py-2.5 text-[13px] text-ink-muted">Join {post.community.name} to comment.</p>;
-  const thread = loading ? <RowSkeleton rows={3} /> : all.length ? <ul className="space-y-4">{all.map(threadOf)}</ul> : <p className="py-6 text-center text-sm text-ink-muted">No comments yet.</p>;
+  // (the browser keeps the reader's place when older ones load above: they land above this button, out of view)
+  const seeOlder = hasOlder && !loading ? (
+    <button type="button" onClick={() => void loadOlder()} disabled={loadingOlder} className="mb-3 text-[13px] font-semibold text-ink-muted hover:text-ink">
+      {loadingOlder ? "Loading…" : "See older comments"}
+    </button>
+  ) : null;
+  const thread = loading ? <RowSkeleton rows={3} /> : all.length ? <>{seeOlder}<ul className="space-y-4">{all.map(threadOf)}</ul>{reportingComment ? <ReportDialog open onClose={() => setReportingComment(null)} targetType="feedComment" targetId={reportingComment} subject="this comment" /> : null}</> : <p className="py-6 text-center text-sm text-ink-muted">No comments yet.</p>;
 
   if (pinned) {
     return (

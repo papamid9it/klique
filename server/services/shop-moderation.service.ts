@@ -10,6 +10,7 @@ import { ShopItem, ShopPurchase, type IShopItem, type IShopPurchase } from "../m
 import { User, type IUser } from "../models/User";
 import { loadBriefs } from "../serializers";
 import { sid } from "./helpers";
+import { standingOf } from "../policies/standing";
 import { notify } from "./push.service";
 import { logAction } from "./admin.service";
 import { resolveSpaceFor } from "./spaces.service";
@@ -41,14 +42,14 @@ export async function complainAboutPurchase(viewer: IUser, purchaseId: string, i
   await rateLimitShared(`purchase-complaint:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   if (await Report.exists({ reporterId: viewer._id, targetType: "shopPurchase", targetId: p._id, status: { $in: ["open", "reviewing"] } })) throw conflict("You've already told us about this one. We'll let you know what happens.");
   await Report.create({ reporterId: viewer._id, targetType: "shopPurchase", targetId: p._id, communityId: p.communityId, reason: input.reason, details: (input.details ?? "").slice(0, 1000), priority: 0 });
-  notify([viewer._id], { title: "We got your complaint", body: "Klique will look at it and tell you what happens.", data: { href: "/settings?tab=purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
+  notify([viewer._id], { title: "We got your complaint", body: "Klique will look at it and tell you what happens.", data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
   return { received: true };
 }
 
 /** tell a buyer how their purchase complaint is going (each step, so they never have to come back to check) */
 export async function tellComplainers(purchaseId: Types.ObjectId, title: string, body: string) {
   const rows = await Report.find({ targetType: "shopPurchase", targetId: purchaseId }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>();
-  if (rows.length) notify([...new Set(rows.map((r) => sid(r.reporterId)))], { title, body, data: { href: "/settings?tab=purchases" } }, { category: "admin", ref: `complaint:${sid(purchaseId)}` });
+  if (rows.length) notify([...new Set(rows.map((r) => sid(r.reporterId)))], { title, body, data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(purchaseId)}` });
 }
 
 /* -------------------------------- refunds -------------------------------- */
@@ -142,7 +143,7 @@ export async function refundPurchase(admin: IUser, purchaseId: string, reason: s
   await logAction(admin, by === "owner" ? "owner.refund" : "shop.refund", "community", p.communityId, c?.name ?? "A shop", `${p.hype.toLocaleString("en-NG")} Hype back to the buyer${by === "owner" ? ", by the owner" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${reason}`.trim(), c ? ownerHref(c) : null, p.communityId);
   // the buyer always hears (a refund from Admin → People has no complaint), and anyone else who complained about it
   const complainers = (await Report.find({ targetType: "shopPurchase", targetId: p._id }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>()).map((r) => sid(r.reporterId));
-  notify([...new Set([sid(p.userId), ...complainers])], { title: "Your Hype is back", body: `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}${by === "owner" && c ? ` by ${c.name}` : ""}.${reason ? ` ${reason}` : ""} It's in your Hype history.`, data: { href: "/settings?tab=purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
+  notify([...new Set([sid(p.userId), ...complainers])], { title: "Your Hype is back", body: `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}${by === "owner" && c ? ` by ${c.name}` : ""}.${reason ? ` ${reason}` : ""} It's in your Hype history.`, data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
   if (c && by === "klique") notify([c.ownerId], { title: `A purchase in ${c.name}'s shop was refunded`, body: `${p.hype.toLocaleString("en-NG")} Hype went back to the buyer${reason ? `: ${reason}` : ""}. Its share (${naira(share)}) comes off your earnings.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `refund:${sid(pay._id)}` });
   return { refunded: p.hype, share };
 }
@@ -199,7 +200,7 @@ export async function appeal(viewer: IUser, slug: string, input: { kind: IAppeal
   if (access.role !== "owner") throw forbidden("Only the community's owner can appeal.");
   const c = space.community;
   const itemId = input.kind === "takedown" && input.itemId && Types.ObjectId.isValid(input.itemId) ? new Types.ObjectId(input.itemId) : null;
-  const live = input.kind === "shop_closed" ? !!shopClosedNow(c) : input.kind === "money_hold" ? !!c.moneyHold : !!(itemId && (await ShopItem.exists({ _id: itemId, communityId: c._id, takedown: { $ne: null } })));
+  const live = input.kind === "standing" ? !!standingOf(c) : input.kind === "shop_closed" ? !!shopClosedNow(c) : input.kind === "money_hold" ? !!c.moneyHold : !!(itemId && (await ShopItem.exists({ _id: itemId, communityId: c._id, takedown: { $ne: null } })));
   if (!live) throw badRequest("There's nothing to appeal: it was already lifted.");
   if (!input.message.trim()) throw badRequest("Tell Klique why.");
   if (await Appeal.exists({ communityId: c._id, kind: input.kind, itemId, status: "open" })) throw conflict("Your appeal is with Klique. You'll hear back.");
@@ -242,10 +243,12 @@ export async function decideAppeal(admin: IUser, id: string, lift: boolean, repl
     if (a.kind === "shop_closed") await Community.updateOne({ _id: a.communityId }, { $set: { shopClosed: null } });
     if (a.kind === "money_hold") await Community.updateOne({ _id: a.communityId }, { $set: { moneyHold: null } });
     if (a.kind === "takedown" && a.itemId) await ShopItem.updateOne({ _id: a.itemId }, { $set: { takedown: null } });
+    // the community restricted or suspended by Klique (Dec 2026): back to normal at once
+    if (a.kind === "standing") await Community.updateOne({ _id: a.communityId }, { $set: { standing: null } });
   }
-  const what = a.kind === "shop_closed" ? "your shop's closure" : a.kind === "money_hold" ? "the hold on your money" : "the take-down";
+  const what = a.kind === "standing" ? `the limits on ${c?.name ?? "your community"}` : a.kind === "shop_closed" ? "your shop's closure" : a.kind === "money_hold" ? "the hold on your money" : "the take-down";
   await logAction(admin, lift ? "appeal.lift" : "appeal.keep", "community", a.communityId, c?.name ?? "A community", `Appeal on ${what}: ${reply.trim() || (lift ? "lifted" : "kept")}`, c ? ownerHref(c) : null, a.communityId);
-  if (c) notify([a.byId], { title: lift ? `Your appeal worked: ${what} is lifted` : `Klique kept ${what}`, body: reply.trim() || (lift ? "Everything is back as it was." : "It stays as it is."), data: { href: ownerHref(c) } }, { category: "admin", ref: `appeal:${sid(a._id)}` });
+  if (c) notify([a.byId], { title: lift ? `Your appeal worked: ${what} is lifted` : `Klique kept ${what}`, body: reply.trim() || (lift ? "Everything is back as it was." : "It stays as it is."), data: { href: a.kind === "standing" ? `/communities/${c.slug}` : ownerHref(c) } }, { category: "admin", ref: `appeal:${sid(a._id)}` });
   return { status: a.status };
 }
 

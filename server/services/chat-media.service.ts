@@ -72,7 +72,8 @@ export async function communityChatMedia(viewer: IUser, slug: string, opts: { ki
   if (!chosen.length) return { items: [], next: null, ...(opts.before ? {} : { counts: { media: 0, links: 0 }, channels: rooms.map(({ id, name }) => ({ id, name })) }) };
   const ids = chosen.map((r) => new Types.ObjectId(r.id));
   const hidden = await hiddenUserIds(viewer._id);
-  const base = { channelId: { $in: ids }, deletedAt: null, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) };
+  // (not one hidden while Klique looks at a report about it: Dec 2026, the Media tab still showed those)
+  const base = { channelId: { $in: ids }, deletedAt: null, hiddenAt: null, ...(hidden.length ? { authorId: { $nin: hidden } } : {}) };
   const rows = await ChannelMessage.find({ ...base, ...kindFilter(opts.kind), ...beforeFilter(opts.before) }).select("_id channelId authorId images body createdAt").sort({ createdAt: -1 }).limit(PAGE + 1).lean<IChannelMessage[]>();
   const page = rows.slice(0, PAGE);
   const briefs = await loadBriefs(page.map((r) => r.authorId).filter(Boolean));
@@ -94,7 +95,7 @@ export async function communityChatMedia(viewer: IUser, slug: string, opts: { ki
 export async function conversationMedia(viewer: IUser, id: string, opts: { kind: ChatMediaKind; before?: string | null }): Promise<ChatMediaPageDTO> {
   const convo = await loadMyConversation(viewer, id);
   const cleared = clearedFor(convo, viewer._id);
-  const base = { conversationId: convo._id, deletedAt: null, ...(cleared ? { createdAt: { $gt: cleared } } : {}) };
+  const base = { conversationId: convo._id, deletedAt: null, hiddenAt: null, ...(cleared ? { createdAt: { $gt: cleared } } : {}) };
   const rows = await Message.find({ ...base, ...kindFilter(opts.kind), ...beforeFilter(opts.before) }).select("_id senderId images body createdAt").sort({ createdAt: -1 }).limit(PAGE + 1).lean<IMessage[]>();
   const page = rows.slice(0, PAGE);
   const briefs = await loadBriefs(page.map((r) => r.senderId));

@@ -16,7 +16,7 @@ import { moveHype } from "./hype.service";
 import { sid } from "./helpers";
 import { isKlique } from "./klique.service";
 import { getMoneyConfig } from "./money.service";
-import { loadBriefs } from "../serializers";
+import { GHOST, loadBriefs } from "../serializers";
 import { notify } from "./push.service";
 import { resolveSpaceFor } from "./spaces.service";
 
@@ -99,6 +99,9 @@ export async function saveCause(viewer: IUser, slug: string, input: z.infer<type
     if (count >= MAX_CAUSES) throw badRequest(`A community can have up to ${MAX_CAUSES} causes. End one first.`);
     row = (await DonationButton.create({ ...set, communityId: community._id, position: Date.now() })).toObject() as IDonationButton;
   }
+  // a goal set at or below what's already raised counts as reached, quietly (nobody reached it by giving); a higher one
+  // is a fresh goal, announced when gifts reach it (goalReached)
+  if (row.goalHype && (row.raisedHype ?? 0) >= row.goalHype && row.goalReachedFor !== row.goalHype) await DonationButton.updateOne({ _id: row._id }, { $set: { goalReachedFor: row.goalHype } });
   // one main cause: this one when asked (or when it's the only one), the others no longer
   const only = (await DonationButton.countDocuments({ communityId: community._id, active: true })) === 1;
   if (input.main || only) {
@@ -131,7 +134,8 @@ export async function giveToCause(viewer: IUser, slug: string, id: string, input
   const { space, access } = await resolveSpaceFor(viewer, slug);
   if (space.sub || !access.canView || noCauses(space.community)) throw notFound("We couldn't find that cause.");
   const community = space.community;
-  if (access.role === "owner") throw badRequest("You can't give to your own community's cause.");
+  if (access.role === "owner") throw badRequest("You can't contribute to your own community's cause.");
+  if (access.banned) throw forbidden("You can't contribute to this community's causes.");
   // restricted or suspended by Klique: causes are paused
   if (standingOf(community)) throw forbidden(`${community.name}'s causes are paused by Klique for now.`);
   const cause = Types.ObjectId.isValid(id) ? await DonationButton.findOne({ _id: id, communityId: community._id, active: true }).lean<IDonationButton>() : null;
@@ -156,10 +160,10 @@ export async function giveToCause(viewer: IUser, slug: string, id: string, input
       await Payment.create({ kind: "donation", communityId: community._id, buttonId: cause._id, userId: viewer._id, amount, feePercent, fee, net: amount - fee, hype: input.hype, message: input.anonymous ? "anonymous" : "", reference, status: "pending" })
     ).toObject() as IPayment;
   } catch (e) {
-    if ((e as { code?: number })?.code === 11000) throw conflict("That gift is already on its way.");
+    if ((e as { code?: number })?.code === 11000) throw conflict("That contribution is already on its way.");
     throw e;
   }
-  const balance = await moveHype(viewer._id, -input.hype, "cause", `Gift to ${cause.label || cause.title}`, `cause:${sid(row._id)}`);
+  const balance = await moveHype(viewer._id, -input.hype, "cause", `Contribution to ${cause.label || cause.title}`, `cause:${sid(row._id)}`);
   if (balance === null) {
     await Payment.deleteOne({ _id: row._id, status: "pending" });
     throw new ApiError(402, `You need ${input.hype.toLocaleString("en-NG")} Hype for that.`, { code: "not_enough_hype" });
@@ -175,8 +179,8 @@ export async function giveToCause(viewer: IUser, slug: string, id: string, input
   const runners = await Membership.find({ communityId: community._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
   notify(
     runners.map((m) => m.userId),
-    { title: `${who} gave ${input.hype.toLocaleString("en-NG")} Hype to ${cause.title}`, body: toKlique(community) ? "Thank you from the Klique Team." : `${naira(amount - fee)} for ${community.name}, after Klique's share.`, data: { href: `/communities/${community.slug}?view=dashboard&d=money` } },
-    { ...(input.anonymous ? {} : { actorId: viewer._id }), category: "admin", groupKey: `cause:${sid(cause._id)}`, many: (n) => `${n} gifts to ${cause.title}`, ref: `money:${sid(community._id)}` },
+    { title: `${who} contributed ${input.hype.toLocaleString("en-NG")} Hype to ${cause.title}`, body: toKlique(community) ? "Thank you from the Klique Team." : `${naira(net)} for ${community.name}, after Klique's share.`, data: { href: `/communities/${community.slug}?view=dashboard&d=money` } },
+    { ...(input.anonymous ? {} : { actorId: viewer._id }), category: "admin", groupKey: `cause:${sid(cause._id)}`, many: (n) => `${n} contributions to ${cause.title}`, ref: `money:${sid(community._id)}`, pushOnce: true, rebuzzAfter: 60 * 60 },
   );
   notify([viewer._id], { title: `Thank you for supporting ${community.name}`, body: `${input.hype.toLocaleString("en-NG")} Hype to ${cause.title}.`, data: { href: `/communities/${community.slug}` } }, { category: "community", ref: `receipt:${reference}` });
   return { balance, cause: causeDto(after ?? cause, staff) };
@@ -191,7 +195,34 @@ async function finishCauseGift(row: IPayment, net: number): Promise<boolean> {
   if (!done.modifiedCount) return false;
   const first = !(await Payment.exists({ buttonId: row.buttonId, userId: row.userId, status: "paid", _id: { $ne: row._id } }));
   await DonationButton.updateOne({ _id: row.buttonId }, { $inc: { raisedHype: row.hype ?? 0, raised: row.amount, ...(first ? { donors: 1 } : {}) } });
+  if (row.buttonId) await goalReached(row.buttonId).catch((e) => console.warn("[cause goal]", (e as Error)?.message));
   return true;
+}
+
+/**
+ * A cause reaching its goal (Dec 2026): its owner and admins hear, and so does everyone who gave (anonymous givers too:
+ * anonymous is what others see, not whether you hear back). Nobody else in the community. Once per goal: claimed in the
+ * cause itself (goalReachedFor), so gifts after it, or two at the same moment, never announce it twice; a goal raised
+ * later is a fresh one to reach. One big gift passing it is the same as many small ones.
+ */
+async function goalReached(buttonId: Types.ObjectId) {
+  const b = await DonationButton.findById(buttonId).lean<IDonationButton>();
+  const goal = b?.goalHype ?? 0;
+  // an ended cause (a gift finished late) isn't announced
+  if (!b || !b.active || !goal || (b.raisedHype ?? 0) < goal || b.goalReachedFor === goal) return;
+  const claimed = await DonationButton.updateOne({ _id: b._id, active: true, goalHype: goal, goalReachedFor: { $ne: goal } }, { $set: { goalReachedFor: goal } });
+  if (!claimed.modifiedCount) return;
+  const { Community } = await import("../models/Community");
+  const community = await Community.findById(b.communityId).select("slug name").lean<Pick<ICommunity, "_id" | "slug" | "name">>();
+  if (!community) return;
+  const raised = (b.raisedHype ?? 0).toLocaleString("en-NG");
+  const people = b.donors ?? 0;
+  const href = `/communities/${community.slug}`;
+  const runners = (await Membership.find({ communityId: community._id, subcommunityId: null, status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => m.userId);
+  notify(runners, { title: `${b.title} reached its goal 🎉`, body: `${raised} Hype from ${people === 1 ? "1 person" : `${people.toLocaleString("en-NG")} people`}. You can raise the goal or end the cause.`, data: { href: `${href}?view=dashboard&d=money` } }, { category: "admin", ref: `money:${sid(community._id)}` });
+  const staff = new Set(runners.map(sid));
+  const givers = ((await Payment.distinct("userId", { buttonId: b._id, status: "paid" })) as Types.ObjectId[]).filter((u) => u && !staff.has(sid(u)));
+  if (givers.length) notify(givers, { title: `${b.title} reached its goal`, body: `You helped ${community.name} raise ${raised} Hype. Thank you.`, data: { href } }, { category: "community", ref: `community:${sid(community._id)}` });
 }
 
 /** a gift still going through isn't touched for this long */
@@ -237,12 +268,51 @@ export async function causeSupporters(viewer: IUser, slug: string, id: string, a
   const page = rows.slice(0, SUPPORTERS_PAGE);
   const named = page.filter((p) => p.message !== "anonymous");
   const people = await loadBriefs(named.map((p) => p.userId));
+  // Klique's admins can refund a gift here (Dec 2026, Jonah: for mistakes and fraud), and so can the community's owner
+  // (its own causes, the owner refund: within 30 days, not paid out yet), never its other admins
+  const owner = sid(community.ownerId) === sid(viewer._id);
+  const admin = !owner && isSiteAdmin(viewer);
+  const states = owner ? await (await import("./admin-refunds.service")).refundStates(community._id, page) : null;
   return {
     items: page.map((p) => {
       const anonymous = p.message === "anonymous";
-      return { id: sid(p._id), user: anonymous ? null : (people.get(sid(p.userId)) ?? null), anonymous, hype: p.hype ?? 0, at: (p.paidAt ?? p.createdAt).toISOString() };
+      return { id: sid(p._id), user: anonymous ? null : (people.get(sid(p.userId)) ?? GHOST), anonymous, hype: p.hype ?? 0, at: (p.paidAt ?? p.createdAt).toISOString(), ...(admin && (p.hype ?? 0) > 0 ? { canRefund: true } : {}), ...(states?.get(sid(p._id)) ? { refund: states.get(sid(p._id)) } : {}) };
     }),
     nextCursor: rows.length > SUPPORTERS_PAGE ? sid(page[page.length - 1]._id) : null,
     total: cause.donors,
   };
+}
+
+/* ------------------------------ complaints ------------------------------ */
+
+export const GIFT_COMPLAINT_REASONS = [
+  { id: "mistake", label: "I contributed by mistake, or the wrong amount" },
+  { id: "not_me", label: "I didn't make this contribution" },
+  { id: "misleading", label: "The cause isn't what it said" },
+  { id: "other", label: "Something else" },
+] as const;
+
+/**
+ * A giver's "Problem with this gift?" (Dec 2026): a report on the gift itself, into Admin → Reports with the rest, the
+ * same way a shop purchase complaint goes; Klique can refund it there (admin-refunds refundCauseGift). The owner isn't
+ * told who complained.
+ */
+export async function complainAboutGift(viewer: IUser, giftId: string, input: { reason: string; details?: string }) {
+  const g = Types.ObjectId.isValid(giftId) ? await Payment.findOne({ _id: giftId, userId: viewer._id, kind: "donation" }).lean<IPayment>() : null;
+  if (!g) throw notFound("We couldn't find that contribution.");
+  if (g.status === "refunded" || g.refundedAt) throw conflict("This contribution was already refunded.");
+  if (!GIFT_COMPLAINT_REASONS.some((r) => r.id === input.reason)) throw badRequest("Pick what went wrong.");
+  await rateLimitShared(`gift-complaint:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
+  const { Report } = await import("../models/Safety");
+  if (await Report.exists({ reporterId: viewer._id, targetType: "causeGift", targetId: g._id, status: { $in: ["open", "reviewing"] } })) throw conflict("You've already told us about this one. We'll let you know what happens.");
+  await Report.create({ reporterId: viewer._id, targetType: "causeGift", targetId: g._id, communityId: g.communityId, reason: input.reason, details: (input.details ?? "").slice(0, 1000), priority: 0 });
+  notify([viewer._id], { title: "We got your complaint", body: "Klique will look at your contribution and tell you what happens.", data: { href: "/settings?tab=hype" } }, { category: "points", ref: `complaint:${sid(g._id)}` });
+  return { received: true };
+}
+
+/** tell a giver how their complaint about a gift is going (each step) */
+export async function tellGiftComplainers(giftId: Types.ObjectId, title: string, body: string) {
+  const { Report } = await import("../models/Safety");
+  const rows = await Report.find({ targetType: "causeGift", targetId: giftId }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>();
+  if (rows.length) notify([...new Set(rows.map((r) => sid(r.reporterId)))], { title, body, data: { href: "/settings?tab=hype" } }, { category: "points", ref: `complaint:${sid(giftId)}` });
 }

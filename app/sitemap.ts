@@ -4,15 +4,20 @@ import { connectDb } from "@/server/db";
 import { appUrl } from "@/server/env";
 import { Community, type ICommunity } from "@/server/models/Community";
 import { Event, type IEvent } from "@/server/models/Event";
+import { listedFilter } from "@/server/policies/standing";
 
-/** Public pages search engines may list: upcoming public events and public communities. Built per request from the database. */
+/**
+ * Public pages search engines may list: upcoming public events and public communities. Built per request from the database.
+ * Never an event still waiting for approval (or turned down), an 18+ or explicit community, or one Klique restricted or
+ * suspended (Dec 2026: they were listed, though their pages are kept out of browsing).
+ */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   await connection();
   await connectDb();
   const base = appUrl();
   const [events, communities] = await Promise.all([
-    Event.find({ audience: "public", cancelled: false, startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(5000).select("_id updatedAt").lean<Pick<IEvent, "_id" | "updatedAt">[]>(),
-    Community.find({ privacy: "public" }).sort({ memberCount: -1 }).limit(5000).select("slug updatedAt").lean<Pick<ICommunity, "slug" | "updatedAt">[]>(),
+    Event.find({ audience: "public", cancelled: false, review: null, startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(5000).select("_id updatedAt").lean<Pick<IEvent, "_id" | "updatedAt">[]>(),
+    Community.find({ privacy: "public", adult: { $ne: true }, explicit: { $ne: true }, ...listedFilter() }).sort({ memberCount: -1 }).limit(5000).select("slug updatedAt").lean<Pick<ICommunity, "slug" | "updatedAt">[]>(),
   ]);
   return [
     { url: base, changeFrequency: "daily", priority: 1 },

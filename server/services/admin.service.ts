@@ -90,6 +90,32 @@ async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Pr
       const author = (await loadBriefs([p.authorId])).get(sid(p.authorId)) ?? null;
       return { title: `Post in ${c?.name ?? "a community"}`, body: p.title ? `${p.title}\n\n${p.caption}` : p.caption, images: p.media.map((m) => (m.kind === "video" ? (m.poster ?? m.url) : m.url)), author, href: c ? `/p/${sid(p._id)}` : null, gone: false, removable: true };
     }
+    case "topic": {
+      // a board post (Dec 2026)
+      const { Topic } = await import("../models/Topic");
+      const t = await Topic.findById(r.targetId).lean<{ title: string; body?: string; communityId: Types.ObjectId; authorId: Types.ObjectId; media?: { kind: string; url: string; poster?: string | null }[] }>();
+      if (!t) return none;
+      const c = await Community.findById(t.communityId).select("slug name").lean<Pick<ICommunity, "slug" | "name">>();
+      const author = (await loadBriefs([t.authorId])).get(sid(t.authorId)) ?? null;
+      return { title: `Board post in ${c?.name ?? "a community"}`, body: `${t.title}${t.body ? `\n\n${t.body}` : ""}`, images: (t.media ?? []).map((m) => (m.kind === "video" ? (m.poster ?? m.url) : m.url)), author, href: c ? `/communities/${c.slug}?view=topics&t=${sid(r.targetId)}` : null, gone: false, removable: true };
+    }
+    case "feedComment": {
+      // a comment on a photo or video post (Dec 2026)
+      const cm = await FeedComment.findById(r.targetId).lean<{ postId: Types.ObjectId; communityId: Types.ObjectId; authorId: Types.ObjectId; body: string; deletedAt?: Date | null }>();
+      if (!cm || cm.deletedAt) return none;
+      const c = await Community.findById(cm.communityId).select("name").lean<Pick<ICommunity, "name">>();
+      const author = (await loadBriefs([cm.authorId])).get(sid(cm.authorId)) ?? null;
+      return { title: `Comment on a post in ${c?.name ?? "a community"}`, body: cm.body, images: [], author, href: `/p/${sid(cm.postId)}?c=${sid(r.targetId)}`, gone: false, removable: true };
+    }
+    case "crewMessage": {
+      // a message in a klique's chat (Dec 2026)
+      const { CrewMessage } = await import("../models/Crew");
+      const m = await CrewMessage.findById(r.targetId).lean<{ crewId: Types.ObjectId; userId: Types.ObjectId; body: string; images?: string[]; deletedAt?: Date | null }>();
+      if (!m || m.deletedAt) return none;
+      const k = await Crew.findById(m.crewId).select("title").lean<Pick<ICrew, "title">>();
+      const author = (await loadBriefs([m.userId])).get(sid(m.userId)) ?? null;
+      return { title: `Message in the klique "${k?.title ?? "a klique"}"`, body: m.body, images: m.images ?? [], author, href: `/kliques/${sid(m.crewId)}`, gone: false, removable: true };
+    }
     case "post": {
       const p = await Post.findById(r.targetId).lean<IPost>();
       if (!p) return none;
@@ -121,6 +147,16 @@ async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Pr
       const [x, c] = await Promise.all([ShopItem.findById(p.itemId).select("name images imageUrl").lean<{ name: string; images?: string[]; imageUrl?: string | null }>(), Community.findById(p.communityId).select("slug name ownerId").lean<Pick<ICommunity, "slug" | "name" | "ownerId">>()]);
       const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
       return { title: `Purchase complaint: ${x?.name ?? "a product"} from ${c?.name ?? "a shop"}`, body: `${p.hype ? `${p.hype.toLocaleString("en-NG")} Hype` : "Free"} · bought ${p.createdAt.toISOString().slice(0, 10)}${r.details ? ` · “${r.details}”` : ""}`, images: x?.images?.length ? x.images.slice(0, 1) : x?.imageUrl ? [x.imageUrl] : [], author, href: c ? `/communities/${c.slug}/shop` : null, gone: false, removable: false, refundable: !!p.hype && !!p.paymentId };
+    }
+    case "causeGift": {
+      // a giver's "problem with this gift" (Dec 2026): how much, to which cause, in which community. Klique sees who
+      // gave it (the giver complained); the owner never learns it from here
+      const { DonationButton, Payment } = await import("../models/Money");
+      const g = await Payment.findById(r.targetId).lean<{ buttonId: Types.ObjectId | null; communityId: Types.ObjectId; hype?: number; status: string; refundedAt?: Date | null; message?: string; createdAt: Date }>();
+      if (!g || g.status === "refunded" || g.refundedAt) return { ...none, title: "This contribution was refunded or is gone" };
+      const [b, c] = await Promise.all([g.buttonId ? DonationButton.findById(g.buttonId).select("title imageUrl").lean<{ title: string; imageUrl?: string | null }>() : null, Community.findById(g.communityId).select("slug name ownerId").lean<Pick<ICommunity, "slug" | "name" | "ownerId">>()]);
+      const author = c ? ((await loadBriefs([c.ownerId])).get(sid(c.ownerId)) ?? null) : null;
+      return { title: `Contribution complaint: ${b?.title ?? "a cause"} in ${c?.name ?? "a community"}`, body: `${(g.hype ?? 0).toLocaleString("en-NG")} Hype · contributed ${g.createdAt.toISOString().slice(0, 10)}${g.message === "anonymous" ? " · anonymously" : ""}${r.details ? ` · “${r.details}”` : ""}`, images: b?.imageUrl ? [b.imageUrl] : [], author, href: c ? `/communities/${c.slug}` : null, gone: false, removable: false, refundable: !!g.hype };
     }
     case "community": {
       const c = await Community.findById(r.targetId).lean<ICommunity>();
@@ -244,6 +280,7 @@ async function removeTarget(r: IReport, admin: IUser) {
     }
     case "event": {
       const e = await Event.findById(r.targetId).lean<IEvent>();
+      if (e) await (await import("./ad-campaigns.service")).stopAdsFor({ eventIds: [e._id] }, "klique", `Klique removed "${e.title}" after a report.`).catch(() => 0);
       if (e) await purgeEvent(e);
       return;
     }
@@ -267,6 +304,34 @@ async function removeTarget(r: IReport, admin: IUser) {
       const comments = await FeedComment.find({ postId: p._id }).distinct("_id");
       await Promise.all([Reaction.deleteMany({ targetType: "feedComment", targetId: { $in: comments } }), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id })]);
       deleteUploads(p.media.flatMap((m) => [m.url, m.poster]), { force: true });
+      return;
+    }
+    case "topic": {
+      // the same as its author or a moderator deleting it (its comments, likes, follows and chat go with it)
+      const { Topic } = await import("../models/Topic");
+      const t = await Topic.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      const c = t ? await Community.findById(t.communityId).select("slug").lean<{ slug: string }>() : null;
+      if (!c) return;
+      const { resolveSpaceFor } = await import("./spaces.service");
+      const { space, access } = await resolveSpaceFor(admin, c.slug);
+      await (await import("./topics.service")).deleteTopic(admin, space, access, sid(r.targetId));
+      return;
+    }
+    case "feedComment": {
+      const cm = await FeedComment.findById(r.targetId).select("postId communityId deletedAt").lean<{ postId: Types.ObjectId; communityId: Types.ObjectId; deletedAt?: Date | null }>();
+      const c = cm && !cm.deletedAt ? await Community.findById(cm.communityId).select("slug").lean<{ slug: string }>() : null;
+      if (!cm || !c) return;
+      const { resolveSpaceFor } = await import("./spaces.service");
+      const { space, access } = await resolveSpaceFor(admin, c.slug);
+      await (await import("./feed.service")).deleteComment(admin, space, access, sid(cm.postId), sid(r.targetId));
+      return;
+    }
+    case "crewMessage": {
+      const { CrewMessage } = await import("../models/Crew");
+      const m = await CrewMessage.findById(r.targetId).select("crewId deletedAt images stickerUrl").lean<{ crewId: Types.ObjectId; deletedAt?: Date | null; images?: string[]; stickerUrl?: string | null }>();
+      if (!m || m.deletedAt) return;
+      await CrewMessage.updateOne({ _id: r.targetId }, { $set: { body: "", sticker: null, stickerUrl: null, images: [], mentions: [], deletedAt: new Date() } });
+      deleteUploads([...(m.images ?? []), m.stickerUrl], { force: true }); // removed by a moderator: saved copies go too
       return;
     }
     case "klique": {
@@ -307,6 +372,12 @@ async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
       const c = o ? await Community.findById(o.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>() : null;
       return c?.ownerId ?? null;
     }
+    case "causeGift": {
+      const { Payment } = await import("../models/Money");
+      const g = await Payment.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
+      const c = g ? await Community.findById(g.communityId).select("ownerId").lean<Pick<ICommunity, "ownerId">>() : null;
+      return c?.ownerId ?? null;
+    }
     case "shopPurchase": {
       const { ShopPurchase } = await import("../models/ShopItem");
       const p = await ShopPurchase.findById(r.targetId).select("communityId").lean<{ communityId: Types.ObjectId }>();
@@ -331,6 +402,16 @@ async function authorOf(r: IReport): Promise<Types.ObjectId | null> {
       return (await Message.findById(r.targetId).select("senderId").lean<Pick<IMessage, "senderId">>())?.senderId ?? null;
     case "feedPost":
       return (await FeedPost.findById(r.targetId).select("authorId").lean<Pick<IFeedPost, "authorId">>())?.authorId ?? null;
+    case "topic": {
+      const { Topic } = await import("../models/Topic");
+      return (await Topic.findById(r.targetId).select("authorId").lean<{ authorId: Types.ObjectId }>())?.authorId ?? null;
+    }
+    case "feedComment":
+      return (await FeedComment.findById(r.targetId).select("authorId").lean<{ authorId: Types.ObjectId }>())?.authorId ?? null;
+    case "crewMessage": {
+      const { CrewMessage } = await import("../models/Crew");
+      return (await CrewMessage.findById(r.targetId).select("userId").lean<{ userId: Types.ObjectId }>())?.userId ?? null;
+    }
     case "klique":
       return (await Crew.findById(r.targetId).select("hostId").lean<Pick<ICrew, "hostId">>())?.hostId ?? null;
     case "live": {
@@ -363,6 +444,7 @@ export async function actOnReport(admin: IUser, id: string, action: ReportAction
     await Report.updateOne({ _id: r._id }, { status: "reviewing" });
     // a buyer's purchase complaint: they hear Klique is looking at it (Dec 2026)
     if (r.targetType === "shopPurchase") await mod.tellComplainers(r.targetId, "Klique is looking at your complaint", "We'll tell you how it ends.");
+    if (r.targetType === "causeGift") await (await import("./causes.service")).tellGiftComplainers(r.targetId, "Klique is looking at your complaint", "We'll tell you how it ends.");
     return { status: "reviewing" as const };
   }
   if (action === "dismiss") {
@@ -370,12 +452,15 @@ export async function actOnReport(admin: IUser, id: string, action: ReportAction
     await unhideAfterReview(r.targetType, r.targetId);
     await logAction(admin, "report.dismiss", r.targetType, r.targetId, label, note || r.reason, target.gone ? null : target.href, r.communityId);
     if (r.targetType === "shopPurchase") await mod.tellComplainers(r.targetId, "Your complaint was looked at", note ? `No refund: ${note}` : "Klique looked into it and decided there's nothing to refund.");
+    if (r.targetType === "causeGift") await (await import("./causes.service")).tellGiftComplainers(r.targetId, "Your complaint was looked at", note ? `No refund: ${note}` : "Klique looked into it and decided there's nothing to refund.");
     return { status: "dismissed" as const };
   }
   // a purchase complaint upheld (Dec 2026): its Hype goes back to the buyer (they're told in refundPurchase)
   if (action === "refund") {
-    if (r.targetType !== "shopPurchase") throw badRequest("Only a purchase can be refunded.");
-    await mod.refundPurchase(admin, sid(r.targetId), note);
+    if (r.targetType !== "shopPurchase" && r.targetType !== "causeGift") throw badRequest("Only a purchase or a contribution can be refunded.");
+    // a gift (Dec 2026): the same refund as from the person or the cause, so once however it's reached; the giver is told
+    if (r.targetType === "causeGift") await (await import("./admin-refunds.service")).refundCauseGift(admin, r.targetId, note || "Klique upheld your complaint.");
+    else await mod.refundPurchase(admin, sid(r.targetId), note);
     await closeAll(r, "actioned");
     return { status: "actioned" as const };
   }
@@ -508,6 +593,7 @@ export async function userDetail(userId: string): Promise<AdminUserDetailDTO> {
     stats: { communitiesOwned, memberships, eventsHosted, reportsAgainst, reportsFiled },
     communities: communities.map((c) => ({ slug: c.slug, name: c.name, memberCount: c.memberCount })),
     events: events.map((e) => ({ id: sid(e._id), title: e.title, startsAt: e.startsAt.toISOString(), cancelled: e.cancelled })),
+    runs: u.suspendedAt ? await whatTheyRun(u._id) : null,
     history: await toAudit(history),
     hype: u.giftHype ?? 0,
     // their points (earned reputation), given or taken here too (Dec 2026: moved from Admin → Points)
@@ -610,12 +696,15 @@ export async function setEventCancelled(admin: IUser, id: string, cancelled: boo
   const e = await Event.findByIdAndUpdate(id, { cancelled }, { returnDocument: "after" }).lean<IEvent>();
   if (!e) throw notFound("That event is gone.");
   await logAction(admin, cancelled ? "event.cancel" : "event.restore", "event", e._id, e.title, note, `/events/${sid(e._id)}`);
+  // Klique cancelling it: its ads stop, with the days left owed back (Dec 2026)
+  if (cancelled) await (await import("./ad-campaigns.service")).stopAdsFor({ eventIds: [e._id] }, "klique", `Klique cancelled "${e.title}".`).catch(() => 0);
   return { cancelled: e.cancelled };
 }
 
 export async function adminDeleteEvent(admin: IUser, id: string, note = "") {
   const e = await Event.findById(id).lean<IEvent>();
   if (!e) throw notFound("That event is gone.");
+  await (await import("./ad-campaigns.service")).stopAdsFor({ eventIds: [e._id] }, "klique", `Klique removed "${e.title}".`).catch(() => 0);
   await purgeEvent(e);
   await logAction(admin, "event.delete", "event", e._id, e.title, note, null);
   return { deleted: true };
@@ -716,6 +805,8 @@ export async function adminCommunityStanding(admin: IUser, id: string, input: { 
     if (standingOf(c)) notify([c.ownerId], { title: `${c.name} is back to normal`, body: "The Klique Team lifted what was on your community. Thanks for sorting it out.", data: { href } }, { category: "admin", ref: `standing:${sid(c._id)}` });
   } else {
     await Community.updateOne({ _id: c._id }, { $set: { standing: { state: input.action === "restrict" ? "restricted" : "suspended", until, reason, at: new Date() } } });
+    // its ads can't run while it's restricted or suspended: stopped, with the days left owed back (Klique's doing)
+    await (await import("./ad-campaigns.service")).stopAdsFor({ communityId: c._id }, "klique", `Klique ${input.action === "restrict" ? "restricted" : "suspended"} ${c.name}, so its ads can't run.`).catch(() => 0);
     notify(
       [c.ownerId],
       input.action === "restrict"
@@ -732,6 +823,7 @@ export async function adminDeleteCommunity(admin: IUser, id: string, note = "", 
   const c = await Community.findById(id).lean<ICommunity>();
   if (!c) throw notFound("That community is gone.");
   if (c.official) throw forbidden("Official Klique communities can't be deleted: Klique's own events live there.");
+  await (await import("./ad-campaigns.service")).stopAdsFor({ communityId: c._id }, "klique", `Klique deleted ${c.name}.`).catch(() => 0);
   await purgeCommunity(c);
   await logAction(admin, "community.delete", "community", c._id, c.name, note, null);
   // banned for good: its owner's account goes too, when asked (they're told on the sign-in screen)
@@ -931,4 +1023,87 @@ export async function systemStatus(): Promise<SystemStatusDTO> {
     appUrl: appUrl(),
     environment: isProd() ? "production" : "development",
   };
+}
+
+/* ------------------------- a community's own reports ------------------------- */
+
+/** what an owner's Reports tab never shows: reports about the community itself, people's profiles, complaints about its
+ * own shop or money (those are about the people running it), and child-safety reports (Klique only) */
+const OWNER_HIDDEN_TYPES = ["community", "user", "shopPurchase", "causeGift", "shopOrder", "ad"];
+
+
+/**
+ * Reports about things inside a community (Dec 2026, Jonah), for its owner and admins, newest first, a page at a time
+ * (`before`: the last one's time). Never who reported. Klique still sees and decides every one in Admin → Reports; this
+ * is so the people who run it can act too (remove it, time someone out). One row per reported thing.
+ */
+export async function communityReports(viewer: IUser, slug: string, opts: { before?: string | null; limit?: number } = {}): Promise<{ items: import("@/lib/types").CommunityReportDTO[]; next: string | null }> {
+  const { resolveSpaceFor } = await import("./spaces.service");
+  const { space, access } = await resolveSpaceFor(viewer, slug);
+  if (space.sub || !(access.role === "owner" || access.role === "admin" || isSiteAdmin(viewer))) throw forbidden("Only this community's owner and admins can see its reports.");
+  const limit = Math.max(1, Math.min(50, opts.limit ?? 20));
+  const before = opts.before ? new Date(opts.before) : null;
+  const match = { communityId: space.community._id, status: { $in: ["open", "reviewing"] }, targetType: { $nin: OWNER_HIDDEN_TYPES }, reason: { $ne: "minor" }, ...(before && !Number.isNaN(+before) ? { createdAt: { $lt: before } } : {}) };
+  // one row per thing: its newest report, and how many there are
+  const rows = await Report.aggregate<{ _id: { t: string; id: Types.ObjectId }; last: IReport; count: number; at: Date }>([
+    { $match: match },
+    { $sort: { createdAt: -1 } },
+    { $group: { _id: { t: "$targetType", id: "$targetId" }, last: { $first: "$$ROOT" }, count: { $sum: 1 }, at: { $first: "$createdAt" } } },
+    { $sort: { at: -1 } },
+    { $limit: limit + 1 },
+  ]);
+  const page = rows.slice(0, limit);
+  const items = await Promise.all(
+    page.map(async (r) => ({ id: String(r.last._id), targetType: r.last.targetType, reason: r.last.reason, details: r.last.details ?? "", count: r.count, createdAt: r.at.toISOString(), target: await describeTarget(r.last, new Map()) })),
+  );
+  return { items, next: rows.length > limit ? page[page.length - 1].at.toISOString() : null };
+}
+
+/** A suspended person's communities (with their shop, money and admins), upcoming events and live kliques (Dec 2026). */
+async function whatTheyRun(userId: Types.ObjectId): Promise<NonNullable<AdminUserDetailDTO["runs"]>> {
+  const { communityOwed } = await import("./money.service");
+  const owned = await Community.find({ ownerId: userId }).sort({ memberCount: -1 }).limit(50).select("_id slug name memberCount shop").lean<(Pick<ICommunity, "_id" | "slug" | "name" | "memberCount"> & { shop?: { on?: boolean } | null })[]>();
+  const communities = await Promise.all(
+    owned.map(async (c) => {
+      const [owed, adminRows] = await Promise.all([
+        communityOwed(c._id),
+        Membership.find({ communityId: c._id, subcommunityId: null, status: "active", role: "admin" }).select("userId").limit(10).lean<{ userId: Types.ObjectId }[]>(),
+      ]);
+      const briefs = await loadBriefs(adminRows.map((a) => a.userId));
+      return { slug: c.slug, name: c.name, memberCount: c.memberCount ?? 0, shopOpen: !!c.shop?.on, available: owed.available, requested: owed.requested, admins: adminRows.flatMap((a) => { const b = briefs.get(sid(a.userId)); return b ? [{ handle: b.handle, displayName: b.displayName }] : []; }) };
+    }),
+  );
+  const [upcoming, kliques] = await Promise.all([
+    Event.find({ hostId: userId, cancelled: false, startsAt: { $gte: new Date() } }).sort({ startsAt: 1 }).limit(20).select("title startsAt").lean<Pick<IEvent, "_id" | "title" | "startsAt">[]>(),
+    Crew.find({ hostId: userId, meetupAt: { $gte: new Date(Date.now() - 24 * 60 * 60_000) } }).sort({ meetupAt: 1 }).limit(20).select("title meetupAt memberCount").lean<Pick<ICrew, "_id" | "title" | "meetupAt" | "memberCount">[]>(),
+  ]);
+  return {
+    communities,
+    upcomingEvents: upcoming.map((e) => ({ id: sid(e._id), title: e.title, startsAt: e.startsAt.toISOString() })),
+    kliques: kliques.map((k) => ({ id: sid(k._id), title: k.title, meetupAt: k.meetupAt.toISOString(), memberCount: k.memberCount })),
+  };
+}
+
+/**
+ * Klique hands a community over (Dec 2026, a suspended owner's, or any that needs it): to one of its active members,
+ * who becomes its owner, as the owner's own hand-over does; the old owner stays an admin (if they're still in it). Its
+ * money and payouts go to the new owner from now on (a payout the old owner already asked for is decided in Payouts).
+ */
+export async function adminHandOver(admin: IUser, slug: string, handle: string): Promise<{ owner: string }> {
+  const { resolveSpace } = await import("./spaces.service");
+  const space = await resolveSpace(slug);
+  const c = space.community;
+  const next = await User.findOne({ handle: handle.replace(/^@/, "").toLowerCase() }).lean<IUser>();
+  if (!next) throw notFound("We couldn't find anyone with that handle.");
+  if (sid(next._id) === sid(c.ownerId)) throw conflict("They already own it.");
+  if (next.suspendedAt) throw badRequest("They're suspended too. Pick someone else.");
+  const row = await Membership.findOne({ userId: next._id, communityId: c._id, subcommunityId: null, status: "active" }).select("_id").lean<{ _id: Types.ObjectId }>();
+  if (!row) throw badRequest("They have to be a member of the community first.");
+  await Membership.updateOne({ _id: row._id }, { $set: { role: "owner" } });
+  await Membership.updateOne({ userId: c.ownerId, communityId: c._id, subcommunityId: null }, { $set: { role: "admin" } });
+  await Community.updateOne({ _id: c._id }, { $set: { ownerId: next._id, payoutBank: null } });
+  const old = await User.findById(c.ownerId).select("handle").lean<{ handle: string }>();
+  await logAction(admin, "community.owner", "community", c._id, c.name, `Handed over by Klique from @${old?.handle ?? "?"} to @${next.handle}`, `/communities/${c.slug}`, c._id);
+  notify([next._id], { title: `You now own ${c.name}`, body: "Klique handed it over to you. Its money (shop sales, paid groups, causes) and payouts are yours from now on.", data: { href: `/communities/${c.slug}` } }, { category: "community", ref: `community:${sid(c._id)}` });
+  return { owner: next.handle };
 }

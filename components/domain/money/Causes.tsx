@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isApiError } from "@/app/ApiCore";
 import { CommunityService, type CauseInput } from "@/app/services/CommunityService";
+import { AdminService } from "@/app/services/AdminService";
 import { HypeService } from "@/app/services/HypeService";
 import { HypeCoin } from "@/components/domain/hype/HypeCoin";
+import { OwnerRefund } from "./OwnerRefund";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -140,7 +142,9 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
       key.current = newKey();
       onClose();
     } catch (e) {
-      key.current = newKey();
+      // a clear answer (not enough Hype, ended…): the next try is a new gift. No answer (a dropped connection): the gift
+      // may have gone through, so the same key again, and the server hands back that one rather than taking Hype twice
+      if (isApiError(e)) key.current = newKey();
       toast(isApiError(e) && e.code === "not_enough_hype" ? "Not enough Hype. Get some below." : errorMessage(e), "error");
     }
     setBusy(false);
@@ -189,12 +193,12 @@ function GiveModal({ c, cause: start, onClose }: { c: CommunityDTO; cause: Cause
         </div>
         <label className="flex items-center gap-2 text-[13px]">
           <input type="checkbox" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} className="size-4 accent-[var(--color-accent-text)]" />
-          Give anonymously
+          Contribute anonymously
         </label>
         <label className="flex items-start gap-2 text-[13px]">
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[var(--color-accent-text)]" />
           <span>
-            {info.data?.toKlique ? "I understand this is a gift to support Klique, not a purchase: it can't be refunded." : `I understand this is a gift to the community, not a purchase: it can't be refunded. Klique keeps ${fee}%.`}{" "}
+            {info.data?.toKlique ? "I understand this is a contribution to support Klique, not a purchase: it can't be refunded." : `I understand this is a contribution to the community, not a purchase: it can't be refunded. Klique keeps ${fee}%.`}{" "}
             <Link href="/terms/payments#causes" className="underline">Terms</Link>
           </span>
         </label>
@@ -238,7 +242,7 @@ export function CausesSettings({ c }: { c: CommunityDTO }) {
   return (
     <div className="space-y-4">
       <p className="text-[13.5px] leading-relaxed text-ink-muted">
-        {data.toKlique ? "Klique HQ's causes support Klique itself: everything given is Klique's, with nothing to pay out." : `Members give Hype to what you're raising for. Klique keeps ${data.feePercent}%; your community gets ${100 - data.feePercent}%, paid with your other payouts.`} Up to {data.max} causes; the main one shows in the community&apos;s left panel and beside its posts. Gifts can&apos;t be refunded.
+        {data.toKlique ? "Klique HQ's causes support Klique itself: everything given is Klique's, with nothing to pay out." : `Members contribute Hype to what you're raising for. Klique keeps ${data.feePercent}%; your community gets ${100 - data.feePercent}%, paid with your other payouts.`} Up to {data.max} causes; the main one shows in the community&apos;s left panel and beside its posts. Contributions can&apos;t be refunded.
       </p>
       {!data.unlocked ? (
         <EmptyState icon="lock" title="Not open yet">
@@ -349,11 +353,30 @@ function CauseForm({ c, cause, first, onClose, onSaved }: { c: CommunityDTO; cau
 }
 
 /** Who gave to a cause (owner and admins only), newest first; more load as you scroll to the end. */
-function SupportersModal({ c, cause, onClose }: { c: CommunityDTO; cause: CauseDTO; onClose: () => void }) {
+function SupportersModal({ c, cause, onClose }: { c: Pick<CommunityDTO, "slug" | "name">; cause: CauseDTO; onClose: () => void }) {
   const toast = useToast();
   const [items, setItems] = useState<CauseSupporterDTO[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  // Klique's admins only (canRefund): one gift back, with a reason the giver sees
+  const [refunding, setRefunding] = useState<CauseSupporterDTO | null>(null);
+  const [why, setWhy] = useState("");
+  const [sending, setSending] = useState(false);
+  const refund = async () => {
+    if (!refunding || sending) return;
+    if (!why.trim()) return toast("Say why: they see it.", "error");
+    setSending(true);
+    try {
+      const r = await AdminService.refundCauseGift(refunding.id, why.trim());
+      toast(`${hype(r.data.refunded)} Hype went back`, "success");
+      setItems((list) => list.filter((y) => y.id !== refunding.id));
+      setRefunding(null);
+      setWhy("");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setSending(false);
+  };
   const load = useCallback(async (after?: string | null) => {
     setBusy(true);
     try {
@@ -385,15 +408,63 @@ function SupportersModal({ c, cause, onClose }: { c: CommunityDTO; cause: CauseD
                 {x.user ? <Avatar name={x.user.displayName} src={x.user.avatarUrl} size={32} /> : <span className="inline-flex size-8 items-center justify-center rounded-full bg-raised text-ink-muted"><Icon name="user" size={15} /></span>}
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-semibold">{x.user ? x.user.displayName : "Someone"}</span>
-                  <span className="block text-[12px] text-ink-muted">{x.anonymous ? "Gave anonymously · " : ""}{when(x.at)}</span>
+                  <span className="block text-[12px] text-ink-muted">{x.anonymous ? "Contributed anonymously · " : ""}{when(x.at)}</span>
                 </span>
                 <span className="flex items-center gap-1 font-mono text-sm font-semibold"><HypeCoin size={14} />{hype(x.hype)}</span>
+                {x.canRefund ? <Button size="sm" onClick={() => (setRefunding(x), setWhy(""))}>Refund</Button> : null}
+                {/* the owner's own refund (as for shop and group payments); an anonymous giver stays "the contributor" */}
+                {x.refund ? <OwnerRefund slug={c.slug} paymentId={x.id} refund={x.refund} buyer={x.user && !x.anonymous ? x.user.displayName : "the contributor"} what={`${hype(x.hype)} Hype to ${cause.title}`} onDone={() => setItems((list) => list.filter((y) => y.id !== x.id))} /> : null}
               </li>
             ))}
           </ul>
         )}
         {busy && items.length > 0 && <p className="py-3 text-center text-[12.5px] text-ink-muted">Loading more…</p>}
       </div>
+      {refunding ? (
+        <div className="mt-3 space-y-3 border-t border-line pt-3">
+          <p className="text-sm font-semibold">Refund {hype(refunding.hype)} Hype{refunding.user && !refunding.anonymous ? ` to ${refunding.user.displayName}` : ""}?</p>
+          <p className="text-[13px] text-ink-muted">It goes back to the contributor and comes off this cause and {c.name}&apos;s earnings (off its next payout if it was paid out). Klique only: for mistakes and fraud.</p>
+          <TextArea label="Why" hint="The contributor sees this." value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} />
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setRefunding(null)}>Cancel</Button>
+            <Button variant="danger" loading={sending} onClick={() => void refund()}>Refund</Button>
+          </div>
+        </div>
+      ) : null}
     </Modal>
+  );
+}
+
+/**
+ * Admin → Communities → Causes (Dec 2026, Jonah): a community's causes, ended ones aside, each opening its gifts with a
+ * Refund on each (Klique's admins; the same refund as from the person or a report, so once however it's reached).
+ */
+export function AdminCauses({ slug, name, onClose }: { slug: string; name: string; onClose: () => void }) {
+  const { data, loading, error, reload } = useApi(() => CommunityService.causes(slug), [slug]);
+  const [open, setOpen] = useState<CauseDTO | null>(null);
+  const items = data?.items ?? [];
+  return (
+    <>
+      <Modal open={!open} onClose={onClose} title={`${name}: causes`} description="Open one to see its contributions and refund one (mistakes and fraud only)." size="sm">
+        {loading && !data ? <RowSkeleton rows={3} /> : error ? <ErrorState message={error} onRetry={reload} /> : items.length === 0 ? (
+          <p className="py-6 text-center text-sm text-ink-muted">No running causes.</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {items.map((x) => (
+              <li key={x.id}>
+                <button type="button" onClick={() => setOpen(x)} className="flex w-full items-center gap-3 py-2.5 text-left hover:bg-raised/40">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{x.title}</span>
+                    <span className="block text-[12px] text-ink-muted">{hype(x.raisedHype)}{x.goalHype ? ` of ${hype(x.goalHype)}` : ""} Hype · {x.supporters ?? 0} {x.supporters === 1 ? "supporter" : "supporters"}</span>
+                  </span>
+                  <Icon name="chevron-right" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Modal>
+      {open ? <SupportersModal c={{ slug, name }} cause={open} onClose={() => (setOpen(null), void reload())} /> : null}
+    </>
   );
 }

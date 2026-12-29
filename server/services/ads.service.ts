@@ -1,4 +1,5 @@
 import "server-only";
+import { listedFilter } from "../policies/standing";
 import { createHash } from "node:crypto";
 import { Types } from "mongoose";
 import { rateLimitShared } from "../http/rate-limit";
@@ -86,9 +87,16 @@ export async function serveAds(
   const events = eventIds.length ? await Event.find({ _id: { $in: eventIds }, cancelled: false, review: null, startsAt: { $gt: now } }).lean<IEvent[]>() : [];
   const visible = new Map<string, IEvent>();
   for (const e of events) if (await canSeeEventAd(e, viewer)) visible.set(sid(e._id), e);
+  // an event whose community Klique restricted or suspended: not advertised while that lasts (Dec 2026)
+  const homes = [...new Set([...visible.values()].flatMap((e) => (e.communityId ? [sid(e.communityId)] : [])))];
+  if (homes.length) {
+    const listed = new Set((await Community.find({ _id: { $in: homes }, ...listedFilter() }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((c) => sid(c._id)));
+    for (const [id, e] of visible) if (e.communityId && !listed.has(sid(e.communityId))) visible.delete(id);
+  }
   // Sponsored communities: still public, and not one this viewer is already in.
   const commIds = eligible.filter((a) => a.kind === "community" && a.communityId).map((a) => a.communityId!);
-  const comms = commIds.length ? await Community.find({ _id: { $in: commIds }, privacy: "public" }).lean<ICommunity[]>() : [];
+  // (and not one Klique restricted or suspended: kept out of browsing, so out of ads too, Dec 2026)
+  const comms = commIds.length ? await Community.find({ _id: { $in: commIds }, privacy: "public", ...listedFilter() }).lean<ICommunity[]>() : [];
   const joined = viewer && comms.length ? new Set((await Membership.find({ userId: viewer._id, communityId: { $in: comms.map((c) => c._id) }, subcommunityId: null, status: "active" }).select("communityId").lean<{ communityId: Types.ObjectId }[]>()).map((m) => sid(m.communityId))) : new Set<string>();
   const commById = new Map(comms.filter((c) => !joined.has(sid(c._id))).map((c) => [sid(c._id), c]));
   eligible = eligible.filter((a) =>

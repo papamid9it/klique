@@ -859,6 +859,12 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     if (massWanted === "here") for (const id of massIds) if (!mentions.some((m) => sid(m) === sid(id))) mentions.push(id);
   }
   const replyTarget = replyToId ? await ChannelMessage.findOne({ _id: replyToId, channelId: channel._id }).select("_id authorId").lean<{ _id: Types.ObjectId; authorId: Types.ObjectId }>() : null;
+  // across a block (Dec 2026, Jonah): no reply to their message, and no comment in a board post's chat they started
+  if (replyTarget && (await (await import("./blocks")).blockedEitherWay(viewer._id, replyTarget.authorId))) throw forbidden("You can't reply to this message.");
+  if (channel.topicId && !channel.slug.startsWith("live-")) {
+    const owner = await Topic.findById(channel.topicId).select("authorId").lean<{ authorId: Types.ObjectId }>();
+    if (owner && (await (await import("./blocks")).blockedEitherWay(viewer._id, owner.authorId))) throw forbidden("You can't comment on this post.");
+  }
   // a poll rides on its own message (anything else sent with it is dropped)
   const poll = input.poll ? await createPoll(viewer, { scope: "channel", targetId: channel._id, communityId: channel.communityId }, input.poll) : null;
   const doc = poll

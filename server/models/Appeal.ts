@@ -8,7 +8,7 @@ import { defineModel } from "./define";
 export interface IAppeal {
   _id: Types.ObjectId;
   communityId: Types.ObjectId;
-  kind: "shop_closed" | "takedown" | "money_hold";
+  kind: "shop_closed" | "takedown" | "money_hold" | "standing";
   /** the product, for a take-down */
   itemId: Types.ObjectId | null;
   byId: Types.ObjectId;
@@ -23,7 +23,7 @@ export interface IAppeal {
 const AppealSchema = new Schema<IAppeal>(
   {
     communityId: { type: Schema.Types.ObjectId, ref: "Community", required: true },
-    kind: { type: String, enum: ["shop_closed", "takedown", "money_hold"], required: true },
+    kind: { type: String, enum: ["shop_closed", "takedown", "money_hold", "standing"], required: true },
     itemId: { type: Schema.Types.ObjectId, default: null },
     byId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     message: { type: String, default: "", maxlength: 1000 },

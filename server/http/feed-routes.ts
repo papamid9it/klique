@@ -86,9 +86,10 @@ export const feedCommentReactors = withApi<Comment>({ auth: "optional" }, async 
   return whoReactedToComment(viewer, space, access, params.postId, params.commentId);
 });
 
-export const feedComments = withApi<Post>({ auth: "optional" }, async ({ params, viewer }) => {
+// ?before=<comment id>: the older ones above it ("See older comments")
+export const feedComments = withApi<Post>({ auth: "optional" }, async ({ req, params, viewer }) => {
   const { space, access } = await resolveSpaceFor(viewer, params.slug);
-  return listComments(viewer, space, access, params.postId);
+  return listComments(viewer, space, access, params.postId, new URL(req.url).searchParams.get("before"));
 });
 
 export const feedCommentCreate = withApi<Post, "required">({ auth: "required" }, async ({ req, params, viewer }) => {

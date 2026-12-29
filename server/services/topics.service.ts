@@ -19,7 +19,7 @@ import type { commentCreateSchema, commentUpdateSchema, topicCreateSchema, topic
 import { ensureBoards, resolveBoard, canPostIn } from "./boards.service";
 import { LIMITS, TRENDING_MIN_COMMENTS } from "@/lib/constants";
 import { emitRemoved, emitTopic } from "./realtime";
-import { hiddenUserIds } from "./blocks";
+import { blockedEitherWay, hiddenUserIds } from "./blocks";
 import { escapeRegex, sid, topicFileUrls } from "./helpers";
 import type { IUser } from "../models/User";
 import { awardPointsLater } from "./points.service";
@@ -219,7 +219,7 @@ export async function listTopics(viewer: IUser | null, space: Space, access: Spa
     ]);
   } else {
     const sort: Record<string, 1 | -1> =
-      q.sort === "top" ? { pinned: -1, likeCount: -1, createdAt: -1 } : q.sort === "active" ? { pinned: -1, lastActivityAt: -1, _id: -1 } : { pinned: -1, createdAt: -1 };
+      q.sort === "top" ? { pinned: -1, likeCount: -1, createdAt: -1, _id: -1 } : q.sort === "active" ? { pinned: -1, lastActivityAt: -1, _id: -1 } : { pinned: -1, createdAt: -1, _id: -1 };
     rows = await Topic.find(match).sort(sort).skip(skip).limit(PAGE + 1).lean<ITopic[]>();
   }
   return { items: await toTopics(rows.slice(0, PAGE), viewer), page: q.page, hasMore: rows.length > PAGE };
@@ -436,6 +436,8 @@ export async function createComment(viewer: IUser, space: Space, access: SpaceAc
   assertCanPost(access);
   assertNotPostBanned(access);
   if (t.locked && !access.canManage) throw forbidden("This topic is locked.");
+  // a block either way with whoever posted it (Dec 2026, Jonah): no comment, said plainly
+  if (await blockedEitherWay(viewer._id, t.authorId)) throw forbidden("You can't comment on this post.");
   // the same reply again (a double tap, a retry): the one already made
   if (input.clientKey) {
     const again = await TopicComment.findOne({ topicId: t._id, authorId: viewer._id, clientKey: input.clientKey }).lean<ITopicComment>();
@@ -451,6 +453,7 @@ export async function createComment(viewer: IUser, space: Space, access: SpaceAc
   if (input.parentId) {
     const parent = await TopicComment.findOne({ _id: input.parentId, topicId: t._id }).select("_id deletedAt authorId").lean<Pick<ITopicComment, "_id" | "deletedAt" | "authorId">>();
     if (!parent) throw notFound("The comment you're replying to is gone.");
+    if (!parent.deletedAt && (await blockedEitherWay(viewer._id, parent.authorId))) throw forbidden("You can't reply to this comment.");
     parentId = parent._id;
     parentAuthor = parent.deletedAt ? null : parent.authorId;
   }
@@ -549,6 +552,8 @@ export async function toggleLike(viewer: IUser, space: Space, access: SpaceAcces
   const what = targetType === "topic" ? "board post" : "comment";
   const words = { one: (name: string) => `${name} liked your ${what}`, many: (n: number) => `${n} people liked your ${what}` };
   const existing = await TopicLike.findOneAndDelete({ userId: viewer._id, targetType, targetId });
+  // a new like across a block (Dec 2026, Jonah): refused; taking one back above is always fine
+  if (!existing && (await blockedEitherWay(viewer._id, ownerId))) throw forbidden(`You can't like this ${targetType === "topic" ? "post" : "comment"}.`);
   let liked: boolean;
   if (existing) {
     liked = false;
@@ -593,4 +598,40 @@ export async function whoLiked(viewer: IUser | null, space: Space, access: Space
   const rows = await TopicLike.find({ targetType, targetId, ...(hidden.length ? { userId: { $nin: hidden } } : {}) }).sort({ _id: -1 }).limit(200).select("userId").lean<{ userId: Types.ObjectId }[]>();
   const people = await loadBriefs(rows.map((r) => r.userId));
   return { items: rows.flatMap((r) => (people.get(sid(r.userId)) ? [{ user: people.get(sid(r.userId))! }] : [])), total: rows.length };
+}
+
+/** how many board posts or comments a deleted account's clean-up clears at once */
+const PURGE_BATCH = 20;
+
+/**
+ * Someone deleting their account (Dec 2026, Jonah): their board posts go whole (with everyone's comments and likes on
+ * them, the follows, the post's chat and its files, by their own keys), the same as deleting one; their comments on
+ * other people's board posts become "Comment deleted" with each post's count put right. In batches, so a lot of them
+ * never runs into the request's time limit.
+ */
+export async function purgeUserTopics(userId: Types.ObjectId) {
+  const mine = await Topic.find({ authorId: userId }).select("_id communityId imageUrl media").lean<Pick<ITopic, "_id" | "communityId" | "imageUrl" | "media">[]>();
+  for (let i = 0; i < mine.length; i += PURGE_BATCH) {
+    await Promise.all(
+      mine.slice(i, i + PURGE_BATCH).map(async (t) => {
+        await Promise.all([TopicComment.deleteMany({ topicId: t._id }), TopicLike.deleteMany({ topicId: t._id }), TopicFollow.deleteMany({ topicId: t._id }), deleteTopicThread(t._id), Topic.deleteOne({ _id: t._id })]);
+        deleteUploads(topicFileUrls(t));
+        emitRemoved(t.communityId, "topic", t._id);
+      }),
+    );
+  }
+  const comments = await TopicComment.find({ authorId: userId, deletedAt: null }).select("_id topicId").lean<{ _id: Types.ObjectId; topicId: Types.ObjectId }[]>();
+  for (let i = 0; i < comments.length; i += PURGE_BATCH) {
+    await Promise.all(
+      comments.slice(i, i + PURGE_BATCH).map((c) =>
+        Promise.all([
+          TopicComment.updateOne({ _id: c._id }, { $set: { body: "", deletedAt: new Date(), likeCount: 0 } }),
+          Topic.updateOne({ _id: c.topicId, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } }),
+          TopicLike.deleteMany({ targetType: "comment", targetId: c._id }),
+        ]),
+      ),
+    );
+  }
+  // and the posts they followed
+  await TopicFollow.deleteMany({ userId });
 }

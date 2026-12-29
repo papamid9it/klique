@@ -1215,7 +1215,7 @@ export async function unlockItem(viewer: IUser, slug: string, id: string): Promi
   notify(
     (await shopStaff(c)).filter((u) => sid(u) !== sid(viewer._id)),
     { title: hype ? `${viewer.displayName} unlocked ${row.name}` : `${viewer.displayName} got ${row.name}`, body: hype ? `${hype.toLocaleString("en-NG")} Hype in ${c.name}'s ${shopName}.` : `Free, from ${c.name}'s ${shopName}.`, data: { href: `/communities/${c.slug}?settings=shop` } },
-    { actorId: viewer._id, category: "admin", groupKey: `shop-sales:${sid(c._id)}`, many: (n) => `${n} sales in ${c.name}'s ${shopName}`, ref: `money:${sid(c._id)}` },
+    { actorId: viewer._id, category: "admin", groupKey: `shop-sales:${sid(c._id)}`, many: (n) => `${n} sales in ${c.name}'s ${shopName}`, ref: `money:${sid(c._id)}`, pushOnce: true, rebuzzAfter: 60 * 60 },
   );
   const fresh = await ShopItem.findById(row._id).lean<IShopItem>();
   return itemDto(fresh ?? row, false, 0, true);

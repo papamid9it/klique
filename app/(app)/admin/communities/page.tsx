@@ -7,6 +7,7 @@ import { errorMessage } from "@/app/ApiCore";
 import { AdminService } from "@/app/services/AdminService";
 import { AdminHeader, Badge, ConfirmDialog, LoadMore, Panel, SearchBox, Segmented, TableHead, Toolbar } from "@/components/domain/admin/AdminParts";
 import { AdminGate } from "@/components/domain/admin/AdminShell";
+import { AdminCauses } from "@/components/domain/money/Causes";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +38,8 @@ function AdminCommunitiesPageContent() {
   const [acting, setActing] = useState<AdminCommunityRow | null>(null);
   // its moderation history (Dec 2026)
   const [history, setHistory] = useState<AdminCommunityRow | null>(null);
+  // its causes and their gifts, with a Refund on each (Dec 2026)
+  const [causes, setCauses] = useState<AdminCommunityRow | null>(null);
   const { items, loading, loadingMore, error, hasMore, loadMore, reload, setItems } = usePaged<AdminCommunityRow>((page) => AdminService.communities({ sort, q: query, page, ...(which === "adult" ? { adult: "1" as const } : which === "verification" ? { verification: "1" as const } : {}) }), [sort, query, which], { keepPrevious: true });
 
   return (
@@ -167,6 +170,9 @@ function AdminCommunitiesPageContent() {
                   <Button size="sm" variant="ghost" onClick={() => setHistory(c)}>
                     History
                   </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setCauses(c)}>
+                    Causes
+                  </Button>
                   <Button size="sm" variant="danger" onClick={() => setPending(c)} aria-label={`Delete ${c.name}`}>
                     <Icon name="trash" size={14} />
                   </Button>
@@ -178,6 +184,7 @@ function AdminCommunitiesPageContent() {
         <LoadMore hasMore={hasMore} loading={loadingMore} onClick={() => void loadMore()} />
       </Panel>
       {history && <HistoryModal c={history} onClose={() => setHistory(null)} />}
+      {causes && <AdminCauses slug={causes.slug} name={causes.name} onClose={() => setCauses(null)} />}
       {acting && (
         <ActModal
           c={acting}
@@ -341,7 +348,7 @@ export function HistoryModal({ c, onClose }: { c: AdminCommunityRow; onClose: ()
     setBusy(false);
   };
   useEffect(() => void load(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const word = (a: string) => ({ "community.warn": "Warned", "community.restrict": "Restricted", "community.suspend": "Suspended", "community.lift": "Lifted", "community.standing": "Standing changed", "owner.refund": "Owner refunded", "group.refund": "Refunded (paid group)", "look.refund": "Refunded (shop look)", "money.hold": "Money held", "money.release": "Money let go", "shop.close": "Shop closed", "shop.reopen": "Shop reopened", "shop.takedown": "Take-down asked", "shop.refund": "Refund", "appeal.lift": "Appeal: lifted", "appeal.keep": "Appeal: kept", "report.dismiss": "Report dismissed", "content.delete": "Content removed" })[a] ?? a;
+  const word = (a: string) => ({ "community.warn": "Warned", "community.restrict": "Restricted", "community.suspend": "Suspended", "community.lift": "Lifted", "community.standing": "Standing changed", "owner.refund": "Owner refunded", "group.refund": "Refunded (paid group)", "look.refund": "Refunded (shop look)", "cause.refund": "Refunded (contribution to a cause)", "community.owner": "Handed over", "money.hold": "Money held", "money.release": "Money let go", "shop.close": "Shop closed", "shop.reopen": "Shop reopened", "shop.takedown": "Take-down asked", "shop.refund": "Refund", "appeal.lift": "Appeal: lifted", "appeal.keep": "Appeal: kept", "report.dismiss": "Report dismissed", "content.delete": "Content removed" })[a] ?? a;
   return (
     <Modal open onClose={onClose} title={`${c.name}: history`} description="Everything Klique did here, newest first." size="lg">
       {/* the owner's own refunds (Dec 2026): many in a month is worth a look */}

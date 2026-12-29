@@ -92,7 +92,7 @@ const STATUS: Record<string, { label: string; tone: "good" | "neutral" | "bad" }
 
 /** Settings → Payouts: the balance, asking for it to be paid to a bank (the owner), and every payout so far. */
 /** the parts of "Ready to pay out", by where the money came from */
-const AVAILABLE_PARTS = [["donation", "Causes and donations"], ["shop", "Shop sales"], ["group", "Paid groups"]] as const;
+const AVAILABLE_PARTS = [["donation", "Causes"], ["shop", "Shop sales"], ["group", "Paid groups"]] as const;
 
 export function PayoutsSettings({ slug }: { slug: string }) {
   const { data, loading, error, reload, setData } = useMoney(slug);
@@ -233,7 +233,7 @@ export function MoneySummary({ slug }: { slug: string }) {
               <Avatar name={p.user.displayName} src={p.user.avatarUrl} size={28} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px]">
-                  <span className="font-semibold">{p.user.displayName}</span> <span className="text-ink-muted">{p.kind === "donation" ? "gave to" : "paid for"}</span> {p.forTitle}
+                  <span className="font-semibold">{p.user.displayName}</span> <span className="text-ink-muted">{p.kind === "donation" ? "contributed to" : "paid for"}</span> {p.forTitle}
                 </span>
                 <span className="block font-mono text-[12px] text-ink-muted">{now ? relativeStamp(p.createdAt, now) : ""}</span>
               </span>
