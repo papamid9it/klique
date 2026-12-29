@@ -2,6 +2,7 @@ import ApiClient from "@/app/ApiCore";
 import type { PollInput } from "./PollService";
 import type { ReactionKind } from "@/lib/reactions";
 import type {
+  ChannelPostPolicy,
   ReactionDTO,
   ChannelCategoryDTO,
   Move,
@@ -53,8 +54,11 @@ export interface ChannelInput {
   voiceNotes?: boolean;
   /** guest list for a private channel (create only) */
   memberIds?: string[];
-  /** custom roles' allow / deny on this channel */
+  /** custom roles' allow / deny on this channel (and the picked roles for any "Roles I choose") */
   overrides?: RoleOverrideDTO[];
+  /** who writes here, and who may ping everyone (Dec 2026) */
+  postPolicy?: ChannelPostPolicy;
+  pingPolicy?: ChannelPostPolicy;
 }
 
 /** Chat for communities and groups: channels, categories, guest lists and messages. Same service for web, mobile and desktop. */

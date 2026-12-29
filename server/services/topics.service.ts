@@ -70,6 +70,9 @@ async function toTopics(rows: ITopic[], viewer: IUser | null): Promise<TopicDTO[
   const authorRole = new Map(authorRoles.map((m) => [`${sid(m.communityId)}:${sid(m.userId)}`, m.role]));
   const byCommunity = new Map(communities.map((c) => [sid(c._id), c]));
   const me = viewer ? sid(viewer._id) : "";
+  // "Delete messages" (Dec 2026): a page of one community's board posts
+  const { removableBy } = await import("./roles.service");
+  const removable = communityIds.length === 1 ? await removableBy(rows[0].communityId, viewer?._id, rows.map((r) => r.authorId)) : () => false;
 
   return liveOwnEmbeds(rows.flatMap((t) => {
     const author = authors.get(sid(t.authorId));
@@ -109,7 +112,7 @@ async function toTopics(rows: ITopic[], viewer: IUser | null): Promise<TopicDTO[
         community: { id: sid(c._id), slug: c.slug, name: c.name, interest: c.interest, coverImage: c.coverImage ?? null },
         // authors edit their own; owners/admins may also edit anyone they outrank
         canEdit: (mine && member) || (moderator && target !== undefined && outranks(role ?? null, target)),
-        canDelete: mine || siteAdmin || (moderator && (target === undefined || outranks(role ?? null, target))),
+        canDelete: mine || siteAdmin || (moderator && (target === undefined || outranks(role ?? null, target))) || removable(t.authorId),
         canModerate: moderator,
         canLike: member,
         canComment: member && !stoppedIn.has(sid(t.communityId)) && (!t.locked || moderator),
@@ -132,6 +135,7 @@ async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: To
   const likedSet = new Set(liked.map((l) => sid(l.targetId)));
   const roleOf = new Map(authorRoles.map((m) => [sid(m.userId), m.role]));
   const me = viewer ? sid(viewer._id) : "";
+  const removable = await (await import("./roles.service")).removableBy(topic.community.id, viewer?._id, rows.map((r) => r.authorId));
   return liveOwnEmbeds(rows.flatMap((c) => {
     const author = authors.get(sid(c.authorId));
     if (!author) return [];
@@ -153,7 +157,7 @@ async function toComments(rows: ITopicComment[], viewer: IUser | null, topic: To
         author,
         canEdit: !gone && ((mine && topic.canComment) || (topic.canModerate && outranksAuthor(myRole, roleOf.get(sid(c.authorId))))),
         // owners/admins may edit and remove comments from anyone they outrank (the server re-checks rank)
-        canDelete: !gone && (mine || (!!viewer && isSiteAdmin(viewer)) || (topic.canModerate && outranksAuthor(myRole, roleOf.get(sid(c.authorId))))),
+        canDelete: !gone && (mine || (!!viewer && isSiteAdmin(viewer)) || (topic.canModerate && outranksAuthor(myRole, roleOf.get(sid(c.authorId)))) || removable(c.authorId)),
       },
     ];
   }));
@@ -385,9 +389,7 @@ export async function deleteTopic(viewer: IUser, space: Space, access: SpaceAcce
   const t = await loadTopic(space, topicId);
   const asAdmin = sid(t.authorId) !== sid(viewer._id) && isSiteAdmin(viewer);
   if (sid(t.authorId) !== sid(viewer._id) && !asAdmin) {
-    if (!access.canManage) throw forbidden("You can only delete your own topics.");
-    const authorM = await Membership.findOne({ communityId: t.communityId, subcommunityId: null, userId: t.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();
-    if (authorM && !outranks(access.role, authorM.role)) throw forbidden("You can't remove a topic from someone of equal or higher rank.");
+    await (await import("./roles.service")).assertMayRemove(access, t.communityId, t.authorId, "a board post");
   }
   await Promise.all([TopicComment.deleteMany({ topicId: t._id }), TopicLike.deleteMany({ topicId: t._id }), TopicFollow.deleteMany({ topicId: t._id }), deleteTopicThread(t._id), Topic.deleteOne({ _id: t._id })]);
   deleteUploads(topicFileUrls(t));
@@ -485,9 +487,7 @@ export async function deleteComment(viewer: IUser, space: Space, access: SpaceAc
   const { c, mine } = await ownComment(viewer, t, commentId);
   const asAdmin = !mine && isSiteAdmin(viewer);
   if (!mine && !asAdmin) {
-    if (!access.canManage) throw forbidden("You can only delete your own comments.");
-    const authorM = await Membership.findOne({ communityId: t.communityId, subcommunityId: null, userId: c.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();
-    if (authorM && !outranks(access.role, authorM.role)) throw forbidden("You can't remove a comment from someone of equal or higher rank.");
+    await (await import("./roles.service")).assertMayRemove(access, t.communityId, c.authorId, "a comment");
   }
   await Promise.all([
     TopicComment.updateOne({ _id: c._id }, { $set: { body: "", deletedAt: new Date(), likeCount: 0 } }),

@@ -1240,13 +1240,18 @@ export interface BlockedUserDTO {
 /* ------------------------------ channels ---------------------------- */
 
 export type ChannelType = "text" | "announcement" | "voice";
-export type ChannelVisibility = "all" | "managers" | "invite";
+/** who sees a room: everyone · owners and admins · owners, admins and moderators · owners, admins and picked roles · a guest list */
+export type ChannelVisibility = "all" | "managers" | "staff" | "roles" | "invite";
+/** who writes in a room (Dec 2026); the same choices without the guest list */
+export type ChannelPostPolicy = "all" | "managers" | "staff" | "roles";
 
 /** a role's allow / deny on a channel or category (custom roles; null = as usual) */
 export interface RoleOverrideDTO {
   roleId: Id;
   view: "allow" | "deny" | null;
   post: "allow" | "deny" | null;
+  /** may ping everyone here (a room's "Roles I choose" for pinging) */
+  ping?: "allow" | null;
 }
 
 /** A thread in a channel's thread list. */
@@ -1279,6 +1284,14 @@ export interface ChannelDTO {
   topic: string;
   type: ChannelType;
   visibility: ChannelVisibility;
+  /** people who manage rooms: who may write and who may ping everyone (unset: the room's usual rule); the roles picked for
+   *  any "roles" choice are the "allow"s in `overrides` */
+  postPolicy?: ChannelPostPolicy;
+  pingPolicy?: ChannelPostPolicy;
+  /** you can see it but not write: who can ("Only owners and admins can post in this channel.") */
+  postNote?: string;
+  /** you can't ping everyone here: who can, and that yours sends as plain words */
+  pingNote?: string;
   categoryId: Id | null;
   position: number;
   lastMessageAt: ISODate | null;

@@ -55,6 +55,9 @@ import { assertNotPostBanned,
   assertCanView,
   canPostInChannel,
   canSeeChannel,
+  pingPolicyOf,
+  postPolicyOf,
+  pingsInRoom,
   subAccessFrom,
   type Space,
   type SpaceAccess,
@@ -70,6 +73,7 @@ import { emitChannel, emitTopic, publish, rtChannel } from "./realtime";
 import { Notification } from "../models/Notification";
 import { Board, Topic, TopicComment, TopicFollow, type ITopic, type ITopicComment } from "../models/Topic";
 import { mentionBriefs, resolveMentions } from "./mentions";
+import { openRoom, roomReaders } from "./room-readers";
 import { extractMassMention } from "@/lib/mentions";
 import { createPoll, deletePoll, pollPreview } from "./polls.service";
 import type { pollInput } from "../validators/schemas";
@@ -151,7 +155,7 @@ export async function ensureDefaultGroupChannels(subId: Types.ObjectId, communit
 /* Serializers                                                         */
 /* ------------------------------------------------------------------ */
 
-const toOverrides = (list: RoleOverride[] | undefined) => (list ?? []).map((o) => ({ roleId: sid(o.roleId), view: o.view ?? null, post: o.post ?? null }));
+const toOverrides = (list: RoleOverride[] | undefined) => (list ?? []).map((o) => ({ roleId: sid(o.roleId), view: o.view ?? null, post: o.post ?? null, ...(o.ping ? { ping: o.ping } : {}) }));
 const toCategory = (c: IChannelCategory): ChannelCategoryDTO => ({ id: sid(c._id), name: c.name, position: c.position, ...(c.overrides?.length ? { overrides: toOverrides(c.overrides) } : {}) });
 
 interface DtoCtx {
@@ -170,6 +174,12 @@ interface DtoCtx {
   audience?: number;
 }
 
+/** who may write in a room, as people read it in the box's place */
+const postNoteOf = (policy: string) => (policy === "staff" ? "Only owners, admins and moderators can post here." : policy === "roles" ? "Only owners, admins and some roles can post here." : policy === "managers" ? "Only owners and admins can post in this channel." : "You can't post in this channel.");
+
+/** who may ping everyone in a room, as people read it beside the box */
+const pingNoteOf = (policy: string) => (policy === "staff" ? "Only owners, admins and moderators can ping everyone here." : policy === "roles" ? "Only owners, admins and some roles can ping everyone here." : "Only owners and admins can ping everyone here.") + " Yours sends as plain words.";
+
 /** Owners, admins and site admins post without waiting. */
 const slowModeExempt = (access: SpaceAccess, siteAdmin: boolean) => access.canManage || siteAdmin;
 
@@ -178,6 +188,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
   const readId = ctx.readBy.get(sid(c._id))?.lastReadMessageId;
   const read = readId ? sid(readId) : null;
   const invited = ctx.invited.has(sid(c._id));
+  const mayPing = ctx.access.isMember && (!!ctx.siteAdmin || pingsInRoom(c, { manage: ctx.access.canManage, perms: ctx.access.perms ?? [], roleIds: ctx.access.roleIds ?? [], invited }, !!ctx.membersMass));
   return {
     id: sid(c._id),
     slug: c.slug,
@@ -186,6 +197,11 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     topic: c.topic,
     type: c.type,
     visibility: c.visibility,
+    // the room's settings, for whoever edits rooms
+    // (as they work now, the room's own choice or its usual rule; picked roles are the "allow"s in overrides)
+    ...(ctx.access.perms?.includes("manageChannels") ? { postPolicy: postPolicyOf(c), pingPolicy: pingPolicyOf(c, !!ctx.membersMass) } : {}),
+    // can't write here: who can, for the panel in the box's place
+    ...(ctx.access.isMember && !canPostInChannel(c, ctx.access, invited) && !ctx.access.timedOutUntil && !ctx.access.needsRules ? { postNote: postNoteOf(postPolicyOf(c)) } : {}),
     categoryId: c.categoryId ? sid(c.categoryId) : null,
     position: c.position,
     lastMessageAt: c.lastMessageAt ? c.lastMessageAt.toISOString() : null,
@@ -202,10 +218,12 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     ...(c.voiceNotes ? { voiceNotes: true } : {}),
     slowModeExempt: slowModeExempt(ctx.access, !!ctx.siteAdmin),
     // Discord's "Mention @everyone, @here and all roles"
-    canMassMention: ctx.access.isMember && (ctx.access.canManage || !!ctx.siteAdmin || !!ctx.membersMass || !!ctx.access.perms?.includes("mentionEveryone")),
+    canMassMention: mayPing,
+    // without it: who can, so the box can say so (an @everyone they type sends as plain words)
+    ...(ctx.access.isMember && !mayPing ? { pingNote: pingNoteOf(pingPolicyOf(c, !!ctx.membersMass)) } : {}),
     // how many can see it, for the "Notify N people?" check before @everyone: only to those who can send one (a
     // community's member count isn't everyone's to see, Dec 2026)
-    audience: !(ctx.access.isMember && (ctx.access.canManage || !!ctx.siteAdmin || !!ctx.membersMass || !!ctx.access.perms?.includes("mentionEveryone"))) ? 0 : c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
+    audience: !mayPing ? 0 : c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
   };
 }
 
@@ -411,6 +429,10 @@ export async function createChannel(viewer: IUser, space: Space, access: SpaceAc
     topic: input.topic ?? "",
     type: input.type,
     visibility: input.visibility,
+    ...(input.postPolicy ? { postPolicy: input.postPolicy } : {}),
+    ...(input.pingPolicy ? { pingPolicy: input.pingPolicy } : {}),
+    // the picked roles ("Roles I choose") go in its one role list
+    overrides: pickRoles(pickRoles(pickRoles([], "view", input.visibility === "roles" ? await spaceRoles(space, input.viewRoles) : []), "post", input.postPolicy === "roles" ? await spaceRoles(space, input.postRoles) : []), "ping", input.pingPolicy === "roles" ? await spaceRoles(space, input.pingRoles) : []),
     position,
     createdById: viewer._id,
   });
@@ -432,6 +454,8 @@ export async function updateChannel(viewer: IUser, space: Space, access: SpaceAc
   if (patch.type === "voice" && !VOICE_ENABLED) throw badRequest("Voice channels are coming soon.");
   if (patch.type !== undefined) set.type = patch.type;
   if (patch.visibility !== undefined) set.visibility = patch.visibility;
+  if (patch.postPolicy !== undefined) set.postPolicy = patch.postPolicy;
+  if (patch.pingPolicy !== undefined) set.pingPolicy = patch.pingPolicy;
   const sameCategory = (a: Types.ObjectId | null | undefined, b: Types.ObjectId | null | undefined) => String(a ?? "") === String(b ?? "");
   if (patch.categoryId !== undefined) {
     set.categoryId = await assertCategory(space, patch.categoryId);
@@ -442,6 +466,17 @@ export async function updateChannel(viewer: IUser, space: Space, access: SpaceAc
     if (!sameCategory(set.categoryId, channel.categoryId)) set.position = await Channel.countDocuments({ communityId: channel.communityId, subcommunityId: channel.subcommunityId ?? null, categoryId: set.categoryId ?? null, topicId: null, parentChannelId: null });
   }
   if (patch.overrides !== undefined) set.overrides = await cleanOverrides(space, patch.overrides);
+  // "Roles I choose" for seeing, posting or pinging: kept in the same role list (a role's "allow"), so there's one list
+  let list = set.overrides ?? channel.overrides ?? [];
+  if (patch.viewRoles !== undefined) list = pickRoles(list, "view", await spaceRoles(space, patch.viewRoles));
+  if (patch.postRoles !== undefined) list = pickRoles(list, "post", await spaceRoles(space, patch.postRoles));
+  if (patch.pingRoles !== undefined) list = pickRoles(list, "ping", await spaceRoles(space, patch.pingRoles));
+  if (patch.viewRoles !== undefined || patch.postRoles !== undefined || patch.pingRoles !== undefined) set.overrides = list;
+  // "Roles I choose" with none picked would leave it to owners and admins only: say so instead
+  const allows = (what: "view" | "post" | "ping") => list.some((o) => o[what] === "allow");
+  if ((set.visibility ?? channel.visibility) === "roles" && !allows("view")) throw badRequest("Pick at least one role that can see this room.");
+  if ((set.postPolicy ?? channel.postPolicy) === "roles" && !allows("post")) throw badRequest("Pick at least one role that can post here.");
+  if ((set.pingPolicy ?? channel.pingPolicy) === "roles" && !allows("ping")) throw badRequest("Pick at least one role that can ping everyone here.");
   if (patch.slowModeSec !== undefined) set.slowModeSec = patch.slowModeSec;
   if (patch.voiceNotes !== undefined) set.voiceNotes = patch.voiceNotes;
   await Channel.updateOne({ _id: channel._id }, set);
@@ -520,11 +555,28 @@ export async function renameCategory(space: Space, access: SpaceAccess, category
 }
 
 /** Overrides for roles that exist in this community, at most one per role; empty ones dropped. */
+/**
+ * A room's picked roles for seeing, posting or pinging, written into its role list: these roles get "allow" for it,
+ * any other role's "allow" for it goes (a "deny" stays), and a role left with nothing to say drops off.
+ */
+function pickRoles(list: RoleOverride[], what: "view" | "post" | "ping", roleIds: Types.ObjectId[]): RoleOverride[] {
+  const picked = new Set(roleIds.map(sid));
+  const next = list.map((o) => ({ ...o, ...(o[what] === "allow" && !picked.has(sid(o.roleId)) ? { [what]: null } : {}), ...(picked.has(sid(o.roleId)) ? { [what]: "allow" } : {}) }) as RoleOverride);
+  for (const id of roleIds) if (!next.some((o) => sid(o.roleId) === sid(id))) next.push({ roleId: id, view: what === "view" ? "allow" : null, post: what === "post" ? "allow" : null, ...(what === "ping" ? { ping: "allow" as const } : {}) });
+  return next.filter((o) => o.view || o.post || o.ping);
+}
+
+/** the community's own roles among these ids (a room's picked roles), the rest dropped */
+async function spaceRoles(space: Space, ids: string[] | undefined): Promise<Types.ObjectId[]> {
+  if (!ids?.length) return [];
+  return CommunityRole.find({ communityId: space.community._id, _id: { $in: [...new Set(ids)] } }).distinct("_id");
+}
+
 async function cleanOverrides(space: Space, list: z.infer<typeof roleOverridesSchema>): Promise<RoleOverride[]> {
   const ids = await CommunityRole.find({ communityId: space.community._id, _id: { $in: list.map((o) => o.roleId) } }).distinct("_id");
   const ok = new Set(ids.map(String));
   const seen = new Set<string>();
-  return list.filter((o) => ok.has(o.roleId) && !seen.has(o.roleId) && (o.view || o.post) && seen.add(o.roleId)).map((o) => ({ roleId: new Types.ObjectId(o.roleId), view: o.view, post: o.post }));
+  return list.filter((o) => ok.has(o.roleId) && !seen.has(o.roleId) && (o.view || o.post || o.ping) && seen.add(o.roleId)).map((o) => ({ roleId: new Types.ObjectId(o.roleId), view: o.view, post: o.post, ...(o.ping ? { ping: o.ping } : {}) }));
 }
 
 /** Channels inside a deleted category are kept and become uncategorised. */
@@ -601,17 +653,8 @@ export async function searchSpaceMembers(viewer: IUser, space: Space, access: Sp
 /** Who can be tagged in this channel: its readers (for a private channel: guests + owners/admins). */
 export async function mentionable(viewer: IUser, space: Space, access: SpaceAccess, channelSlug: string, q: string | undefined): Promise<UserBrief[]> {
   const { channel } = await loadChannel(viewer, space, access, channelSlug);
-  let only: Types.ObjectId[] | undefined;
-  if (channel.visibility === "invite") {
-    const [guests, managers] = await Promise.all([
-      ChannelMember.find({ channelId: channel._id }).select("userId").lean<Pick<IChannelMember, "userId">[]>(),
-      Membership.find({ ...scopeOf(space), status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<Pick<IMembership, "userId">[]>(),
-    ]);
-    only = [...guests, ...managers].map((r) => r.userId);
-  } else if (channel.visibility === "managers") {
-    const managers = await Membership.find({ ...scopeOf(space), status: "active", role: { $in: ["owner", "admin"] } }).select("userId").lean<Pick<IMembership, "userId">[]>();
-    only = managers.map((r) => r.userId);
-  }
+  // only the people who can see the room (room-readers: the same rule as opening it)
+  const only = openRoom(channel) ? undefined : await roomReaders(channel);
   return searchSpaceMembers(viewer, space, access, q, only);
 }
 
@@ -791,7 +834,8 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   // @everyone / @here (and @all / @channel): only owners, admins, site admins, and members where the community allows
   // it; anyone else's just sends as words. Rate-limited, and never in a post's reply thread.
   const massWanted = !input.poll && !channel.topicId ? extractMassMention(body) : null;
-  const mayMass = access.canManage || isSiteAdmin(viewer) || can(access, "mentionEveryone") || !!space.community.membersMassMention;
+  // who may: the room's "Who can ping everyone" (policies/access pingsInRoom), owners, admins and the role permission always
+  const mayMass = isSiteAdmin(viewer) || (access.isMember && pingsInRoom(channel, { manage: access.canManage, perms: access.perms ?? [], roleIds: access.roleIds ?? [], invited: false }, !!space.community.membersMassMention));
   let massMention: "everyone" | "here" | null = null;
   let massIds: Types.ObjectId[] = [];
   if (massWanted && mayMass) {
@@ -823,7 +867,9 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   }
   const where = post ? `"${post.title}"` : channel.parentChannelId ? `the thread "${channel.name}"` : `#${channel.name}`;
   // Phones hear about it only when it is for them: an @mention or an answer to their message.
-  const targets = await notMuted([...new Map([...(mentions ?? []), ...massIds, ...(replyTarget ? [replyTarget.authorId] : [])].map((id) => [sid(id), id])).values()].filter((id) => sid(id) !== sid(viewer._id)), channel);
+  // the person answered hears about it only while they can still see the room (it may have narrowed since)
+  const answered = replyTarget && (openRoom(channel) || (await roomReaders(channel, { only: [replyTarget.authorId] })).length) ? [replyTarget.authorId] : [];
+  const targets = await notMuted([...new Map([...(mentions ?? []), ...massIds, ...answered].map((id) => [sid(id), id])).values()].filter((id) => sid(id) !== sid(viewer._id)), channel);
   const said = poll ? pollPreview(poll.question) : await sharedLineOnSend(body, previewOf({ body, sticker, stickerUrl, images, cards: input.cards }));
   const out = (await toMessages([doc.toObject()], viewer, access, space))[0];
   // the message itself rides in the phone alert (when it's small, like DMs'), so the chat opens with it already there;
@@ -974,12 +1020,8 @@ const HERE_MS = 5 * 60_000;
  * those online now.
  */
 async function massAudience(channel: IChannel, kind: "everyone" | "here"): Promise<Types.ObjectId[]> {
-  const rows = await Membership.find({ communityId: channel.communityId, subcommunityId: channel.subcommunityId ?? null, status: "active" }).select("userId role").limit(MASS_CAP * 2).lean<{ userId: Types.ObjectId; role: string }[]>();
-  let ids = rows.map((r) => r.userId);
-  if (channel.visibility === "invite") {
-    const guests = new Set((await ChannelMember.find({ channelId: channel._id }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId)));
-    ids = rows.filter((r) => guests.has(sid(r.userId)) || r.role === "owner" || r.role === "admin").map((r) => r.userId);
-  } else if (channel.visibility === "managers") ids = rows.filter((r) => r.role === "owner" || r.role === "admin").map((r) => r.userId);
+  // exactly who can see the room (room-readers: the same rule as opening it, role list included)
+  let ids = await roomReaders(channel, { max: MASS_CAP * 2 });
   const quiet = new Set((await Membership.find({ communityId: channel.communityId, subcommunityId: null, suppressEveryone: true, userId: { $in: ids } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId)));
   ids = ids.filter((id) => !quiet.has(sid(id)));
   if (kind === "here") {

@@ -19,7 +19,8 @@ const slowLabel = (s: number) => (s >= 3600 ? `${s / 3600}h` : s >= 60 ? `${s / 
 
 /** a room's short line: what's special about it */
 function roomLine(ch: ChannelDTO, main: boolean) {
-  const bits = [main && "Main room", ch.type === "announcement" && "Only admins post", ch.visibility === "managers" && "Staff only", ch.visibility === "invite" && "Chosen people", ch.slowModeSec > 0 && `Slow mode ${slowLabel(ch.slowModeSec)}`, ch.voiceNotes && "Voice notes"].filter(Boolean);
+  const post = ch.postPolicy ?? (ch.type === "announcement" ? "managers" : "all");
+  const bits = [main && "Main room", post === "managers" && "Only admins post", post === "staff" && "Admins and moderators post", post === "roles" && "Some roles post", ch.visibility === "managers" && "Staff only", ch.visibility === "staff" && "Admins and moderators only", ch.visibility === "roles" && "Some roles only", ch.visibility === "invite" && "Chosen people", ch.slowModeSec > 0 && `Slow mode ${slowLabel(ch.slowModeSec)}`, ch.voiceNotes && "Voice notes"].filter(Boolean);
   return bits.length ? bits.join(" · ") : "Everyone can chat";
 }
 const roomIcon = (ch: ChannelDTO): IconName => (ch.visibility !== "all" ? "lock" : ch.type === "announcement" ? "megaphone" : "hash");

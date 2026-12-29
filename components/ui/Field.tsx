@@ -140,15 +140,15 @@ export function SwitchButton({ on, onChange, label, id, disabled, busy }: { on: 
   );
 }
 
-export function Switch({ checked, onChange, label, hint, disabled, status }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean; /** saves by itself: spinner, then "Saved" */ status?: SaveStatus }) {
+export function Switch({ checked, onChange, label, hint, disabled, status, roomy }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean; /** saves by itself: spinner, then "Saved" */ status?: SaveStatus; /** the settings menu's size (15, its line 13): long lists people read, like a role's permissions */ roomy?: boolean }) {
   const id = useId();
   return (
     <div className="flex items-start justify-between gap-4">
       <div>
-        <label htmlFor={id} className="text-sm font-medium text-ink">
+        <label htmlFor={id} className={cx("font-medium text-ink", roomy ? "text-[15px]" : "text-sm")}>
           {label}
         </label>
-        {hint && <p className="mt-0.5 text-xs text-ink-muted">{hint}</p>}
+        {hint && <p className={cx("mt-0.5 text-ink-muted", roomy ? "text-[13px]" : "text-xs")}>{hint}</p>}
       </div>
       <span className="mt-0.5 flex shrink-0 items-center gap-2">
       <SaveMark status={status} />

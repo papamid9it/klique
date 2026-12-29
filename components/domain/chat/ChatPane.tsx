@@ -509,6 +509,25 @@ function PinnedBar({ source, tick, items, onJump, onUnpin }: { source: ChatSourc
 
 /* ----------------------------- composer ----------------------------- */
 
+/**
+ * Some of the message box's buttons, folding away as you type and coming back (Dec 2026): width and opacity glide
+ * together, so the text box grows and shrinks in step. Clipped only while it moves or is folded, so the emoji and
+ * sticker pickers that open from it are never cut off. `side`: which way its gap in the row goes with it.
+ */
+function Glide({ shown, side, children }: { shown: boolean; side: "left" | "right"; children: ReactNode }) {
+  const [settled, setSettled] = useState(shown);
+  useEffect(() => {
+    if (!shown) return setSettled(false);
+    const t = window.setTimeout(() => setSettled(true), 220);
+    return () => window.clearTimeout(t);
+  }, [shown]);
+  return (
+    <span aria-hidden={!shown || undefined} inert={!shown} className={cx("grid shrink-0 transition-[grid-template-columns,opacity,margin] duration-200 ease-out motion-reduce:transition-none", shown ? "grid-cols-[1fr] opacity-100" : cx("grid-cols-[0fr] opacity-0", side === "left" ? "-mr-2" : "-ml-2"))}>
+      <span className={cx("inline-flex min-w-0 items-end gap-2", shown && settled ? "overflow-visible" : "overflow-hidden")}>{children}</span>
+    </span>
+  );
+}
+
 function Composer({
   source,
   placeholder,
@@ -782,7 +801,7 @@ function Composer({
     );
   }
   if (!channel.canPost) {
-    return note(<ComposerNote icon={channel.type === "announcement" ? "megaphone" : "lock"} text={closedNote ?? (channel.type === "announcement" ? "Only owners and admins can post in this channel." : "You can't post in this channel.")} />);
+    return note(<ComposerNote icon={channel.type === "announcement" ? "megaphone" : "lock"} text={closedNote ?? channel.postNote ?? (channel.type === "announcement" ? "Only owners and admins can post in this channel." : "You can't post in this channel.")} />);
   }
 
   const open = !!mention && options.length > 0;
@@ -923,8 +942,15 @@ function Composer({
         <VoiceRecordBar rec={voice} />
       ) : (
       <>
+      {/* @everyone typed by someone who can't ping everyone here: say so, before it goes as plain words */}
+      {mass && !channel.canMassMention && channel.pingNote && (
+        <p role="status" className="mb-1.5 flex items-center gap-1.5 px-1 text-[13px] text-ink-muted">
+          <Icon name="info" size={14} className="shrink-0" /> {channel.pingNote}
+        </p>
+      )}
       {fold && toolsOpen && (
-        <div className="mb-2 flex animate-rise items-center gap-1 px-1 motion-reduce:animate-none">
+        // on the same solid panel as the box under it (Dec 2026, Jonah: on a chat background the bare icons were hard to see)
+        <div className="mb-2 flex w-fit animate-rise items-center gap-1 rounded-card border border-line bg-surface p-1 motion-reduce:animate-none">
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
@@ -958,12 +984,13 @@ function Composer({
         {/* photos and videos together, up to 10: one message, shown as an album (Dec 2026) */}
         {attach.enabled && <input ref={fileInput} type="file" hidden multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,video/*" onChange={(e) => (void attach.add(e.target.files), (e.target.value = ""))} aria-label="Choose photos and videos" />}
         {attach.enabled && <input ref={docInput} type="file" hidden accept={CHAT_FILE_EXTS.map((x) => `.${x}`).join(",")} onChange={(e) => (void attach.addFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a file" />}
-        {fold ? (
+        {/* typing: the extras fold away and › comes in, gliding (Glide: width and opacity together, the box growing in step) */}
+        <Glide shown={fold} side="left">
           <button type="button" onClick={() => setToolsOpen((o) => !o)} aria-expanded={toolsOpen} aria-label={toolsOpen ? "Hide photos, formatting, emoji and stickers" : "Show photos, formatting, emoji and stickers"} className="inline-flex h-10 w-7 shrink-0 animate-pop items-center justify-center rounded-full text-ink-muted transition hover:text-ink motion-reduce:animate-none">
             <Icon name="chevron-right" size={18} className={cx("transition-transform duration-200 motion-reduce:transition-none", toolsOpen && "-rotate-90")} />
           </button>
-        ) : (
-          <span className="inline-flex shrink-0 animate-pop items-end gap-2 motion-reduce:animate-none">
+        </Glide>
+        <Glide shown={!fold} side="left">
         {/* + : add pictures, or start a poll */}
         <Dropdown
           label="Add to your message"
@@ -979,8 +1006,7 @@ function Composer({
           )}
         />
         <FormatButton area={area} value={text} onChange={(v) => { setText(v); requestAnimationFrame(resize); }} />
-          </span>
-        )}
+        </Glide>
         <label htmlFor="chat-composer" className="sr-only">
           Message #{channel.name}. Type @ to tag someone.
         </label>
@@ -1059,8 +1085,7 @@ function Composer({
           }}
           className="max-h-[180px] min-h-10 flex-1 resize-none bg-transparent px-2.5 py-2 text-[15px] leading-relaxed text-ink placeholder:text-ink-muted/70 focus:outline-none"
         />
-        {fold ? null : (
-          <span className="inline-flex shrink-0 animate-pop items-end gap-2 motion-reduce:animate-none">
+        <Glide shown={!fold} side="right">
         <span className="relative">
           <button type="button" onClick={() => setEmoji((o) => !o)} disabled={slow.left > 0} aria-label="Custom emoji" aria-expanded={emoji} title="Custom emoji" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
             <Icon name="smile" size={20} />
@@ -1073,8 +1098,7 @@ function Composer({
           </button>
           {stickers && <StickerPicker onPick={pickSticker} onClose={() => setStickers(false)} className="absolute right-0 bottom-full mb-2" />}
         </span>
-          </span>
-        )}
+        </Glide>
         {left < 200 && <span className={cx("pb-2.5 font-mono text-[12px]", left < 0 ? "text-danger" : "text-ink-muted")}>{left}</span>}
         {slow.left > 0 ? (
           <span role="timer" aria-label={`You can send again in ${formatWait(slow.left)}`} className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center rounded-full bg-raised px-2.5 font-mono text-[12px] font-semibold text-ink-muted">

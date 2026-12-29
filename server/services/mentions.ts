@@ -1,11 +1,11 @@
 import type { Types } from "mongoose";
 import type { MentionDTO } from "@/lib/types";
 import { extractMentionHandles } from "@/lib/mentions";
-import { ChannelMember, type IChannel } from "../models/Channel";
-import { Membership } from "../models/Membership";
+import type { IChannel } from "../models/Channel";
 import { User, type IUser } from "../models/User";
 import { loadBriefs } from "../serializers";
 import { hiddenUserIds } from "./blocks";
+import { roomReaders } from "./room-readers";
 import { sid } from "./helpers";
 
 /**
@@ -25,24 +25,8 @@ export async function resolveMentions(author: IUser, channel: IChannel, body: st
   const candidates = users.filter((u) => !hiddenSet.has(sid(u._id)));
   if (!candidates.length) return [];
 
-  const ids = candidates.map((u) => u._id);
-  const members = await Membership.find({
-    userId: { $in: ids },
-    communityId: channel.communityId,
-    subcommunityId: channel.subcommunityId ?? null,
-    status: "active",
-  })
-    .select("userId role")
-    .lean<{ userId: Types.ObjectId; role: string }[]>();
-
-  let allowed = members;
-  if (channel.visibility === "invite") {
-    const invited = new Set((await ChannelMember.find({ channelId: channel._id, userId: { $in: ids } }).select("userId").lean<{ userId: Types.ObjectId }[]>()).map((m) => sid(m.userId)));
-    allowed = members.filter((m) => invited.has(sid(m.userId)) || m.role === "owner" || m.role === "admin");
-  } else if (channel.visibility === "managers") {
-    allowed = members.filter((m) => m.role === "owner" || m.role === "admin");
-  }
-  return allowed.map((m) => m.userId);
+  // only people who can see the room (room-readers: the same rule as opening it, role list included)
+  return roomReaders(channel, { only: candidates.map((u) => u._id) });
 }
 
 export async function mentionBriefs(ids: Types.ObjectId[]): Promise<Map<string, MentionDTO>> {

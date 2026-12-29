@@ -18,7 +18,7 @@ import { Membership, type IMembership } from "../models/Membership";
 import type { IUser } from "../models/User";
 import { assertNotPostBanned, assertCanView, outranks, spaceAccess, type Space, type SpaceAccess } from "../policies/access";
 import { loadBriefs } from "../serializers";
-import { standings } from "./roles.service";
+import { removableBy, standings } from "./roles.service";
 import { listedFilter } from "../policies/standing";
 import type { feedCommentSchema, feedPostSchema } from "../validators/schemas";
 import { hiddenUserIds } from "./blocks";
@@ -78,6 +78,8 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
   const byCommunity = new Map(communities.map((c) => [sid(c._id), c]));
   // role emojis on pictures: only for a page of one community's posts (that's where they show)
   const badges = communityIds.length === 1 ? await standings(rows[0].communityId, rows.map((r) => r.authorId)) : null;
+  // "Delete messages" (Dec 2026): a page of one community's posts
+  const removable = communityIds.length === 1 ? await removableBy(rows[0].communityId, viewer?._id, rows.map((r) => r.authorId)) : () => false;
   const voteOf = new Map(votes.map((v) => [sid(v.postId), v.value]));
   const roleIn = new Map(roles.map((m) => [sid(m.communityId), m.role]));
   const authorRole = new Map(authorRoles.map((m) => [`${sid(m.communityId)}:${sid(m.userId)}`, m.role]));
@@ -121,7 +123,7 @@ async function toPosts(rows: IFeedPost[], viewer: IUser | null): Promise<FeedPos
         isMember: role !== undefined,
         canEdit: mine && role !== undefined,
         // owners/admins remove anyone they outrank; site admins remove anything
-        canDelete: mine || siteAdmin || (isManager(role) && (target === undefined || outranks(role ?? null, target))),
+        canDelete: mine || siteAdmin || (isManager(role) && (target === undefined || outranks(role ?? null, target))) || removable(p.authorId),
       },
     ];
   });
@@ -137,6 +139,7 @@ async function toComments(rows: IFeedComment[], viewer: IUser | null, managerRol
   ]);
   const roleOf = new Map(authorRoles.map((m) => [sid(m.userId), m.role]));
   const badges = await standings(rows[0].communityId, rows.map((r) => r.authorId));
+  const removable = await removableBy(rows[0].communityId, viewer?._id, rows.map((r) => r.authorId));
   const me = viewer ? sid(viewer._id) : "";
   return rows.flatMap((c) => {
     const author = authors.get(sid(c.authorId));
@@ -159,7 +162,7 @@ async function toComments(rows: IFeedComment[], viewer: IUser | null, managerRol
         ...(badges.get(sid(c.authorId))?.badge ? { roleBadge: badges.get(sid(c.authorId))!.badge } : {}),
         reactions: gone ? [] : (reactions.get(sid(c._id)) ?? []),
         canEdit: !gone && sid(c.authorId) === me,
-        canDelete: !gone && (sid(c.authorId) === me || (!!viewer && isSiteAdmin(viewer)) || (isManager(managerRole) && (target === undefined || outranks(managerRole, target)))),
+        canDelete: !gone && (sid(c.authorId) === me || (!!viewer && isSiteAdmin(viewer)) || (isManager(managerRole) && (target === undefined || outranks(managerRole, target))) || removable(c.authorId)),
       },
     ];
   });
@@ -373,9 +376,7 @@ export async function deletePost(viewer: IUser, space: Space, access: SpaceAcces
   const p = await loadPost(space, postId);
   const asAdmin = sid(p.authorId) !== sid(viewer._id) && isSiteAdmin(viewer);
   if (sid(p.authorId) !== sid(viewer._id) && !asAdmin) {
-    if (!access.canManage) throw forbidden("You can only delete your own posts.");
-    const authorM = await Membership.findOne({ communityId: p.communityId, subcommunityId: null, userId: p.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();
-    if (authorM && !outranks(access.role, authorM.role)) throw forbidden("You can't remove a post from someone of equal or higher rank.");
+    await (await import("./roles.service")).assertMayRemove(access, p.communityId, p.authorId, "a post");
   }
   const comments = await FeedComment.find({ postId: p._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
   await Promise.all([purgeReactions("feedComment", comments.map((c) => c._id)), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id })]);
@@ -527,9 +528,7 @@ export async function deleteComment(viewer: IUser, space: Space, access: SpaceAc
   const c = await loadComment(sid(p._id), commentId);
   const asAdmin = sid(c.authorId) !== sid(viewer._id) && isSiteAdmin(viewer);
   if (sid(c.authorId) !== sid(viewer._id) && !asAdmin) {
-    if (!access.canManage) throw forbidden("You can only delete your own comments.");
-    const authorM = await Membership.findOne({ communityId: p.communityId, subcommunityId: null, userId: c.authorId, status: "active" }).select("role").lean<Pick<IMembership, "role">>();
-    if (authorM && !outranks(access.role, authorM.role)) throw forbidden("You can't remove a comment from someone of equal or higher rank.");
+    await (await import("./roles.service")).assertMayRemove(access, p.communityId, c.authorId, "a comment");
   }
   // with replies under it, the row stays as "Comment deleted" so they keep their place; with none, it goes altogether
   const hasReplies = !!(await FeedComment.exists({ postId: p._id, parentId: c._id, gone: { $ne: true } }));

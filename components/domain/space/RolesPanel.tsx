@@ -343,7 +343,7 @@ function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role:
                 <div key={g.title} className="space-y-2">
                   <p className="text-[13px] font-semibold text-ink-muted">{g.title}</p>
                   {g.items.filter((p) => PERMISSIONS.some((x) => x.id === p.id)).map((p) => (
-                    <Switch key={p.id} checked={perms.has(p.id)} onChange={(v) => toggle(p.id, v)} label={p.label} hint={p.hint} />
+                    <Switch key={p.id} roomy checked={perms.has(p.id)} onChange={(v) => toggle(p.id, v)} label={p.label} hint={p.hint} />
                   ))}
                 </div>
               ))}
@@ -351,7 +351,7 @@ function RoleModal({ slug, role, onClose, onSaved, page }: { slug: string; role:
             </div>
           )}
         </fieldset>
-        {!fixed && <Switch checked={self} onChange={setSelf} label="Members can give it to themselves" hint="It's offered on the welcome screen when they join (for fun roles like interests, not powers)." />}
+        {!fixed && <Switch roomy checked={self} onChange={setSelf} label="Members can give it to themselves" hint="It's offered on the welcome screen when they join (for fun roles like interests, not powers)." />}
         {!page && (
           <div className="flex justify-end gap-2">
             <Button onClick={onClose}>Cancel</Button>

@@ -14,8 +14,9 @@ import { Modal } from "@/components/ui/Modal";
 import { SaveBar, SettingsBlock, SettingsShell, type SettingsGroup } from "@/components/ui/SettingsShell";
 import { SLOW_MODE_STEPS, VOICE_ENABLED, slowModeLabel } from "@/lib/constants";
 import { useDebounced } from "@/lib/hooks/useApi";
-import type { ChannelCategoryDTO, ChannelDTO, ChannelType, ChannelVisibility, UserBrief, RoleOverrideDTO } from "@/lib/types";
+import type { ChannelCategoryDTO, ChannelDTO, ChannelPostPolicy, ChannelType, ChannelVisibility, UserBrief, RoleOverrideDTO } from "@/lib/types";
 import { RoleOverrides } from "@/components/domain/space/RoleOverrides";
+import { ROOM_RULE_LINE, RoomRule } from "./RoomRules";
 import { SubPage } from "@/components/domain/space/SettingsList";
 import { useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -192,11 +193,16 @@ export function ChannelSettings({
   const [voiceNotes, setVoiceNotes] = useState(!!channel.voiceNotes);
   const [guests, setGuests] = useState<UserBrief[]>([]);
   const [overrides, setOverrides] = useState<RoleOverrideDTO[]>(channel.overrides ?? []);
+  // who writes and who pings everyone (as they work now: the room's own choice, or its usual rule)
+  const postNow: ChannelPostPolicy = channel.postPolicy ?? (channel.type === "announcement" ? "managers" : "all");
+  const pingNow: ChannelPostPolicy = channel.pingPolicy ?? "managers";
+  const [postPolicy, setPostPolicy] = useState<ChannelPostPolicy>(postNow);
+  const [pingPolicy, setPingPolicy] = useState<ChannelPostPolicy>(pingNow);
   const [busy, setBusy] = useState(false);
   const [errs, setErrs] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState(false);
 
-  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
+  const dirty = name !== channel.name || topic !== (channel.topic ?? "") || type !== channel.type || visibility !== channel.visibility || postPolicy !== postNow || pingPolicy !== pingNow || categoryId !== (channel.categoryId ?? "") || slowModeSec !== (channel.slowModeSec ?? 0) || voiceNotes !== !!channel.voiceNotes || JSON.stringify(overrides) !== JSON.stringify(channel.overrides ?? []);
   // its own page has no Save bar at the bottom: leaving with changes still asks first
   useUnsavedGuard(!!page && dirty);
 
@@ -246,6 +252,8 @@ export function ChannelSettings({
     setSlowModeSec(channel.slowModeSec ?? 0);
     setVoiceNotes(!!channel.voiceNotes);
     setOverrides(channel.overrides ?? []);
+    setPostPolicy(postNow);
+    setPingPolicy(pingNow);
     setErrs({});
   }
 
@@ -253,7 +261,9 @@ export function ChannelSettings({
     setBusy(true);
     setErrs({});
     try {
-      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type, visibility, categoryId: inGroup ? null : categoryId || null, slowModeSec, voiceNotes, ...(inGroup ? {} : { overrides }) });
+      // who writes: "Everyone" is a normal room; anything narrower is an announcement room (its megaphone), with the choice
+      const postType: ChannelType = type === "voice" ? type : postPolicy === "all" ? "text" : "announcement";
+      const res = await ChannelService.update(space, channel.slug, { name: name.trim(), topic: topic.trim(), type: postType, visibility, categoryId: inGroup ? null : categoryId || null, slowModeSec, voiceNotes, ...(inGroup ? {} : { overrides }), ...(postPolicy !== postNow ? { postPolicy } : {}), ...(pingPolicy !== pingNow ? { pingPolicy } : {}) });
       // Switching a channel to private: add whoever was picked.
       if (visibility === "invite" && channel.visibility !== "invite") {
         for (const g of guests) await ChannelService.addGuest(space, res.data.slug, g.id);
@@ -307,51 +317,27 @@ export function ChannelSettings({
   );
   const permissionsPart = (
     <div className="space-y-6">
-          <SettingsBlock title="Who can post" intro="Everyone who can see the channel can read it.">
-            <div className="space-y-2">
-              {TYPE_CARDS.map((t) => (
-                <label key={t.id} className={cx("flex items-center gap-3 rounded-control border border-line bg-raised p-3 transition has-[:checked]:border-accent-text has-[:checked]:bg-surface", t.soon ? "cursor-not-allowed opacity-60" : "cursor-pointer")} aria-disabled={t.soon || undefined}>
-                  <Icon name={t.icon} size={20} className="shrink-0 text-ink-muted" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">{t.title}</span>
-                    <span className="block text-xs text-ink-muted">{t.hint}</span>
-                  </span>
-                  {t.soon ? (
-                  <span className="shrink-0 rounded-full border border-line px-2 py-0.5 text-[12px] font-semibold text-ink-muted">Coming soon</span>
-                ) : (
-                  <input type="radio" name="post-type" checked={type === t.id} onChange={() => setType(t.id)} className="size-4 accent-[var(--accent-text)]" />
-                )}
-                </label>
-              ))}
-            </div>
+          <p className="text-sm text-ink-muted">{ROOM_RULE_LINE}</p>
+          <SettingsBlock title="Who can see this room">
+            <RoomRule kind="see" slug={space.slug} group={inGroup} value={visibility} onChange={(v) => setVisibility(v)} overrides={overrides} onOverrides={setOverrides} />
           </SettingsBlock>
-          <SettingsBlock title="Who can see it">
-            <div className="space-y-2">
-              {(
-                [
-                  ["all", "globe", inGroup ? "Everyone in the group" : "Everyone in the community", "The default: anyone who can see the space can see this channel."],
-                  ["managers", "shield", "Owners and admins only", "Hidden from regular members completely: a staff room."],
-                  ["invite", "lock", "Private: only people you pick", "A private room. Only the people you pick, plus owners and admins, can see it."],
-                ] as const
-              ).map(([id, icon, title, hint]) => (
-                <label key={id} className="flex cursor-pointer items-center gap-3 rounded-control border border-line bg-raised p-3 transition has-[:checked]:border-accent-text has-[:checked]:bg-surface">
-                  <Icon name={icon} size={20} className="shrink-0 text-ink-muted" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-semibold">{title}</span>
-                    <span className="block text-xs text-ink-muted">{hint}</span>
-                  </span>
-                  <input type="radio" name="see" checked={visibility === id} onChange={() => setVisibility(id)} className="size-4 accent-[var(--accent-text)]" />
-                </label>
-              ))}
-            </div>
-          </SettingsBlock>
+          {type !== "voice" && (
+            <SettingsBlock title="Who can post here" intro="Everyone who can see the room can read it.">
+              <RoomRule kind="post" slug={space.slug} group={inGroup} value={postPolicy} onChange={(v) => v !== "invite" && setPostPolicy(v)} overrides={overrides} onOverrides={setOverrides} />
+            </SettingsBlock>
+          )}
+          {type !== "voice" && (
+            <SettingsBlock title="Who can ping everyone here" intro="@everyone and @here. Anyone else's sends as plain words.">
+              <RoomRule kind="ping" slug={space.slug} group={inGroup} value={pingPolicy} onChange={(v) => v !== "invite" && setPingPolicy(v)} overrides={overrides} onOverrides={setOverrides} />
+            </SettingsBlock>
+          )}
           {visibility === "invite" && (
             <SettingsBlock title="Members of this channel">
               <GuestPicker space={space} guests={guests} onAdd={addGuest} onRemove={removeGuest} />
             </SettingsBlock>
           )}
           {!inGroup && (
-            <SettingsBlock title="Roles">
+            <SettingsBlock title="Roles: one by one">
               <RoleOverrides slug={space.slug} value={overrides} onChange={setOverrides} />
             </SettingsBlock>
           )}

@@ -511,27 +511,91 @@ export function canSetRole(actor: Role | null, target: Role, next: Role): boolea
  * group it belongs to). Reading follows that space; narrower channels narrow it further:
  *   "all"      everyone who can see the space
  *   "managers" owners/admins of the space only (a staff room)
+ *   "staff"    owners, admins and moderators (Dec 2026: anyone whose roles let them remove messages or people)
+ *   "roles"    owners, admins and the roles picked for it (a "view: allow" for each in its role list, `overrides`)
  *   "invite"   a private room: people on its guest list, plus the space's owners/admins
+ * Posting (`postPolicy`) and pinging everyone (`pingPolicy`, Dec 2026) have the same choices except the guest list;
+ * unset, each is what it always was. How they combine with role permissions, in one line: a role permission works in
+ * every room you can see, and a room's "Who can…" setting only adds people for that room; it never takes a role
+ * permission away, and owners and admins always can.
  * Anything the viewer can't see must look like it doesn't exist (callers answer 404).
  */
-export function canSeeChannel(channel: Pick<IChannel, "visibility"> & Partial<Pick<IChannel, "overrides" | "categoryOverrides">>, access: SpaceAccess, invited = false): boolean {
-  if (!access.canView) return false;
-  if (access.canManage || access.canModerate) return true;
-  // a role's allow or deny (any allow wins over a deny; a channel's own beats its category's)
-  const say = roleSay(channel, access, "view");
-  if (say === "allow" && access.isMember) return true;
+export type RoomFacts = { manage: boolean; perms: readonly string[]; roleIds: readonly string[]; invited: boolean };
+type RoomRules = Pick<IChannel, "visibility"> & Partial<Pick<IChannel, "overrides" | "categoryOverrides" | "type" | "postPolicy" | "pingPolicy">>;
+/** what makes a moderator, for "Owner, admins and moderators" */
+export const MODERATOR_PERMS = ["deleteMessages", "timeout", "kick", "ban"] as const;
+const isModerator = (perms: readonly string[]) => perms.some((p) => (MODERATOR_PERMS as readonly string[]).includes(p));
+/** postPolicy as it's used: unset, what the room always did */
+export const postPolicyOf = (c: Pick<IChannel, "type"> & Partial<Pick<IChannel, "postPolicy">>) => c.postPolicy ?? (c.type === "announcement" ? "managers" : "all");
+
+/** The one rule for who sees a room (canSeeChannel, and lists worked out for many people at once: rail, tags, @everyone). */
+export function seesRoom(channel: RoomRules, f: RoomFacts): boolean {
+  if (f.manage) return true;
+  const say = roleSay(channel, { roleIds: [...f.roleIds] }, "view");
+  if (say === "allow") return true;
   if (say === "deny") return false;
-  if (channel.visibility === "all") return true;
-  return channel.visibility === "invite" && invited;
+  switch (channel.visibility) {
+    case "all":
+      return true;
+    case "staff":
+      return isModerator(f.perms);
+    case "invite":
+      return f.invited;
+    default:
+      return false;
+  }
 }
 
-/** Posting needs membership of the space; announcement channels additionally need owner/admin (or a role allowed to). */
-export function canPostInChannel(channel: Pick<IChannel, "visibility" | "type"> & Partial<Pick<IChannel, "overrides" | "categoryOverrides">>, access: SpaceAccess, invited = false): boolean {
-  if (!canSeeChannel(channel, access, invited) || !access.canPost || access.banned || channel.type === "voice") return false;
-  if (access.canManage) return true;
-  const say = roleSay(channel, access, "post");
+/** The one rule for who may write in a room they can see. */
+export function postsInRoom(channel: RoomRules & Pick<IChannel, "type">, f: RoomFacts): boolean {
+  if (channel.type === "voice") return false;
+  if (f.manage) return true;
+  const say = roleSay(channel, { roleIds: [...f.roleIds] }, "post");
   if (say === "deny") return false;
-  return channel.type !== "announcement" || say === "allow";
+  if (say === "allow") return true;
+  switch (postPolicyOf(channel)) {
+    case "all":
+      return true;
+    case "staff":
+      return isModerator(f.perms);
+    default:
+      return false;
+  }
+}
+
+/** pingPolicy as it's used: unset, the community's rule (members may use @everyone, or only owners and admins) */
+export const pingPolicyOf = (c: Partial<Pick<IChannel, "pingPolicy">>, membersMass: boolean) => c.pingPolicy ?? (membersMass ? "all" : "managers");
+
+/**
+ * The one rule for pinging everyone in a room (@everyone, @here). Owners, admins and the "Mention @everyone" permission
+ * always may; anyone else by the room's choice (pingPolicy), or the community's rule when the room has none.
+ */
+export function pingsInRoom(channel: RoomRules, f: RoomFacts, membersMass: boolean): boolean {
+  if (f.manage || f.perms.includes("mentionEveryone")) return true;
+  if (roleSay(channel, { roleIds: [...f.roleIds] }, "ping") === "allow") return true;
+  switch (pingPolicyOf(channel, membersMass)) {
+    case "all":
+      return true;
+    case "staff":
+      return isModerator(f.perms);
+    default:
+      return false;
+  }
+}
+
+const factsOf = (access: SpaceAccess, invited: boolean): RoomFacts => ({ manage: access.canManage || access.canModerate, perms: access.perms ?? [], roleIds: access.roleIds ?? [], invited });
+
+export function canSeeChannel(channel: RoomRules, access: SpaceAccess, invited = false): boolean {
+  if (!access.canView) return false;
+  // a role's allow lets in members only
+  if (!access.isMember && !access.canManage && !access.canModerate) return channel.visibility === "all" && roleSay(channel, access, "view") !== "deny";
+  return seesRoom(channel, factsOf(access, invited));
+}
+
+/** Posting needs membership of the space and the room's own rule (postPolicy, role overrides). */
+export function canPostInChannel(channel: RoomRules & Pick<IChannel, "type">, access: SpaceAccess, invited = false): boolean {
+  if (!canSeeChannel(channel, access, invited) || !access.canPost || access.banned) return false;
+  return postsInRoom(channel, { ...factsOf(access, invited), manage: access.canManage });
 }
 
 /**
@@ -539,7 +603,7 @@ export function canPostInChannel(channel: Pick<IChannel, "visibility" | "type"> 
  * else "deny" if any denies it, else null (the channel's usual rule). For each role the channel's own override
  * counts; without one, its category's.
  */
-function roleSay(channel: Partial<Pick<IChannel, "overrides" | "categoryOverrides">>, access: Pick<SpaceAccess, "roleIds">, what: "view" | "post"): "allow" | "deny" | null {
+function roleSay(channel: Partial<Pick<IChannel, "overrides" | "categoryOverrides">>, access: Pick<SpaceAccess, "roleIds">, what: "view" | "post" | "ping"): "allow" | "deny" | null {
   const mine = access.roleIds;
   if (!mine?.length || (!channel.overrides?.length && !channel.categoryOverrides?.length)) return null;
   let deny = false;
@@ -557,11 +621,9 @@ export const canCreateGroup = (access: Pick<SpaceAccess, "role">): boolean => ac
 
 /**
  * Space-role shortcut for list pages that batch lookups (the rail): can someone with this role in the
- * channel's space (null = not a member) see it?
+ * channel's space (null = not a member) see it? Pass their roles' facts for the full rule (staff and roles rooms).
  */
-export function channelVisibleToRole(channel: Pick<IChannel, "visibility">, role: Role | null, invited: boolean): boolean {
+export function channelVisibleToRole(channel: RoomRules, role: Role | null, invited: boolean, facts?: Omit<RoomFacts, "manage" | "invited">): boolean {
   if (role === null) return false;
-  if (channel.visibility === "all") return true;
-  if (role === "owner" || role === "admin") return true;
-  return channel.visibility === "invite" && invited;
+  return seesRoom(channel, { manage: role === "owner" || role === "admin", perms: facts?.perms ?? [], roleIds: facts?.roleIds ?? [], invited });
 }

@@ -7,7 +7,8 @@ import { Community, type ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
 import { LiveStream } from "../models/Live";
 import type { IUser } from "../models/User";
-import { channelVisibleToRole } from "../policies/access";
+import { channelVisibleToRole, groupPowersOf, rolePowers } from "../policies/access";
+import { CommunityRole, type ICommunityRole } from "../models/CommunityRole";
 import { Crew, CrewMember } from "../models/Crew";
 import { crewUnreadCounts } from "./crews.service";
 import { sid } from "./helpers";
@@ -63,9 +64,21 @@ export async function myCommunities(viewer: IUser): Promise<MyCommunityDTO[]> {
 
   const byCommunity = new Map<string, { unread: IChannel[]; last: Date | null; crewUnread?: boolean; lastChannel?: IChannel }>();
   for (const c of communities) byCommunity.set(sid(c._id), { unread: [], last: null });
+  // what each community's roles let them do (staff rooms, and rooms for picked roles), the same rule as opening a room
+  const held = memberships.filter((m) => !m.subcommunityId && m.roleIds?.length);
+  const roleRows = held.length ? await CommunityRole.find({ _id: { $in: held.flatMap((m) => m.roleIds ?? []) } }).select("_id communityId position permissions").lean<Pick<ICommunityRole, "_id" | "communityId" | "position" | "permissions">[]>() : [];
+  const factsIn = new Map(memberships.filter((m) => !m.subcommunityId).map((m) => {
+    const mine = roleRows.filter((r) => sid(r.communityId) === sid(m.communityId) && (m.roleIds ?? []).some((id) => sid(id) === sid(r._id)));
+    const p = rolePowers(m.role, mine);
+    return [sid(m.communityId), { perms: p.perms as string[], roleIds: p.roleIds }];
+  }));
+  const groupRow = new Map(memberships.filter((m) => m.subcommunityId).map((m) => [sid(m.subcommunityId!), m]));
   for (const ch of channels) {
     const role = ch.subcommunityId ? (groupRole.get(sid(ch.subcommunityId)) ?? null) : (parentRole.get(sid(ch.communityId)) ?? null);
-    if (!channelVisibleToRole(ch, role, guestOf.has(sid(ch._id)))) continue;
+    const base = factsIn.get(sid(ch.communityId)) ?? { perms: [], roleIds: [] };
+    const overseer = !!ch.subcommunityId && ["owner", "admin"].includes(parentRole.get(sid(ch.communityId)) ?? "");
+    const facts = ch.subcommunityId ? { ...base, perms: [...base.perms, ...groupPowersOf(groupRow.get(sid(ch.subcommunityId)))] } : base;
+    if (!channelVisibleToRole(ch, overseer && role ? "admin" : role, guestOf.has(sid(ch._id)), facts)) continue;
     const slot = byCommunity.get(sid(ch.communityId));
     if (!slot) continue;
     if (ch.lastMessageAt && (!slot.last || ch.lastMessageAt > slot.last)) {

@@ -9,12 +9,17 @@ import { defineModel } from "./define";
  * Channels belong to the community (not to groups).
  */
 /** A role's say over a channel (or a whole category): allow or deny seeing it and posting in it; null = as usual. */
+/**
+ * One role's say in a room (or a category's rooms): seeing it, posting, and pinging everyone (Dec 2026: "allow" only).
+ * The rooms' "Roles I choose" picks are kept here too, so there is one list per room, not two.
+ */
 export interface RoleOverride {
   roleId: Types.ObjectId;
   view: "allow" | "deny" | null;
   post: "allow" | "deny" | null;
+  ping?: "allow" | null;
 }
-const OverrideSchema = new Schema<RoleOverride>({ roleId: { type: Schema.Types.ObjectId, required: true }, view: { type: String, enum: ["allow", "deny", null], default: null }, post: { type: String, enum: ["allow", "deny", null], default: null } }, { _id: false });
+const OverrideSchema = new Schema<RoleOverride>({ roleId: { type: Schema.Types.ObjectId, required: true }, view: { type: String, enum: ["allow", "deny", null], default: null }, post: { type: String, enum: ["allow", "deny", null], default: null }, ping: { type: String, enum: ["allow", null], default: undefined } }, { _id: false });
 
 export interface IChannelCategory {
   _id: Types.ObjectId;
@@ -42,8 +47,13 @@ export const ChannelCategory: Model<IChannelCategory> =
   (models.ChannelCategory as Model<IChannelCategory>) || model<IChannelCategory>("ChannelCategory", CategorySchema);
 
 export type ChannelType = "text" | "announcement" | "voice";
-/** "all": everyone who can see the space · "managers": owners/admins only · "invite": a private room with a guest list */
-export type ChannelVisibility = "all" | "managers" | "invite";
+/**
+ * Who sees a room: "all" everyone who can see the space · "managers" owners/admins only · "staff" owners, admins and
+ * moderators · "roles" owners, admins and the picked roles (viewRoles) · "invite" a private room with a guest list
+ */
+export type ChannelVisibility = "all" | "managers" | "staff" | "roles" | "invite";
+/** Who writes in a room (Dec 2026), the same choices without the guest list; unset: what the room always did */
+export type ChannelPostPolicy = "all" | "managers" | "staff" | "roles";
 
 export interface IChannel {
   _id: Types.ObjectId;
@@ -58,6 +68,11 @@ export interface IChannel {
   type: ChannelType;
   /** "managers": hidden from regular members entirely (a staff room). */
   visibility: ChannelVisibility;
+  /** who may write here; unset: owners and admins in an announcement room, everyone who sees it in any other */
+  postPolicy?: ChannelPostPolicy | null;
+  /** who may ping everyone here (@everyone, @here, @all, @channel); unset: the community's rule (Members may use @everyone) */
+  pingPolicy?: ChannelPostPolicy | null;
+  // ("roles" for any of the three: owners, admins and the roles allowed in `overrides`)
   position: number;
   /** slow mode: seconds each person waits between messages (0 = off); owners/admins don't wait */
   slowModeSec: number;
@@ -88,7 +103,9 @@ const ChannelSchema = new Schema<IChannel>(
     name: { type: String, required: true, trim: true, maxlength: 40 },
     topic: { type: String, default: "", maxlength: 200 },
     type: { type: String, enum: ["text", "announcement", "voice"], default: "text" },
-    visibility: { type: String, enum: ["all", "managers", "invite"], default: "all" },
+    visibility: { type: String, enum: ["all", "managers", "staff", "roles", "invite"], default: "all" },
+    postPolicy: { type: String, enum: ["all", "managers", "staff", "roles", null], default: undefined },
+    pingPolicy: { type: String, enum: ["all", "managers", "staff", "roles", null], default: undefined },
     position: { type: Number, default: 0 },
     parentChannelId: { type: Schema.Types.ObjectId, default: null },
     threadOf: { type: Schema.Types.ObjectId, default: null },

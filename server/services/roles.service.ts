@@ -62,6 +62,8 @@ export async function syncAdminRole(communityId: Types.ObjectId, userId: Types.O
 
 export interface MemberStanding {
   rank: number;
+  /** what their roles let them do in the community */
+  perms: string[];
   /** the colour of their highest coloured role (shown on their name), if any */
   color: string | null;
   roles: Pick<RoleDTO, "id" | "name" | "color" | "icon">[];
@@ -83,7 +85,8 @@ export async function standings(communityId: Types.ObjectId, userIds: (Types.Obj
     const mine = (m.roleIds ?? []).flatMap((id) => byId.get(String(id)) ?? []).sort((a, b) => b.position - a.position);
     const top = mine.find((r) => r.icon);
     const badge = m.role === "owner" && ownerIcon ? { icon: ownerIcon, name: "Owner" } : top?.icon ? { icon: top.icon, name: top.name } : null;
-    out.set(sid(m.userId), { rank: rolePowers(m.role, mine).rank, color: mine.find((r) => r.color)?.color ?? null, roles: mine.map((r) => ({ id: sid(r._id), name: r.name, color: r.color, icon: r.icon })), badge });
+    const powers = rolePowers(m.role, mine);
+    out.set(sid(m.userId), { rank: powers.rank, perms: powers.perms, color: mine.find((r) => r.color)?.color ?? null, roles: mine.map((r) => ({ id: sid(r._id), name: r.name, color: r.color, icon: r.icon })), badge });
   }
   return out;
 }
@@ -236,3 +239,34 @@ export async function setMemberRoles(viewer: IUser, slug: string, userId: string
 }
 
 export const PERMISSION_LIST = PERMISSIONS;
+
+/**
+ * Someone removing another person's post, comment, board post or board comment (Dec 2026: "Delete messages" promised
+ * this but only chat honoured it). Owners and admins, by their rank as before; anyone else with "Delete messages", only
+ * for people below their own highest role, the same rule as in chat.
+ */
+export async function assertMayRemove(access: import("../policies/access").SpaceAccess, communityId: Types.ObjectId, authorId: Types.ObjectId, what: string) {
+  const { can, outranks } = await import("../policies/access");
+  const { forbidden } = await import("../http/errors");
+  if (access.canManage) {
+    const { Membership } = await import("../models/Membership");
+    const authorM = await Membership.findOne({ communityId, subcommunityId: null, userId: authorId, status: "active" }).select("role").lean<{ role: import("../models/Membership").IMembership["role"] }>();
+    if (authorM && !outranks(access.role, authorM.role)) throw forbidden(`You can't remove ${what} from someone of equal or higher rank.`);
+    return;
+  }
+  if (!can(access, "deleteMessages")) throw forbidden(`You can only delete your own ${what.replace(/^an? /, "")}s.`);
+  const author = (await standings(communityId, [authorId])).get(sid(authorId));
+  if (author && author.rank >= (access.rank ?? 0)) throw forbidden(`You can't remove ${what} from someone at or above your rank.`);
+}
+
+/**
+ * For a list's Delete buttons (Dec 2026): may this viewer remove these people's posts or comments through "Delete
+ * messages" (only people below their own highest role)? One look-up for the whole list.
+ */
+export async function removableBy(communityId: Types.ObjectId | string, viewerId: Types.ObjectId | string | null | undefined, authorIds: (Types.ObjectId | string)[]): Promise<(authorId: Types.ObjectId | string) => boolean> {
+  if (!viewerId || !authorIds.length) return () => false;
+  const st = await standings(new Types.ObjectId(String(communityId)), [viewerId, ...authorIds]);
+  const me = st.get(sid(viewerId));
+  if (!me?.perms.includes("deleteMessages")) return () => false;
+  return (a) => sid(a) !== sid(viewerId) && (st.get(sid(a))?.rank ?? 0) < me.rank;
+}

@@ -618,21 +618,34 @@ export const channelCreateSchema = z.object({
   name: channelName,
   topic: optText(200),
   type: z.enum(["text", "announcement", "voice"]).default("text"),
-  visibility: z.enum(["all", "managers", "invite"]).default("all"),
+  visibility: z.enum(["all", "managers", "staff", "roles", "invite"]).default("all"),
+  /** visibility "roles": the roles that see it */
+  viewRoles: z.array(objectId).max(50).optional(),
+  /** who writes here (unset: the room's usual rule) */
+  postPolicy: z.enum(["all", "managers", "staff", "roles"]).optional(),
+  postRoles: z.array(objectId).max(50).optional(),
+  pingPolicy: z.enum(["all", "managers", "staff", "roles"]).optional(),
+  pingRoles: z.array(objectId).max(50).optional(),
   categoryId: objectId.nullable().optional(),
   /** guest list for a private ("invite") channel; must all be members of the space */
   memberIds: z.array(objectId).max(100).optional(),
 });
 
 /** a role's allow / deny on a channel or category (custom roles) */
-export const roleOverridesSchema = z.array(z.object({ roleId: z.string().regex(/^[a-f0-9]{24}$/i), view: z.enum(["allow", "deny"]).nullable(), post: z.enum(["allow", "deny"]).nullable() })).max(50);
+export const roleOverridesSchema = z.array(z.object({ roleId: z.string().regex(/^[a-f0-9]{24}$/i), view: z.enum(["allow", "deny"]).nullable(), post: z.enum(["allow", "deny"]).nullable(), ping: z.enum(["allow"]).nullable().optional() })).max(50);
 
 export const channelUpdateSchema = z.object({
   overrides: roleOverridesSchema.optional(),
   name: channelName.optional(),
   topic: optText(200),
   type: z.enum(["text", "announcement", "voice"]).optional(),
-  visibility: z.enum(["all", "managers", "invite"]).optional(),
+  visibility: z.enum(["all", "managers", "staff", "roles", "invite"]).optional(),
+  viewRoles: z.array(objectId).max(50).optional(),
+  postPolicy: z.enum(["all", "managers", "staff", "roles"]).optional(),
+  postRoles: z.array(objectId).max(50).optional(),
+  /** who may ping everyone here (unset: the community's rule) */
+  pingPolicy: z.enum(["all", "managers", "staff", "roles"]).optional(),
+  pingRoles: z.array(objectId).max(50).optional(),
   categoryId: objectId.nullable().optional(),
   /** move it among the channels of its category (after moving it to another one, if categoryId is sent too) */
   move: z.enum(["top", "up", "down", "bottom"]).optional(),
