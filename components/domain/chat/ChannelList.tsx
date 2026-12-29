@@ -441,17 +441,18 @@ export function ChannelList({
     );
   };
 
-  // "Your groups": the ones you're in (a community's owner and site admins see them all); only its owner gets the +
+  // "Your groups": only the ones you're in (Dec 2026), here and inside a group (the one you're in left out); the + is the owner's
   const canAddGroup = c.canCreateGroup && data.groups.length < LIMITS.groupsPerCommunity;
   const groupsFolded = collapsed.has("your-groups");
-  const groupSection = (data.groups.length > 0 || canAddGroup) && (
+  const myGroups = data.groups.filter((g) => !!g.role && !g.preview && g.slug !== activeGroup);
+  const groupSection = (myGroups.length > 0 || (canAddGroup && !activeGroup)) && (
     <section className="mt-3" aria-label="Groups">
       <div className="flex items-center pr-1">
         <button type="button" onClick={() => toggle("your-groups")} aria-expanded={!groupsFolded} className="flex min-w-0 flex-1 items-center gap-1 rounded-control px-2 py-1 text-left text-[13.5px] font-semibold text-ink-muted hover:text-ink">
           <Icon name="chevron-down" size={12} className={cx("shrink-0 transition-transform", groupsFolded && "-rotate-90")} />
-          <span className="truncate">Groups</span>
+          <span className="truncate">{activeGroup ? "Your other groups" : "Groups"}</span>
         </button>
-        {canAddGroup && (
+        {canAddGroup && !activeGroup && (
           <button type="button" onClick={() => setNewGroup(true)} aria-label="New group" title="New group" className="inline-flex size-6 items-center justify-center rounded-full text-ink-muted hover:bg-raised hover:text-ink">
             <Icon name="plus" size={13} />
           </button>
@@ -459,7 +460,7 @@ export function ChannelList({
       </div>
       {!groupsFolded && (
         <ul className="space-y-0.5">
-          {data.groups.map((g) => (
+          {myGroups.map((g) => (
             <Fragment key={g.id}>
               {navLink(`${base}?g=${g.slug}`, false, g.name.toLowerCase(), g.preview ? "lock" : "folder", null, g.role ? { n: g.channels.reduce((a, ch) => a + (ch.muted ? 0 : (ch.unreadCount ?? 0)), 0), mentions: g.channels.reduce((a, ch) => a + ch.mentions, 0) } : undefined, undefined, undefined, g.preview ? (g.price ?? 0).toLocaleString("en-NG") : undefined, g.imageUrl)}
             </Fragment>
@@ -584,6 +585,8 @@ export function ChannelList({
             ))}
           </ul>
           {g.channels.length === 0 && <p className="px-2.5 py-2 text-sm text-ink-muted">{gManage ? "No channels yet. Use + to create one." : "No channels yet."}</p>}
+          {/* your other groups: move between them from the same place */}
+          {groupSection}
         </div>
         {modals}
       </nav>

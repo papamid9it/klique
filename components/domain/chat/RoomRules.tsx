@@ -7,6 +7,8 @@ import { RoleChip, useRoles } from "@/components/domain/space/RolesPanel";
 
 /** the one line on how room settings and role permissions combine (the server's rule: policies/access) */
 export const ROOM_RULE_LINE = "Role permissions (like Mention @everyone) work in every room. These choices add who else can here; they never take a role permission away. Owners and admins always can.";
+/** a private group's rooms: its owner decides (the community's roles don't reach in) */
+export const GROUP_RULE_LINE = "In a group, these choices decide. The community's roles don't count here; the group's owner and admins, and the community's owner and admins, always can.";
 
 type Choice = ChannelPostPolicy | "invite";
 const BASE: { id: ChannelPostPolicy; icon: IconName; title: (group: boolean) => string }[] = [
@@ -20,6 +22,8 @@ const HINT: Record<"see" | "post" | "ping", Partial<Record<Choice, string>>> = {
   post: { all: "Everyone who can see the room can write in it.", managers: "Everyone else reads (an announcement room).", staff: "Moderators are people whose roles let them delete messages, time out, remove or ban.", roles: "Owners, admins and the roles you tick. They need to be able to see the room too." },
   ping: { all: "Anyone who can post here can use @everyone and @here.", managers: "Plus anyone whose role has Mention @everyone.", staff: "Plus anyone whose role has Mention @everyone.", roles: "Owners, admins, the roles you tick, and anyone whose role has Mention @everyone." },
 };
+
+const GROUP_PING_HINT: Partial<Record<Choice, string>> = { all: "Anyone in the group who can post here.", managers: "The group's owner and admins.", staff: "The group's owner, admins and moderators." };
 
 /**
  * One of a room's three "Who can…" settings (Dec 2026): see it, post in it, ping everyone in it. The same four
@@ -48,7 +52,7 @@ export function RoomRule({ kind, slug, group, value, onChange, overrides, onOver
           <Icon name={o.icon} size={20} className="shrink-0 text-ink-muted" />
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold">{o.title}</span>
-            {HINT[kind][o.id] && <span className="block text-xs text-ink-muted">{HINT[kind][o.id]}</span>}
+            {(group && kind === "ping" ? GROUP_PING_HINT[o.id] : HINT[kind][o.id]) && <span className="block text-xs text-ink-muted">{group && kind === "ping" ? GROUP_PING_HINT[o.id] : HINT[kind][o.id]}</span>}
           </span>
           <input
             type="radio"

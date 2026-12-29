@@ -47,6 +47,8 @@ export interface SpaceAccess extends ViewerAccess {
   timeoutReason?: string | null;
   /** what their roles let them do in the community (owners: everything; admins: lib/roles ADMIN_PERMISSIONS) */
   perms?: Permission[];
+  /** in a group: only what the group's owner gave them there (a group moderator), not the community's roles */
+  groupPerms?: Permission[];
   /** how high up they are: owner highest, then their highest role's position (0 with no roles) */
   rank?: number;
   /** the community roles they hold (for channel overrides) */
@@ -280,7 +282,7 @@ export function subAccessFrom(
       const own = rolePowers(overseer ? "owner" : role, []);
       // what the group's owner let them do here (a moderator, under whatever title)
       const given = role ? groupPowersOf(subMembership) : [];
-      return { perms: [...new Set([...fromParent.perms, ...own.perms, ...given])], rank: Math.max(fromParent.rank, own.rank, given.length ? GROUP_MOD_RANK : 0), roleIds: fromParent.roleIds };
+      return { perms: [...new Set([...fromParent.perms, ...own.perms, ...given])], groupPerms: given, rank: Math.max(fromParent.rank, own.rank, given.length ? GROUP_MOD_RANK : 0), roleIds: fromParent.roleIds };
     })(),
     pointsToPost: short,
     banned,
@@ -520,7 +522,7 @@ export function canSetRole(actor: Role | null, target: Role, next: Role): boolea
  * permission away, and owners and admins always can.
  * Anything the viewer can't see must look like it doesn't exist (callers answer 404).
  */
-export type RoomFacts = { manage: boolean; perms: readonly string[]; roleIds: readonly string[]; invited: boolean };
+export type RoomFacts = { manage: boolean; perms: readonly string[]; roleIds: readonly string[]; invited: boolean; /** a group's own moderator powers (pinging in a group goes by these, not the community's roles) */ groupPerms?: readonly string[] };
 type RoomRules = Pick<IChannel, "visibility"> & Partial<Pick<IChannel, "overrides" | "categoryOverrides" | "type" | "postPolicy" | "pingPolicy">>;
 /** what makes a moderator, for "Owner, admins and moderators" */
 export const MODERATOR_PERMS = ["deleteMessages", "timeout", "kick", "ban"] as const;
@@ -569,9 +571,13 @@ export const pingPolicyOf = (c: Partial<Pick<IChannel, "pingPolicy">>, membersMa
 /**
  * The one rule for pinging everyone in a room (@everyone, @here). Owners, admins and the "Mention @everyone" permission
  * always may; anyone else by the room's choice (pingPolicy), or the community's rule when the room has none.
+ * A private group's rooms (`group`, Dec 2026): the group's owner decides. The community's roles and its "Members may
+ * use @everyone" don't reach in (its owners and admins still can, overseeing every group); unset, owners and admins.
  */
-export function pingsInRoom(channel: RoomRules, f: RoomFacts, membersMass: boolean): boolean {
-  if (f.manage || f.perms.includes("mentionEveryone")) return true;
+export function pingsInRoom(channel: RoomRules, f: RoomFacts, membersMass: boolean, group = false): boolean {
+  if (f.manage) return true;
+  if (group) return pingPolicyOf(channel, false) === "all" || (pingPolicyOf(channel, false) === "staff" && isModerator(f.groupPerms ?? []));
+  if (f.perms.includes("mentionEveryone")) return true;
   if (roleSay(channel, { roleIds: [...f.roleIds] }, "ping") === "allow") return true;
   switch (pingPolicyOf(channel, membersMass)) {
     case "all":

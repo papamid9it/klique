@@ -1,5 +1,6 @@
 import "server-only";
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
+import type { IChannel } from "../models/Channel";
 import { NOTIFY_CATEGORY_IDS, notifyPrefsOf, type NotifyCategory, type NotifyPrefs } from "@/lib/notifications";
 import type { NotificationDTO, Paginated, PendingDTO } from "@/lib/types";
 import { Notification, type INotification } from "../models/Notification";
@@ -92,11 +93,22 @@ async function goneLines(userId: Types.ObjectId | string, rows: INotification[])
   const rooms = rows.flatMap((r) => { const m = /^chat:([a-f0-9]{24})$/.exec(r.groupKey ?? ""); return m && !gone.has(sid(r._id)) ? [{ r, room: m[1], msg: /[?&]m=([a-f0-9]{24})/.exec(r.href ?? "")?.[1] }] : []; });
   if (rooms.length) {
     const { Channel, ChannelMessage } = await import("../models/Channel");
-    const [roomsThere, msgs] = await Promise.all([
-      Channel.find({ _id: { $in: [...new Set(rooms.map((x) => x.room))] } }).distinct("_id").then(ids),
+    const [roomRows, msgs] = await Promise.all([
+      Channel.find({ _id: { $in: [...new Set(rooms.map((x) => x.room))] } }).lean<IChannel[]>(),
       ChannelMessage.find({ _id: { $in: rooms.flatMap((x) => (x.msg ? [x.msg] : [])) }, deletedAt: null }).distinct("_id").then(ids),
     ]);
-    for (const x of rooms) if (!roomsThere.has(x.room) || (x.msg && (x.r.count ?? 1) <= 1 && !msgs.has(x.msg))) gone.add(sid(x.r._id));
+    // a room they can no longer see (its settings changed, they left a group, lost a role): its lines go too, the same
+    // rule as opening it (room-readers); a thread goes by its room
+    const parents = new Map((await Channel.find({ _id: { $in: roomRows.flatMap((c) => (c.parentChannelId ? [c.parentChannelId] : [])) } }).lean<IChannel[]>()).map((c) => [sid(c._id), c]));
+    const { roomReaders } = await import("./room-readers");
+    const sees = new Map<string, boolean>();
+    for (const c of roomRows) {
+      const parent = c.parentChannelId ? parents.get(sid(c.parentChannelId)) : null;
+      if (c.parentChannelId && !parent) { sees.set(sid(c._id), false); continue; }
+      const rules = parent ? { ...c, visibility: parent.visibility, overrides: parent.overrides, categoryOverrides: parent.categoryOverrides } : c;
+      sees.set(sid(c._id), !!(await roomReaders(rules, { only: [new Types.ObjectId(String(userId))] })).length);
+    }
+    for (const x of rooms) if (!sees.get(x.room) || (x.msg && (x.r.count ?? 1) <= 1 && !msgs.has(x.msg))) gone.add(sid(x.r._id));
   }
   // a chat: gone, or deleted for yourself after the line came
   const chats = rows.flatMap((r) => { const m = new RegExp(`^/messages/${ID}`).exec(r.href ?? ""); return m && !gone.has(sid(r._id)) ? [{ r, id: m[1] }] : []; });

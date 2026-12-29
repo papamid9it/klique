@@ -608,6 +608,8 @@ function CommunityWorkspace({ slug }: { slug: string }) {
           {!view && activeChannel && !crewOpen ? (
             // a chat room (design C, Dec 2026, as in the app): the room's picture, "# room", who's online
             <>
+              {/* the picture and name open the details (the group's, or the community's); ☰ opens the rooms (Dec 2026) */}
+              <button type="button" onClick={() => setAboutOpen(true)} aria-label={g ? `${g.name}: details` : `${c.name}: details`} className="flex min-w-0 flex-1 items-center gap-2 rounded-control text-left hover:opacity-85">
               {/* in a group: the group's own picture, round (Dec 2026); else the community's */}
               {g ? (
                 g.imageUrl ? <img src={cdn(g.imageUrl, { w: 96 })} alt="" className="size-9 shrink-0 rounded-full object-cover" /> : <span className="grid size-9 shrink-0 place-items-center rounded-full bg-raised text-ink-muted"><Icon name="folder" size={17} /></span>
@@ -619,6 +621,7 @@ function CommunityWorkspace({ slug }: { slug: string }) {
                   <span className="truncate">{c.onlineCount ? `${compactCount(c.onlineCount)} online · ` : ""}{g ? `${g.name} · ${c.name}` : c.name}</span>
                 </p>
               </div>
+              </button>
             </>
           ) : (
             <>

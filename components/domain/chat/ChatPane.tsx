@@ -1,5 +1,6 @@
 "use client";
 
+import { JumpToPresent } from "@/components/domain/chat/JumpToPresent";
 import { showAutoMod, useAutoModTimeout } from "./AutoModNotice";
 import { clipKeepingEmoji, expandEmoji, shortenEmoji } from "@/lib/emoji-tokens";
 import { EmojiText } from "@/components/ui/CustomEmoji";
@@ -257,7 +258,8 @@ export function ChatPane({
     if (!el) return;
     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     atBottom.current = fromBottom < 80;
-    setAway(fromBottom > 600);
+    // a little give either side (Dec 2026): the pill comes at 600 and only goes again under 300, so it never flickers
+    setAway((was) => fromBottom > (was ? 300 : 600));
     if (atBottom.current) setUnseen(0);
     if (el.scrollTop < 200 && hasOlder && !loadingOlder && !loading) {
       restore.current = { h: el.scrollHeight, t: el.scrollTop };
@@ -412,20 +414,9 @@ export function ChatPane({
           )}
         </div>
 
-        {unseen > 0 ? (
-          <button type="button" onClick={jumpToLatest} className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-2 rounded-full bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink shadow-lg">
-            <Icon name="arrowdown" size={14} /> {unseen} new {unseen === 1 ? "message" : "messages"}
-          </button>
-        ) : (
-          away && (
-            <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-control border border-line bg-surface/95 py-1.5 pr-1.5 pl-3.5 text-[13px] shadow-lg backdrop-blur sm:inset-x-6">
-              <span className="truncate text-ink-muted">You&apos;re viewing older messages</span>
-              <button type="button" onClick={jumpToLatest} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 font-semibold text-accent-ink">
-                Jump to present <Icon name="arrowdown" size={13} />
-              </button>
-            </div>
-          )
-        )}
+        {/* scrolled up (or new messages below): one solid pill, centred above the box (Dec 2026, Jonah): ↓ Jump to
+            present, no number. It fades and lifts in, and glides you to the newest */}
+        {(unseen > 0 || away) && <JumpToPresent onClick={jumpToLatest} />}
       </div>
 
       <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} gateText={gateText} send={chat.send} onSent={pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />

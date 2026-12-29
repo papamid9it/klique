@@ -303,6 +303,16 @@ export async function setFollow(viewer: IUser, space: Space, access: SpaceAccess
   return { following: on };
 }
 
+/** "X tagged you in a board post", for the people tagged in it who can see the community (one line per post). */
+async function tellTaggedInPost(viewer: IUser, space: Space, topicId: Types.ObjectId, boardSlug: string, text: string, only?: Types.ObjectId[]) {
+  const { resolveText, whoCanSee } = await import("./tags.service");
+  const tagged = only ?? (await resolveText(viewer, text)).userIds;
+  const to = (await whoCanSee(space.community, tagged)).filter((id) => sid(id) !== sid(viewer._id));
+  if (!to.length) return;
+  const href = `/communities/${space.community.slug}?view=topics&b=${boardSlug}&t=${sid(topicId)}`;
+  notify(to, { title: `${viewer.displayName} tagged you in a board post`, body: `${text.trim().slice(0, 120)} · ${space.community.name}`, data: { href } }, { actorId: viewer._id, category: "mentions", groupKey: `topic-tag:${sid(topicId)}`, many: (n) => `${n} people tagged you`, ref: `topic-tag:${sid(topicId)}` });
+}
+
 export async function createTopic(viewer: IUser, space: Space, access: SpaceAccess, input: z.infer<typeof topicCreateSchema>): Promise<TopicDTO> {
   assertCommunity(space);
   assertCanPost(access);
@@ -318,6 +328,8 @@ export async function createTopic(viewer: IUser, space: Space, access: SpaceAcce
   await rateLimitShared(`topic:${sid(viewer._id)}`, 10, 10 * 60_000);
   const doc = await Topic.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), communityId: space.community._id, boardId: board._id, authorId: viewer._id, title: input.title, body: input.body ?? "", media: (input.media ?? []).map((m) => ({ kind: m.kind, url: m.url, poster: m.poster ?? null })), tags: cleanTags(input.tags), tagId: tagIdIn(space, input.tagId), ...pendingFor(input.body ?? "") });
   await TopicFollow.create({ topicId: doc._id, userId: viewer._id }); // you hear about replies to your own post
+  // @name in the post tells that person, as in a reply or a feed post (Dec 2026), if they can see it; never the author
+  void tellTaggedInPost(viewer, space, doc._id, board.slug, `${input.title} ${input.body ?? ""}`).catch(() => {});
   // its link previews, after it's saved (Dec 2026)
   const said = input.body ?? "";
   previewsLater(said, async (embeds) => (await Topic.updateOne({ _id: doc._id, body: said }, { $set: { embeds }, $unset: { embedsPending: 1 } })).modifiedCount > 0, () => emitTopic(space.community._id, doc._id));
@@ -365,6 +377,17 @@ export async function updateTopic(viewer: IUser, space: Space, access: SpaceAcce
   if (Object.keys(set).length) {
     rateLimit(`topic-edit:${sid(viewer._id)}`, 40, 60_000);
     await Topic.updateOne({ _id: t._id }, { $set: set });
+    // someone newly tagged by the edit hears about it (once: people already tagged when it was written aren't told again)
+    if (mine && (patch.title !== undefined || patch.body !== undefined) && t.boardId) {
+      const { resolveText } = await import("./tags.service");
+      const before = new Set((await resolveText(viewer, `${t.title} ${t.body ?? ""}`)).userIds.map(sid));
+      const after = await resolveText(viewer, `${(set.title as string | undefined) ?? t.title} ${(set.body as string | undefined) ?? t.body ?? ""}`);
+      const added = after.userIds.filter((id) => !before.has(sid(id)));
+      if (added.length) {
+        const b = await Board.findById(t.boardId).select("slug").lean<{ slug: string }>();
+        if (b) void tellTaggedInPost(viewer, space, t._id, b.slug, `${(set.title as string | undefined) ?? t.title} ${(set.body as string | undefined) ?? t.body ?? ""}`, added).catch(() => {});
+      }
+    }
     // files dropped by the edit (removed pictures/videos, or the old single image) leave storage
     if (set.media !== undefined) {
       const kept = new Set(topicFileUrls({ imageUrl: null, media: set.media as ITopic["media"] }));

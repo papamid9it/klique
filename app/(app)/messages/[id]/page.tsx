@@ -1,5 +1,6 @@
 "use client";
 
+import { JumpToPresent } from "@/components/domain/chat/JumpToPresent";
 import { ComposerNote } from "@/components/domain/chat/ComposerNote";
 import { SharedPostCard } from "@/components/domain/chat/SharedPost";
 import { sharedPostIn, wordsWithPost } from "@/lib/post-link";
@@ -300,6 +301,14 @@ export default function ConversationPage() {
   });
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  // about a screen up from the newest: offer the way back down ("Jump to present", as in rooms)
+  const [away, setAway] = useState(false);
+  const onScrollList = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    // it comes a screen up and only goes again under half a screen, so it never flickers at the edge
+    const up = el.scrollHeight - el.scrollTop - el.clientHeight > (away ? el.clientHeight / 2 : el.clientHeight);
+    if (up !== away) setAway(up);
+  };
   const lastKey = useRef<string | null>(null);
   const tmp = useRef(0);
   const touched = useRef(new Map<string, number>());
@@ -682,7 +691,7 @@ export default function ConversationPage() {
       {/* your chat background (Settings → Chat background, this browser only) */}
       <div className="relative flex min-h-0 flex-1 flex-col">
       {chatBg ? <ChatBackdrop bg={chatBg} /> : null}
-      <div className="kq-calm relative min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite">
+      <div onScroll={onScrollList} className="kq-calm relative min-h-0 flex-1 space-y-1.5 overflow-y-auto px-4 py-5 sm:px-6 [&>*]:[overflow-anchor:none]" aria-live="polite">
         {hasMore && (
           <div className="mb-3 flex justify-center">
             <Button size="sm" onClick={() => void loadEarlier()} loading={loadingMore}>
@@ -802,6 +811,10 @@ export default function ConversationPage() {
         {/* the browser keeps this in view while you're at the bottom, so a link preview or picture arriving never hides the newest message */}
         <div ref={bottomRef} style={{ overflowAnchor: "auto", height: 1 }} />
       </div>
+      {/* the same pill as the rooms' (ChatPane): ↓ Jump to present */}
+      {away && (
+        <JumpToPresent onClick={() => bottomRef.current?.scrollIntoView({ block: "end", behavior: "smooth" })} />
+      )}
       </div>
 
       {/* a message request for you: accept, delete or block (replying accepts it too) */}

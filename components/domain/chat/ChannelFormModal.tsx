@@ -16,7 +16,7 @@ import { SLOW_MODE_STEPS, VOICE_ENABLED, slowModeLabel } from "@/lib/constants";
 import { useDebounced } from "@/lib/hooks/useApi";
 import type { ChannelCategoryDTO, ChannelDTO, ChannelPostPolicy, ChannelType, ChannelVisibility, UserBrief, RoleOverrideDTO } from "@/lib/types";
 import { RoleOverrides } from "@/components/domain/space/RoleOverrides";
-import { ROOM_RULE_LINE, RoomRule } from "./RoomRules";
+import { GROUP_RULE_LINE, ROOM_RULE_LINE, RoomRule } from "./RoomRules";
 import { SubPage } from "@/components/domain/space/SettingsList";
 import { useUnsavedGuard } from "@/lib/hooks/useUnsavedGuard";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
@@ -321,7 +321,7 @@ export function ChannelSettings({
   );
   const permissionsPart = (
     <div className="space-y-6">
-          <p className="text-sm text-ink-muted">{ROOM_RULE_LINE}</p>
+          <p className="text-sm text-ink-muted">{inGroup ? GROUP_RULE_LINE : ROOM_RULE_LINE}</p>
           <SettingsBlock title="Who can see this room">
             <RoomRule kind="see" slug={space.slug} group={inGroup} value={visibility} onChange={(v) => setVisibility(v)} overrides={overrides} onOverrides={setOverrides} />
           </SettingsBlock>

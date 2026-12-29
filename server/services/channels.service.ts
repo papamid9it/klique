@@ -188,7 +188,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
   const readId = ctx.readBy.get(sid(c._id))?.lastReadMessageId;
   const read = readId ? sid(readId) : null;
   const invited = ctx.invited.has(sid(c._id));
-  const mayPing = ctx.access.isMember && (!!ctx.siteAdmin || pingsInRoom(c, { manage: ctx.access.canManage, perms: ctx.access.perms ?? [], roleIds: ctx.access.roleIds ?? [], invited }, !!ctx.membersMass));
+  const mayPing = ctx.access.isMember && (!!ctx.siteAdmin || pingsInRoom(c, { manage: ctx.access.canManage, perms: ctx.access.perms ?? [], groupPerms: ctx.access.groupPerms, roleIds: ctx.access.roleIds ?? [], invited }, !!ctx.membersMass, !!c.subcommunityId));
   return {
     id: sid(c._id),
     slug: c.slug,
@@ -199,7 +199,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     visibility: c.visibility,
     // the room's settings, for whoever edits rooms
     // (as they work now, the room's own choice or its usual rule; picked roles are the "allow"s in overrides)
-    ...(ctx.access.perms?.includes("manageChannels") ? { postPolicy: postPolicyOf(c), pingPolicy: pingPolicyOf(c, !!ctx.membersMass) } : {}),
+    ...(ctx.access.perms?.includes("manageChannels") ? { postPolicy: postPolicyOf(c), pingPolicy: pingPolicyOf(c, !c.subcommunityId && !!ctx.membersMass) } : {}),
     // can't write here: who can, for the panel in the box's place
     ...(ctx.access.isMember && !canPostInChannel(c, ctx.access, invited) && !ctx.access.timedOutUntil && !ctx.access.needsRules ? { postNote: postNoteOf(postPolicyOf(c)) } : {}),
     categoryId: c.categoryId ? sid(c.categoryId) : null,
@@ -220,7 +220,7 @@ function toChannel(c: IChannel, ctx: DtoCtx): ChannelDTO {
     // Discord's "Mention @everyone, @here and all roles"
     canMassMention: mayPing,
     // without it: who can, so the box can say so (an @everyone they type sends as plain words)
-    ...(ctx.access.isMember && !mayPing ? { pingNote: pingNoteOf(pingPolicyOf(c, !!ctx.membersMass)) } : {}),
+    ...(ctx.access.isMember && !mayPing ? { pingNote: pingNoteOf(pingPolicyOf(c, !c.subcommunityId && !!ctx.membersMass)) } : {}),
     // how many can see it, for the "Notify N people?" check before @everyone: only to those who can send one (a
     // community's member count isn't everyone's to see, Dec 2026)
     audience: !mayPing ? 0 : c.visibility === "invite" ? (ctx.memberCounts?.get(sid(c._id)) ?? ctx.audience ?? 0) : (ctx.audience ?? 0),
@@ -360,7 +360,8 @@ async function loadChannel(viewer: IUser | null, space: Space, access: SpaceAcce
     const parent = await Channel.findById(found.parentChannelId).lean<IChannel>();
     if (!parent) throw notFound("We couldn't find that thread.");
     // ...and its slow mode: a thread can't be used to get round the channel's
-    channel = { ...found, visibility: parent.visibility, overrides: parent.overrides, categoryOverrides: parent.categoryOverrides, type: parent.type === "voice" ? "voice" : parent.type === "announcement" ? "announcement" : "text", slowModeSec: parent.slowModeSec ?? 0, voiceNotes: !!parent.voiceNotes };
+    // a thread follows its room in everything: who sees it, who writes, who may ping everyone (Dec 2026), slow mode
+    channel = { ...found, visibility: parent.visibility, overrides: parent.overrides, categoryOverrides: parent.categoryOverrides, postPolicy: parent.postPolicy, pingPolicy: parent.pingPolicy, type: parent.type === "voice" ? "voice" : parent.type === "announcement" ? "announcement" : "text", slowModeSec: parent.slowModeSec ?? 0, voiceNotes: !!parent.voiceNotes };
     guestOf = parent._id;
   }
   const invited = !!viewer && channel.visibility === "invite" && !!(await ChannelMember.exists({ channelId: guestOf, userId: viewer._id }));
@@ -839,7 +840,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
   // it; anyone else's just sends as words. Rate-limited, and never in a post's reply thread.
   const massWanted = !input.poll && !channel.topicId ? extractMassMention(body) : null;
   // who may: the room's "Who can ping everyone" (policies/access pingsInRoom), owners, admins and the role permission always
-  const mayMass = isSiteAdmin(viewer) || (access.isMember && pingsInRoom(channel, { manage: access.canManage, perms: access.perms ?? [], roleIds: access.roleIds ?? [], invited: false }, !!space.community.membersMassMention));
+  const mayMass = isSiteAdmin(viewer) || (access.isMember && pingsInRoom(channel, { manage: access.canManage, perms: access.perms ?? [], groupPerms: access.groupPerms, roleIds: access.roleIds ?? [], invited: false }, !!space.community.membersMassMention, !!channel.subcommunityId));
   let massMention: "everyone" | "here" | null = null;
   let massIds: Types.ObjectId[] = [];
   if (massWanted && mayMass) {
@@ -969,7 +970,7 @@ export async function startThread(viewer: IUser, space: Space, access: SpaceAcce
     throw err;
   }
   // answer straight from what's here (no second lookup)
-  const merged: IChannel = { ...thread, visibility: channel.visibility, overrides: channel.overrides, categoryOverrides: channel.categoryOverrides, type: "text", voiceNotes: !!channel.voiceNotes };
+  const merged: IChannel = { ...thread, visibility: channel.visibility, overrides: channel.overrides, categoryOverrides: channel.categoryOverrides, postPolicy: channel.postPolicy, pingPolicy: channel.pingPolicy, type: "text", voiceNotes: !!channel.voiceNotes };
   const dto = toChannel(merged, { access, readBy: new Map(), invited: new Set(invited ? [sid(thread._id)] : []), mentionCounts: new Map(), siteAdmin: isSiteAdmin(viewer) });
   return { ...dto, thread: { parentSlug: channel.slug, parentName: channel.name, startMessageId: sid(msg._id), archived: false } };
 }
