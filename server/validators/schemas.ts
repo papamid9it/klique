@@ -1051,7 +1051,8 @@ export const adPricingSchema = z.object({
 });
 
 export const adReviewSchema = z.object({ action: z.enum(["approve", "changes", "reject", "mark-paid", "refunded"]), note: z.string().trim().max(500).default("") });
-export const adCampaignListQuery = z.object({ status: z.enum(["review", "approved", "running", "all"]).default("review") });
+/** `cursor`: the last one shown's time, for the next page (Dec 2026: no admin list loads whole) */
+export const adCampaignListQuery = z.object({ status: z.enum(["review", "approved", "running", "all"]).default("review"), cursor: z.string().datetime().optional() });
 export const adVerifySchema = z.object({ reference: z.string().trim().min(6).max(80) });
 /** a purchase made in the phone app, to check with the store */
 /** a Lite or Pro subscription the phone app bought or restored: which one (the store is asked what it is) */
@@ -1154,7 +1155,7 @@ export const payoutRequestSchema = z.object({
   agreeTerms: z.boolean().optional(),
 });
 export const payoutDecisionSchema = z.object({ decision: z.enum(["paid", "rejected"]), reference: z.string().trim().max(120).optional(), note: z.string().trim().max(300).optional() });
-export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested"), csv: z.enum(["1"]).optional() });
+export const payoutListQuery = z.object({ status: z.enum(["requested", "paid", "rejected", "all"]).default("requested"), csv: z.enum(["1"]).optional(), cursor: z.string().datetime().optional() });
 
 /** An owner or admin deciding on a member's event: a reason is needed to turn one down. */
 export const eventReviewSchema = z.object({ decision: z.enum(["approve", "reject", "reject_all"]), reason: z.string().trim().max(500).default("") });

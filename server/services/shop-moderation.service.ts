@@ -42,14 +42,14 @@ export async function complainAboutPurchase(viewer: IUser, purchaseId: string, i
   await rateLimitShared(`purchase-complaint:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   if (await Report.exists({ reporterId: viewer._id, targetType: "shopPurchase", targetId: p._id, status: { $in: ["open", "reviewing"] } })) throw conflict("You've already told us about this one. We'll let you know what happens.");
   await Report.create({ reporterId: viewer._id, targetType: "shopPurchase", targetId: p._id, communityId: p.communityId, reason: input.reason, details: (input.details ?? "").slice(0, 1000), priority: 0 });
-  notify([viewer._id], { title: "We got your complaint", body: "Klique will look at it and tell you what happens.", data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
+  notify([viewer._id], { title: "We got your complaint", body: "Klique will look at it and tell you what happens.", data: { href: "/purchases" } }, { category: "shop", ref: `complaint:${sid(p._id)}` });
   return { received: true };
 }
 
 /** tell a buyer how their purchase complaint is going (each step, so they never have to come back to check) */
 export async function tellComplainers(purchaseId: Types.ObjectId, title: string, body: string) {
   const rows = await Report.find({ targetType: "shopPurchase", targetId: purchaseId }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>();
-  if (rows.length) notify([...new Set(rows.map((r) => sid(r.reporterId)))], { title, body, data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(purchaseId)}` });
+  if (rows.length) notify([...new Set(rows.map((r) => sid(r.reporterId)))], { title, body, data: { href: "/purchases" } }, { category: "shop", ref: `complaint:${sid(purchaseId)}` });
 }
 
 /* -------------------------------- refunds -------------------------------- */
@@ -143,7 +143,7 @@ export async function refundPurchase(admin: IUser, purchaseId: string, reason: s
   await logAction(admin, by === "owner" ? "owner.refund" : "shop.refund", "community", p.communityId, c?.name ?? "A shop", `${p.hype.toLocaleString("en-NG")} Hype back to the buyer${by === "owner" ? ", by the owner" : ""}${payout?.status === "paid" ? " (after payout: from its next one)" : ""}. ${reason}`.trim(), c ? ownerHref(c) : null, p.communityId);
   // the buyer always hears (a refund from Admin → People has no complaint), and anyone else who complained about it
   const complainers = (await Report.find({ targetType: "shopPurchase", targetId: p._id }).select("reporterId").lean<{ reporterId: Types.ObjectId }[]>()).map((r) => sid(r.reporterId));
-  notify([...new Set([sid(p.userId), ...complainers])], { title: "Your Hype is back", body: `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}${by === "owner" && c ? ` by ${c.name}` : ""}.${reason ? ` ${reason}` : ""} It's in your Hype history.`, data: { href: "/purchases" } }, { category: "admin", ref: `complaint:${sid(p._id)}` });
+  notify([...new Set([sid(p.userId), ...complainers])], { title: "Your Hype is back", body: `${p.hype.toLocaleString("en-NG")} Hype was refunded for ${pay.message || "your purchase"}${by === "owner" && c ? ` by ${c.name}` : ""}.${reason ? ` ${reason}` : ""} It's in your Hype history.`, data: { href: "/purchases" } }, { category: "points", ref: `complaint:${sid(p._id)}` });
   if (c && by === "klique") notify([c.ownerId], { title: `A purchase in ${c.name}'s shop was refunded`, body: `${p.hype.toLocaleString("en-NG")} Hype went back to the buyer${reason ? `: ${reason}` : ""}. Its share (${naira(share)}) comes off your earnings.`, data: { href: ownerHref(c) } }, { category: "admin", ref: `refund:${sid(pay._id)}` });
   return { refunded: p.hype, share };
 }

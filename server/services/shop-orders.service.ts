@@ -63,19 +63,26 @@ async function shopBySlug(slug: string): Promise<ShopCommunity> {
 async function moveStock(o: IShopOrder, dir: -1 | 1) {
   for (const l of o.lines) {
     if (!l.itemId) continue;
-    const it = await ShopItem.findOne({ _id: l.itemId, communityId: o.communityId }).select("stock soldOut kind options").lean<{ stock?: number | null; soldOut?: boolean; kind?: string; options?: ShopOptions | null }>();
-    if (!it || it.kind === "digital") continue;
-    // counted per size and colour (Dec 2026): that combination moves, and the product's count is them all together
-    if (it.options?.stock && l.choice?.length && validChoice(it.options.groups, l.choice)) {
-      const key = comboKey(l.choice);
-      const stock = { ...it.options.stock, [key]: Math.max(0, (it.options.stock[key] ?? 0) + dir * l.qty) };
-      const total = Object.values(stock).reduce((n, x) => n + x, 0);
-      await ShopItem.updateOne({ _id: l.itemId }, { $set: { "options.stock": stock, stock: total, ...(total === 0 ? { soldOut: true } : dir > 0 && it.soldOut && it.stock === 0 ? { soldOut: false } : {}) } });
-      continue;
+    // read, work out, and write only if nobody changed it meanwhile (Dec 2026: two orders sent at the same moment both
+    // read the same count and one of them was lost); a clash reads it again, a few times at most
+    for (let tries = 0; tries < 5; tries++) {
+      const it = await ShopItem.findOne({ _id: l.itemId, communityId: o.communityId }).select("stock soldOut kind options").lean<{ stock?: number | null; soldOut?: boolean; kind?: string; options?: ShopOptions | null }>();
+      if (!it || it.kind === "digital") break;
+      const same = { _id: l.itemId, stock: it.stock ?? null };
+      // counted per size and colour (Dec 2026): that combination moves, and the product's count is them all together
+      if (it.options?.stock && l.choice?.length && validChoice(it.options.groups, l.choice)) {
+        const key = comboKey(l.choice);
+        const stock = { ...it.options.stock, [key]: Math.max(0, (it.options.stock[key] ?? 0) + dir * l.qty) };
+        const total = Object.values(stock).reduce((n, x) => n + x, 0);
+        const r = await ShopItem.updateOne({ ...same, "options.stock": it.options.stock }, { $set: { "options.stock": stock, stock: total, ...(total === 0 ? { soldOut: true } : dir > 0 && it.soldOut && it.stock === 0 ? { soldOut: false } : {}) } });
+        if (r.matchedCount) break;
+        continue;
+      }
+      if (typeof it.stock !== "number" || it.options?.stock) break;
+      const next = Math.max(0, it.stock + dir * l.qty);
+      const r = await ShopItem.updateOne(same, { $set: { stock: next, ...(next === 0 ? { soldOut: true } : dir > 0 && it.soldOut && it.stock === 0 ? { soldOut: false } : {}) } });
+      if (r.matchedCount) break;
     }
-    if (typeof it.stock !== "number" || it.options?.stock) continue;
-    const next = Math.max(0, it.stock + dir * l.qty);
-    await ShopItem.updateOne({ _id: l.itemId }, { $set: { stock: next, ...(next === 0 ? { soldOut: true } : dir > 0 && it.soldOut && it.stock === 0 ? { soldOut: false } : {}) } });
   }
 }
 
@@ -317,7 +324,7 @@ export async function complainAboutOrder(viewer: IUser, id: string, input: { rea
   await rateLimitShared(`order-complaint:${sid(viewer._id)}`, 5, 24 * 60 * 60 * 1000);
   if (await Report.exists({ reporterId: viewer._id, targetType: "shopOrder", targetId: o._id, status: { $in: ["open", "reviewing"] } })) throw conflict("You've already told us about this one. We'll let you know what happens.");
   await Report.create({ reporterId: viewer._id, targetType: "shopOrder", targetId: o._id, communityId: o.communityId, reason: input.reason, details: (input.details ?? "").slice(0, 1000), priority: 0 });
-  notify([viewer._id], { title: "We got your report", body: `Klique will look at order #${o.number} and tell you what happens.`, data: { type: "dm", conversationId: sid(o.conversationId) } }, { category: "admin", ref: `order-complaint:${sid(o._id)}` });
+  notify([viewer._id], { title: "We got your report", body: `Klique will look at order #${o.number} and tell you what happens.`, data: { type: "dm", conversationId: sid(o.conversationId) } }, { category: "shop", ref: `order-complaint:${sid(o._id)}` });
   // the shop's people are told too (not what was said): they can sort it out with the buyer
   const shop = await Community.findById(o.communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
   if (shop) notify(await shopRunners(shop), { title: `${shopChatName(shop)}: a problem with order #${o.number}`, body: `${viewer.displayName} told Klique about a problem with it. Open the chat to sort it out.`, data: { type: "dm", conversationId: sid(o.conversationId) } }, { category: "admin", ref: `order-complaint-shop:${sid(o._id)}` });
@@ -345,8 +352,11 @@ async function askForReview(o: IShopOrder) {
 }
 
 const csvCell = (v: unknown) => {
-  const t = String(v ?? "");
-  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  let t = String(v ?? "");
+  // a name or note starting with = + - @ would run as a formula in Excel or Sheets (Dec 2026: a buyer's name or a
+  // product written in could): kept as text, as the payouts CSV already does. Numbers stay numbers
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+  return /[",\n']/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
 /** The shop's orders as a CSV (Dec 2026, for accounting): the orders the filter shows (every one without), newest first. */

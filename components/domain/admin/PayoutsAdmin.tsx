@@ -124,6 +124,23 @@ function PayoutRow({ p, onDone }: { p: PayoutDTO; onDone: (p: PayoutDTO) => void
 /** Payout requests by status. Waiting ones come oldest first. */
 export function PayoutsList({ status }: { status: "requested" | "paid" | "rejected" }) {
   const { data, loading, error, reload, setData } = useApi(() => MoneyService.adminPayouts(status), [status], { key: `admin-payouts:${status}` });
+  // older ones, 50 at a time (Dec 2026: no admin list loads whole)
+  const [ended, setEnded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last?.createdAt || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = (await MoneyService.adminPayouts(status, last.createdAt)).data;
+      setData((list) => [...(list ?? []), ...r.filter((x) => !(list ?? []).some((y) => y.id === x.id))]);
+      if (r.length < 50) setEnded(true);
+    } catch {
+      // no signal: try again with the button
+    }
+    setLoadingMore(false);
+  };
+  const canMore = !!data && data.length >= 50 && !ended;
   if (loading && !data) return <Skeleton className="h-64 w-full rounded-card" />;
   if (error || !data) return <ErrorState message={error} onRetry={reload} />;
   if (!data.length)
@@ -147,6 +164,13 @@ export function PayoutsList({ status }: { status: "requested" | "paid" | "reject
         ))}
       </ul>
     </Panel>
+      {canMore ? (
+        <div className="flex justify-center">
+          <Button size="sm" loading={loadingMore} onClick={() => void loadMore()}>
+            See more
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

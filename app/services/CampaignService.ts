@@ -20,7 +20,7 @@ export const CampaignService = {
   pay: (id: string, provider?: PayProvider) => api.post<Envelope<{ authorizationUrl: string; reference: string }>>(`/api/me/ads/${id}/pay`, { provider }),
   verify: (reference: string) => api.post<Envelope<AdCampaignDTO>>("/api/me/ads/verify", { reference }),
 
-  adminList: (status: "review" | "approved" | "running" | "all") => api.get<Envelope<AdCampaignDTO[]>>("/api/admin/ad-campaigns", { status }),
+  adminList: (status: "review" | "approved" | "running" | "all", cursor?: string) => api.get<Envelope<AdCampaignDTO[]>>("/api/admin/ad-campaigns", { status, ...(cursor ? { cursor } : {}) }),
   review: (id: string, action: "approve" | "changes" | "reject" | "mark-paid" | "refunded", note = "") => api.post<Envelope<AdCampaignDTO>>(`/api/admin/ad-campaigns/${id}`, { action, note }),
   adminPricing: () => api.get<Envelope<AdPricing>>("/api/admin/ad-pricing"),
   setPricing: (p: Partial<AdPricing>) => api.put<Envelope<AdPricing>>("/api/admin/ad-pricing", p),

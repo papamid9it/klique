@@ -416,7 +416,11 @@ export async function adminHypeReport(r: Range & { group?: "day" | "month" }): P
 /** CSV of the Hype purchases, with the same filters. */
 export async function adminHypeCsv(r: Range): Promise<string> {
   const rep = await adminHypeReport({ ...r });
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  // (a display name starting with = + - @ would run as a formula in Excel: kept as text, Dec 2026)
+  const esc = (v: unknown) => {
+    const s = String(v ?? "");
+    return `"${(typeof v !== "number" && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`;
+  };
   return ["date,user,handle,platform,pack,hype,amount_naira,store_fee_naira,reference,test", ...rep.purchases.map((p) => [p.paidAt, p.user.displayName, p.user.handle, p.platform, p.pack, p.hype, p.amount, p.storeFee, p.reference, p.test].map(esc).join(","))].join("\n");
 }
 

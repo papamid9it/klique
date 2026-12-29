@@ -292,8 +292,10 @@ async function toAdmin(rows: IAd[]): Promise<AdminAdDTO[]> {
   });
 }
 
-export async function listAds(): Promise<AdminAdDTO[]> {
-  return toAdmin(await Ad.find().sort({ createdAt: -1 }).limit(200).lean<IAd[]>());
+/** Klique's ads, newest first, 50 at a time (Dec 2026): `cursor` is the last one shown's time */
+export async function listAds(cursor?: string | null): Promise<AdminAdDTO[]> {
+  const at = cursor ? new Date(cursor) : null;
+  return toAdmin(await Ad.find(at && !Number.isNaN(+at) ? { createdAt: { $lt: at } } : {}).sort({ createdAt: -1, _id: -1 }).limit(50).lean<IAd[]>());
 }
 
 export async function createAd(admin: IUser, input: AdInput): Promise<AdminAdDTO> {

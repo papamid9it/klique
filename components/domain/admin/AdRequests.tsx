@@ -27,6 +27,23 @@ export function AdRequests() {
   const now = useNow();
   const [tab, setTab] = useState<Tab>("review");
   const { data, loading, error, reload, setData } = useApi(() => CampaignService.adminList(tab), [tab], { key: `admin-ad-requests:${tab}` });
+  // older ones, 50 at a time (Dec 2026: no admin list loads whole)
+  const [ended, setEnded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last?.createdAt || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = (await CampaignService.adminList(tab, last.createdAt)).data;
+      setData((list) => [...(list ?? []), ...r.filter((x) => !(list ?? []).some((y) => y.id === x.id))]);
+      if (r.length < 50) setEnded(true);
+    } catch {
+      // no signal: try again with the button
+    }
+    setLoadingMore(false);
+  };
+  const canMore = !!data && data.length >= 50 && !ended;
   const [ask, setAsk] = useState<Ask>(null);
   const [busy, setBusy] = useState<string | null>(null);
   useRealtimeEvent(() => void reload(), { filter: (e) => e.type === "notify" && e.ref === "ad-review", debounceMs: 400 });
@@ -166,6 +183,13 @@ export function AdRequests() {
           ))}
         </ul>
       )}
+      {canMore ? (
+        <div className="flex justify-center">
+          <Button size="sm" loading={loadingMore} onClick={() => void loadMore()}>
+            See more
+          </Button>
+        </div>
+      ) : null}
       <ConfirmDialog
         open={!!ask}
         title={ask?.action === "changes" ? "Ask for changes" : ask?.action === "reject" ? "Reject this ad?" : "Mark as paid and start it?"}

@@ -20,7 +20,7 @@ export const MoneyService = {
   setPayoutMethod: (input: { bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string; network?: string; address?: string; agreeTerms?: boolean }) => api.put<Envelope<PayoutMethodDTO>>("/api/me/payout-method", input),
   requestPayout: (slug: string, input: { useSaved?: boolean; bankCode?: string; bankName?: string; accountNumber?: string; accountName?: string; network?: string; address?: string }) => api.post<Envelope<CommunityMoneyDTO>>(`/api/communities/${slug}/payouts`, input),
 
-  adminPayouts: (status: "requested" | "paid" | "rejected" | "all") => api.get<Envelope<PayoutDTO[]>>("/api/admin/payouts", { status }),
+  adminPayouts: (status: "requested" | "paid" | "rejected" | "all", cursor?: string) => api.get<Envelope<PayoutDTO[]>>("/api/admin/payouts", { status, ...(cursor ? { cursor } : {}) }),
   decidePayout: (id: string, decision: "paid" | "rejected", input: { reference?: string; note?: string }) => api.post<Envelope<PayoutDTO>>(`/api/admin/payouts/${id}`, { decision, ...input }),
   config: () => api.get<Envelope<MoneyConfig>>("/api/admin/money/config"),
   setConfig: (c: Partial<MoneyConfig>) => api.put<Envelope<MoneyConfig>>("/api/admin/money/config", c),

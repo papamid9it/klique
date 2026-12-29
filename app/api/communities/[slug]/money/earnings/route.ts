@@ -3,8 +3,10 @@ import { readQuery, withApi } from "@/server/http/api";
 import { communityEarnings } from "@/server/services/money.service";
 
 const cell = (v: unknown) => {
-  const t = String(v ?? "");
-  return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  let t = String(v ?? "");
+  // a product or cause name starting with = + - @ would run as a formula in Excel or Sheets (Dec 2026): kept as text
+  if (typeof v !== "number" && /^[=+\-@\t\r]/.test(t)) t = `'${t}`;
+  return /[",\n']/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
 /** What the community has earned, by where it came from (its owner only). `period`: month, last, 3m or all; `csv=1` downloads it. */

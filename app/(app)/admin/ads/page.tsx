@@ -33,6 +33,23 @@ function state(a: AdminAdDTO): { label: string; tone: "good" | "neutral" | "bad"
 function AdsContent() {
   const toast = useToast();
   const { data, loading, error, reload, setData } = useApi(() => AdService.list(), []);
+  // older ones, 50 at a time (Dec 2026: no admin list loads whole)
+  const [ended, setEnded] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const loadMore = async () => {
+    const last = data?.[data.length - 1];
+    if (!last?.createdAt || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = (await AdService.list(last.createdAt)).data;
+      setData((list) => [...(list ?? []), ...r.filter((x) => !(list ?? []).some((y) => y.id === x.id))]);
+      if (r.length < 50) setEnded(true);
+    } catch {
+      // no signal: try again with the button
+    }
+    setLoadingMore(false);
+  };
+  const canMore = !!data && data.length >= 50 && !ended;
   const [editing, setEditing] = useState<AdminAdDTO | "new" | null>(null);
   const [deleting, setDeleting] = useState<AdminAdDTO | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
@@ -161,6 +178,13 @@ function AdsContent() {
           )}
         </div>
       )}
+      {canMore ? (
+        <div className="flex justify-center">
+          <Button size="sm" loading={loadingMore} onClick={() => void loadMore()}>
+            See more
+          </Button>
+        </div>
+      ) : null}
 
       {editing && (
         <AdEditor

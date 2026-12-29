@@ -256,6 +256,10 @@ async function postThroughHook(hook: IWebhook, input: z.infer<typeof webhookRunS
   const [community, channel] = await Promise.all([Community.findById(hook.communityId).lean<ICommunity>(), Channel.findById(hook.channelId).lean<IChannel>()]);
   if (!community || !channel || channel.type === "voice") throw notFound("This webhook's channel is gone.");
   if (community.adult) throw forbidden("Webhooks don't work in 18+ communities.");
+  // suspended by Klique: read only for everyone, its webhooks too (Dec 2026: they still posted, as they skip the
+  // members' check that stops posting)
+  const { isSuspended } = await import("../policies/standing");
+  if (isSuspended(community)) throw forbidden("This community is suspended by Klique, so its webhooks are paused.");
   // it belongs to the community: it posts on its owner's behalf (whoever owns it now), and stops while they're suspended
   const owner = await User.findById(community.ownerId).lean<IUser>();
   if (!owner || owner.suspendedAt) throw forbidden("This webhook is switched off.");

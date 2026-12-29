@@ -12,5 +12,5 @@ export const GET = withApi({ auth: "required" }, async ({ req, viewer }) => {
     const today = new Date().toISOString().slice(0, 10);
     return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="klique-payouts-${q.status}-${today}.csv"`, "Cache-Control": "no-store" } });
   }
-  return adminPayouts(q.status);
+  return adminPayouts(q.status, q.cursor);
 });

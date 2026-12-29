@@ -473,8 +473,17 @@ export async function requestPayout(viewer: IUser, slug: string, input: z.infer<
 
 /* ------------------------------ site admins ------------------------------ */
 
-export async function adminPayouts(status: IPayout["status"] | "all"): Promise<PayoutDTO[]> {
-  const rows = await Payout.find(status === "all" ? {} : { status }).sort({ createdAt: status === "requested" ? 1 : -1 }).limit(200).lean<IPayout[]>();
+/** a page of Admin's payouts (Dec 2026: no admin list loads whole); a full page means there may be more */
+export const ADMIN_PAGE = 50;
+
+export async function adminPayouts(status: IPayout["status"] | "all", cursor?: string | null): Promise<PayoutDTO[]> {
+  // waiting ones oldest first (the order they're paid in); the rest newest first. `cursor`: the last one shown's time
+  const asc = status === "requested";
+  const at = cursor ? new Date(cursor) : null;
+  const rows = await Payout.find({ ...(status === "all" ? {} : { status }), ...(at && !Number.isNaN(+at) ? { createdAt: asc ? { $gt: at } : { $lt: at } } : {}) })
+    .sort({ createdAt: asc ? 1 : -1, _id: asc ? 1 : -1 })
+    .limit(ADMIN_PAGE)
+    .lean<IPayout[]>();
   return payoutDtos(rows, true);
 }
 

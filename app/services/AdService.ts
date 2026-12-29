@@ -17,7 +17,7 @@ export const AdService = {
   },
 
   /* admin */
-  list: () => api.get<Envelope<AdminAdDTO[]>>("/api/admin/ads"),
+  list: (cursor?: string) => api.get<Envelope<AdminAdDTO[]>>("/api/admin/ads", cursor ? { cursor } : undefined),
   create: (input: AdInput) => api.post<Envelope<AdminAdDTO>>("/api/admin/ads", input),
   update: (id: string, input: AdInput) => api.patch<Envelope<AdminAdDTO>>(`/api/admin/ads/${id}`, input),
   setStatus: (id: string, status: "active" | "paused") => api.patch<Envelope<AdminAdDTO>>(`/api/admin/ads/${id}`, { status }),

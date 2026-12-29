@@ -603,12 +603,16 @@ export async function verifyStorePurchase(viewer: IUser, input: z.infer<typeof a
 
 /* ------------------------------ admins ------------------------------ */
 
-export async function adminListCampaigns(status: "review" | "approved" | "running" | "all"): Promise<AdCampaignDTO[]> {
+export async function adminListCampaigns(status: "review" | "approved" | "running" | "all", cursor?: string | null): Promise<AdCampaignDTO[]> {
   const want: Record<string, IAdCampaign["status"] | undefined> = { review: "pending", approved: "approved", running: "paid" };
   // waiting for review: new ads, and changes to running ones (Dec 2026)
   // waiting for review also takes money to refund (a payment that couldn't start its ad)
   const filter: Record<string, unknown> = status === "review" ? { $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }, { "stoppedEarly.refund": { $ne: null } }] } : want[status] ? { status: want[status] } : {};
-  return toDtos(await AdCampaign.find(filter).sort({ createdAt: status === "review" ? 1 : -1 }).limit(200).lean<IAdCampaign[]>(), true);
+  // waiting for review oldest first; the rest newest first. A page at a time (Dec 2026), `cursor` the last one shown's time
+  const asc = status === "review";
+  const at = cursor ? new Date(cursor) : null;
+  const page = at && !Number.isNaN(+at) ? { createdAt: asc ? { $gt: at } : { $lt: at } } : {};
+  return toDtos(await AdCampaign.find({ $and: [filter, page] }).sort({ createdAt: asc ? 1 : -1, _id: asc ? 1 : -1 }).limit(50).lean<IAdCampaign[]>(), true);
 }
 
 export const pendingCampaignCount = () => AdCampaign.countDocuments({ $or: [{ status: "pending" }, { status: "paid", revision: { $ne: null } }, { latePayment: { $ne: null } }, { "stoppedEarly.refund": { $ne: null } }] });
@@ -630,7 +634,9 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
     const r = c.revision;
     if (action === "approve") {
       const fields = { advertiser: r.advertiser, title: r.title, body: r.body, imageUrl: r.imageUrl, videoUrl: r.videoUrl, ctaLabel: r.ctaLabel, url: r.url, interests: r.interests, anyone: r.anyone };
-      await AdCampaign.updateOne({ _id: c._id }, { $set: { ...fields, revision: null, reviewNote: "", reviewedBy: admin._id, reviewedAt: new Date() } });
+      // only the change that was read (a newer one sent meanwhile isn't approved unseen), and once
+      const applied = await AdCampaign.updateOne({ _id: c._id, "revision.at": r.at }, { $set: { ...fields, revision: null, reviewNote: "", reviewedBy: admin._id, reviewedAt: new Date() } });
+      if (!applied.modifiedCount) throw conflict("This change was just decided, or replaced by a newer one. Open it again.");
       if (c.adId) {
         const event = !r.anyone && !r.interests.length && c.eventId ? await Event.findById(c.eventId).select("interest").lean<Pick<IEvent, "interest">>() : null;
         await Ad.updateOne({ _id: c.adId }, { $set: { advertiser: r.advertiser, title: r.title, body: r.body, imageUrl: r.imageUrl, videoUrl: r.videoUrl, ctaLabel: r.ctaLabel, url: r.url, interests: r.anyone ? [] : r.interests.length ? r.interests : event?.interest ? [event.interest] : [] } });
@@ -638,7 +644,8 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
       notify([c.userId], { title: `Your change is live: ${r.title}`, body: "Your running ad now shows the new version.", data: { href: adHref(c._id) } }, { category: "ads", ref });
     } else {
       if (!note.trim()) throw badRequest("Tell them why, so they know what to change.");
-      await AdCampaign.updateOne({ _id: c._id }, { $set: { revision: null, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
+      const turned = await AdCampaign.updateOne({ _id: c._id, revision: { $ne: null } }, { $set: { revision: null, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
+      if (!turned.modifiedCount) throw conflict("Someone else just decided on this change.");
       notify([c.userId], { title: `Your change wasn't approved: ${c.title}`, body: `${note.trim()} Your ad keeps running as it was.`, data: { href: adHref(c._id) } }, { category: "ads", ref });
     }
     return (await toDtos([(await AdCampaign.findById(c._id).lean<IAdCampaign>())!], true))[0];
@@ -651,7 +658,10 @@ export async function reviewCampaign(admin: IUser, id: string, action: "approve"
     if (c.status !== "pending" && !(action === "reject" && c.status === "approved")) throw conflict("This ad was already reviewed.");
     if (action !== "approve" && !note.trim()) throw badRequest("Tell them why, so they know what to change.");
     const status = action === "approve" ? "approved" : action === "changes" ? "changes" : "rejected";
-    await AdCampaign.updateOne({ _id: c._id }, { $set: { status, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
+    // decided once (Dec 2026): only while it's still as read, so two admins at once, or a payment landing on an approved
+    // ad at this very moment, never get written over
+    const decided = await AdCampaign.updateOne({ _id: c._id, status: c.status }, { $set: { status, reviewNote: note.trim(), reviewedBy: admin._id, reviewedAt: new Date() } });
+    if (!decided.modifiedCount) throw conflict("Someone else just decided on this ad, or it was just paid for. Open it again.");
     const msg =
       action === "approve"
         ? { title: `Your ad was approved: ${c.title}`, body: "Open Your ads to pay and start it." }
