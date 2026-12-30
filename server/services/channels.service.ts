@@ -858,7 +858,9 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     // @here lists exactly who it pinged (so it only counts for them); @everyone counts for every reader
     if (massWanted === "here") for (const id of massIds) if (!mentions.some((m) => sid(m) === sid(id))) mentions.push(id);
   }
-  const replyTarget = replyToId ? await ChannelMessage.findOne({ _id: replyToId, channelId: channel._id }).select("_id authorId").lean<{ _id: Types.ObjectId; authorId: Types.ObjectId }>() : null;
+  const replyTarget = replyToId ? await ChannelMessage.findOne({ _id: replyToId, channelId: channel._id }).select("_id authorId deletedAt").lean<{ _id: Types.ObjectId; authorId: Types.ObjectId; deletedAt?: Date | null }>() : null;
+  // deleted while you were writing (Dec 2026): said plainly, rather than the answer hanging under nothing
+  if (replyTarget?.deletedAt) throw badRequest("That message was deleted, so your reply wasn't sent. Send it as a new message.");
   // across a block (Dec 2026, Jonah): no reply to their message, and no comment in a board post's chat they started
   if (replyTarget && (await (await import("./blocks")).blockedEitherWay(viewer._id, replyTarget.authorId))) throw forbidden("You can't reply to this message.");
   if (channel.topicId && !channel.slug.startsWith("live-")) {
@@ -1415,7 +1417,7 @@ async function onPostReply(viewer: IUser, post: Pick<ITopic, "_id" | "title" | "
   const told = new Set([sid(viewer._id), ...alreadyTold.map(sid)]);
   const followers = (await TopicFollow.find({ topicId: post._id }).select("userId").limit(2000).lean<{ userId: Types.ObjectId }[]>()).map((f) => f.userId).filter((u) => !told.has(sid(u)));
   if (!followers.length) return;
-  notify(followers, { title: `${viewer.displayName} replied in "${post.title}"`, body: said, data: { href } }, { actorId: viewer._id, category: "replies", groupKey: `topic:${sid(post._id)}`, many: (n) => `${n} new replies in "${post.title}"`, ref: `topic:${sid(post._id)}`, pushOnce: true, rebuzzAfter: 15 * 60 });
+  notify(followers, { title: `${viewer.displayName} commented on "${post.title}"`, body: said, data: { href } }, { actorId: viewer._id, category: "replies", groupKey: `topic:${sid(post._id)}`, many: (n) => `${n} new comments on "${post.title}"`, ref: `topic:${sid(post._id)}`, pushOnce: true, rebuzzAfter: 15 * 60 });
 }
 
 /**

@@ -145,7 +145,7 @@ function Board({ slug, communityName, isMember, board, openId, postTags }: { slu
         <EmptyState icon="topics" title="You’re not following any posts here">Follow a post to keep it here and hear about new replies. Your own posts show here too.</EmptyState>
       ) : items.length === 0 ? (
         <EmptyState icon="topics" title={dq || tag ? "No posts match" : `Nothing in ${board.name} yet`} action={board.canPost && !dq && !tag ? <Button variant="primary" onClick={() => setCreating(true)}>Write the first post</Button> : undefined}>
-          {dq || tag ? "Try different words, or another tag." : `Posts are for longer conversations in ${communityName}: each one gets its own chat for replies.`}
+          {dq || tag ? "Try different words, or another tag." : `Posts are for longer conversations in ${communityName}: people comment under each one.`}
         </EmptyState>
       ) : (
         <ul className={cx("space-y-3 transition-opacity", loading && "opacity-60")} aria-busy={loading || undefined}>

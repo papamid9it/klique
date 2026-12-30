@@ -198,15 +198,16 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
         <ChatPane focus={focus}
           fromTop
           look="rail"
+          comments
           key={data.thread.id}
           space={{ slug }}
           channel={data.thread}
           isMember={t.canLike}
           gate={null}
-          gateText="Join the community to reply."
+          gateText="Join the community to comment."
           onRead={() => undefined}
-          placeholder="Reply"
-          closedNote={t.locked ? "This post is locked. Only owners and admins can reply." : undefined}
+          placeholder="Add a comment…"
+          closedNote={t.locked ? "This post is locked. Only owners and admins can comment." : undefined}
           intro={(empty, count) => <PostIntro t={t} empty={empty} count={count} full={full} />}
         />
       )}
@@ -340,7 +341,7 @@ function PostIntro({ t, empty, count, full }: { t: TopicDTO; empty: boolean; /**
       {t.body ? <div className="mt-3 max-w-xl"><Embeds body={t.body} embeds={t.embeds} pending={t.embedsPending} /></div> : null}
       <div className="mt-5 flex items-center gap-3 text-[12px] font-semibold tracking-wide text-ink-muted uppercase">
         <span className="h-px flex-1 bg-line" />
-        {empty ? "No replies yet" : `${replies} ${replies === 1 ? "reply" : "replies"}`}
+        {empty ? "No comments yet" : `${replies} ${replies === 1 ? "comment" : "comments"}`}
         <span className="h-px flex-1 bg-line" />
       </div>
       {empty && t.canComment && <p className="mt-3 text-center text-sm text-ink-muted">Start the conversation.</p>}

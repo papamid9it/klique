@@ -94,7 +94,12 @@ export function ChatPane({
   focus,
   onOpenThread,
   look = "rows",
+  comments = false,
 }: {
+  /** a board post's replies, drawn as comments (Dec 2026, Jonah): threads by what each answers, Top or New, the first
+   *  reply showing under each comment and "View N more replies" for the rest. Still the post's chat underneath (the same
+   *  box, reactions, reports, mentions), just laid out like Instagram's comments; no polls, bot commands or typing line */
+  comments?: boolean;
   /** how messages are drawn (Dec 2026): Bubbles for rooms and threads, a coloured line for board post replies */
   look?: "rows" | "bubbles" | "rail";
   /** open a thread (by slug) in the side panel; with it, messages offer "Start thread" */
@@ -159,6 +164,27 @@ export function ChatPane({
     }
   };
   const { items, hasOlder, loading, loadingOlder, loadOlder } = chat;
+  // comments: every page comes in by itself (Top needs them all; at most 40 pages)
+  const pages = useRef(0);
+  useEffect(() => {
+    if (!comments || !hasOlder || loading || loadingOlder || pages.current >= 40) return;
+    pages.current++;
+    void loadOlder();
+  }, [comments, hasOlder, loading, loadingOlder, loadOlder]);
+  const [sort, setSort] = useState<"top" | "oldest">("top");
+  // how many more replies each comment shows past its first (0: just the first)
+  const [opened, setOpened] = useState<Map<string, number>>(new Map());
+  // Top goes by the reactions as they were once every comment was in (taken again when the sort is picked): a
+  // reaction, yours or one arriving live, never moves a comment from under your finger. New ones go to the end.
+  const allIn = comments && !loading && !hasOlder;
+  const [scores, setScores] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (allIn) setScores(new Map(items.map((m) => [m.id, reactionTotal(m)])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allIn, sort]);
+  const tree = useMemo(() => (comments ? commentThreads(items, sort, scores) : []), [comments, items, sort, scores]);
+  const rootOfId = useCallback((id: string) => tree.find((t) => t.c.id === id || t.replies.some((r) => r.id === id))?.c.id ?? null, [tree]);
+  const openAll = (root: string | null) => void (root && setOpened((o) => new Map(o).set(root, Number.MAX_SAFE_INTEGER)));
 
   const scroller = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLUListElement>(null);
@@ -171,6 +197,11 @@ export function ChatPane({
   const [deleting, setDeleting] = useState<ChannelMessageDTO | null>(null);
   const [reporting, setReporting] = useState<ChannelMessageDTO | null>(null);
   const [replyTo, setReplyTo] = useState<ChannelMessageDTO | null>(null);
+  // the message being answered was deleted meanwhile: the "Replying to" bar goes with it
+  const replyGone = !!replyTo && items.some((m) => m.id === replyTo.id && m.deleted);
+  useEffect(() => {
+    if (replyGone) setReplyTo(null);
+  }, [replyGone]);
   const [pinTick, setPinTick] = useState(0);
   const stickers = useStickers();
   const saveSticker = (url: string) => void stickers.save(url).then((err) => toast(err ?? "Saved to your stickers.", err ? "error" : "success"));
@@ -195,6 +226,7 @@ export function ChatPane({
     if (items.some((m) => m.id === focus)) {
       focused.current = focus;
       atBottom.current = false;
+      if (comments) openAll(rootOfId(focus));
       requestAnimationFrame(() => jump(focus));
       return;
     }
@@ -203,9 +235,9 @@ export function ChatPane({
       void loadOlder();
     } else {
       focused.current = focus;
-      toast("That message is too far back to jump to.");
+      toast(comments ? "That comment isn't here any more." : "That message is too far back to jump to.");
     }
-  }, [focus, items, loading, loadingOlder, hasOlder, loadOlder, jump, toast]);
+  }, [focus, items, loading, loadingOlder, hasOlder, loadOlder, jump, toast, comments, rootOfId]);
 
   // Keep the viewport sensible whenever messages change.
   useLayoutEffect(() => {
@@ -225,6 +257,11 @@ export function ChatPane({
     const added = idx >= 0 ? items.length - 1 - idx : 1;
     const mine = !!last && !!user && last.author.id === user.id;
     prevLast.current = lastId;
+    if (comments) {
+      if (first && !focus) el.scrollTop = 0;
+      else if (!first && mine && lastId) requestAnimationFrame(() => document.getElementById(`msg-${lastId}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+      return;
+    }
     if (first && fromTop && !focus) {
       // a board post: start at the post itself
       el.scrollTop = 0;
@@ -235,7 +272,7 @@ export function ChatPane({
     } else {
       setUnseen((n) => n + added);
     }
-  }, [items, user, fromTop, focus]);
+  }, [items, user, fromTop, focus, comments]);
 
   // Link previews and images load after the text: stay glued to the bottom if that's where you were.
   useEffect(() => {
@@ -243,11 +280,11 @@ export function ChatPane({
     const el = scroller.current;
     if (!list || !el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => {
-      if (atBottom.current && !restore.current) el.scrollTop = el.scrollHeight;
+      if (atBottom.current && !restore.current && !comments) el.scrollTop = el.scrollHeight;
     });
     ro.observe(list);
     return () => ro.disconnect();
-  }, [loading]);
+  }, [loading, comments]);
 
   // the server's read mark: at most every 10 seconds in a busy room, and once more on leaving (lib/readThrottle)
   const reads = useMemo(() => readThrottle(() => void src.markRead().catch(() => undefined)), [src]);
@@ -281,15 +318,15 @@ export function ChatPane({
     const fromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
     atBottom.current = fromBottom < 80;
     // a little give either side (Dec 2026): the pill comes at 600 and only goes again under 300, so it never flickers
-    setAway((was) => fromBottom > (was ? 300 : 600));
+    if (!comments) setAway((was) => fromBottom > (was ? 300 : 600));
     if (atBottom.current) setUnseen(0);
-    if (el.scrollTop < 200 && hasOlder && !loadingOlder && !loading) {
+    if (!comments && el.scrollTop < 200 && hasOlder && !loadingOlder && !loading) {
       restore.current = { h: el.scrollHeight, t: el.scrollTop };
       void loadOlder().then((ok) => {
         if (!ok) restore.current = null;
       });
     }
-  }, [hasOlder, loadingOlder, loading, loadOlder]);
+  }, [hasOlder, loadingOlder, loading, loadOlder, comments]);
 
   // a /command's bot "is thinking" (Dec 2026, like Discord), at the bottom where its answer will come; it goes once the
   // answer is in, or says it didn't answer (and then goes by itself)
@@ -323,7 +360,7 @@ export function ChatPane({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {picked && <SelectBar count={picked.size} busy={deletingMany} onCancel={() => setPicked(null)} onDelete={() => void deletePicked()} />}
-      <PinnedBar source={src} tick={pinTick} items={items} onJump={jump} onUnpin={(id) => void chat.pin(id, false).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} />
+      {!comments && <PinnedBar source={src} tick={pinTick} items={items} onJump={jump} onUnpin={(id) => void chat.pin(id, false).then((err) => (err ? toast(err, "error") : setPinTick((n) => n + 1)))} />}
       {/* your chat background (Settings → Chat background, this browser only), never behind a board post's replies */}
       <div className="relative min-h-0 flex-1">
         {bg ? <ChatBackdrop bg={bg} /> : null}
@@ -381,6 +418,51 @@ export function ChatPane({
             <div className="p-6">
               <ErrorState title="Couldn't load this channel" message={chat.error} onRetry={chat.reload} />
             </div>
+          ) : comments ? (
+            <>
+              {intro?.(!items.length, items.filter((m) => !m.deleted).length)}
+              {tree.length > 1 && (
+                <div role="group" aria-label="Sort comments" className="flex gap-1.5 px-4 pt-1 pb-2 sm:px-6">
+                  {(["top", "oldest"] as const).map((s) => (
+                    <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} title={s === "top" ? "Most reactions first" : "Oldest first, newest at the bottom"} className={cx("h-8 rounded-full px-3.5 text-[13px] font-semibold transition", sort === s ? "bg-ink text-canvas" : "bg-raised text-ink-muted hover:text-ink")}>
+                      {s === "top" ? "Top" : "Oldest"}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <ul ref={content} className="space-y-2">
+                {tree.map((t) => {
+                  const replies = t.replies;
+                  const n = replies.length;
+                  const showing = Math.min(n, 1 + (opened.get(t.c.id) ?? 0));
+                  const left = n - showing;
+                  const one = (m: ChannelMessageDTO, reply: boolean) => (
+                    <Message key={m.id} m={m} look="rows" showHead ago quote={!reply || m.replyTo?.id !== t.c.id} tail mine={!!user && m.author.id === user.id} meId={user?.id ?? null} canStartThread={false} nextVoice={null} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onCardPress={src.pressButton && isMember ? pressCard : undefined} />
+                  );
+                  return (
+                    <li key={t.c.id} className="list-none">
+                      <ul>{one(t.c, false)}</ul>
+                      {n > 0 && (
+                        <div className="pl-[52px]">
+                          <ul className="mt-1">{replies.slice(0, showing).map((m) => one(m, true))}</ul>
+                          {n > 1 && (
+                            <button type="button" onClick={() => setOpened((o) => new Map(o).set(t.c.id, left ? (o.get(t.c.id) ?? 0) + COMMENT_BATCH : 0))} aria-expanded={!left} className="mt-1 ml-4 inline-flex h-7 items-center gap-3 text-[12.5px] font-semibold text-ink-muted hover:text-ink sm:ml-6">
+                              <span aria-hidden="true" className="h-px w-6 bg-ink-muted/50" />
+                              {left ? `View ${left} more ${left === 1 ? "reply" : "replies"}` : "Hide replies"}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+              {hasOlder && (
+                <p className="flex justify-center gap-2 py-4 text-xs text-ink-muted" aria-live="polite">
+                  <Spinner /> Loading more comments…
+                </p>
+              )}
+            </>
           ) : (
             <>
               {hasOlder ? (
@@ -438,10 +520,10 @@ export function ChatPane({
 
         {/* scrolled up (or new messages below): one solid pill, centred above the box (Dec 2026, Jonah): ↓ Jump to
             present, no number. It fades and lifts in, and glides you to the newest */}
-        {(unseen > 0 || away) && <JumpToPresent onClick={jumpToLatest} />}
+        {!comments && (unseen > 0 || away) && <JumpToPresent onClick={jumpToLatest} />}
       </div>
 
-      <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} gateText={gateText} send={chat.send} onSent={pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} />
+      <Composer onThinking={showThinking} source={src} placeholder={placeholder} closedNote={closedNote} channel={channel} isMember={isMember} gate={gate} gateText={gateText} send={chat.send} onSent={comments ? () => replyTo && openAll(rootOfId(replyTo.id)) : pinToBottom} onPolled={() => void chat.reload()} replyTo={replyTo} onClearReply={() => setReplyTo(null)} emojiCommunity={space?.slug} group={space?.sub ?? null} comments={comments} onReplyBack={(m) => setReplyTo((r) => r ?? m)} />
 
       <ConfirmModal
         open={!!deleting}
@@ -520,6 +602,47 @@ function PinnedBar({ source, tick, items, onJump, onUnpin }: { source: ChatSourc
 }
 
 
+/* ----------------------------- comments ----------------------------- */
+
+/** a board post's comments: more replies each time "View N more replies" is pressed */
+const COMMENT_BATCH = 3;
+const reactionTotal = (m: ChannelMessageDTO) => m.reactions.reduce((n, r) => n + r.count, 0);
+type CommentThread = { c: ChannelMessageDTO; replies: ChannelMessageDTO[] };
+
+/**
+ * The replies as comments: each one answering nothing starts a comment, and everything under it (however deep the reply
+ * was made) sits under it, oldest first. Top: most reactions first (a tie keeps the oldest first); Oldest: oldest first, newest at the bottom.
+ * A reply whose message isn't loaded or is gone becomes a comment of its own.
+ */
+function commentThreads(all: ChannelMessageDTO[], sort: "top" | "oldest", scores: Map<string, number> | null): CommentThread[] {
+  // a deleted one stays ("Message deleted") only while something not deleted answers it
+  const answered = new Set(all.filter((m) => !m.deleted && m.replyTo).map((m) => m.replyTo!.id));
+  const items = all.filter((m) => !m.deleted || answered.has(m.id));
+  const score = (m: ChannelMessageDTO) => (scores ? (scores.get(m.id) ?? -1) : reactionTotal(m));
+  const byId = new Map(items.map((m) => [m.id, m]));
+  const rootOf = (m: ChannelMessageDTO) => {
+    let x = m;
+    for (let i = 0; x.replyTo && byId.has(x.replyTo.id) && i < 100; i++) x = byId.get(x.replyTo.id)!;
+    return x;
+  };
+  const out = new Map<string, CommentThread>();
+  for (const m of items) if (rootOf(m) === m) out.set(m.id, { c: m, replies: [] });
+  for (const m of items) {
+    const root = rootOf(m);
+    if (root !== m) out.get(root.id)?.replies.push(m);
+  }
+  const list = [...out.values()].map((t) => ({ ...t, replies: firstReplyFirst(t.replies, score) }));
+  // Oldest (Dec 2026, Jonah): oldest at the top, newest at the bottom, so a new one arrives at the end
+  return sort === "oldest" ? list : list.sort((a, b) => score(b.c) - score(a.c));
+}
+
+/** the reply shown before "View more": the one with the most reactions (the oldest when none have any), then the rest oldest first */
+function firstReplyFirst(replies: ChannelMessageDTO[], score: (m: ChannelMessageDTO) => number): ChannelMessageDTO[] {
+  if (replies.length < 2) return replies;
+  const best = replies.reduce((b, r) => (score(r) > score(b) ? r : b), replies[0]);
+  return [best, ...replies.filter((r) => r !== best)];
+}
+
 /* ----------------------------- composer ----------------------------- */
 
 /**
@@ -557,7 +680,13 @@ function Composer({
   emojiCommunity,
   group,
   onThinking,
+  comments = false,
+  onReplyBack,
 }: {
+  /** a send failed: the message it answered, put back in the "Replying to" bar */
+  onReplyBack?: (m: ChannelMessageDTO) => void;
+  /** writing a comment on a board post (Dec 2026, Jonah): no polls, no bot /commands, no "is typing" */
+  comments?: boolean;
   /** a /command was sent: the bot's "is thinking" row shows until its answer is in (null: take it away) */
   onThinking?: (t: { bot: string; avatarUrl: string | null; failed?: string; answered?: boolean } | null) => void;
   /** the community whose custom emoji the picker offers first */
@@ -589,7 +718,7 @@ function Composer({
   const [text, setText] = useState("");
   const area = useRef<HTMLTextAreaElement>(null);
   // "X is typing…": only where you could type yourself
-  const typing = useTyping(status === "authed" && isMember && channel.canPost ? (source.typing ?? null) : null);
+  const typing = useTyping(status === "authed" && isMember && channel.canPost && !comments ? (source.typing ?? null) : null);
   const [stickers, setStickers] = useState(false);
   const [emoji, setEmoji] = useState(false);
   // more room to type (Dec 2026, as in the app): while there's text, +, Aa, emoji and stickers fold into one small ›;
@@ -602,7 +731,7 @@ function Composer({
   useEffect(() => {
     if (text && !primed) setPrimed(true);
   }, [text, primed]);
-  const wantsCommands = !!emojiCommunity && isMember && (primed || text.startsWith("/"));
+  const wantsCommands = !!emojiCommunity && isMember && !comments && (primed || text.startsWith("/"));
   const allCommands = useApi(wantsCommands ? () => new ApiClient().get<Envelope<{ botId: string; bot: string; avatarUrl: string | null; name: string; description: string; options: { name: string; description: string; required: boolean }[]; channelIds?: string[] }[]>>(`/api/communities/${emojiCommunity}/commands`, { channel: channel.slug, ...(group ? { sub: group } : {}) }) : null, [wantsCommands, emojiCommunity, channel.slug, group], { key: `commands:${emojiCommunity ?? ""}:${group ?? ""}:${channel.slug}` });
   // the ones the community allows in this channel (the server checks again when it's used)
   const commands = { data: allCommands.data?.filter((c) => !c.channelIds?.length || c.channelIds.includes(channel.id)) };
@@ -760,9 +889,12 @@ function Composer({
     requestAnimationFrame(resize);
     onSent();
     slow.sent();
+    const answering = replyTo;
     const err = await send({ body, images, replyTo: reply, ...chosen }, user);
     if (err) {
       setText((t) => t || body); // never lose what they typed
+      // and who it answered (unless they've picked someone else since)
+      if (answering) onReplyBack?.(answering);
       attach.restore(images);
       setSticker((s) => s ?? chosen);
       slow.failed(err.retryAfter);
@@ -962,10 +1094,10 @@ function Composer({
           width={200}
           items={[
             ...(attach.enabled ? [{ label: "Photos and videos", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVoice(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
-            { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
+            ...(comments ? [] : [{ label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) }]),
           ]}
           trigger={({ props }) => (
-            <button {...props} disabled={slow.left > 0} aria-label="Add pictures or a poll" title="Add pictures or a poll" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+            <button {...props} disabled={slow.left > 0} aria-label={comments ? "Add pictures" : "Add pictures or a poll"} title={comments ? "Add pictures" : "Add pictures or a poll"} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
               <Icon name="plus" size={20} />
             </button>
           )}
@@ -1002,10 +1134,10 @@ function Composer({
           width={200}
           items={[
             ...(attach.enabled ? [{ label: "Photos and videos", icon: "image" as const, disabled: attach.full || attach.uploading || attach.urls.some((u) => isChatFile(u) || isChatVoice(u)), onSelect: () => fileInput.current?.click() }, { label: "Upload a file", icon: "folder" as const, disabled: attach.urls.length > 0 || attach.uploading, onSelect: () => docInput.current?.click() }] : []),
-            { label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) },
+            ...(comments ? [] : [{ label: "Create a poll", icon: "topics" as const, onSelect: () => setPolling(true) }]),
           ]}
           trigger={({ props }) => (
-            <button {...props} disabled={slow.left > 0} aria-label="Add pictures or a poll" title="Add pictures or a poll" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+            <button {...props} disabled={slow.left > 0} aria-label={comments ? "Add pictures" : "Add pictures or a poll"} title={comments ? "Add pictures" : "Add pictures or a poll"} className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
               <Icon name="plus" size={20} />
             </button>
           )}

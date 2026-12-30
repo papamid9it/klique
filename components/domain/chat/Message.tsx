@@ -13,7 +13,7 @@ import { OverflowMenu, type OverflowItem } from "@/components/domain/OverflowMen
 import { Icon } from "@/components/ui/Icon";
 import { Avatar } from "@/components/ui/Avatar";
 import { cx } from "@/components/ui/cx";
-import { formatClock, compactCount } from "@/lib/format";
+import { formatClock, compactCount, relativeStamp } from "@/lib/format";
 import type { ChannelMessageDTO, MentionDTO } from "@/lib/types";
 import { REACTIONS, type ReactionKind } from "@/lib/reactions";
 import { useQuickReactions } from "@/lib/hooks/useQuickReactions";
@@ -145,7 +145,13 @@ export const Message = memo(function Message({
   tail = true,
   faces = true,
   nextVoice = null,
+  quote = true,
+  ago = false,
 }: {
+  /** the time as "2h" / "3d" rather than the clock (a board post's comments) */
+  ago?: boolean;
+  /** show the quote of the message it answers (a board post's comments leave it out under the comment it answers) */
+  quote?: boolean;
   /** the message after this one, when it's a voice note: it plays when this one's voice note ends (WhatsApp's) */
   nextVoice?: string | null;
   /** how it's drawn (Dec 2026): Discord-style rows, Bubbles (rooms, threads; others grey on the left, yours lime on the
@@ -337,7 +343,7 @@ export const Message = memo(function Message({
             <div className="rounded-[20px] border border-dashed border-line px-3.5 py-2 text-sm text-ink-muted italic">Message deleted</div>
           ) : postCard && !text && !m.replyTo && !m.images.length && !m.sticker && !m.stickerUrl && !m.pollId ? null : (
             <div className={cx("max-w-full break-words", bare ? "" : cx("rounded-[20px] px-3.5 py-2", mine ? "bg-accent text-accent-ink" : m.mentionsMe ? "bg-[color-mix(in_srgb,var(--color-accent)_16%,var(--color-surface))] text-ink ring-2 ring-accent/70" : "bg-raised text-ink", tail && (mine ? "rounded-br-md" : "rounded-bl-md")))}>
-              {m.replyTo && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
+              {m.replyTo && quote && <ReplyQuote boxed onAccent={mine && !bare} reply={m.replyTo} onJump={onJump} />}
               {sticker}
               {words}
             </div>
@@ -385,7 +391,7 @@ export const Message = memo(function Message({
               {pinnedTag}
             </p>
           )}
-          {m.replyTo && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} color={railColor(m.replyTo.authorName)} />}
+          {m.replyTo && quote && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} color={railColor(m.replyTo.authorName)} />}
           {m.deleted ? <p className="text-sm text-ink-muted italic">Message deleted</p> : (
             <div className="text-ink">
               {sticker}
@@ -445,8 +451,8 @@ export const Message = memo(function Message({
             )}
             {!m.bot && m.author.bot && <BotTag />}
             {!m.bot && <PlanBadge plan={m.author.badge} size={13} className="self-center" />}
-            <time dateTime={m.createdAt} className="ml-1.5 font-mono text-[12px] text-ink-muted">
-              {formatClock(m.createdAt)}
+            <time dateTime={m.createdAt} className={cx("ml-1.5 text-[12px] text-ink-muted", !ago && "font-mono")}>
+              {ago ? relativeStamp(m.createdAt) : formatClock(m.createdAt)}
             </time>
             {m.pending && (
               <span className="self-center text-ink-muted" title="Sending">
@@ -461,7 +467,7 @@ export const Message = memo(function Message({
             )}
           </p>
         )}
-        {m.replyTo && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} />}
+        {m.replyTo && quote && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} />}
         {m.deleted ? (
           <p className="text-sm text-ink-muted italic">Message deleted</p>
         ) : (
