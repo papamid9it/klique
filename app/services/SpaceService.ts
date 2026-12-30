@@ -1,7 +1,7 @@
 import ApiClient from "@/app/ApiCore";
 import { emitAppEvent } from "@/lib/appEvents";
 import type { GroupPower } from "@/lib/roles";
-import type { Envelope, InviteDTO, JoinResult, MembershipRequestDTO, Paginated, PostDTO, Role, ScreeningDTO, MembersPage, JoinAnswersPage, EntryAnswer } from "@/lib/types";
+import type { Envelope, InviteDTO, JoinResult, MembershipRequestDTO, Paginated, PostDTO, Role, ScreeningDTO, MembersPage, JoinAnswersPage } from "@/lib/types";
 
 const api = new ApiClient();
 
@@ -31,7 +31,6 @@ export const SpaceService = {
   /** owners and admins: how many answered since you last opened Join answers */
   newAnswers: (slug: string) => api.get<Envelope<{ count: number }>>(`/api/communities/${slug}/answers`, { count: "1" }),
   /** one person's join answers (owners and admins get them; anyone else an empty list) */
-  answersOf: (slug: string, handle: string) => api.get<Envelope<{ answers: EntryAnswer[] }>>(`/api/communities/${slug}/answers/${encodeURIComponent(handle)}`),
   /** Also cancels a pending join request. */
   leave: (slug: string, subSlug?: string) =>
     api.post<Envelope<{ left: boolean; cancelledRequest: boolean }>>(`${base(slug, subSlug)}/leave`).then(changed),

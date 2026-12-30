@@ -80,6 +80,9 @@ function restorePersisted(scope: string) {
 export function clearPersistedApiCache() {
   try {
     localStorage.removeItem(PERSIST_KEY);
+    // their last searches and the communities they opened lately (Dec 2026): the next person on this computer mustn't see them
+    localStorage.removeItem("klique:recent-searches");
+    localStorage.removeItem("klique:recent-communities");
   } catch {
     /* blocked */
   }
