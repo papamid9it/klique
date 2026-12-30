@@ -9,7 +9,7 @@ import { Rsvp } from "../models/Rsvp";
 import { User, type IUser } from "../models/User";
 import { ageOn, isAdult } from "../policies/adult";
 import { isSiteAdmin } from "../policies/hosting";
-import { MIN_SIGNUP_AGE, tooYoungText } from "@/lib/constants";
+import { LIMITS, MIN_SIGNUP_AGE, tooYoungText } from "@/lib/constants";
 import { toBrief, toCommunityCards, toMe, toProfile } from "../serializers";
 import { shownMedia } from "./profile-media.service";
 import { deleteUploads } from "./media.service";
@@ -45,7 +45,12 @@ export async function updateMe(viewer: IUser, patch: z.infer<typeof profileUpdat
   if (patch.region !== undefined) set.region = patch.region;
   if (patch.city !== undefined) set.city = patch.city;
   if (patch.neighborhood !== undefined) set.neighborhood = patch.neighborhood;
-  if (patch.interests !== undefined) set.interests = patch.interests as IUser["interests"];
+  if (patch.interests !== undefined) {
+    // up to 5 (Dec 2026): an older account with more keeps them and may remove some, but never add past the cap
+    const had = new Set<string>(viewer.interests ?? []);
+    if (patch.interests.length > LIMITS.maxInterests && patch.interests.some((i) => !had.has(i))) throw new ApiError(422, `Pick up to ${LIMITS.maxInterests} interests.`, { errors: { interests: `Pick up to ${LIMITS.maxInterests}.` }, code: "validation_failed" });
+    set.interests = patch.interests as IUser["interests"];
+  }
   // date of birth: once; after that only Klique (an admin) changes it
   if (patch.dob !== undefined && patch.dob !== (viewer.dob ? viewer.dob.toISOString().slice(0, 10) : null)) {
     if (viewer.dobSetAt) throw forbidden("Your date of birth is set. Contact Klique support to change it.");

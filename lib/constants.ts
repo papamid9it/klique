@@ -222,7 +222,8 @@ export const LIMITS = {
   reportDetails: 1000,
   requestMessage: 300,
   minInterests: 3,
-  maxInterests: 8,
+  /** 3 to 5 (Dec 2026, Jonah), the same at sign-up and in profile editing */
+  maxInterests: 5,
   pageSize: 12,
 } as const;
 

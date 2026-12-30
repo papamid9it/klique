@@ -62,7 +62,9 @@ export default function WelcomePage() {
 
   const min = data?.minInterests ?? LIMITS.minInterests;
   const chosen = picked ?? (data?.interests ?? user?.interests ?? []).filter((i) => categories.some((c) => c.id === i));
-  const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id]);
+  const max = LIMITS.maxInterests;
+  // up to 5 (Dec 2026): once 5 are picked the rest can't be tapped
+  const toggle = (id: string) => setPicked(chosen.includes(id) ? chosen.filter((x) => x !== id) : chosen.length >= max ? chosen : [...chosen, id]);
 
   async function next() {
     setBusy(true);
@@ -115,21 +117,23 @@ export default function WelcomePage() {
           </span>
         </p>
       )}
-      {/* one step now (Dec 2026): joining communities is shown on Home the first time */}
-      {step === 1 ? (
-        <>
+      {/* one step (Dec 2026, Jonah): interests, then Home. No communities are suggested at sign-up */}
+      <>
           <h1 className="display mt-2 text-[clamp(2rem,6vw,3rem)]">What are you into?</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">Pick at least {min}. We&apos;ll show you communities for them next, starting with ones in your city.</p>
+          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">Pick at least {min}, up to {max}. We&apos;ll show you communities for them next, starting with ones in your city.</p>
           <ul className="mt-7 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {categories.map((c) => {
               const on = chosen.includes(c.id);
+              const full = !on && chosen.length >= max;
               return (
                 <li key={c.id}>
                   <button
                     type="button"
                     aria-pressed={on}
+                    disabled={full}
+                    title={full ? `Up to ${max}: take one off first` : undefined}
                     onClick={() => toggle(c.id)}
-                    className={cx("flex h-16 w-full items-center gap-3 rounded-card border px-4 text-left text-[15px] font-semibold transition", on ? "border-transparent bg-accent text-accent-ink" : "border-line bg-surface text-ink hover:bg-raised")}
+                    className={cx("flex h-16 w-full items-center gap-3 rounded-card border px-4 text-left text-[15px] font-semibold transition", on ? "border-transparent bg-accent text-accent-ink" : "border-line bg-surface text-ink hover:bg-raised", full && "cursor-not-allowed opacity-40")}
                   >
                     <span aria-hidden="true" className="text-xl">{c.glyph}</span>
                     <span className="min-w-0 flex-1 leading-tight">{c.name}</span>
@@ -140,40 +144,12 @@ export default function WelcomePage() {
             })}
           </ul>
           <Bar>
-            <p className="mr-auto text-sm text-ink-muted">{chosen.length < min ? `${min - chosen.length} more to go` : `${chosen.length} picked`}</p>
+            <p className="mr-auto text-sm text-ink-muted">{chosen.length < min ? `${min - chosen.length} more to go` : `${chosen.length} of ${max} chosen`}</p>
             <Button variant="primary" size="lg" onClick={() => (chosen.length < min ? tooEarly(`Pick at least ${min} to continue (${min - chosen.length} more).`) : void next())} loading={busy} className={cx(chosen.length < min && "opacity-60")}>
               Continue <Icon name="arrow-left" size={16} className="rotate-180" />
             </Button>
           </Bar>
         </>
-      ) : (
-        <>
-          <h1 className="display mt-2 text-[clamp(2rem,6vw,3rem)]">Find your communities</h1>
-          <p className="mt-2 max-w-xl text-[15px] text-ink-muted">
-            Optional. Join any you like, or skip for now. Their events and chats fill your homepage, along with Klique&apos;s own events.
-            {data!.widened && " There aren't many in your categories yet, so here are some others too."}
-          </p>
-          {data!.suggestions.length ? (
-            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" onClickCapture={onLink}>
-              {data!.suggestions.map((c) => (
-                <CommunityCard key={c.id} community={c} onChange={() => void reload()} />
-              ))}
-            </div>
-          ) : (
-            <p className="mt-7 rounded-card border border-dashed border-line p-6 text-center text-sm text-ink-muted">No communities to suggest yet.</p>
-          )}
-          <Bar>
-            <Button onClick={() => setStep(1)}>
-              <Icon name="arrow-left" size={16} /> Back
-            </Button>
-            <p className="mr-auto ml-1 text-sm text-ink-muted">{data!.joined ? `${data!.joined} joined` : ""}</p>
-            <Button size="lg" onClick={() => void finish("/communities/new")} disabled={busy}>Build your community</Button>
-            <Button variant="primary" size="lg" onClick={() => void finish()} loading={busy}>
-              {data!.joined ? "Go to Klique" : "Skip for now"} <Icon name="arrow-left" size={16} className="rotate-180" />
-            </Button>
-          </Bar>
-        </>
-      )}
     </Frame>
   );
 }

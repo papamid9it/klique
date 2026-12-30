@@ -87,7 +87,8 @@ export const profileUpdateSchema = z.object({
   neighborhood: optText(60),
   interests: z
     .array(interestId)
-    .max(LIMITS.maxInterests)
+    // (older accounts picked more before the cap of 5: they can keep them and remove some; users.service stops adding)
+    .max(30)
     .transform((a) => [...new Set(a)])
     .refine((a) => a.length >= LIMITS.minInterests, `Pick at least ${LIMITS.minInterests} interests.`)
     .optional(),
@@ -1181,7 +1182,7 @@ export const categoriesListSchema = z.object({
 });
 
 /** Onboarding step 1: what you're into (at least 3). */
-export const onboardingInterestsSchema = z.object({ interests: z.array(interestId).min(3, "Pick at least 3.").max(20) });
+export const onboardingInterestsSchema = z.object({ interests: z.array(interestId).min(LIMITS.minInterests, `Pick at least ${LIMITS.minInterests}.`).max(LIMITS.maxInterests, `Pick up to ${LIMITS.maxInterests}.`) });
 
 /* "is typing…" (server/services/typing.service): which chat, and whether they're typing or stopped */
 const slugPart = z.string().trim().min(1).max(80);
