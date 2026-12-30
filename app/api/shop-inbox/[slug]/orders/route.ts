@@ -16,7 +16,7 @@ export const GET = withApi<P, "required">({ auth: "required" }, async ({ req, pa
     const body = await shopOrdersCsv(viewer, params.slug, f);
     return new Response(body, { headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${params.slug}-orders-${new Date().toISOString().slice(0, 10)}.csv"`, "Cache-Control": "no-store" } }) as never;
   }
-  const q = readQuery(req, z.object({ stage: z.union([stage, z.literal("all")]).optional(), q: z.string().max(60).optional(), before: z.string().max(40).optional(), ...dates }));
+  const q = readQuery(req, z.object({ stage: z.union([stage, z.literal("all")]).optional(), q: z.string().max(60).optional(), before: z.string().max(80).optional(), ...dates }));
   return listShopOrders(viewer, params.slug, q);
 });
 

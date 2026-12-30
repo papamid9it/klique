@@ -138,17 +138,16 @@ export async function deleteAccount(viewer: IUser, input: { password?: string; c
   const chats = await Conversation.find({ participants: user._id, "group.ownerId": { $exists: true } }).select("_id participants group.ownerId").lean<{ _id: Types.ObjectId; participants: Types.ObjectId[]; group: { ownerId: Types.ObjectId } }[]>();
   for (const c of chats) {
     const rest = c.participants.filter((p) => String(p) !== String(user._id));
-    if (!rest.length) {
-      // nobody left in it: it goes with its files, as when the last person leaves
-      const { Message } = await import("../models/Message");
-      const files = await Message.find({ conversationId: c._id, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
-      deleteUploads(files.flatMap((m) => m.images));
-      await Promise.all([Message.deleteMany({ conversationId: c._id }), Conversation.deleteOne({ _id: c._id })]);
+    const handOver = String(c.group.ownerId) === String(user._id);
+    const { nextRunner, dropGroupChat } = await import("./chat-groups.service");
+    // the next member who can run it (never a suspended account); nobody: it goes, as when the last person leaves
+    const runner = handOver && rest.length ? await nextRunner(rest) : null;
+    if (!rest.length || (handOver && !runner)) {
+      await dropGroupChat(c._id);
       continue;
     }
-    const handOver = String(c.group.ownerId) === String(user._id);
-    await Conversation.updateOne({ _id: c._id }, { $pull: { participants: user._id }, $unset: { [`unread.${String(user._id)}`]: 1 }, ...(handOver ? { $set: { "group.ownerId": rest[0] } } : {}) });
-    if (handOver) (await import("./push.service")).notify([rest[0]], { title: "Group chat", body: "You now run this group.", data: { type: "dm", conversationId: String(c._id) } }, { category: "messages", ref: `dm:${String(c._id)}` });
+    await Conversation.updateOne({ _id: c._id }, { $pull: { participants: user._id }, $unset: { [`unread.${String(user._id)}`]: 1 }, ...(runner ? { $set: { "group.ownerId": runner } } : {}) });
+    if (runner) (await import("./push.service")).notify([runner], { title: "Group chat", body: "You now run this group.", data: { type: "dm", conversationId: String(c._id) } }, { category: "messages", ref: `dm:${String(c._id)}` });
   }
 
   const spaces = new Map(memberships.map((m) => [`${m.communityId}:${m.subcommunityId ?? ""}`, m]));

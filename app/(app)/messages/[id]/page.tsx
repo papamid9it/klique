@@ -561,8 +561,9 @@ export default function ConversationPage() {
   const shopChat = detail.conversation.shop ?? null;
   const shopSide = shopChat?.side === "shop";
   // its orders still going (the Orders button's number), and the one on its way the buyer is asked about
-  const openOrders = (detail.orders ?? []).filter((o) => o.stage === "new" || o.stage === "packed" || o.stage === "sent");
-  const arriving = !shopSide ? (detail.orders ?? []).find((o) => o.canConfirm) : undefined;
+  // (from the server, whatever page of the pop-up is loaded; Dec 2026)
+  const openOrders = { length: detail.ordersOpen ?? (detail.orders ?? []).filter((o) => o.stage === "new" || o.stage === "packed" || o.stage === "sent").length };
+  const arriving = !shopSide ? (detail.orderArriving !== undefined ? (detail.orderArriving ?? undefined) : (detail.orders ?? []).find((o) => o.canConfirm)) : undefined;
   const shopBuyer = shopChat?.side === "buyer";
   // quick replies answer the buyer's last message: shown while the newest message is theirs
   const lastShown = shopSide ? [...messages].reverse().find((m) => !m.deleted && !m.failed) : undefined;
@@ -637,7 +638,7 @@ export default function ConversationPage() {
             {openOrders.length ? <span className="absolute -top-1.5 -right-1.5 grid min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] font-bold text-canvas ring-2 ring-canvas">{openOrders.length}</span> : null}
           </button>
         ) : null}
-        {ordersOpen && shopChat ? <ChatOrders orders={detail.orders ?? []} side={shopSide ? "shop" : "buyer"} onClose={() => setOrdersOpen(false)} onChanged={() => void load()} onNew={shopSide && detail.canSend ? () => (setOrdersOpen(false), setMakingOrder(true)) : undefined} /> : null}
+        {ordersOpen && shopChat ? <ChatOrders conversationId={id} more={!!detail.ordersMore} orders={detail.orders ?? []} side={shopSide ? "shop" : "buyer"} onClose={() => setOrdersOpen(false)} onChanged={() => void load()} onNew={shopSide && detail.canSend ? () => (setOrdersOpen(false), setMakingOrder(true)) : undefined} /> : null}
         <button type="button" onClick={() => setFinding((f) => !f)} aria-pressed={finding} aria-label="Search this chat" title="Search this chat" className={cx("inline-flex size-9 items-center justify-center rounded-full hover:bg-raised", finding ? "bg-raised text-ink" : "text-ink-muted")}>
           <Icon name="search" size={17} />
         </button>

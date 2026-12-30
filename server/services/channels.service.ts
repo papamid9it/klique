@@ -902,7 +902,7 @@ export async function postMessage(viewer: IUser, space: Space, access: SpaceAcce
     // tapping it opens this very message
     data: href ? { href } : channel.parentChannelId ? { href: `/communities/${space.community.slug}?th=${channel.slug}&m=${sid(doc._id)}` } : { type: "channel", communitySlug: space.community.slug, channelSlug: channel.slug, messageId: sid(doc._id), ...(space.sub ? { subSlug: space.sub.slug } : {}), ...(asText.length <= 2000 ? { message: asText } : {}) },
   }, { actorId: viewer._id, category: "mentions", groupKey: `chat:${sid(channel._id)}`, many: (n) => `${n} mentions and replies in ${where}`, ref: `channel:${sid(channel._id)}`, pushOnce: true });
-  if (post && href) await onPostReply(viewer, post, href, said, targets);
+  if (post && href) await onPostReply(viewer, post, href, said, targets, channel);
   // a room waking up after a quiet day: its people hear once (Dec 2026, Jonah)
   // (after the answer has gone, and kept alive until it's done: serverless can freeze a bare promise)
   if (!post && !channel.parentChannelId && !channel.topicId) {
@@ -1300,6 +1300,9 @@ async function wakeQuietRoom(viewer: IUser, space: Space, channel: IChannel, mes
   const { Block } = await import("../models/Safety");
   const blockers = await Block.find({ blockerId: { $in: readers }, blockedId: viewer._id }).select("blockerId").lean<{ blockerId: Types.ObjectId }[]>();
   for (const b of blockers) skip.add(sid(b.blockerId));
+  // people who suppress @everyone and @here in this community don't get the room-woke-up alert either (Dec 2026, Jonah)
+  const quiet = await Membership.find({ communityId: channel.communityId, subcommunityId: null, suppressEveryone: true, userId: { $in: readers } }).select("userId").lean<{ userId: Types.ObjectId }[]>();
+  for (const q of quiet) skip.add(sid(q.userId));
   const targets = await notMuted(readers.filter((id) => !skip.has(sid(id))), channel);
   // one a day for the people who can see it (Dec 2026), one cache claim, never one per person: the rooms everyone in the
   // community sees share the community's day; a group's open rooms share the group's; a room only some can see (roles,
@@ -1408,14 +1411,15 @@ async function postHref(space: Space, post: Pick<ITopic, "_id" | "boardId">) {
 }
 
 /** A reply in a post's chat: the post's count and "last activity" move, you follow it, and its followers hear. */
-async function onPostReply(viewer: IUser, post: Pick<ITopic, "_id" | "title" | "communityId">, href: string, said: string, alreadyTold: Types.ObjectId[]) {
+async function onPostReply(viewer: IUser, post: Pick<ITopic, "_id" | "title" | "communityId">, href: string, said: string, alreadyTold: Types.ObjectId[], channel: Pick<IChannel, "_id" | "communityId" | "subcommunityId">) {
   await Promise.all([
     Topic.updateOne({ _id: post._id }, { $inc: { commentCount: 1 }, $set: { lastActivityAt: new Date() } }),
     TopicFollow.updateOne({ topicId: post._id, userId: viewer._id }, { $setOnInsert: { topicId: post._id, userId: viewer._id } }, { upsert: true }).catch(() => undefined),
   ]);
   emitTopic(post.communityId, post._id);
   const told = new Set([sid(viewer._id), ...alreadyTold.map(sid)]);
-  const followers = (await TopicFollow.find({ topicId: post._id }).select("userId").limit(2000).lean<{ userId: Types.ObjectId }[]>()).map((f) => f.userId).filter((u) => !told.has(sid(u)));
+  // (a muted community, or its post muted, tells them nothing: Dec 2026, Jonah)
+  const followers = await notMuted((await TopicFollow.find({ topicId: post._id }).select("userId").limit(2000).lean<{ userId: Types.ObjectId }[]>()).map((f) => f.userId).filter((u) => !told.has(sid(u))), channel);
   if (!followers.length) return;
   notify(followers, { title: `${viewer.displayName} commented on "${post.title}"`, body: said, data: { href } }, { actorId: viewer._id, category: "replies", groupKey: `topic:${sid(post._id)}`, many: (n) => `${n} new comments on "${post.title}"`, ref: `topic:${sid(post._id)}`, pushOnce: true, rebuzzAfter: 15 * 60 });
 }

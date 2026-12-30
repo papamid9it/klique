@@ -276,7 +276,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     title: "Your notifications for a community",
     summary: "What this community notifies you about.",
     group: "community",
-    steps: ["Open the community's menu → Settings → Notifications.", "Live streams: get a notification when someone goes live there.", "Suppress @everyone and @here: those pings won't notify you.", "To quiet it all, mute the community from its menu."],
+    steps: ["Open the community's menu → Settings → Notifications.", "Live streams: get a notification when someone goes live there.", "Suppress @everyone and @here: those pings, and the alert when a quiet room wakes up, won't notify you.", "To quiet it all, mute the community from its menu: its chats, and new comments on board posts you follow there, stop notifying you."],
     community: "notifications",
     keywords: "mute notifications community",
   },

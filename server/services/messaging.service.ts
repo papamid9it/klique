@@ -401,7 +401,8 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
   }
   // a shop chat's orders (Dec 2026, Jonah): behind the Orders button at the top for both sides, never cards in the chat
   // (its lines about them are plain messages)
-  const chatOrders = convo.shop ? await (await import("./shop-orders.service")).ordersIn(convo, ourSide ? "shop" : "buyer") : undefined;
+  const orderSvc = convo.shop ? await import("./shop-orders.service") : null;
+  const [chatOrders, orderSummary] = orderSvc ? await Promise.all([orderSvc.ordersIn(convo, ourSide ? "shop" : "buyer"), orderSvc.ordersSummary(convo, ourSide ? "shop" : "buyer")]) : [undefined, undefined];
   // the shop's people see which of them answered; the buyer only ever sees the shop
   const shopView = (raw: MessageDTO, m: IMessage): MessageDTO => {
     const dto = raw;
@@ -430,7 +431,7 @@ async function detail(viewer: IUser, convo: IConversation, messages: IMessage[],
     canSend: !blocked && !waiting && !shopCannot,
     ...(shopNoReplyNote ? { shopNoReply: shopNoReplyNote } : {}),
     ...(quickReplies ? { quickReplies } : {}),
-    ...(chatOrders ? { orders: chatOrders } : {}),
+    ...(chatOrders && orderSummary ? { orders: chatOrders.items, ordersMore: chatOrders.hasMore, ordersOpen: orderSummary.open, orderArriving: orderSummary.arriving } : {}),
     ...(cannotSendReason ? { cannotSendReason } : {}),
     ...(waiting ? { waiting } : {}),
     ...(pins ? { pins } : {}),
@@ -932,4 +933,11 @@ export async function askAboutItem(viewer: IUser, sellerId: Types.ObjectId, item
   if (pending) notify([seller._id], { title: `${viewer.displayName} asked about your item`, body: preview, data }, { actorId: viewer._id, category: "friends", groupKey: "msg-req", many: (n) => `${n} new message requests`, ref: `dm:${conversationId}` });
   else if (!mutedFor(convo, seller._id).muted) notify([seller._id], { title: viewer.displayName, body: preview, data }, { actorId: viewer._id, category: "messages", ref: `dm:${conversationId}` });
   return { conversationId, sent: true };
+}
+
+/** A shop chat's next page of orders (Dec 2026): "See more" in its Orders pop-up, newest first. Either side of the chat. */
+export async function chatOrdersPage(viewer: IUser, id: string, before?: string, size?: number) {
+  const convo = await loadMyConversation(viewer, id);
+  if (!convo.shop) return { items: [], hasMore: false };
+  return (await import("./shop-orders.service")).ordersIn(convo, shopSide(convo, viewer._id) ? "shop" : "buyer", before, size);
 }

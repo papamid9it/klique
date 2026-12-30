@@ -203,6 +203,20 @@ function datesFilter(q: OrderDates): Record<string, unknown> {
   return range ? { createdAt: range } : {};
 }
 
+/**
+ * "The next page" for the order lists (Dec 2026): `before` is the last one shown, as "<createdAt>|<id>", so two orders
+ * made in the same millisecond can't drop one at a page boundary (the lists sort by createdAt, then id). A bare date
+ * (older apps) still works.
+ */
+function addBefore(filter: Record<string, unknown>, before?: string) {
+  if (!before) return;
+  const [at, id] = before.split("|");
+  const d = new Date(at);
+  if (Number.isNaN(+d)) return;
+  const cut = id && Types.ObjectId.isValid(id) ? { $or: [{ createdAt: { $lt: d } }, { createdAt: d, _id: { $lt: new Types.ObjectId(id) } }] } : { createdAt: { $lt: d } };
+  filter.$and = [...((filter.$and as unknown[]) ?? []), cut];
+}
+
 /** The shop's Orders: by stage (or all), search by the buyer's name or the number, newest first, a page at a time. */
 export async function listShopOrders(viewer: IUser, slug: string, q: { stage?: ShopOrderStageDTO | "all"; q?: string; before?: string } & OrderDates): Promise<ShopOrderListDTO> {
   const c = await shopBySlug(slug);
@@ -213,9 +227,9 @@ export async function listShopOrders(viewer: IUser, slug: string, q: { stage?: S
   if (q.stage && q.stage !== "all") filter.stage = q.by === "done" ? "done" : q.stage;
   const words = q.q?.trim().replace(/^#/, "").slice(0, 60);
   if (words) filter.$or = [...(/^\d+$/.test(words) ? [{ number: Number(words) }] : []), { buyerName: new RegExp(words.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") }];
-  if (q.before && !Number.isNaN(Date.parse(q.before))) filter.createdAt = { $lt: new Date(q.before) };
+  addBefore(filter, q.before);
   const [rows, counts] = await Promise.all([
-    ShopOrder.find(filter).sort({ createdAt: -1 }).limit(PAGE + 1).lean<IShopOrder[]>(),
+    ShopOrder.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE + 1).lean<IShopOrder[]>(),
     ShopOrder.aggregate<{ _id: ShopOrderStage; n: number }>([{ $match: dated }, { $group: { _id: "$stage", n: { $sum: 1 } } }]),
   ]);
   const by = Object.fromEntries(counts.map((x) => [x._id, x.n])) as Partial<Record<ShopOrderStage, number>>;
@@ -225,8 +239,8 @@ export async function listShopOrders(viewer: IUser, slug: string, q: { stage?: S
 /** A buyer's own orders, every shop, newest first (with My purchases). */
 export async function myOrders(viewer: IUser, before?: string): Promise<{ items: ShopOrderInfoDTO[]; hasMore: boolean }> {
   const filter: Record<string, unknown> = { buyerId: viewer._id };
-  if (before && !Number.isNaN(Date.parse(before))) filter.createdAt = { $lt: new Date(before) };
-  const rows = await ShopOrder.find(filter).sort({ createdAt: -1 }).limit(PAGE + 1).lean<IShopOrder[]>();
+  addBefore(filter, before);
+  const rows = await ShopOrder.find(filter).sort({ createdAt: -1, _id: -1 }).limit(PAGE + 1).lean<IShopOrder[]>();
   const shops = new Map((await Community.find({ _id: { $in: rows.map((r) => r.communityId) } }).select(SHOP_FIELDS).lean<ShopCommunity[]>()).map((c) => [sid(c._id), c]));
   return { items: rows.slice(0, PAGE).map((o) => orderDto(o, shops.get(sid(o.communityId)) ?? null, "buyer")), hasMore: rows.length > PAGE };
 }
@@ -235,13 +249,31 @@ export async function myOrders(viewer: IUser, before?: string): Promise<{ items:
  * A chat's orders (Dec 2026), newest first, seen from one side: they live behind the Orders button at the top of the
  * chat (both sides), never as cards in it.
  */
-export async function ordersIn(convo: Pick<IConversation, "_id" | "shop">, side: "shop" | "buyer"): Promise<ShopOrderInfoDTO[]> {
-  if (!convo.shop) return [];
-  // the shop's index, narrowed to this chat
-  const rows = await ShopOrder.find({ communityId: convo.shop.communityId, conversationId: convo._id }).sort({ createdAt: -1 }).limit(50).lean<IShopOrder[]>();
-  if (!rows.length) return [];
+export async function ordersIn(convo: Pick<IConversation, "_id" | "shop">, side: "shop" | "buyer", before?: string, size = PAGE): Promise<{ items: ShopOrderInfoDTO[]; hasMore: boolean }> {
+  if (!convo.shop) return { items: [], hasMore: false };
+  // the shop's index, narrowed to this chat; a page at a time (Dec 2026, like the shop's Orders), older via `before`
+  const filter: Record<string, unknown> = { communityId: convo.shop.communityId, conversationId: convo._id };
+  addBefore(filter, before);
+  const n = Math.max(1, Math.min(300, Math.floor(size) || PAGE));
+  const rows = await ShopOrder.find(filter).sort({ createdAt: -1, _id: -1 }).limit(n + 1).lean<IShopOrder[]>();
+  if (!rows.length) return { items: [], hasMore: false };
   const c = await Community.findById(convo.shop.communityId).select(SHOP_FIELDS).lean<ShopCommunity>();
-  return rows.map((o) => orderDto(o, c, side));
+  return { items: rows.slice(0, n).map((o) => orderDto(o, c, side)), hasMore: rows.length > n };
+}
+
+/**
+ * What the chat's Orders button needs whatever page is loaded (Dec 2026): how many orders are still going, and (the
+ * buyer's side) the newest one on its way, which they're asked about.
+ */
+export async function ordersSummary(convo: Pick<IConversation, "_id" | "shop">, side: "shop" | "buyer"): Promise<{ open: number; arriving: ShopOrderInfoDTO | null }> {
+  if (!convo.shop) return { open: 0, arriving: null };
+  const where = { communityId: convo.shop.communityId, conversationId: convo._id };
+  const [open, sent] = await Promise.all([
+    ShopOrder.countDocuments({ ...where, stage: { $in: ["new", "packed", "sent"] } }),
+    side === "buyer" ? ShopOrder.findOne({ ...where, stage: "sent" }).sort({ createdAt: -1 }).lean<IShopOrder>() : null,
+  ]);
+  const c = sent ? await Community.findById(convo.shop.communityId).select(SHOP_FIELDS).lean<ShopCommunity>() : null;
+  return { open, arriving: sent ? orderDto(sent, c, side) : null };
 }
 
 /** The orders a chat's messages point at, as they are now, seen from one side. */

@@ -72,7 +72,7 @@ function SuppressSwitch({ c, onChanged }: { c: Pick<CommunityDTO, "slug" | "supp
       status={busy ? "saving" : saved ? "saved" : undefined}
       onChange={(v) => void set(v)}
       label="Suppress @everyone and @here"
-      hint="On: messages that ping everyone in this community won't notify you or count as a mention. You still see them. Turn it off to get those notifications again."
+      hint="On: messages that ping everyone in this community, and the alert when a quiet room wakes up, won't notify you or count as a mention. You still see them. Turn it off to get those notifications again."
     />
   );
 }

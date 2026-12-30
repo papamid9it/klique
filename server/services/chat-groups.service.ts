@@ -144,23 +144,38 @@ export async function addChatGroupMembers(viewer: IUser, id: string, memberIds: 
 }
 
 /** Someone goes: you, or (the owner only) someone else. An owner who leaves hands it on; the last one out ends it. */
+/** The next member, in order, who can run a group chat: not a suspended account (Dec 2026). Null when there's none. */
+export async function nextRunner(ids: Types.ObjectId[]): Promise<Types.ObjectId | null> {
+  if (!ids.length) return null;
+  const { User } = await import("../models/User");
+  const ok = new Set((await User.find({ _id: { $in: ids }, suspendedAt: null }).select("_id").lean<{ _id: Types.ObjectId }[]>()).map((u) => sid(u._id)));
+  return ids.find((id) => ok.has(sid(id))) ?? null;
+}
+
+/** A group chat with nobody left to run it: it goes, with its messages and their files. */
+export async function dropGroupChat(id: Types.ObjectId) {
+  const files = await Message.find({ conversationId: id, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
+  deleteUploads(files.flatMap((m) => m.images));
+  await Promise.all([Message.deleteMany({ conversationId: id }), Conversation.deleteOne({ _id: id })]);
+}
+
 export async function removeChatGroupMember(viewer: IUser, id: string, userId: string): Promise<{ left: boolean }> {
   const c = await loadGroup(viewer, id);
   const leaving = userId === sid(viewer._id);
   if (!leaving && !isOwner(c, viewer)) throw forbidden("Only the person who started this group can remove people.");
   if (!c.participants.some((p) => sid(p) === userId)) throw notFound("They aren't in this group.");
   const rest = c.participants.filter((p) => sid(p) !== userId);
-  if (!rest.length) {
-    // the last one out: the group's pictures and videos go from storage too
-    const files = await Message.find({ conversationId: c._id, "images.0": { $exists: true } }).select("images").lean<{ images: string[] }[]>();
-    deleteUploads(files.flatMap((m) => m.images));
-    await Promise.all([Message.deleteMany({ conversationId: c._id }), Conversation.deleteOne({ _id: c._id })]);
+  const handOver = sid(c.group.ownerId) === userId;
+  // the one who started it leaving: the next member who can run it takes over (never a suspended account, Dec 2026)
+  const runner = handOver && rest.length ? await nextRunner(rest) : null;
+  if (!rest.length || (handOver && !runner)) {
+    // the last one out (or nobody left who can run it): the group goes, its pictures and videos from storage too
+    await dropGroupChat(c._id);
     return { left: true };
   }
-  const handOver = sid(c.group.ownerId) === userId;
-  await Conversation.updateOne({ _id: c._id }, { $pull: { participants: new Types.ObjectId(userId) }, $unset: { [`unread.${userId}`]: 1 }, ...(handOver ? { $set: { "group.ownerId": rest[0] } } : {}) });
+  await Conversation.updateOne({ _id: c._id }, { $pull: { participants: new Types.ObjectId(userId) }, $unset: { [`unread.${userId}`]: 1 }, ...(runner ? { $set: { "group.ownerId": runner } } : {}) });
   emitDm(c.participants, c._id);
   if (!leaving) notify([new Types.ObjectId(userId)], { title: c.group.name, body: `${viewer.displayName} removed you from this group.`, data: { href: "/messages" } }, { actorId: viewer._id, category: "messages", ref: `dm:${sid(c._id)}` });
-  if (handOver) notify([rest[0]], { title: c.group.name, body: "You now run this group.", data: { type: "dm", conversationId: sid(c._id) } }, { category: "messages", ref: `dm:${sid(c._id)}` });
+  if (runner) notify([runner], { title: c.group.name, body: "You now run this group.", data: { type: "dm", conversationId: sid(c._id) } }, { category: "messages", ref: `dm:${sid(c._id)}` });
   return { left: true };
 }

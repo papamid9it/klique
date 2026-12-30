@@ -2,7 +2,7 @@
 
 import { useRealtimeEvent } from "@/components/providers/RealtimeProvider";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ApiClient, { errorMessage } from "@/app/ApiCore";
 import { CommunityService } from "@/app/services/CommunityService";
 import { useToast } from "@/components/providers/ToastProvider";
@@ -98,6 +98,8 @@ export const OrdersApi = {
   confirm: (id: string) => api.post<Envelope<ShopOrderInfoDTO>>(`/api/shop-orders/${id}/confirm`),
   complain: (id: string, body: { reason: string; details?: string }) => api.post<Envelope<{ received: boolean }>>(`/api/shop-orders/${id}/complaint`, body),
   mine: (before?: string) => api.get<Envelope<{ items: ShopOrderInfoDTO[]; hasMore: boolean }>>("/api/shop-orders", before ? { before } : undefined),
+  /** a shop chat's next page of orders (Dec 2026) */
+  inChat: (conversationId: string, before: string, size?: number) => api.get<Envelope<{ items: ShopOrderInfoDTO[]; hasMore: boolean }>>(`/api/conversations/${conversationId}/orders`, { before, ...(size ? { size: String(size) } : {}) }),
 };
 
 /** an order's stage as a pill read at a glance (Dec 2026): a coloured dot and its word */
@@ -460,14 +462,61 @@ export function MakeOrder({ slug, conversationId, onClose, onMade }: { slug: str
 /**
  * A chat's orders (Dec 2026, Jonah), behind the Orders button at its top, for the buyer and the shop: every order in
  * the chat, newest first, scrolling; the buyer follows each one and taps Product received, the shop moves them on
- * and makes a new one at the bottom.
+ * and makes a new one with New order at the top.
  */
-export function ChatOrders({ orders, side, onClose, onChanged, onNew }: { orders: ShopOrderInfoDTO[]; side: "shop" | "buyer"; onClose: () => void; onChanged: () => void; onNew?: () => void }) {
+export function ChatOrders({ orders, side, onClose, onChanged, onNew, conversationId, more = false }: { orders: ShopOrderInfoDTO[]; side: "shop" | "buyer"; onClose: () => void; onChanged: () => void; onNew?: () => void; /** for "See more" (Dec 2026): the chat, and whether there's more past the first page */ conversationId?: string; more?: boolean }) {
+  // older pages, kept as the first page refreshes (an order moved on reloads the chat)
+  const [older, setOlder] = useState<ShopOrderInfoDTO[]>([]);
+  const [hasMore, setHasMore] = useState<boolean | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const toast = useToast();
+  // the first page as it is now, then every older one seen so far, newest first: a new order pushing one off the first
+  // page keeps it here (it was seen), so nothing goes missing between the pages
+  useEffect(() => {
+    if (older.length) setOlder((l) => [...l.filter((x) => !orders.some((o) => o.id === x.id)), ...orders.filter((o) => !l.some((x) => x.id === o.id))]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
+  // the chat's orders changed (an order moved on, by either side): the older pages already showing are fetched again
+  // in one go, so every one on screen shows its stage now, not only the first page's
+  useEffect(() => {
+    const first = orders[orders.length - 1];
+    if (!older.length || !conversationId || !first) return;
+    const cut = `${first.createdAt}|${first.id}`;
+    let live = true;
+    void (async () => {
+      try {
+        const r = (await OrdersApi.inChat(conversationId, cut, older.length)).data;
+        if (live) setOlder((l) => l.map((x) => r.items.find((y) => y.id === x.id) ?? x));
+      } catch {
+        /* the next change tries again */
+      }
+    })();
+    return () => void (live = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
+  const shown = [...orders, ...older.filter((x) => !orders.some((o) => o.id === x.id))].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  const canMore = (hasMore ?? more) && !!conversationId;
+  const loadMore = async () => {
+    const last = shown[shown.length - 1];
+    if (!last || !conversationId || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const r = (await OrdersApi.inChat(conversationId, `${last.createdAt}|${last.id}`)).data;
+      setOlder((l) => [...l, ...r.items.filter((x) => !l.some((y) => y.id === x.id))]);
+      setHasMore(r.hasMore);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setLoadingMore(false);
+  };
   return (
     <Modal open onClose={onClose} title="Orders" description={side === "shop" ? "Every order in this chat, newest first." : "What you've ordered here and how far each one has got."} size="md">
       <div className="space-y-3">
-        {orders.length ? orders.map((o) => <OrderCard key={o.id} order={o} onChanged={onChanged} />) : <p className="text-[14px] text-ink-muted">No orders in this chat yet.</p>}
+        {/* the shop's New order at the top (Dec 2026, Jonah): never a scroll past every old order to make one */}
         {onNew ? <Button variant="primary" className="w-full" onClick={onNew}><Icon name="plus" size={14} /> New order</Button> : null}
+        {shown.length ? shown.map((o) => <OrderCard key={o.id} order={o} onChanged={(next) => (setOlder((l) => l.map((x) => (x.id === next.id ? next : x))), onChanged())} />) : <p className="text-[14px] text-ink-muted">No orders in this chat yet.</p>}
+        {/* the next page, under the rest (the place you're at stays put; New order stays at the top) */}
+        {canMore ? <Button size="sm" className="w-full" loading={loadingMore} onClick={() => void loadMore()}>See more</Button> : null}
       </div>
     </Modal>
   );
@@ -501,7 +550,7 @@ export function ShopOrdersTab({ slug }: { slug: string }) {
   const loadMore = async () => {
     const last = items[items.length - 1];
     if (!last) return;
-    const r = await OrdersApi.list(slug, { stage, q: dq || undefined, before: last.createdAt, ...dates });
+    const r = await OrdersApi.list(slug, { stage, q: dq || undefined, before: `${last.createdAt}|${last.id}`, ...dates });
     setMore((x) => [...x, ...r.data.items]);
     setMoreLeft(r.data.hasMore);
   };
@@ -582,7 +631,7 @@ export function MyOrders({ empty }: { /** shown on its own (My purchases → Ord
           </li>
         ))}
       </ul>
-      {(moreLeft ?? list.data?.hasMore) ? <Button size="sm" onClick={() => void OrdersApi.mine(items[items.length - 1]?.createdAt).then((r) => (setMore((x) => [...x, ...r.data.items]), setMoreLeft(r.data.hasMore)))}>Load more</Button> : null}
+      {(moreLeft ?? list.data?.hasMore) ? <Button size="sm" onClick={() => void OrdersApi.mine(items.length ? `${items[items.length - 1].createdAt}|${items[items.length - 1].id}` : undefined).then((r) => (setMore((x) => [...x, ...r.data.items]), setMoreLeft(r.data.hasMore)))}>Load more</Button> : null}
     </section>
   );
 }

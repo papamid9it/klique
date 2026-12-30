@@ -1229,8 +1229,14 @@ export interface ConversationDetailDTO {
   shopNoReply?: { phone: string | null };
   /** a shop chat, the shop's side: its saved quick replies */
   quickReplies?: string[];
-  /** a shop chat, either side: its orders, newest first (Dec 2026), behind the Orders button at the top (never cards in the chat) */
+  /** a shop chat, either side: its orders, newest first (Dec 2026), behind the Orders button at the top (never cards in the chat): the first page */
   orders?: ShopOrderInfoDTO[];
+  /** more of them past this page ("See more" in the pop-up) */
+  ordersMore?: boolean;
+  /** how many are still going (new, packed or sent), whatever page is loaded: the Orders button's number */
+  ordersOpen?: number;
+  /** the buyer's side: the newest one on its way, which they're asked about */
+  orderArriving?: ShopOrderInfoDTO | null;
 }
 
 /* ------------------------------ safety ------------------------------ */
