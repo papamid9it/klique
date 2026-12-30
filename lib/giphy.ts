@@ -27,6 +27,9 @@ type Page = { items: GiphySticker[]; more: boolean };
 let trending: Page | null = null;
 const searches = new Map<string, Page>();
 const TRENDING_KEY = "kq:giphy:trending";
+/** GIFs (Dec 2026: a post comment's picture), kept apart from the stickers */
+let gifTrending: Page | null = null;
+const gifSearches = new Map<string, Page>();
 const TRENDING_FOR = 30 * 60 * 1000;
 function storedTrending(): Page | null {
   try {
@@ -78,9 +81,9 @@ export function warmGiphy() {
   );
 }
 
-async function askGiphy(q: string, offset: number): Promise<{ items: GiphySticker[]; more: boolean }> {
+async function askGiphy(q: string, offset: number, kind: "stickers" | "gifs" = "stickers"): Promise<{ items: GiphySticker[]; more: boolean }> {
   const term = q.trim();
-  const base = term ? "https://api.giphy.com/v1/stickers/search" : "https://api.giphy.com/v1/stickers/trending";
+  const base = `https://api.giphy.com/v1/${kind}/${term ? "search" : "trending"}`;
   const params = new URLSearchParams({ api_key: KEY, limit: "24", offset: String(offset), rating: "pg-13", lang: "en", ...(term ? { q: term } : {}) });
   const res = await fetch(`${base}?${params}`);
   // say why, so a bad key or the beta key's hourly limit is obvious
@@ -97,4 +100,18 @@ async function askGiphy(q: string, offset: number): Promise<{ items: GiphySticke
   });
   const total = body.pagination?.total_count ?? 0;
   return { items, more: offset + items.length < Math.min(total, 500) };
+}
+
+/** GIPHY's GIFs (Dec 2026): for a post comment's picture. Trending or a search, kept for the visit like the stickers. */
+export async function giphyGifs(q: string, offset = 0): Promise<Page> {
+  if (!KEY) return { items: [], more: false };
+  const term = q.trim().toLowerCase();
+  if (!offset && !term && gifTrending) return gifTrending;
+  if (!offset && term && gifSearches.has(term)) return gifSearches.get(term)!;
+  const page = await askGiphy(q, offset, "gifs");
+  if (!offset) {
+    if (term) gifSearches.set(term, page);
+    else gifTrending = page;
+  }
+  return page;
 }

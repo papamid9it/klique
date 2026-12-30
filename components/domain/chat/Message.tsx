@@ -32,6 +32,7 @@ import { PlanBadge } from "@/components/domain/account/PlanTab";
 import { EmojiText } from "@/components/ui/CustomEmoji";
 import { isEmojiOnly } from "@/lib/emoji-tokens";
 import { Formatted } from "@/components/ui/Formatted";
+import { COMMENT_ACTION, COMMENT_ACTION_HOVER, COMMENT_ACTIONS, COMMENT_AVATAR, COMMENT_META, COMMENT_NAME, COMMENT_TIME, REPLY_AVATAR, commentRowClass } from "@/components/domain/feed/commentLook";
 
 /** a person's colour for the board's reply lines: picked from their name, so it's always the same (and a quote, which
  *  only carries the name, matches); readable on light and dark */
@@ -147,6 +148,7 @@ export const Message = memo(function Message({
   nextVoice = null,
   quote = true,
   ago = false,
+  small = false,
 }: {
   /** the time as "2h" / "3d" rather than the clock (a board post's comments) */
   ago?: boolean;
@@ -156,7 +158,9 @@ export const Message = memo(function Message({
   nextVoice?: string | null;
   /** how it's drawn (Dec 2026): Discord-style rows, Bubbles (rooms, threads; others grey on the left, yours lime on the
    *  right), or a coloured line down each person's run (board post replies) */
-  look?: "rows" | "bubbles" | "rail";
+  look?: "rows" | "bubbles" | "rail" | "comment";
+  /** look "comment": a reply (its smaller face) */
+  small?: boolean;
   /** the last of a run from one person: their face and the time go there (bubbles) */
   tail?: boolean;
   /** bubbles: others' names and faces */
@@ -299,6 +303,77 @@ export const Message = memo(function Message({
     </span>
   ) : null;
   const sheetNode = sheet.open && <MessageSheet open onClose={sheet.close} onReact={canReact && onReact ? (k) => onReact(m, k) : undefined} items={items} copyText={m.body || undefined} />;
+
+  if (look === "comment") {
+    // a board post's comment (Dec 2026, Jonah): drawn exactly like a post's comments (feed/commentLook), with all a chat
+    // message can carry (pictures, stickers, custom emoji, links); Reply · react · Edit · Delete under it, the rest in ⋯
+    const more = items.filter((it) => !["Reply", "Edit message", "Delete message", "Report message"].includes(it.label));
+    return (
+      <li {...liProps} className={cx("group", commentRowClass(false), pickClass)}>
+        {selecting && <SelectTick on={!!picked} className={cx("mt-1", !(m.canDelete && !m.deleted && !m.pending) && "invisible")} />}
+        {m.bot ? (
+          <span className="shrink-0 self-start"><Avatar name={m.author.displayName} src={m.author.avatarUrl} size={small ? REPLY_AVATAR : COMMENT_AVATAR} /></span>
+        ) : (
+          <ProfileTrigger handle={m.author.handle} className="shrink-0 self-start rounded-full">
+            <Avatar name={m.author.displayName} src={m.author.avatarUrl} frame={m.author.avatarFrame} size={small ? REPLY_AVATAR : COMMENT_AVATAR} badge={m.roleBadge ? { icon: m.roleBadge.icon, label: m.roleBadge.name } : null} />
+          </ProfileTrigger>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className={COMMENT_META}>
+            {m.bot ? (
+              <span className="flex min-w-0 items-center gap-1.5 text-[14px] font-semibold text-ink"><span className="truncate">{m.author.displayName}</span><BotTag /></span>
+            ) : (
+              <ProfileTrigger handle={m.author.handle} className={COMMENT_NAME}>
+                <span className="min-w-0 truncate"><UserName name={m.author.displayName} effect={m.author.nameEffect} /></span>
+                {m.author.badge && <PlanBadge plan={m.author.badge} size={13} className="ml-[2px] shrink-0" />}
+              </ProfileTrigger>
+            )}
+            <time dateTime={m.createdAt} className={COMMENT_TIME}>{relativeStamp(m.createdAt)}</time>
+            {sending}
+          </p>
+          {m.replyTo && quote && !m.deleted && <ReplyQuote reply={m.replyTo} onJump={onJump} />}
+          {m.deleted ? (
+            <p className="mt-0.5 text-[14px] text-ink-muted italic">Comment deleted</p>
+          ) : (
+            <div className="mt-0.5">
+              {postCard}
+              {words}
+              {sticker}
+              {extras}
+            </div>
+          )}
+          {reactions ? <div className="mt-1">{reactions}</div> : null}
+          {!m.pending && !m.deleted && !editing && (
+            <div className={COMMENT_ACTIONS}>
+              {onReply && (
+                <button type="button" onClick={() => onReply(m)} className={COMMENT_ACTION}>
+                  Reply
+                </button>
+              )}
+              {canReact && onReact && <ReactButton onPick={(k) => onReact(m, k)} align="left" className="[&>button]:size-7" />}
+              {m.canEdit && onEdit && (
+                <button type="button" onClick={() => setEditing(true)} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
+                  <Icon name="edit" size={13} /> Edit
+                </button>
+              )}
+              {m.canDelete && (
+                <button type="button" onClick={() => onDelete(m)} className={cx(COMMENT_ACTION_HOVER, "hover:text-danger")}>
+                  <Icon name="trash" size={13} /> Delete
+                </button>
+              )}
+              {!mine && onReport && (
+                <button type="button" onClick={() => onReport(m)} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
+                  <Icon name="flag" size={13} /> Report
+                </button>
+              )}
+              {more.length > 0 && <span className={cx(COMMENT_ACTION_HOVER, "px-0")}><OverflowMenu items={more} label="More" compact /></span>}
+            </div>
+          )}
+        </div>
+        {sheetNode}
+      </li>
+    );
+  }
 
   if (look === "bubbles") {
     // design C "Bubbles" (Dec 2026, the same as the app): others grey on the left, their face at the bottom of a run

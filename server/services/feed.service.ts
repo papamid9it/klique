@@ -30,7 +30,7 @@ import { notify, notifyReaction, withdrawReaction } from "./push.service";
 import { purgeReactions, summarizeReactions, toggleReaction } from "./reactions";
 import { previewOf } from "./replies";
 import { TEXT_CARD_MAX, textStyleOf } from "@/lib/feedText";
-import { assertStickerUrl, noteStickerUse } from "./stickers.service";
+import { assertStickerUrl, noteStickerUse, stickerSource } from "./stickers.service";
 import { isSiteAdmin } from "../policies/hosting";
 import { logModDelete } from "./admin-audit";
 import { refsFor, resolveText, whoCanSee } from "./tags.service";
@@ -155,6 +155,7 @@ async function toComments(rows: IFeedComment[], viewer: IUser | null, managerRol
         body: gone ? "" : c.body,
         sticker: gone ? null : (c.sticker ?? null),
         stickerUrl: gone ? null : (c.stickerUrl ?? null),
+        image: gone ? null : (c.image ?? null),
         deleted: gone,
         createdAt: c.createdAt.toISOString(),
         editedAt: !gone && c.editedAt ? c.editedAt.toISOString() : null,
@@ -383,9 +384,9 @@ export async function deletePost(viewer: IUser, space: Space, access: SpaceAcces
   if (sid(p.authorId) !== sid(viewer._id) && !asAdmin) {
     await (await import("./roles.service")).assertMayRemove(access, p.communityId, p.authorId, "a post");
   }
-  const comments = await FeedComment.find({ postId: p._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
+  const comments = await FeedComment.find({ postId: p._id }).select("_id image").lean<{ _id: Types.ObjectId; image?: string | null }[]>();
   await Promise.all([purgeReactions("feedComment", comments.map((c) => c._id)), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id })]);
-  deleteUploads(fileUrls(p));
+  deleteUploads([...fileUrls(p), ...comments.map((c) => c.image)]);
   emitRemoved(p.communityId, "post", p._id);
   if (sid(p.authorId) !== sid(viewer._id)) await logModDelete(viewer, { communityId: p.communityId, authorId: p.authorId }, "feedPost", p._id, `Post in ${space.community.name}: ${(p.title || p.caption).slice(0, 80)}`);
   return { deleted: true };
@@ -477,6 +478,10 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   await checkAutoMod(space, viewer, access, { text: input.body ?? "", where: "a post's comments" });
   const sticker = input.sticker ?? null;
   const stickerUrl = input.stickerUrl && !sticker ? assertStickerUrl(input.stickerUrl) : null;
+  // a picture or GIF (Dec 2026): only what was uploaded here (so it was resized and checked like every upload) or a
+  // GIPHY GIF; a link to anywhere else can't be posted
+  const image = input.image && !sticker && !stickerUrl ? commentImage(input.image) : null;
+  if (image) await assertFreshUpload(viewer, image);
   const p = await loadPost(space, postId);
   // a block either way with whoever posted it (Dec 2026, Jonah): no comment, said plainly (never who blocked whom)
   if (await blockedEitherWay(viewer._id, p.authorId)) throw forbidden("You can't comment on this post.");
@@ -490,7 +495,7 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   const refs = await resolveText(viewer, input.body);
   let doc;
   try {
-    doc = await FeedComment.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), postId: p._id, communityId: p.communityId, authorId: viewer._id, parentId: parent?._id ?? null, body: input.body, sticker, stickerUrl, mentionIds: refs.userIds, communityRefIds: refs.communityIds, tags: refs.tags });
+    doc = await FeedComment.create({ ...(input.clientKey ? { clientKey: input.clientKey } : {}), postId: p._id, communityId: p.communityId, authorId: viewer._id, parentId: parent?._id ?? null, body: input.body, sticker, stickerUrl, ...(image ? { image } : {}), mentionIds: refs.userIds, communityRefIds: refs.communityIds, tags: refs.tags });
   } catch (e) {
     const made = (e as { code?: number }).code === 11000 && input.clientKey ? await FeedComment.findOne({ authorId: viewer._id, clientKey: input.clientKey }).lean<IFeedComment>() : null;
     if (made) return (await toComments([made], viewer, access.role ?? null))[0];
@@ -500,7 +505,8 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   // open copies of the post get the new comment (and its count) at once
   emitPost(p.communityId, p._id);
   noteStickerUse(viewer._id, stickerUrl);
-  const said = previewOf({ body: input.body, sticker, stickerUrl }).slice(0, 140);
+  // a picture is named, never shown, in the notification ("📷 Photo", "GIF")
+  const said = (image && !input.body.trim() ? (isGif(image) ? "GIF" : "📷 Photo") : previewOf({ body: input.body, sticker, stickerUrl })).slice(0, 140);
   // the post's author and the person answered hear about it (never yourself), bundled per post
   // &c: the post opens at this comment, its thread open
   const href = `/p/${sid(p._id)}?c=${sid(doc._id)}`;
@@ -518,6 +524,27 @@ export async function addComment(viewer: IUser, space: Space, access: SpaceAcces
   return (await toComments([doc.toObject() as IFeedComment], viewer, access.role))[0];
 }
 
+/** A comment's picture or GIF, checked: our own upload (a photo) or a GIPHY GIF, normalised; anything else is a 400. */
+function commentImage(raw: string): string {
+  const url = stickerSource(raw);
+  if (!url || /\/mock\//.test(url) && process.env.NODE_ENV === "production") throw badRequest("Upload the picture here, or pick a GIF. Links to other sites can't be posted.");
+  return url;
+}
+/**
+ * A comment's own picture must be one this person just uploaded and that nothing else uses yet (Dec 2026): someone
+ * else's photo (copied from their post) or a file already in another comment would be deleted with this comment.
+ * GIPHY GIFs are never ours to delete, so they can be used anywhere.
+ */
+async function assertFreshUpload(viewer: IUser, url: string) {
+  const [{ r2Config }, { parseUpload }] = await Promise.all([import("../env"), import("./media.service")]);
+  const up = r2Config() ? parseUpload(url) : null;
+  if (!up) return;
+  const [{ UploadLog }, { usedAnywhere }] = await Promise.all([import("../models/UploadLog"), import("./media-sweep")]);
+  const fresh = await UploadLog.exists({ _id: up.base, userId: sid(viewer._id) });
+  if (!fresh || (await usedAnywhere([url], []))) throw badRequest("Add the picture again: pick it from your device.");
+}
+const isGif = (url: string) => /giphy\.com\//i.test(url) || /\.gif$/i.test(url);
+
 async function loadComment(postId: string, commentId: string) {
   if (!Types.ObjectId.isValid(commentId)) throw notFound("That comment is gone.");
   const c = await FeedComment.findOne({ _id: commentId, postId }).lean<IFeedComment>();
@@ -533,7 +560,7 @@ export async function editComment(viewer: IUser, space: Space, access: SpaceAcce
   const p = await loadPost(space, postId);
   const c = await loadComment(sid(p._id), commentId);
   if (sid(c.authorId) !== sid(viewer._id) || !access.isMember) throw forbidden("You can only edit your own comments.");
-  if (!body && !c.sticker && !c.stickerUrl) throw badRequest("Write something, or delete the comment.");
+  if (!body && !c.sticker && !c.stickerUrl && !c.image) throw badRequest("Write something, or delete the comment.");
   // the community's auto filters on an edit too (Dec 2026)
   if (body.trim() !== (c.body ?? "").trim()) await checkAutoMod(space, viewer, access, { text: body, where: "a post's comments (an edit)" });
   const refs = await resolveText(viewer, body);
@@ -553,7 +580,8 @@ export async function deleteComment(viewer: IUser, space: Space, access: SpaceAc
   }
   // with replies under it, the row stays as "Comment deleted" so they keep their place; with none, it goes altogether
   const hasReplies = !!(await FeedComment.exists({ postId: p._id, parentId: c._id, gone: { $ne: true } }));
-  await Promise.all([FeedComment.updateOne({ _id: c._id }, { $set: { body: "", sticker: null, stickerUrl: null, deletedAt: new Date(), ...(hasReplies ? {} : { gone: true }) } }), FeedPost.updateOne({ _id: p._id, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } }), purgeReactions("feedComment", [c._id])]);
+  await Promise.all([FeedComment.updateOne({ _id: c._id }, { $set: { body: "", sticker: null, stickerUrl: null, deletedAt: new Date(), ...(hasReplies ? {} : { gone: true }) }, $unset: { image: 1 } }), FeedPost.updateOne({ _id: p._id, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } }), purgeReactions("feedComment", [c._id])]);
+  deleteUploads([c.image]);
   // its parent was a "Comment deleted" kept only for its replies, and this was the last: the parent goes too
   if (c.parentId && !(await FeedComment.exists({ postId: p._id, parentId: c.parentId, gone: { $ne: true } }))) await FeedComment.updateOne({ _id: c.parentId, deletedAt: { $ne: null } }, { $set: { gone: true } });
   if (sid(c.authorId) !== sid(viewer._id)) await logModDelete(viewer, { communityId: p.communityId, authorId: c.authorId }, "feedPost", p._id, `Comment on a post in ${space.community.name}: ${c.body.slice(0, 80)}`, `/p/${sid(p._id)}`);
@@ -946,23 +974,24 @@ export async function purgeUserPosts(userId: Types.ObjectId) {
   for (let i = 0; i < posts.length; i += PURGE_BATCH) {
     await Promise.all(
       posts.slice(i, i + PURGE_BATCH).map(async (p) => {
-        const comments = await FeedComment.find({ postId: p._id }).select("_id").lean<{ _id: Types.ObjectId }[]>();
+        const comments = await FeedComment.find({ postId: p._id }).select("_id image").lean<{ _id: Types.ObjectId; image?: string | null }[]>();
         await Promise.all([purgeReactions("feedComment", comments.map((c) => c._id)), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id }), SavedPost.deleteMany({ postId: p._id })]);
-        // its files, by their own keys (deleteUploads: only ours, never by listing)
-        deleteUploads(fileUrls(p));
+        // its files, by their own keys (deleteUploads: only ours, never by listing), and its comments' pictures
+        deleteUploads([...fileUrls(p), ...comments.map((c) => c.image)]);
         emitRemoved(p.communityId, "post", p._id);
       }),
     );
   }
   // their comments on other people's posts: as deleteComment does, one count off each
-  const mine = await FeedComment.find({ authorId: userId, deletedAt: null }).select("_id postId parentId").lean<Pick<IFeedComment, "_id" | "postId" | "parentId">[]>();
+  const mine = await FeedComment.find({ authorId: userId, deletedAt: null }).select("_id postId parentId image").lean<Pick<IFeedComment, "_id" | "postId" | "parentId" | "image">[]>();
   for (let i = 0; i < mine.length; i += PURGE_BATCH) {
     await Promise.all(
       mine.slice(i, i + PURGE_BATCH).map(async (c) => {
         const hasReplies = !!(await FeedComment.exists({ postId: c.postId, parentId: c._id, gone: { $ne: true }, authorId: { $ne: userId } }));
         await Promise.all([
-          FeedComment.updateOne({ _id: c._id }, { $set: { body: "", sticker: null, stickerUrl: null, deletedAt: new Date(), ...(hasReplies ? {} : { gone: true }) } }),
+          FeedComment.updateOne({ _id: c._id }, { $set: { body: "", sticker: null, stickerUrl: null, deletedAt: new Date(), ...(hasReplies ? {} : { gone: true }) }, $unset: { image: 1 } }),
           FeedPost.updateOne({ _id: c.postId, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } }),
+          Promise.resolve(deleteUploads([c.image])),
           purgeReactions("feedComment", [c._id]),
         ]);
       }),

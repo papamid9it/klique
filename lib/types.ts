@@ -522,6 +522,8 @@ export interface FeedCommentDTO {
   /** a built-in sticker id, or a saved picture sticker's link (null when deleted) */
   sticker: string | null;
   stickerUrl: string | null;
+  /** one picture or GIF (Dec 2026); null when deleted */
+  image?: string | null;
   deleted: boolean;
   createdAt: ISODate;
   editedAt: ISODate | null;

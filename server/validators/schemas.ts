@@ -377,9 +377,12 @@ export const feedCommentSchema = z
     sticker: z.enum(STICKER_IDS).optional(),
     /** a saved picture sticker (checked against our uploads by the service) */
     stickerUrl: z.string().trim().min(1).max(600).optional(),
+    /** one picture (our upload) or GIF (GIPHY), checked by the service; not with a sticker */
+    image: z.string().trim().min(1).max(600).optional(),
     parentId: z.preprocess(blankToUndef, objectId.optional()),
   })
-  .refine((v) => v.body.length > 0 || !!v.sticker || !!v.stickerUrl, { message: "Write a comment or pick a sticker.", path: ["body"] });
+  .refine((v) => v.body.length > 0 || !!v.sticker || !!v.stickerUrl || !!v.image, { message: "Write a comment, or add a picture or sticker.", path: ["body"] })
+  .refine((v) => !v.image || (!v.sticker && !v.stickerUrl), { message: "A comment takes a picture or a sticker, not both.", path: ["image"] });
 export const feedReactSchema = z.object({ kind: z.enum(REACTION_IDS) });
 /** a page of the home feed, or of a community's posts */
 /** `at`: when page 1 was made, so later pages rank the same posts the same way (no repeats, no gaps). */

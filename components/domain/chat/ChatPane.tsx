@@ -29,6 +29,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button, Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { COMMENT_LIST, CommentsSkeleton, REPLIES_INDENT, REPLIES_LIST, RepliesToggle, SortChips } from "@/components/domain/feed/commentLook";
 import { ErrorState } from "@/components/ui/States";
 import { formatDateShort, formatTime } from "@/lib/format";
 import { useApi, useNow } from "@/lib/hooks/useApi";
@@ -96,7 +97,7 @@ export function ChatPane({
   look = "rows",
   comments = false,
 }: {
-  /** a board post's replies, drawn as comments (Dec 2026, Jonah): threads by what each answers, Top or New, the first
+  /** a board post's replies, drawn as comments (Dec 2026, Jonah): threads by what each answers, Oldest (first) or Top, the first
    *  reply showing under each comment and "View N more replies" for the rest. Still the post's chat underneath (the same
    *  box, reactions, reports, mentions), just laid out like Instagram's comments; no polls, bot commands or typing line */
   comments?: boolean;
@@ -171,7 +172,7 @@ export function ChatPane({
     pages.current++;
     void loadOlder();
   }, [comments, hasOlder, loading, loadingOlder, loadOlder]);
-  const [sort, setSort] = useState<"top" | "oldest">("top");
+  const [sort, setSort] = useState<"top" | "oldest">("oldest");
   // how many more replies each comment shows past its first (0: just the first)
   const [opened, setOpened] = useState<Map<string, number>>(new Map());
   // Top goes by the reactions as they were once every comment was in (taken again when the sort is picked): a
@@ -367,7 +368,9 @@ export function ChatPane({
         <div ref={scroller} onScroll={onScroll} className="kq-calm relative flex h-full flex-col overflow-y-auto overscroll-contain pb-3" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Messages in ${channel.name}`}>
           {/* a short chat sits at the bottom, by the box, like the app and every messenger (Dec 2026) */}
           <div aria-hidden="true" className="min-h-0 flex-1" />
-          {loading ? (
+          {loading && comments ? (
+            <div className="px-4 py-4 sm:px-6">{intro?.(true, 0)}<CommentsSkeleton /></div>
+          ) : loading ? (
             look === "bubbles" ? (
               // the Bubbles look (design C): others grey on the left with a face by the last of a run, yours lime on the right
               <div className="kq-delay-in flex h-full flex-col justify-end gap-1.5 px-4 py-6 sm:px-6" role="status" aria-label="Loading messages">
@@ -422,46 +425,32 @@ export function ChatPane({
             <>
               {intro?.(!items.length, items.filter((m) => !m.deleted).length)}
               {tree.length > 1 && (
-                <div role="group" aria-label="Sort comments" className="flex gap-1.5 px-4 pt-1 pb-2 sm:px-6">
-                  {(["top", "oldest"] as const).map((s) => (
-                    <button key={s} type="button" aria-pressed={sort === s} onClick={() => setSort(s)} title={s === "top" ? "Most reactions first" : "Oldest first, newest at the bottom"} className={cx("h-8 rounded-full px-3.5 text-[13px] font-semibold transition", sort === s ? "bg-ink text-canvas" : "bg-raised text-ink-muted hover:text-ink")}>
-                      {s === "top" ? "Top" : "Oldest"}
-                    </button>
-                  ))}
-                </div>
+                <SortChips sort={sort} onSort={setSort} className="px-4 pt-1 pb-2 sm:px-6" />
               )}
-              <ul ref={content} className="space-y-2">
+              <ul ref={content} className={cx(COMMENT_LIST, "px-4 pt-2 sm:px-6")}>
                 {tree.map((t) => {
                   const replies = t.replies;
                   const n = replies.length;
                   const showing = Math.min(n, 1 + (opened.get(t.c.id) ?? 0));
                   const left = n - showing;
                   const one = (m: ChannelMessageDTO, reply: boolean) => (
-                    <Message key={m.id} m={m} look="rows" showHead ago quote={!reply || m.replyTo?.id !== t.c.id} tail mine={!!user && m.author.id === user.id} meId={user?.id ?? null} canStartThread={false} nextVoice={null} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onCardPress={src.pressButton && isMember ? pressCard : undefined} />
+                    <Message key={m.id} m={m} look="comment" small={reply} showHead ago quote={!reply || m.replyTo?.id !== t.c.id} tail mine={!!user && m.author.id === user.id} meId={user?.id ?? null} canStartThread={false} nextVoice={null} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onCardPress={src.pressButton && isMember ? pressCard : undefined} />
                   );
                   return (
                     <li key={t.c.id} className="list-none">
                       <ul>{one(t.c, false)}</ul>
                       {n > 0 && (
-                        <div className="pl-[52px]">
-                          <ul className="mt-1">{replies.slice(0, showing).map((m) => one(m, true))}</ul>
-                          {n > 1 && (
-                            <button type="button" onClick={() => setOpened((o) => new Map(o).set(t.c.id, left ? (o.get(t.c.id) ?? 0) + COMMENT_BATCH : 0))} aria-expanded={!left} className="mt-1 ml-4 inline-flex h-7 items-center gap-3 text-[12.5px] font-semibold text-ink-muted hover:text-ink sm:ml-6">
-                              <span aria-hidden="true" className="h-px w-6 bg-ink-muted/50" />
-                              {left ? `View ${left} more ${left === 1 ? "reply" : "replies"}` : "Hide replies"}
-                            </button>
-                          )}
+                        <div className={REPLIES_INDENT}>
+                          <ul className={REPLIES_LIST}>{replies.slice(0, showing).map((m) => one(m, true))}</ul>
+                          {/* the first reply shows; the rest behind the same line as a post's comments */}
+                          {n > 1 && <RepliesToggle left={left} open onClick={() => setOpened((o) => new Map(o).set(t.c.id, left ? (o.get(t.c.id) ?? 0) + COMMENT_BATCH : 0))} />}
                         </div>
                       )}
                     </li>
                   );
                 })}
               </ul>
-              {hasOlder && (
-                <p className="flex justify-center gap-2 py-4 text-xs text-ink-muted" aria-live="polite">
-                  <Spinner /> Loading more comments…
-                </p>
-              )}
+              {hasOlder && <div className="px-4 pt-4 sm:px-6"><CommentsSkeleton rows={2} /></div>}
             </>
           ) : (
             <>

@@ -1,6 +1,6 @@
 "use client";
 
-import { giphyOn, giphyStickers, warmGiphy, type GiphySticker } from "@/lib/giphy";
+import { giphyOn, giphyStickers, warmGiphy, type GiphySticker, giphyGifs } from "@/lib/giphy";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useAuth } from "@/components/providers/AuthProvider";
@@ -271,8 +271,9 @@ function TrayImg({ src }: { src: string }) {
   );
 }
 
-/** GIPHY's stickers: trending, or what you search, loading more as you scroll. */
-function GiphyTab({ onPick }: { onPick: (url: string) => void }) {
+/** GIPHY's stickers (or GIFs): trending, or what you search, loading more as you scroll. */
+function GiphyTab({ onPick, gifs = false }: { onPick: (url: string) => void; gifs?: boolean }) {
+  const ask = gifs ? giphyGifs : giphyStickers;
   const [q, setQ] = useState("");
   const [term, setTerm] = useState("");
   const [items, setItems] = useState<GiphySticker[]>([]);
@@ -287,33 +288,34 @@ function GiphyTab({ onPick }: { onPick: (url: string) => void }) {
     let on = true;
     setBusy(true);
     setError("");
-    giphyStickers(term).then(
+    ask(term).then(
       (r) => on && (setItems(r.items), setMore(r.more), setBusy(false)),
       (e: unknown) => on && (setError((e as Error).message), setBusy(false)),
     );
     return () => void (on = false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [term]);
   const loadMore = () => {
     if (busy || !more) return;
     setBusy(true);
-    giphyStickers(term, items.length).then(
+    ask(term, items.length).then(
       (r) => (setItems((l) => [...l, ...r.items.filter((x) => !l.some((y) => y.id === x.id))]), setMore(r.more), setBusy(false)),
       () => setBusy(false),
     );
   };
   return (
     <div>
-      <input type="search" maxLength={80} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search GIPHY" aria-label="Search GIPHY stickers" className="mb-2 h-9 w-full rounded-full border border-line bg-raised px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
+      <input type="search" maxLength={80} autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search GIPHY" aria-label={gifs ? "Search GIPHY GIFs" : "Search GIPHY stickers"} className="mb-2 h-9 w-full rounded-full border border-line bg-raised px-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none" />
       <div className="max-h-64 overflow-y-auto overscroll-contain" onScroll={(e) => { const el = e.currentTarget; if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) loadMore(); }}>
         {error ? (
           <p className="py-6 text-center text-sm text-ink-muted">{error}</p>
         ) : !items.length ? (
-          <p className="py-6 text-center text-sm text-ink-muted">{busy ? "Loading…" : `No stickers for “${term}”.`}</p>
+          <p className="py-6 text-center text-sm text-ink-muted">{busy ? "Loading…" : `No ${gifs ? "GIFs" : "stickers"} for “${term}”.`}</p>
         ) : (
           <ul className="grid grid-cols-3 gap-1">
             {items.map((g) => (
               <li key={g.id}>
-                <button type="button" onClick={() => onPick(g.url)} title={g.title} aria-label={g.title || "GIPHY sticker"} className="flex aspect-square w-full items-center justify-center rounded-control p-1 transition hover:bg-raised">
+                <button type="button" onClick={() => onPick(g.url)} title={g.title} aria-label={g.title || (gifs ? "GIPHY GIF" : "GIPHY sticker")} className={cx("flex aspect-square w-full items-center justify-center overflow-hidden rounded-control transition hover:bg-raised", gifs ? "p-0" : "p-1")}>
                   <TrayImg src={g.thumb} />
                 </button>
               </li>
@@ -328,13 +330,13 @@ function GiphyTab({ onPick }: { onPick: (url: string) => void }) {
   );
 }
 
-export function StickerPicker({ onPick, onClose, className }: { onPick: (s: StickerChoice) => void; onClose: () => void; className?: string }) {
+export function StickerPicker({ onPick, onClose, className, onGif }: { onPick: (s: StickerChoice) => void; onClose: () => void; className?: string; /** a post comment (Dec 2026): a "GIFs" tab too; a GIF picked comes here, not as a sticker */ onGif?: (url: string) => void }) {
   const ref = useDismiss(onClose);
   const keep = useKeepOnScreen(ref);
   const saved = useStickers();
   const toast = useToast();
   const confirm = useConfirm();
-  const [tab, setTab] = useState<"saved" | "emoji" | "giphy">(() => (saved.list.length ? "saved" : "emoji"));
+  const [tab, setTab] = useState<"saved" | "emoji" | "giphy" | "gifs">(() => (saved.list.length ? "saved" : "emoji"));
   const [editing, setEditing] = useState(false);
 
   // the tray may be stale on this device (counts change as you send): refresh when it opens
@@ -357,7 +359,7 @@ export function StickerPicker({ onPick, onClose, className }: { onPick: (s: Stic
     void saved.reorder(ids).then((err) => err && toast(err, "error"));
   }
 
-  const tabBtn = (id: "saved" | "emoji" | "giphy", label: string) => (
+  const tabBtn = (id: "saved" | "emoji" | "giphy" | "gifs", label: string) => (
     <button type="button" role="tab" aria-selected={tab === id} onClick={() => (setTab(id), setEditing(false))} className={cx("rounded-full px-3 py-1 text-[13px] font-semibold transition", tab === id ? "bg-ink text-canvas" : "text-ink-muted hover:bg-raised hover:text-ink")}>
       {label}
     </button>
@@ -369,6 +371,7 @@ export function StickerPicker({ onPick, onClose, className }: { onPick: (s: Stic
         {tabBtn("saved", "Saved")}
         {tabBtn("emoji", "Animated")}
         {giphyOn && tabBtn("giphy", "GIPHY")}
+        {giphyOn && onGif && tabBtn("gifs", "GIFs")}
         <span className="flex-1" />
         {tab === "saved" && saved.list.length > 0 && (
           <button type="button" onClick={() => setEditing((e) => !e)} aria-pressed={editing} className="rounded-full px-2.5 py-1 text-[12px] font-semibold text-accent-text hover:bg-raised">
@@ -377,7 +380,9 @@ export function StickerPicker({ onPick, onClose, className }: { onPick: (s: Stic
         )}
       </div>
 
-      {tab === "giphy" ? (
+      {tab === "gifs" && onGif ? (
+        <GiphyTab gifs onPick={(url) => (onGif(url), onClose())} />
+      ) : tab === "giphy" ? (
         <GiphyTab onPick={(url) => (onPick({ stickerUrl: url }), onClose())} />
       ) : tab === "emoji" ? (
         // compact like a phone keyboard's sticker tray: small cells, as many as fit, scrolling inside

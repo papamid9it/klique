@@ -94,7 +94,10 @@ async function referencedKeys(): Promise<Set<string>> {
   for await (const m of ChannelMessage.find({ stickerUrl: has }).select("stickerUrl").lean().cursor()) add(m.stickerUrl);
   for await (const m of Message.find({ stickerUrl: has }).select("stickerUrl").lean().cursor()) add(m.stickerUrl);
   for await (const m of CrewMessage.find({ stickerUrl: has }).select("stickerUrl").lean().cursor()) add(m.stickerUrl);
-  for await (const c of FeedComment.find({ stickerUrl: has }).select("stickerUrl").lean().cursor()) add(c.stickerUrl);
+  for await (const c of FeedComment.find({ $or: [{ stickerUrl: has }, { image: has }] }).select("stickerUrl image").lean().cursor()) {
+    add(c.stickerUrl);
+    add((c as { image?: string | null }).image);
+  }
   for await (const m of CrewMessage.find({ "images.0": { $exists: true } }).select("images").lean().cursor()) (m.images ?? []).forEach(add);
   for await (const a of Ad.find({ imageUrl: has }).select("imageUrl").lean().cursor()) add(a.imageUrl);
   for await (const d of EventDraft.find({ coverImage: has }).select("coverImage").lean().cursor()) add(d.coverImage);
@@ -141,7 +144,7 @@ export async function usedAnywhere(urls: string[], keys: string[]): Promise<bool
     () => ChannelMessage.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
     () => Message.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
     () => CrewMessage.exists({ $or: [{ images: any }, { stickerUrl: any }] }).maxTimeMS(4000),
-    () => FeedComment.exists({ stickerUrl: any }).maxTimeMS(4000),
+    () => FeedComment.exists({ $or: [{ stickerUrl: any }, { image: any }] }).maxTimeMS(4000),
     () => SavedSticker.exists({ url: any }).maxTimeMS(4000),
     () => Ad.exists({ imageUrl: any }).maxTimeMS(4000),
     () => EventDraft.exists({ coverImage: any }).maxTimeMS(4000),

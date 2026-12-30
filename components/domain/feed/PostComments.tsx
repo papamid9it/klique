@@ -13,9 +13,8 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { ProfileTrigger } from "@/components/providers/ProfileCardProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
+import { Button, Spinner } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { RowSkeleton } from "@/components/ui/Skeleton";
 import { UserName } from "@/components/ui/UserName";
 import { cx } from "@/components/ui/cx";
 import { LIMITS } from "@/lib/constants";
@@ -30,6 +29,9 @@ import { useTagSuggest } from "./TagSuggest";
 import { useConfirm } from "@/components/providers/ConfirmProvider";
 import { shiftHeld } from "@/lib/shiftKey";
 import { ReportDialog } from "@/components/domain/ReportDialog";
+import { ChatImages } from "@/components/domain/chat/ChatImages";
+import { UploadService } from "@/app/services/UploadService";
+import { COMMENT_ACTION, COMMENT_ACTION_HOVER, COMMENT_ACTIONS, COMMENT_AVATAR, COMMENT_LIST, COMMENT_META, COMMENT_NAME, COMMENT_TIME, REPLIES_INDENT, REPLIES_LIST, REPLY_AVATAR, RepliesToggle, commentRowClass, CommentsSkeleton, SortChips, type CommentSort } from "./commentLook";
 
 /** the newest this many come first; "See older comments" adds OLDER_COMMENTS at a time (server: feed.service) */
 const FIRST_COMMENTS = 500;
@@ -95,7 +97,8 @@ function CommentText({ text, to, refs }: { text: string; to: FeedCommentDTO["aut
   );
 }
 
-type Draft = { body: string } & StickerChoice;
+/** what a comment sends: words, and a sticker or one picture / GIF (`image`, Dec 2026) */
+type Draft = { body: string; image?: string } & StickerChoice;
 
 /**
  * The comment bar, with a sticker tray like chat (the picked sticker waits above the box until Post). Its text is
@@ -106,15 +109,34 @@ function Composer({ body, setBody, onSend, placeholder, inputRef, above }: { bod
   const own = useRef<HTMLTextAreaElement | null>(null);
   const suggest = useTagSuggest(own, body, setBody);
   const [sticker, setSticker] = useState<StickerChoice | null>(null);
+  // one picture or GIF (Dec 2026, Jonah; no video): a sticker or a picture, not both
+  const [image, setImage] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const toast = useToast();
   const [tray, setTray] = useState(false);
   const [busy, setBusy] = useState(false);
+  async function pickFile(file: File | undefined) {
+    if (!file) return;
+    setUploading(true);
+    try {
+      // resized and checked like every upload; the comment keeps only our link
+      const up = await UploadService.upload("photo", file);
+      setSticker(null);
+      setImage(up.url);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+    setUploading(false);
+  }
   async function send() {
     const text = body.trim();
-    if ((!text && !sticker) || busy) return;
+    if ((!text && !sticker && !image) || busy || uploading) return;
     setBusy(true);
-    if (await onSend({ body: text, ...sticker })) {
+    if (await onSend({ body: text, ...(image ? { image } : sticker) })) {
       setBody("");
       setSticker(null);
+      setImage(null);
     }
     setBusy(false);
   }
@@ -127,8 +149,26 @@ function Composer({ body, setBody, onSend, placeholder, inputRef, above }: { bod
     >
       {above}
       <AttachedSticker choice={sticker} onRemove={() => setSticker(null)} />
+      {(image || uploading) && (
+        // the picture or GIF waiting to go: a small tile with ✕, like a picked sticker
+        <div className="relative mb-2 inline-block">
+          {image ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={image} alt="" className="size-16 rounded-control border border-line object-cover" />
+          ) : (
+            <span className="flex size-16 items-center justify-center rounded-control border border-line bg-raised" role="status" aria-label="Uploading the picture">
+              <Spinner />
+            </span>
+          )}
+          {image && (
+            <button type="button" onClick={() => setImage(null)} aria-label="Remove the picture" className="absolute -top-2 -right-2 inline-flex size-6 items-center justify-center rounded-full bg-ink text-canvas">
+              <Icon name="x" size={12} />
+            </button>
+          )}
+        </div>
+      )}
       {/* in the flow, as wide as the box: a popover would be cut off by the scrolling comment list */}
-      {tray && <StickerPicker onPick={setSticker} onClose={() => setTray(false)} className="mb-2 w-full! max-w-md!" />}
+      {tray && <StickerPicker onPick={(s) => (setImage(null), setSticker(s))} onGif={(url) => (setSticker(null), setImage(url))} onClose={() => setTray(false)} className="mb-2 w-full! max-w-md!" />}
       {suggest.panel}
       <div className="flex items-end gap-2">
         <textarea
@@ -153,10 +193,15 @@ function Composer({ body, setBody, onSend, placeholder, inputRef, above }: { bod
           className="max-h-32 min-h-10 flex-1 resize-none rounded-control border border-line bg-raised px-3 py-2.5 text-[14px] text-ink placeholder:text-ink-muted/70 focus:border-accent-text focus:outline-none"
           style={{ fieldSizing: "content" } as React.CSSProperties}
         />
-        <button type="button" onClick={() => setTray((o) => !o)} aria-label="Stickers" aria-expanded={tray} title="Stickers" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
+        {/* a picture (one), beside the stickers and GIFs */}
+        <input ref={fileInput} type="file" hidden accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif" onChange={(e) => (void pickFile(e.target.files?.[0]), (e.target.value = ""))} aria-label="Choose a picture" />
+        <button type="button" onClick={() => fileInput.current?.click()} disabled={uploading} aria-label="Add a picture" title="Add a picture" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink disabled:opacity-40">
+          <Icon name="image" size={19} />
+        </button>
+        <button type="button" onClick={() => setTray((o) => !o)} aria-label="Stickers and GIFs" aria-expanded={tray} title="Stickers and GIFs" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-ink-muted transition hover:bg-raised hover:text-ink">
           <Icon name="sticker" size={19} />
         </button>
-        <Button type="submit" size="sm" variant="primary" loading={busy} disabled={!body.trim() && !sticker}>
+        <Button type="submit" size="sm" variant="primary" loading={busy} disabled={uploading || (!body.trim() && !sticker && !image)}>
           Post
         </Button>
       </div>
@@ -216,10 +261,25 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   // your comments on their way: shown at once, sent behind (a failed one waits for "Not sent · Resend")
   type Outgoing = { c: FeedCommentDTO; input: Draft & { parentId?: string; clientKey: string }; state: "sending" | "failed" };
   const [outbox, setOutbox] = useState<Outgoing[]>([]);
+  // Top / Oldest (Dec 2026, as on board posts). A post opens on Oldest, as it always has (Lite and Pro members' comments
+  // first, then oldest at the top). Top: most reactions first, a tie oldest first, no paid places; it goes by the
+  // reactions as they were when the comments came in (taken again when Top is picked), so a reaction never moves a
+  // comment from under your finger, and a new one goes to the end
+  const [sort, setSort] = useState<CommentSort>("oldest");
+  const [scores, setScores] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    if (sort === "top" && !loading) setScores(new Map(list.map((x) => [x.id, x.reactions.reduce((n, r) => n + r.count, 0)])));
+    // (and again when older ones are loaded, so they take their place by their reactions too)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sort, loading, older.length]);
   const all = useMemo(() => {
     const have = new Set(list.map((x) => x.id));
-    return threads([...list, ...outbox.map((o) => o.c).filter((c) => !have.has(c.id))]);
-  }, [list, outbox]);
+    const out = threads([...list, ...outbox.map((o) => o.c).filter((c) => !have.has(c.id))]);
+    if (sort !== "top") return out;
+    const score = (c: FeedCommentDTO) => scores?.get(c.id) ?? -1;
+    // oldest first, then most reactions first (a stable sort keeps that order for ties)
+    return [...out].sort((a, b) => (a.c.createdAt < b.c.createdAt ? -1 : a.c.createdAt > b.c.createdAt ? 1 : 0)).sort((a, b) => score(b.c) - score(a.c));
+  }, [list, outbox, sort, scores]);
   const stateOf = (id: string) => outbox.find((o) => o.c.id === id)?.state;
   const [editing, setEditing] = useState<string | null>(null);
   const [reportingComment, setReportingComment] = useState<string | null>(null);
@@ -290,7 +350,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
     const to = replyTo && draft.body.startsWith(`@${replyTo.handle}`) ? replyTo : null;
     const input = { ...draft, parentId: to?.id, clientKey: commentKey.current };
     commentKey.current = newClientKey();
-    const temp: FeedCommentDTO = { id: `local-${input.clientKey}`, postId: post.id, parentId: to?.id ?? null, body: draft.body, sticker: draft.sticker ?? null, stickerUrl: draft.stickerUrl ?? null, deleted: false, createdAt: new Date().toISOString(), editedAt: null, author: user, reactions: [], canDelete: false, canEdit: false };
+    const temp: FeedCommentDTO = { id: `local-${input.clientKey}`, postId: post.id, parentId: to?.id ?? null, body: draft.body, sticker: draft.sticker ?? null, stickerUrl: draft.stickerUrl ?? null, image: draft.image ?? null, deleted: false, createdAt: new Date().toISOString(), editedAt: null, author: user, reactions: [], canDelete: false, canEdit: false };
     setOutbox((o) => [...o, { c: temp, input, state: "sending" }]);
     setReplyTo(null);
     // your reply shows in its thread, opened all the way
@@ -302,7 +362,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   /** Your comment's new text: shown at once (with "edited"), saved behind; the old text comes back if that fails. */
   async function saveEdit(c: FeedCommentDTO, body: string): Promise<string | null> {
     const text = body.trim();
-    if (!text && !c.sticker && !c.stickerUrl) return "Write something, or delete the comment.";
+    if (!text && !c.sticker && !c.stickerUrl && !c.image) return "Write something, or delete the comment.";
     patch((d) => d.map((x) => (x.id === c.id ? { ...x, body: text, editedAt: new Date().toISOString() } : x)));
     setEditing(null);
     try {
@@ -322,7 +382,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
     const before = data ?? [];
     const olderBefore = older;
     const hasReplies = [...older, ...before].some((x) => x.parentId === c.id && !x.deleted);
-    patch((d) => (hasReplies ? d.map((x) => (x.id === c.id ? { ...x, body: "", sticker: null, stickerUrl: null, deleted: true, reactions: [], canDelete: false } : x)) : d.filter((x) => x.id !== c.id)));
+    patch((d) => (hasReplies ? d.map((x) => (x.id === c.id ? { ...x, body: "", sticker: null, stickerUrl: null, image: null, deleted: true, reactions: [], canDelete: false } : x)) : d.filter((x) => x.id !== c.id)));
     onCount(Math.max(0, post.commentCount - 1));
     try {
       await FeedService.removeComment(slug, post.id, c.id);
@@ -352,19 +412,19 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   }
 
   const row = (c: FeedCommentDTO, root: string, to: Reply["to"], reply: boolean) => (
-    <li key={c.id} id={`comment-${c.id}`} className={cx("-mx-2 flex gap-2.5 rounded-control px-2 py-1 transition-colors duration-700", flash === c.id && "bg-accent/10")}>
+    <li key={c.id} id={`comment-${c.id}`} className={commentRowClass(flash === c.id)}>
       <ProfileTrigger handle={c.author.handle} className="shrink-0 self-start rounded-full">
-        <Avatar name={c.author.displayName} src={c.author.avatarUrl} frame={c.author.avatarFrame} size={reply ? 26 : 32} badge={c.roleBadge ? { icon: c.roleBadge.icon, label: c.roleBadge.name } : null} />
+        <Avatar name={c.author.displayName} src={c.author.avatarUrl} frame={c.author.avatarFrame} size={reply ? REPLY_AVATAR : COMMENT_AVATAR} badge={c.roleBadge ? { icon: c.roleBadge.icon, label: c.roleBadge.name } : null} />
       </ProfileTrigger>
       <div className="group min-w-0 flex-1">
         {/* one line: a long name gives way (…), its badge, the date and "edited" always stay beside it */}
-        <p className="flex min-w-0 items-baseline gap-x-2 text-[12.5px] text-ink-muted">
-          <ProfileTrigger handle={c.author.handle} className="flex min-w-0 items-center text-[14px] font-semibold text-ink hover:underline">
+        <p className={COMMENT_META}>
+          <ProfileTrigger handle={c.author.handle} className={COMMENT_NAME}>
             <span className="min-w-0 truncate"><UserName name={c.author.displayName} effect={c.author.nameEffect} /></span>
             {c.author.badge && <PlanBadge plan={c.author.badge} size={13} className="ml-[2px] shrink-0" />}
           </ProfileTrigger>
           {/* the date beside the name (Dec 2026), as on the post's own caption */}
-          <time dateTime={c.createdAt} className="shrink-0 text-[13px]">{now ? relativeStamp(c.createdAt, now) : ""}</time>
+          <time dateTime={c.createdAt} className={COMMENT_TIME}>{now ? relativeStamp(c.createdAt, now) : ""}</time>
           <span className="shrink-0"><EditedTag at={c.editedAt} /></span>
         </p>
         {c.deleted ? (
@@ -374,6 +434,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
         ) : (
           <>
             {c.body && <CommentText text={c.body} to={to} refs={c.refs} />}
+            {c.image && <ChatImages images={[c.image]} className={cx("max-w-[248px] transition-opacity", stateOf(c.id) === "sending" && "opacity-45")} />}
             {(c.sticker || c.stickerUrl) && (
               // sending: dimmed until it's posted, as in chats
               <div className={cx("mt-1 transition-opacity", stateOf(c.id) === "sending" && "opacity-45")}>
@@ -395,26 +456,26 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
         )}
         {!c.deleted && !stateOf(c.id) && <ReactionBar reactions={c.reactions} canReact={canWrite && !!user} onToggle={(k) => void react(c, k)} className="mt-1" onWho={() => setWhoFor(c.id)} />}
         {/* the line under the comment: Reply · react · Edit (the date moved up beside the name, Dec 2026) */}
-        {!stateOf(c.id) && <div className="mt-1 -ml-2 flex items-center gap-1 text-[12.5px] font-semibold text-ink-muted">
+        {!stateOf(c.id) && <div className={COMMENT_ACTIONS}>
           {canWrite && !c.deleted && (
-            <button type="button" onClick={() => startReply(c, root)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 hover:bg-raised hover:text-ink">
+            <button type="button" onClick={() => startReply(c, root)} className={COMMENT_ACTION}>
               Reply
             </button>
           )}
           {canWrite && !c.deleted && <ReactButton onPick={(k) => void react(c, k)} align="left" className="[&>button]:size-7" />}
           {c.canEdit && editing !== c.id && (
-            <button type="button" onClick={() => setEditing(c.id)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 opacity-0 transition group-hover:opacity-100 hover:bg-raised hover:text-ink focus:opacity-100 [@media(pointer:coarse)]:opacity-100">
+            <button type="button" onClick={() => setEditing(c.id)} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
               <Icon name="edit" size={13} /> Edit
             </button>
           )}
           {c.canDelete && (
-            <button type="button" onClick={() => void remove(c)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 opacity-0 transition group-hover:opacity-100 hover:bg-raised hover:text-danger focus:opacity-100 [@media(pointer:coarse)]:opacity-100">
+            <button type="button" onClick={() => void remove(c)} className={cx(COMMENT_ACTION_HOVER, "hover:text-danger")}>
               <Icon name="trash" size={13} /> Delete
             </button>
           )}
           {/* someone else's comment: report it to Klique (Dec 2026) */}
           {user && !c.deleted && c.author.id !== user.id && !c.id.startsWith("local-") && (
-            <button type="button" onClick={() => setReportingComment(c.id)} className="inline-flex h-7 items-center gap-1 rounded-full px-2 opacity-0 transition group-hover:opacity-100 hover:bg-raised hover:text-ink focus:opacity-100 [@media(pointer:coarse)]:opacity-100">
+            <button type="button" onClick={() => setReportingComment(c.id)} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
               <Icon name="flag" size={13} /> Report
             </button>
           )}
@@ -431,13 +492,10 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
       <li key={t.c.id}>
         <ul>{row(t.c, t.c.id, null, false)}</ul>
         {n > 0 && (
-          <div className="pl-[42px]">
-            {open > 0 && <ul className="mt-2 space-y-2">{t.replies.slice(0, open).map((r) => row(r.c, t.c.id, r.to, true))}</ul>}
+          <div className={REPLIES_INDENT}>
+            {open > 0 && <ul className={REPLIES_LIST}>{t.replies.slice(0, open).map((r) => row(r.c, t.c.id, r.to, true))}</ul>}
             {/* Instagram's "—— View replies (N)" */}
-            <button type="button" onClick={() => show(t.c.id, left ? open + BATCH : 0)} aria-expanded={open > 0} className="mt-1.5 inline-flex h-7 items-center gap-3 text-[12.5px] font-semibold text-ink-muted hover:text-ink">
-              <span aria-hidden="true" className="h-px w-6 bg-ink-muted/50" />
-              {left ? (open ? `View more replies (${left})` : `View replies (${left})`) : "Hide replies"}
-            </button>
+            <RepliesToggle left={left} open={open > 0} onClick={() => show(t.c.id, left ? open + BATCH : 0)} />
           </div>
         )}
       </li>
@@ -477,7 +535,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
       {loadingOlder ? "Loading…" : "See older comments"}
     </button>
   ) : null;
-  const thread = loading ? <RowSkeleton rows={3} /> : all.length ? <>{seeOlder}<ul className="space-y-4">{all.map(threadOf)}</ul>{reportingComment ? <ReportDialog open onClose={() => setReportingComment(null)} targetType="feedComment" targetId={reportingComment} subject="this comment" /> : null}</> : <p className="py-6 text-center text-sm text-ink-muted">No comments yet.</p>;
+  const thread = loading ? <CommentsSkeleton /> : all.length ? <>{all.length > 1 && <SortChips sort={sort} onSort={setSort} className="mb-3" />}{seeOlder}<ul className={COMMENT_LIST}>{all.map(threadOf)}</ul>{reportingComment ? <ReportDialog open onClose={() => setReportingComment(null)} targetType="feedComment" targetId={reportingComment} subject="this comment" /> : null}</> : <p className="py-6 text-center text-sm text-ink-muted">No comments yet.</p>;
 
   if (pinned) {
     return (

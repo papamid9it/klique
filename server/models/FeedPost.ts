@@ -120,6 +120,8 @@ export interface IFeedComment {
   /** a built-in sticker id, or a saved picture sticker's link (lib/reactions, SavedSticker) */
   sticker: string | null;
   stickerUrl: string | null;
+  /** one picture or GIF (Dec 2026, Jonah): a Klique upload, or a GIPHY GIF; never a video */
+  image?: string | null;
   /** people and communities the comment names (@handle, @community), and its #tags */
   mentionIds?: Types.ObjectId[];
   communityRefIds?: Types.ObjectId[];
@@ -142,6 +144,7 @@ const FeedCommentSchema = new Schema<IFeedComment>(
     body: { type: String, default: "", maxlength: 2000 },
     sticker: { type: String, default: null },
     stickerUrl: { type: String, default: null },
+    image: { type: String, default: undefined },
     mentionIds: { type: [Schema.Types.ObjectId], default: [] },
     communityRefIds: { type: [Schema.Types.ObjectId], default: [] },
     tags: { type: [String], default: [] },

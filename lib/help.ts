@@ -183,7 +183,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     group: "community",
     who: "Owners and admins",
     steps: ["Go to Settings → Board and switch it on.", "Make boards (for example Questions, Events) and pick who can post in each.", "Add tags people can put on their posts."],
-    good: ["People comment under each board post, reply to comments and react with emoji. Comments sort by Top (most reactions) or New."],
+    good: ["People comment under each board post, reply to comments and react with emoji. Comments show oldest first; Top puts the most reacted first."],
     community: "board",
     keywords: "board topics forum threads",
   },

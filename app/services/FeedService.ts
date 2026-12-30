@@ -40,7 +40,7 @@ export const FeedService = {
   sharedCards: (ids: string[]) => api.post<Envelope<Record<string, SharedPostDTO>>>("/api/shared-posts", { ids }),
   comments: (slug: string, postId: string, before?: string) => api.get<Envelope<FeedCommentDTO[]>>(`${base(slug)}/${postId}/comments${before ? `?before=${before}` : ""}`),
   /** text, a sticker (built-in or saved), or both */
-  comment: (slug: string, postId: string, input: { body: string; sticker?: string; stickerUrl?: string; parentId?: string; clientKey?: string }) => api.post<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments`, input),
+  comment: (slug: string, postId: string, input: { body: string; sticker?: string; stickerUrl?: string; image?: string; parentId?: string; clientKey?: string }) => api.post<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments`, input),
   /** change your own comment's text */
   editComment: (slug: string, postId: string, commentId: string, body: string) => api.patch<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments/${commentId}`, { body }),
   removeComment: (slug: string, postId: string, commentId: string) => api.delete<Envelope<{ deleted: boolean }>>(`${base(slug)}/${postId}/comments/${commentId}`),

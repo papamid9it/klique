@@ -101,11 +101,11 @@ async function describeTargetRaw(r: IReport, briefs: Map<string, UserBrief>): Pr
     }
     case "feedComment": {
       // a comment on a photo or video post (Dec 2026)
-      const cm = await FeedComment.findById(r.targetId).lean<{ postId: Types.ObjectId; communityId: Types.ObjectId; authorId: Types.ObjectId; body: string; deletedAt?: Date | null }>();
+      const cm = await FeedComment.findById(r.targetId).lean<{ postId: Types.ObjectId; communityId: Types.ObjectId; authorId: Types.ObjectId; body: string; image?: string | null; deletedAt?: Date | null }>();
       if (!cm || cm.deletedAt) return none;
       const c = await Community.findById(cm.communityId).select("name").lean<Pick<ICommunity, "name">>();
       const author = (await loadBriefs([cm.authorId])).get(sid(cm.authorId)) ?? null;
-      return { title: `Comment on a post in ${c?.name ?? "a community"}`, body: cm.body, images: [], author, href: `/p/${sid(cm.postId)}?c=${sid(r.targetId)}`, gone: false, removable: true };
+      return { title: `Comment on a post in ${c?.name ?? "a community"}`, body: cm.body, images: cm.image ? [cm.image] : [], author, href: `/p/${sid(cm.postId)}?c=${sid(r.targetId)}`, gone: false, removable: true };
     }
     case "crewMessage": {
       // a message in a klique's chat (Dec 2026)
@@ -302,6 +302,8 @@ async function removeTarget(r: IReport, admin: IUser) {
       const p = await FeedPost.findById(r.targetId).lean<IFeedPost>();
       if (!p) return;
       const comments = await FeedComment.find({ postId: p._id }).distinct("_id");
+      // its comments' pictures go with it, by their own keys (Dec 2026)
+      deleteUploads(await FeedComment.find({ postId: p._id, image: { $type: "string" } }).distinct("image"));
       await Promise.all([Reaction.deleteMany({ targetType: "feedComment", targetId: { $in: comments } }), FeedComment.deleteMany({ postId: p._id }), FeedVote.deleteMany({ postId: p._id }), FeedPost.deleteOne({ _id: p._id })]);
       deleteUploads(p.media.flatMap((m) => [m.url, m.poster]), { force: true });
       return;

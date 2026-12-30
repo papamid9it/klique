@@ -123,6 +123,9 @@ export async function purgeSpaceData(communityId: Types.ObjectId, subcommunityId
     // the Posts section: posts, their votes, comments and the reactions on them
     const postIds = await FeedPost.find({ communityId }).distinct("_id");
     const commentIds = await FeedComment.find({ communityId }).distinct("_id");
+    // the comments' pictures, by their own keys (Dec 2026)
+    const { deleteUploads } = await import("./media.service");
+    deleteUploads(await FeedComment.find({ communityId, image: { $type: "string" } }).distinct("image"));
     await Promise.all([Reaction.deleteMany({ targetType: "feedComment", targetId: { $in: commentIds } }), FeedComment.deleteMany({ communityId }), FeedVote.deleteMany({ postId: { $in: postIds } }), FeedPost.deleteMany({ communityId })]);
   }
   await Promise.all([

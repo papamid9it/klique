@@ -65,4 +65,4 @@ export const dataSaverState = () => {
   return { pref: pref ?? ("off" as DataSaverPref) };
 };
 
-export const isGif = (url: string) => /\.gif($|[?#])/i.test(url);
+export const isGif = (url: string) => /\.gif($|[?#])/i.test(url) || /^https:\/\/media\d?\.giphy\.com\//i.test(url);

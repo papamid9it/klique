@@ -18,6 +18,7 @@ import { useToast } from "@/components/providers/ToastProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Icon } from "@/components/ui/Icon";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { CommentsSkeleton } from "@/components/domain/feed/commentLook";
 import { UserName } from "@/components/ui/UserName";
 import { cx } from "@/components/ui/cx";
 import { formatDateLong, formatTime, relativeStamp } from "@/lib/format";
@@ -215,42 +216,9 @@ export function TopicSide({ onClose, bare, full }: { onClose: () => void; bare?:
   );
 }
 
-/** a reply in the rail look while it loads: the coloured line, the name and time, then one or two lines of words */
-function ReplySkeleton({ name, lines, head = true }: { name: string; lines: string[]; head?: boolean }) {
-  return (
-    <div className={cx("px-4 sm:px-6", head && "mt-3")}>
-      <div className="space-y-2 border-l-[3px] border-line py-1 pl-3">
-        {head && (
-          <div className="flex items-center gap-2">
-            <Skeleton className={cx("h-3.5", name)} />
-            <Skeleton className="h-3 w-10" />
-          </div>
-        )}
-        {lines.map((w, i) => (
-          <Skeleton key={i} className={cx("h-3.5", w)} />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/** the replies while they load: a few people, runs of different lengths, so it reads like a chat and not a grid */
-function RepliesSkeleton() {
-  return (
-    <div className="pb-6" aria-hidden="true">
-      <ReplySkeleton name="w-24" lines={["w-3/4"]} />
-      <ReplySkeleton name="w-16" lines={["w-1/2", "w-2/3"]} />
-      <ReplySkeleton name="w-24" head={false} lines={["w-2/5"]} />
-      <ReplySkeleton name="w-28" lines={["w-5/6", "w-1/3"]} />
-      <ReplySkeleton name="w-20" lines={["w-3/5"]} />
-      <ReplySkeleton name="w-16" lines={["w-1/2"]} />
-    </div>
-  );
-}
-
 /**
  * The open post while it loads, shaped like the real one (Dec 2026): who and when, the title, the picture, the text,
- * the "replies" line, then replies in the rail look. With the post already known (opened from the list), the real
+ * the "comments" line, then comments as they'll look. With the post already known (opened from the list), the real
  * post shows straight away and only the replies wait.
  */
 function PostSkeleton({ t, full }: { t?: TopicDTO | null; full?: boolean }) {
@@ -279,7 +247,7 @@ function PostSkeleton({ t, full }: { t?: TopicDTO | null; full?: boolean }) {
           </div>
         </div>
       )}
-      <RepliesSkeleton />
+      <div className="px-4 pb-6 sm:px-6" aria-hidden="true"><CommentsSkeleton /></div>
     </div>
   );
 }
