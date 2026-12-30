@@ -99,9 +99,9 @@ export const feedCommentCreate = withApi<Post, "required">({ auth: "required" },
 });
 
 export const feedCommentEdit = withApi<Comment, "required">({ auth: "required" }, async ({ req, params, viewer }) => {
-  const { body } = await readJson(req, feedCommentEditSchema);
+  const { body, removeImage } = await readJson(req, feedCommentEditSchema);
   const { space, access } = await resolveSpaceFor(viewer, params.slug);
-  return editComment(viewer, space, access, params.postId, params.commentId, body);
+  return editComment(viewer, space, access, params.postId, params.commentId, body, !!removeImage);
 });
 
 export const feedCommentDelete = withApi<Comment, "required">({ auth: "required" }, async ({ params, viewer }) => {

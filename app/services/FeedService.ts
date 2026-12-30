@@ -42,7 +42,7 @@ export const FeedService = {
   /** text, a sticker (built-in or saved), or both */
   comment: (slug: string, postId: string, input: { body: string; sticker?: string; stickerUrl?: string; image?: string; parentId?: string; clientKey?: string }) => api.post<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments`, input),
   /** change your own comment's text */
-  editComment: (slug: string, postId: string, commentId: string, body: string) => api.patch<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments/${commentId}`, { body }),
+  editComment: (slug: string, postId: string, commentId: string, body: string, removeImage = false) => api.patch<Envelope<FeedCommentDTO>>(`${base(slug)}/${postId}/comments/${commentId}`, { body, ...(removeImage ? { removeImage } : {}) }),
   removeComment: (slug: string, postId: string, commentId: string) => api.delete<Envelope<{ deleted: boolean }>>(`${base(slug)}/${postId}/comments/${commentId}`),
   react: (slug: string, postId: string, commentId: string, kind: ReactionKind) => api.post<Envelope<ReactionDTO[]>>(`${base(slug)}/${postId}/comments/${commentId}/reactions`, { kind }),
   /** posts from your communities, best first, with a trending one from elsewhere now and then */

@@ -367,7 +367,7 @@ export const feedPostSchema = z
 /** edit a post: its caption (its author), or whether it's explicit (its author, or the community's owner and admins) */
 export const feedCaptionSchema = z.object({ caption: text(LIMITS.feedCaption).optional(), explicit: z.boolean().optional(), spoiler: z.boolean().optional(), mediaFit: z.enum(MEDIA_FIT_IDS).optional(), /** change the post's tag (null: none) */ tagId: objectId.nullable().optional(), /** its poster: others may save it, or not */ allowDownload: z.boolean().optional() }).refine((v) => v.caption !== undefined || v.explicit !== undefined || v.spoiler !== undefined || v.mediaFit !== undefined || v.tagId !== undefined || v.allowDownload !== undefined, "Nothing to change.");
 /** edit your own comment's text */
-export const feedCommentEditSchema = z.object({ body: text(LIMITS.feedComment) });
+export const feedCommentEditSchema = z.object({ body: text(LIMITS.feedComment), /** take the comment's picture or GIF off (Dec 2026); the words stay */ removeImage: z.boolean().optional() });
 export const feedVoteSchema = z.object({ value: z.union([z.literal(1), z.literal(-1), z.literal(0)]) });
 export const feedCommentSchema = z
   .object({

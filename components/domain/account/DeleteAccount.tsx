@@ -72,7 +72,7 @@ export function DeleteAccount({ me }: { me: UserMe }) {
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
               <li>Your profile, friends, memberships, RSVPs and saved events are deleted.</li>
               <li>Events you host are deleted.</li>
-              <li>Your photo and video posts and your board posts are deleted, with the comments on them. Your comments and likes on other posts are removed.</li>
+              <li>Your photo and video posts and your board posts are deleted, with the comments on them. Your comments and likes on other people’s posts and board posts are removed.</li>
               <li>Messages you wrote stay in their conversations, shown as &ldquo;Deleted user&rdquo;.</li>
             </ul>
             {storePlan && (

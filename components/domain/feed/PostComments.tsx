@@ -282,6 +282,8 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   }, [list, outbox, sort, scores]);
   const stateOf = (id: string) => outbox.find((o) => o.c.id === id)?.state;
   const [editing, setEditing] = useState<string | null>(null);
+  // editing a comment with a picture: take it off when the edit saves
+  const [dropImage, setDropImage] = useState(false);
   const [reportingComment, setReportingComment] = useState<string | null>(null);
   // "Who?" on a comment's reactions
   const [whoFor, setWhoFor] = useState<string | null>(null);
@@ -362,11 +364,14 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
   /** Your comment's new text: shown at once (with "edited"), saved behind; the old text comes back if that fails. */
   async function saveEdit(c: FeedCommentDTO, body: string): Promise<string | null> {
     const text = body.trim();
-    if (!text && !c.sticker && !c.stickerUrl && !c.image) return "Write something, or delete the comment.";
-    patch((d) => d.map((x) => (x.id === c.id ? { ...x, body: text, editedAt: new Date().toISOString() } : x)));
+    // "Remove picture" ticked while editing: it goes when this saves (never before; Cancel leaves it)
+    const drop = dropImage && !!c.image;
+    if (!text && !c.sticker && !c.stickerUrl && !(c.image && !drop)) return drop ? "Write something to keep the comment, or delete it." : "Write something, or delete the comment.";
+    patch((d) => d.map((x) => (x.id === c.id ? { ...x, body: text, editedAt: new Date().toISOString(), ...(drop ? { image: null } : {}) } : x)));
     setEditing(null);
+    setDropImage(false);
     try {
-      await FeedService.editComment(slug, post.id, c.id, text);
+      await FeedService.editComment(slug, post.id, c.id, text, drop);
     } catch (e) {
       patch((d) => d.map((x) => (x.id === c.id ? c : x)));
       if (!autoModPopup(e, text)) toast(errorMessage(e), "error");
@@ -430,7 +435,19 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
         {c.deleted ? (
           <p className="mt-0.5 text-[14px] text-ink-muted italic">Comment deleted</p>
         ) : editing === c.id ? (
-          <MessageEditor className="mt-1" initial={c.body} max={LIMITS.feedComment} onCancel={() => setEditing(null)} onSave={(body) => saveEdit(c, body)} />
+          <>
+            <MessageEditor className="mt-1" initial={c.body} max={LIMITS.feedComment} onCancel={() => (setEditing(null), setDropImage(false))} onSave={(body) => saveEdit(c, body)} />
+            {c.image && (
+              // the picture while editing: it can be taken off (the words stay); it goes when the edit saves
+              <div className="mt-1.5 flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={c.image} alt="" className={cx("size-12 rounded-control border border-line object-cover transition-opacity", dropImage && "opacity-30")} />
+                <button type="button" onClick={() => setDropImage((v) => !v)} className="text-[12.5px] font-semibold text-ink-muted hover:text-ink">
+                  {dropImage ? "Picture will be removed · Undo" : "Remove picture"}
+                </button>
+              </div>
+            )}
+          </>
         ) : (
           <>
             {c.body && <CommentText text={c.body} to={to} refs={c.refs} />}
@@ -464,7 +481,7 @@ export function PostComments({ post, onCount, pinned, top, focus }: { post: Feed
           )}
           {canWrite && !c.deleted && <ReactButton onPick={(k) => void react(c, k)} align="left" className="[&>button]:size-7" />}
           {c.canEdit && editing !== c.id && (
-            <button type="button" onClick={() => setEditing(c.id)} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
+            <button type="button" onClick={() => (setEditing(c.id), setDropImage(false))} className={cx(COMMENT_ACTION_HOVER, "hover:text-ink")}>
               <Icon name="edit" size={13} /> Edit
             </button>
           )}

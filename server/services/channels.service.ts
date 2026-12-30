@@ -1503,6 +1503,45 @@ export async function syncTopicThread(topic: Pick<ITopic, "_id" | "title" | "loc
 }
 
 /** A post was deleted: its chat goes too (messages, their files, read markers). */
+/**
+ * Account deletion (Dec 2026, Jonah): their comments on other people's board posts go, as their comments on photo and
+ * video posts do. Board comments are messages in each post's hidden chat, so only those chats: room chats, group chats,
+ * klique chats and DMs stay as they are. One answered by someone keeps a "Message deleted" line so the replies make
+ * sense; one nobody answered goes altogether. Each post's count is put right and their files go by their own keys.
+ * In batches, like the rest of the deletion.
+ */
+export async function purgeUserBoardComments(userId: Types.ObjectId) {
+  const boards = await Channel.find({ topicId: { $type: "objectId" }, slug: /^post-/ }).select("_id topicId communityId").lean<Pick<IChannel, "_id" | "topicId" | "communityId">[]>();
+  const byId = new Map(boards.map((b) => [sid(b._id), b]));
+  const touched = new Map<string, Pick<IChannel, "_id" | "topicId" | "communityId">>();
+  for (let i = 0; i < boards.length; i += 500) {
+    const ids = boards.slice(i, i + 500).map((b) => b._id);
+    const mine = await ChannelMessage.find({ channelId: { $in: ids }, authorId: userId, deletedAt: null }).select("_id channelId images pollId thread").lean<Pick<IChannelMessage, "_id" | "channelId" | "images" | "pollId" | "thread">[]>();
+    for (let j = 0; j < mine.length; j += 20) {
+      await Promise.all(
+        mine.slice(j, j + 20).map(async (m) => {
+          // someone else answered it: the line stays for their replies
+          const keepLine = !!m.thread || !!(await ChannelMessage.exists({ channelId: m.channelId, replyToId: m._id, deletedAt: null, authorId: { $ne: userId } }));
+          const done = await ChannelMessage.updateOne({ _id: m._id, deletedAt: null }, { body: "", mentions: [], images: [], cards: [], sticker: null, stickerUrl: null, pinnedAt: null, pinnedById: null, deletedAt: new Date(), deletedById: userId, ...(keepLine ? {} : { gone: true }) });
+          if (!done.modifiedCount) return;
+          deleteUploads(m.images ?? []);
+          await deletePoll(m.pollId);
+          const ch = byId.get(sid(m.channelId));
+          if (ch?.topicId) {
+            await Topic.updateOne({ _id: ch.topicId, commentCount: { $gt: 0 } }, { $inc: { commentCount: -1 } });
+            touched.set(sid(ch._id), ch);
+          }
+        }),
+      );
+    }
+  }
+  // open copies catch up, once per post
+  for (const ch of touched.values()) {
+    emitChannel(ch.communityId, ch._id);
+    if (ch.topicId) emitTopic(ch.communityId, ch.topicId);
+  }
+}
+
 export async function deleteTopicThread(topicId: Types.ObjectId) {
   const channel = await Channel.findOne({ topicId }).select("_id").lean<{ _id: Types.ObjectId }>();
   if (!channel) return;

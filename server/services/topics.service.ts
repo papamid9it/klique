@@ -11,7 +11,7 @@ import { rateLimit, rateLimitShared } from "../http/rate-limit";
 import { Community, type ICommunity } from "../models/Community";
 import { Membership, type IMembership } from "../models/Membership";
 import { Board, Topic, TopicComment, TopicFollow, TopicLike, type ITopic, type ITopicComment } from "../models/Topic";
-import { deleteTopicThread, ensureTopicThread, listMessages, syncTopicThread } from "./channels.service";
+import { deleteTopicThread, ensureTopicThread, listMessages, purgeUserBoardComments, syncTopicThread } from "./channels.service";
 import { stripFormat } from "@/lib/textFormat";
 import { assertCanPost, assertCanView, assertNotPostBanned, assertNotTimedOut, outranks, postBanOf, type Space, type SpaceAccess } from "../policies/access";
 import { loadBriefs } from "../serializers";
@@ -632,6 +632,8 @@ export async function purgeUserTopics(userId: Types.ObjectId) {
       ),
     );
   }
+  // their comments on other people's board posts (messages in each post's hidden chat, Dec 2026)
+  await purgeUserBoardComments(userId);
   // and the posts they followed
   await TopicFollow.deleteMany({ userId });
 }

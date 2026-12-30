@@ -431,7 +431,9 @@ export function ChatPane({
                 {tree.map((t) => {
                   const replies = t.replies;
                   const n = replies.length;
-                  const showing = Math.min(n, 1 + (opened.get(t.c.id) ?? 0));
+                  // the first reply shows; "View more" adds 3; "Hide replies" folds them all (-1), and opening again shows 3
+                  const k = opened.get(t.c.id) ?? 0;
+                  const showing = k < 0 ? 0 : Math.min(n, 1 + k);
                   const left = n - showing;
                   const one = (m: ChannelMessageDTO, reply: boolean) => (
                     <Message key={m.id} m={m} look="comment" small={reply} showHead ago quote={!reply || m.replyTo?.id !== t.c.id} tail mine={!!user && m.author.id === user.id} meId={user?.id ?? null} canStartThread={false} nextVoice={null} selecting={!!picked} picked={!!picked?.has(m.id)} onPick={togglePick} onSelectStart={startPick} onDelete={(msg) => (shiftHeld() ? void chat.remove(msg.id).then((err) => err && toast(err, "error")) : setDeleting(msg))} onEdit={(msg, body) => chat.edit(msg.id, body)} onReport={user ? setReporting : undefined} onReply={isMember && channel.canPost ? setReplyTo : undefined} onJump={jump} canReact={isMember && !!user} onReact={(msg, kind) => (countReaction(kind), void chat.react(msg.id, kind).then((err) => err && toast(err, "error")))} onSaveSticker={user ? saveSticker : undefined} onCardPress={src.pressButton && isMember ? pressCard : undefined} />
@@ -443,7 +445,7 @@ export function ChatPane({
                         <div className={REPLIES_INDENT}>
                           <ul className={REPLIES_LIST}>{replies.slice(0, showing).map((m) => one(m, true))}</ul>
                           {/* the first reply shows; the rest behind the same line as a post's comments */}
-                          {n > 1 && <RepliesToggle left={left} open onClick={() => setOpened((o) => new Map(o).set(t.c.id, left ? (o.get(t.c.id) ?? 0) + COMMENT_BATCH : 0))} />}
+                          <RepliesToggle left={left} open={showing > 0} onClick={() => setOpened((o) => new Map(o).set(t.c.id, !left ? -1 : showing === 0 ? COMMENT_BATCH - 1 : k + COMMENT_BATCH))} />
                         </div>
                       )}
                     </li>

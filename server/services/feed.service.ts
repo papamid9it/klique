@@ -553,21 +553,27 @@ async function loadComment(postId: string, commentId: string) {
 }
 
 /** Change your own comment's text (a sticker stays; with no sticker, some text has to stay too). */
-export async function editComment(viewer: IUser, space: Space, access: SpaceAccess, postId: string, commentId: string, body: string): Promise<FeedCommentDTO> {
+export async function editComment(viewer: IUser, space: Space, access: SpaceAccess, postId: string, commentId: string, body: string, removeImage = false): Promise<FeedCommentDTO> {
   assertNotTimedOut(access);
   assertNotPostBanned(access);
   assertFeed(space);
   const p = await loadPost(space, postId);
   const c = await loadComment(sid(p._id), commentId);
   if (sid(c.authorId) !== sid(viewer._id) || !access.isMember) throw forbidden("You can only edit your own comments.");
-  if (!body && !c.sticker && !c.stickerUrl && !c.image) throw badRequest("Write something, or delete the comment.");
+  // "Remove picture" (Dec 2026): the words stay; a comment can't be left with nothing
+  const dropImage = removeImage && !!c.image;
+  if (!body && !c.sticker && !c.stickerUrl && !(c.image && !dropImage)) throw badRequest(dropImage ? "Write something to keep the comment, or delete it." : "Write something, or delete the comment.");
   // the community's auto filters on an edit too (Dec 2026)
   if (body.trim() !== (c.body ?? "").trim()) await checkAutoMod(space, viewer, access, { text: body, where: "a post's comments (an edit)" });
   const refs = await resolveText(viewer, body);
-  await FeedComment.updateOne({ _id: c._id }, { $set: { body, mentionIds: refs.userIds, communityRefIds: refs.communityIds, tags: refs.tags, editedAt: new Date() } });
+  // only while it's still there (deleted a moment ago, by you or a moderator: the edit doesn't bring its words back)
+  const saved = await FeedComment.updateOne({ _id: c._id, deletedAt: null }, { $set: { body, mentionIds: refs.userIds, communityRefIds: refs.communityIds, tags: refs.tags, editedAt: new Date() }, ...(dropImage ? { $unset: { image: 1 } } : {}) });
+  if (!saved.matchedCount) throw notFound("That comment is gone.");
+  // the file goes once the edit is saved, by its own key
+  if (dropImage) deleteUploads([c.image]);
   const before = new Set((c.mentionIds ?? []).map((id) => sid(id)));
   await tellTagged(viewer, space, refs.userIds.filter((id) => !before.has(sid(id))), `/p/${sid(p._id)}?c=${sid(c._id)}`, body, "comment");
-  return (await toComments([{ ...c, body, mentionIds: refs.userIds, communityRefIds: refs.communityIds, editedAt: new Date() }], viewer, access.role))[0];
+  return (await toComments([{ ...c, body, mentionIds: refs.userIds, communityRefIds: refs.communityIds, editedAt: new Date(), image: dropImage ? null : c.image }], viewer, access.role))[0];
 }
 
 export async function deleteComment(viewer: IUser, space: Space, access: SpaceAccess, postId: string, commentId: string) {
